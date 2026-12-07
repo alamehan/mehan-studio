@@ -1,0 +1,3 @@
+# word-digest (style-5-harbor-dawn | 12.10s)
+[b01 | actor:keeper | 0.00s..6.04s] 0:In@0.03 1:1822@0.34 2:stepped@1.70 3:glass@2.08 4:rings@2.51 5:turned@2.98 6:one@3.33 7:oil@3.60 8:flame@3.91 9:into@4.43 10:a@4.62 11:20-mile@4.73 12:sea@5.32 13:beacon.@5.62
+[b02 | narrator | 6.24s..11.85s] 0:Fresnel@6.31 1:carved@6.78 2:thin@7.16 3:prism@7.28 4:steps@7.57 5:so@8.00 6:every@8.44 7:stray@8.76 8:ray@9.16 9:bent@9.33 10:straight@9.55 11:across@10.13 12:the@10.55 13:dawn@10.80 14:horizon.@11.01

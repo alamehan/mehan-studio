@@ -40,7 +40,7 @@ interface StaticWorkspaceDb {
   episodes: Record<string, StoredEpisodeRecord>;
 }
 
-const STORAGE_KEY = "mehan-studio-static-ws-v2";
+const STORAGE_KEY = "mehan-studio-static-ws-v3";
 
 async function alignSceneInBrowserAsync(
   slug: string,

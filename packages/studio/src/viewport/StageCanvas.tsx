@@ -374,8 +374,8 @@ export function StageCanvas() {
         >
           <canvas
             ref={canvasRef}
-            width={540}
-            height={960}
+            width={1080}
+            height={1920}
             data-testid="stage-webgl-canvas"
             style={{
               width: "100%",

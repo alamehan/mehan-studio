@@ -104,6 +104,30 @@ export function buildFlagshipShowcaseTemplates(options?: {
             lookAtId: "jar",
           },
         ],
+        hudOverlays: [
+          {
+            at: { kind: "word", beatId: "b01", wordIndex: 1 },
+            durationSec: 2.2,
+            kind: "year_stamp",
+            content: "COPENHAGEN · 1940",
+          },
+          {
+            at: { kind: "word", beatId: "b01", wordIndex: 8 },
+            durationSec: 2.6,
+            kind: "sketch_circle",
+            content: "HCl + HNO3",
+            targetId: "jar",
+          },
+        ],
+        propActions: [
+          {
+            at: { kind: "word", beatId: "b01", wordIndex: 6 },
+            propId: "jar",
+            joint: "stopper_lift",
+            target: 0.14,
+            durationSec: 0.9,
+          },
+        ],
         sfxCues: [
           { at: { kind: "word", beatId: "b01", wordIndex: 2 }, sfxId: "glass-clink", gainDb: -4 },
           { at: { kind: "word", beatId: "b01", wordIndex: 6 }, sfxId: "acid-fizz", gainDb: -2 },
@@ -506,6 +530,166 @@ export function buildFlagshipShowcaseTemplates(options?: {
     music: {
       stemPackId: "kinetic-pulse-01",
       climaxAt: { kind: "word", beatId: "b02", wordIndex: 5 },
+      autoSfx: true,
+      ambientTone: "auto",
+    },
+  });
+
+  const harborDawnScene = SceneDocumentV1Schema.parse({
+    schemaVersion: 1,
+    episodeSlug: "style-5-harbor-dawn",
+    episodeLang: "en",
+    storyGenre: "factual",
+    canvasFormat: "9:16",
+    durationMode: "short15s",
+    maxDurationSec: 15,
+    styleId: "illustrated-2d",
+    seed: 1822,
+    introTransition: "clay_drop",
+    loopBridge: "whip_pan",
+    sources: [
+      {
+        claim:
+          "Augustin-Jean Fresnel introduced stepped concentric prism lighthouse lenses in 1822, visible over 20 miles out at sea.",
+        title: "Smithsonian National Museum of American History — Fresnel Lenses",
+        urlOrCitation: "https://americanhistory.si.edu/collections/object-groups/lighthouses",
+      },
+      {
+        claim:
+          "Stepped Fresnel rings capture oblique rays that ordinary mirrors lost, multiplying coastal beam intensity fourfold.",
+        title: "Encyclopaedia Britannica — Augustin-Jean Fresnel",
+        urlOrCitation: "https://www.britannica.com/biography/Augustin-Jean-Fresnel",
+      },
+    ],
+    environment: {
+      builder: "coastal_water",
+      lightMood: "golden_hour",
+      timeOfDay01: 0.28,
+    },
+    cast: [
+      {
+        id: "keeper",
+        costumeId: "maritime-parka",
+        bodyBuild: "regular",
+        initialPlacement: { mode: "ground", x: -0.54, z: -0.18, yawDeg: 20 },
+      },
+    ],
+    props: [
+      {
+        id: "lighthouse",
+        source: { type: "catalog", assetId: "coastal-lighthouse" },
+        placement: { mode: "ground", x: 0.74, z: -2.32, yawDeg: -16 },
+      },
+      {
+        id: "sailboat",
+        source: { type: "catalog", assetId: "wooden-sailboat" },
+        placement: { mode: "ground", x: -1.26, z: -3.18, yawDeg: 30 },
+      },
+    ],
+    beats: [
+      {
+        id: "b01",
+        speaker: "actor:keeper",
+        rawScript:
+          "In [[1822|eighteen twenty two]] stepped glass rings turned one oil flame into a [[20-mile|twenty mile]] sea beacon.",
+        ...(withWav ? { recordedAudioPath: "audio/b01.wav" } : {}),
+        actions: [
+          {
+            at: { kind: "word", beatId: "b01", wordIndex: 0 },
+            actorId: "keeper",
+            clip: "point_camera",
+          },
+          {
+            at: { kind: "word", beatId: "b01", wordIndex: 7 },
+            actorId: "keeper",
+            clip: "dramatic_turn",
+            lookAtId: "lighthouse",
+          },
+        ],
+        hudOverlays: [
+          {
+            at: { kind: "word", beatId: "b01", wordIndex: 1 },
+            durationSec: 2.4,
+            kind: "year_stamp",
+            content: "CORDOUAN · 1822",
+          },
+          {
+            at: { kind: "word", beatId: "b01", wordIndex: 9 },
+            durationSec: 2.5,
+            kind: "sketch_circle",
+            content: "20-MILE BEAM",
+            targetId: "lighthouse",
+          },
+        ],
+        propActions: [
+          {
+            at: { kind: "word", beatId: "b01", wordIndex: 3 },
+            propId: "lighthouse",
+            joint: "beacon_spin",
+            target: 3.14,
+            durationSec: 2.4,
+          },
+        ],
+        sfxCues: [
+          { at: { kind: "word", beatId: "b01", wordIndex: 3 }, sfxId: "shimmer", gainDb: -4 },
+        ],
+      },
+      {
+        id: "b02",
+        speaker: "narrator",
+        rawScript:
+          "Fresnel carved thin prism steps so every stray ray bent straight across the dawn horizon.",
+        ...(withWav ? { recordedAudioPath: "audio/b02.wav" } : {}),
+        silenceDropBeforeWordIndex: 5,
+        actions: [
+          {
+            at: { kind: "word", beatId: "b02", wordIndex: 1 },
+            actorId: "keeper",
+            clip: "hold_inspect",
+            lookAtId: "sailboat",
+          },
+        ],
+        propActions: [
+          {
+            at: { kind: "word", beatId: "b02", wordIndex: 2 },
+            propId: "sailboat",
+            joint: "sail_trim",
+            target: 0.52,
+            durationSec: 1.6,
+          },
+        ],
+        sfxCues: [
+          { at: { kind: "word", beatId: "b02", wordIndex: 5 }, sfxId: "splash", gainDb: -3 },
+        ],
+      },
+    ],
+    cameraTrack: [
+      {
+        id: "cam-01",
+        at: { kind: "sec", sec: 0 },
+        framing: { kind: "preset", shot: "establishing_wide", subjectId: "keeper" },
+      },
+      {
+        id: "cam-02",
+        at: { kind: "word", beatId: "b01", wordIndex: 5 },
+        framing: { kind: "preset", shot: "medium_two_shot", subjectId: "keeper" },
+      },
+      {
+        id: "cam-03",
+        at: { kind: "word", beatId: "b02", wordIndex: 0 },
+        framing: { kind: "preset", shot: "low_angle_close_up", subjectId: "keeper" },
+      },
+      {
+        id: "cam-04",
+        at: { kind: "word", beatId: "b02", wordIndex: 6 },
+        framing: { kind: "preset", shot: "over_shoulder", subjectId: "keeper" },
+      },
+    ],
+    music: {
+      stemPackId: "storybook-warm-01",
+      climaxAt: { kind: "word", beatId: "b02", wordIndex: 5 },
+      autoSfx: true,
+      ambientTone: "wind",
     },
   });
 
@@ -517,6 +701,14 @@ export function buildFlagshipShowcaseTemplates(options?: {
       styleBadge: "Tactical 3D Cinema",
       scriptMd: `# The Nobel Medals Hidden in Acid (1940)\n\n- **Style:** \`cinema-3d\`\n- **b01:** ${nobelScene.beats[0]!.rawScript}\n- **b02:** ${nobelScene.beats[1]!.rawScript}\n`,
       scene: nobelScene,
+    },
+    {
+      slug: "style-5-harbor-dawn",
+      titleEn: "Harbor Dawn: The Fresnel Lens",
+      titleId: "Fajar Pelabuhan: Lensa Fresnel",
+      styleBadge: "Multi-Plane Illustrated 2D",
+      scriptMd: `# Harbor Dawn: The Fresnel Lens (1822)\n\n- **Style:** \`illustrated-2d\`\n- **b01:** ${harborDawnScene.beats[0]!.rawScript}\n- **b02:** ${harborDawnScene.beats[1]!.rawScript}\n`,
+      scene: harborDawnScene,
     },
     {
       slug: "style-2-galileo-storybook",

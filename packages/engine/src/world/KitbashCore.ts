@@ -107,37 +107,43 @@ export function buildEnvironmentWorld(options: {
   switch (environment.builder) {
     case "interior_room": {
       const floorMat = pool.track(
-        stylePack.createMaterial("wood", { tintHex: 0x6b4423 }, styleParams),
+        stylePack.createMaterial("wood", { tintHex: 0x87562f }, styleParams),
       );
       const plankAltMat = pool.track(
-        stylePack.createMaterial("wood", { tintHex: 0x7c512d }, styleParams),
+        stylePack.createMaterial("wood", { tintHex: 0x9c673b }, styleParams),
       );
       const wallMat = pool.track(
-        stylePack.createMaterial("stone", undefined, styleParams),
+        stylePack.createMaterial("stone", { tintHex: 0xd9cfc1 }, styleParams),
       );
       const wainscotMat = pool.track(
-        stylePack.createMaterial("wood", { tintHex: 0x3b2a1e }, styleParams),
+        stylePack.createMaterial("wood", { tintHex: 0x4c3627 }, styleParams),
       );
       const frameMat = pool.track(
         stylePack.createMaterial("metal", { tintHex: 0x1e293b }, styleParams),
       );
+      const rugMat = pool.track(
+        stylePack.createMaterial("fabric", { tintHex: 0x8f3929 }, styleParams),
+      );
+      const rugTrimMat = pool.track(
+        stylePack.createMaterial("fabric", { tintHex: 0xd9c8b0 }, styleParams),
+      );
       const skyGlowMat = pool.track(
         stylePack.createMaterial(
           "emissive",
-          { tintHex: 0x7dd3fc, emissiveIntensity: 1.15 },
+          { tintHex: 0x93c5fd, emissiveIntensity: 1.05 },
           styleParams,
         ),
       );
       const beamMat = pool.track(
         new THREE.MeshBasicMaterial({
-          color: 0xbae6fd,
+          color: 0xe0f2fe,
           transparent: true,
-          opacity: 0.11,
+          opacity: 0.09,
           depthWrite: false,
         }),
       );
 
-      // Layered oak floor + subtle alternating plank strips
+      // Layered honey-oak floor + alternating plank strips + grounded woven studio rug
       const floor = new THREE.Mesh(pool.track(new THREE.BoxGeometry(9.2, 0.16, 8.4)), floorMat);
       floor.position.set(0, -0.08, 0.3);
       floor.receiveShadow = true;
@@ -150,6 +156,20 @@ export function buildEnvironmentWorld(options: {
         strip.receiveShadow = true;
         root.add(strip);
       }
+
+      const rugOuter = new THREE.Mesh(
+        pool.track(new THREE.CylinderGeometry(1.92, 1.92, 0.012, 32)),
+        rugTrimMat,
+      );
+      rugOuter.position.set(-0.05, 0.006, -0.45);
+      rugOuter.receiveShadow = true;
+      const rugInner = new THREE.Mesh(
+        pool.track(new THREE.CylinderGeometry(1.78, 1.78, 0.014, 32)),
+        rugMat,
+      );
+      rugInner.position.set(-0.05, 0.008, -0.45);
+      rugInner.receiveShadow = true;
+      root.add(rugOuter, rugInner);
 
       // Boolean CSG window aperture cut into the back wall using three-bvh-csg
       const wallBaseGeo = new THREE.BoxGeometry(9.2, 3.6, 0.28);
@@ -206,11 +226,36 @@ export function buildEnvironmentWorld(options: {
       root.add(mullionV, mullionH);
 
       const skyBackdrop = new THREE.Mesh(
-        pool.track(new THREE.PlaneGeometry(2.5, 1.8)),
+        pool.track(new THREE.PlaneGeometry(3.2, 2.4)),
         skyGlowMat,
       );
-      skyBackdrop.position.set(1.65, 2.02, -3.96);
+      skyBackdrop.position.set(1.65, 2.06, -4.55);
       root.add(skyBackdrop);
+
+      // Far-plane twilight rooftop & cypress silhouettes visible outside the window (`cueDepth` plane 1)
+      const distantSilMat = pool.track(
+        stylePack.createMaterial("stone", { tintHex: 0x1e293b }, styleParams),
+      );
+      const moonOrbMat = pool.track(
+        new THREE.MeshBasicMaterial({ color: 0xfef3c7, fog: false }),
+      );
+      const gable = new THREE.Mesh(
+        pool.track(new THREE.ConeGeometry(0.55, 0.72, 4)),
+        distantSilMat,
+      );
+      gable.rotation.y = Math.PI * 0.25;
+      gable.position.set(1.18, 1.56, -4.18);
+      const spire = new THREE.Mesh(
+        pool.track(new THREE.ConeGeometry(0.24, 0.95, 7)),
+        distantSilMat,
+      );
+      spire.position.set(2.12, 1.72, -4.22);
+      const windowMoon = new THREE.Mesh(
+        pool.track(new THREE.CircleGeometry(0.16, 20)),
+        moonOrbMat,
+      );
+      windowMoon.position.set(1.92, 2.42, -4.42);
+      root.add(gable, spire, windowMoon);
 
       const lightShaft = new THREE.Mesh(
         pool.track(new THREE.CylinderGeometry(0.75, 1.35, 3.8, 16, 1, true)),
@@ -708,6 +753,81 @@ export function buildEnvironmentWorld(options: {
       glassWall.position.set(0, 1.1, -4.8);
       root.add(glassWall);
       break;
+    }
+  }
+
+  // Universal 3-Layer Depth Staging (`cueDepth` + `cueLight`):
+  // 1) Far atmospheric sky sun/moon orb + soft halo disc (`fog: false`) on exterior stages
+  // 2) Outer-edge foreground framing silhouettes (`|x| >= 2.65m`, `z >= +2.55m`) that add rich parallax
+  //    without ever occluding center-stage subjects or `MathSafeZoneLinter` sightlines.
+  if (
+    environment.builder !== "interior_room" &&
+    environment.builder !== "editorial_cyclorama" &&
+    environment.builder !== "whitebox_arena"
+  ) {
+    const isWarmMood =
+      environment.lightMood === "golden_hour" ||
+      environment.lightMood === "dusk" ||
+      environment.lightMood === "ember" ||
+      environment.lightMood === "daylight";
+    const orbHex = isWarmMood ? 0xfff3c4 : 0xe0f2fe;
+    const sunX = -11 + environment.timeOfDay01 * 22;
+    const sunY =
+      environment.lightMood === "golden_hour" || environment.lightMood === "dusk" ? 7.8 : 12.6;
+
+    const orbMat = pool.track(new THREE.MeshBasicMaterial({ color: orbHex, fog: false }));
+    const haloMat = pool.track(
+      new THREE.MeshBasicMaterial({
+        color: orbHex,
+        transparent: true,
+        opacity: 0.22,
+        depthWrite: false,
+        fog: false,
+      }),
+    );
+    const orb = new THREE.Mesh(pool.track(new THREE.CircleGeometry(1.75, 28)), orbMat);
+    orb.position.set(sunX, sunY, -38);
+    const halo = new THREE.Mesh(pool.track(new THREE.CircleGeometry(4.4, 28)), haloMat);
+    halo.position.set(sunX, sunY, -38.2);
+    root.add(halo, orb);
+
+    // Far hazy horizon ridge layer (`z = -42m`) dissolving smoothly into horizon fog
+    const farRidgeMat = pool.track(
+      stylePack.createMaterial("stone", { tintHex: 0x64748b }, styleParams),
+    );
+    const farPeakGeo = pool.track(new THREE.ConeGeometry(11, 6.2, 6));
+    for (const [rx, rz, sy] of [
+      [-24, -42, 1.15],
+      [-4, -45, 0.92],
+      [19, -43, 1.28],
+    ] as const) {
+      const peak = new THREE.Mesh(farPeakGeo, farRidgeMat);
+      peak.position.set(rx, 2.2 * sy, rz);
+      peak.scale.set(1.65, sy, 0.7);
+      root.add(peak);
+    }
+  }
+
+  // Near-camera outer-corner foreground framing rocks / posts (`cueDepth` plane 3)
+  if (environment.builder !== "whitebox_arena" && environment.builder !== "editorial_cyclorama") {
+    const fgTint =
+      environment.builder === "forest_clearing" || environment.builder === "open_horizon"
+        ? 0x1e3a29
+        : environment.builder === "interior_room"
+          ? 0x2b1d14
+          : 0x1e293b;
+    const fgMat = pool.track(stylePack.createMaterial("stone", { tintHex: fgTint }, styleParams));
+    const fgRockGeo = pool.track(new THREE.DodecahedronGeometry(0.46, 1));
+    for (const [fx, fy, fz, sx, sy] of [
+      [-2.85, -0.14, 2.85, 1.35, 0.78],
+      [2.92, -0.18, 2.95, 1.45, 0.72],
+    ] as const) {
+      const fg = new THREE.Mesh(fgRockGeo, fgMat);
+      fg.position.set(fx, fy, fz);
+      fg.scale.set(sx, sy, 1.05);
+      fg.castShadow = false;
+      fg.receiveShadow = false;
+      root.add(fg);
     }
   }
 

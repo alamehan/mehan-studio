@@ -11,6 +11,7 @@ import { isStaticWebStudioMode, studioPostJson } from "../security/studioRpcClie
 
 const SHOWCASE_SLUGS = new Set([
   "starter-nobel-jar",
+  "style-5-harbor-dawn",
   "style-2-galileo-storybook",
   "style-3-archimedes-diorama",
   "style-4-rage-whitebox",

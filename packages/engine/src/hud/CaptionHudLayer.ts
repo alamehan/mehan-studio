@@ -33,6 +33,24 @@ export interface CaptionPillChunk {
   boundingBoxPx: RectPx;
 }
 
+export interface ResolvedHudOverlayItem {
+  id: string;
+  startSec: number;
+  endSec: number;
+  kind:
+    | "year_stamp"
+    | "formula_card"
+    | "metric_callout"
+    | "pointer_arrow"
+    | "sketch_circle"
+    | "highlight_box";
+  content: string;
+  /**
+   * Optional normalized `[0..1, 0..1]` 3D target screen projection (`0,0` top-left).
+   */
+  targetScreenNorm?: [number, number];
+}
+
 export function getCanvasSafeZoneSpec(
   canvasFormat: SceneDocumentV1["canvasFormat"],
 ): CanvasSafeZoneSpec {
@@ -228,26 +246,215 @@ export function computeCaptionChunks(
   return chunks;
 }
 
+function outBackPop(uRaw: number): number {
+  const u = uRaw <= 0 ? 0 : uRaw >= 1 ? 1 : uRaw;
+  const c1 = 1.70158;
+  const c3 = c1 + 1;
+  const m = u - 1;
+  return 1 + c3 * m * m * m + c1 * m * m;
+}
+
+function drawActiveHudOverlays(
+  ctx2d: CanvasRenderingContext2D,
+  overlays: readonly ResolvedHudOverlayItem[],
+  spec: CanvasSafeZoneSpec,
+  theme: CaptionThemeConfig,
+  timeSec: number,
+): void {
+  const activeList = overlays.filter((o) => timeSec >= o.startSec && timeSec <= o.endSec);
+  if (activeList.length === 0) return;
+
+  const topSafeY = spec.canvasFormat === "9:16" ? 168 : 104;
+  let stackY = topSafeY;
+
+  for (const item of activeList) {
+    const elapsed = timeSec - item.startSec;
+    const remaining = item.endSec - timeSec;
+    const popScale = elapsed < 0.24 ? outBackPop(elapsed / 0.24) : 1.0;
+    const alpha = remaining < 0.2 ? Math.max(0, remaining / 0.2) : Math.min(1, elapsed / 0.12);
+    if (alpha <= 0.01) continue;
+
+    ctx2d.save();
+    ctx2d.globalAlpha = alpha;
+
+    if (
+      (item.kind === "sketch_circle" ||
+        item.kind === "pointer_arrow" ||
+        item.kind === "highlight_box") &&
+      item.targetScreenNorm
+    ) {
+      const tx = Math.max(
+        spec.safeContentLeftPx + 90,
+        Math.min(spec.safeContentRightPx - 90, item.targetScreenNorm[0] * spec.widthPx),
+      );
+      const ty = Math.max(
+        topSafeY + 70,
+        Math.min(spec.captionAnchorY - 150, item.targetScreenNorm[1] * spec.heightPx),
+      );
+      const drawProgress = Math.min(1, elapsed / 0.34);
+
+      ctx2d.strokeStyle = theme.activeWordAccentCss;
+      ctx2d.lineWidth = 4.5;
+      ctx2d.lineCap = "round";
+      ctx2d.lineJoin = "round";
+
+      if (item.kind === "sketch_circle") {
+        // Hand-drawn organic double-pass sketch ring around target subject/prop
+        ctx2d.beginPath();
+        ctx2d.ellipse(
+          tx,
+          ty,
+          76 * popScale,
+          56 * popScale,
+          -0.12,
+          0,
+          Math.PI * 2 * drawProgress,
+        );
+        ctx2d.stroke();
+      } else if (item.kind === "highlight_box") {
+        const bw = 156 * popScale;
+        const bh = 112 * popScale;
+        ctx2d.strokeRect(tx - bw * 0.5, ty - bh * 0.5, bw, bh);
+      } else {
+        // Hand-drawn curved pointer arrow from label down toward target
+        const startX = Math.max(spec.safeContentLeftPx + 40, tx - 115);
+        const startY = Math.max(topSafeY + 28, ty - 95);
+        ctx2d.beginPath();
+        ctx2d.moveTo(startX, startY);
+        ctx2d.quadraticCurveTo(startX + 68, startY - 14, tx - 14, ty - 18);
+        ctx2d.stroke();
+        if (drawProgress > 0.7) {
+          ctx2d.beginPath();
+          ctx2d.moveTo(tx - 32, ty - 22);
+          ctx2d.lineTo(tx - 12, ty - 16);
+          ctx2d.lineTo(tx - 20, ty - 36);
+          ctx2d.stroke();
+        }
+      }
+
+      // Crisp callout tag pill above sketch ring/arrow
+      const tagFontPx = spec.canvasFormat === "16:9" ? 28 : 30;
+      ctx2d.font = `700 ${tagFontPx}px "${theme.fontFamily}", sans-serif`;
+      const tw = ctx2d.measureText(item.content).width;
+      const pw = Math.min(spec.safeZoneInnerWidthPx, Math.ceil(tw + 34));
+      const ph = tagFontPx + 20;
+      const px = Math.max(
+        spec.safeContentLeftPx,
+        Math.min(spec.safeContentRightPx - pw, Math.round(tx - pw * 0.5)),
+      );
+      const py = Math.max(topSafeY, Math.round(ty - 102));
+
+      ctx2d.fillStyle = theme.pillBgCss;
+      ctx2d.strokeStyle = theme.activeWordAccentCss;
+      ctx2d.lineWidth = 2.5;
+      ctx2d.beginPath();
+      ctx2d.roundRect(px, py, pw, ph, Math.max(6, theme.borderRadiusPx - 2));
+      ctx2d.fill();
+      ctx2d.stroke();
+
+      ctx2d.fillStyle = theme.textCss;
+      ctx2d.textBaseline = "middle";
+      ctx2d.fillText(item.content, px + 17, py + ph * 0.5);
+      ctx2d.restore();
+      continue;
+    }
+
+    // Editorial upper-left badge card (`year_stamp`, `formula_card`, `metric_callout`)
+    const isStamp = item.kind === "year_stamp";
+    const badgeFontPx = isStamp
+      ? spec.canvasFormat === "16:9"
+        ? 38
+        : 42
+      : spec.canvasFormat === "16:9"
+        ? 30
+        : 34;
+    const fontName = item.kind === "formula_card" ? "Geist Mono" : theme.fontFamily;
+    ctx2d.font = `700 ${badgeFontPx}px "${fontName}", monospace, sans-serif`;
+    const textW = ctx2d.measureText(item.content).width;
+    const cardW = Math.min(spec.safeZoneInnerWidthPx, Math.ceil(textW + 44));
+    const cardH = badgeFontPx + 26;
+    const cardX = spec.safeContentLeftPx;
+    const cardY = stackY;
+    stackY += cardH + 12;
+
+    ctx2d.translate(cardX + cardW * 0.5, cardY + cardH * 0.5);
+    ctx2d.scale(popScale, popScale);
+    ctx2d.translate(-(cardX + cardW * 0.5), -(cardY + cardH * 0.5));
+
+    ctx2d.fillStyle = theme.pillBgCss;
+    ctx2d.strokeStyle = theme.activeWordAccentCss;
+    ctx2d.lineWidth = 2.8;
+    ctx2d.beginPath();
+    ctx2d.roundRect(cardX, cardY, cardW, cardH, theme.borderRadiusPx);
+    ctx2d.fill();
+    ctx2d.stroke();
+
+    // Accent left stripe
+    ctx2d.fillStyle = theme.activeWordAccentCss;
+    ctx2d.beginPath();
+    ctx2d.roundRect(cardX + 8, cardY + 8, 5, cardH - 16, 3);
+    ctx2d.fill();
+
+    ctx2d.fillStyle = isStamp ? theme.activeWordAccentCss : theme.textCss;
+    ctx2d.textBaseline = "middle";
+    ctx2d.fillText(item.content, cardX + 24, cardY + cardH * 0.5 + 1);
+    ctx2d.restore();
+  }
+}
+
 /**
- * Draws the active kinetic caption pill at `timeSec` onto a 2D HUD canvas ONLY when the active
- * pill or highlighted word changes, returning `didRedraw = true` when the GPU texture needs upload.
+ * Draws the active kinetic caption pill + active `hudOverlays` at `timeSec` onto a 2D HUD canvas
+ * ONLY when visual HUD state changes, returning `didRedraw = true` when the GPU texture needs upload.
  */
 export function renderHudCanvasAt(options: {
   ctx2d: CanvasRenderingContext2D;
   widthPx: number;
   heightPx: number;
   chunks: readonly CaptionPillChunk[];
+  overlays?: readonly ResolvedHudOverlayItem[];
   theme: CaptionThemeConfig;
   canvasFormat: SceneDocumentV1["canvasFormat"];
   timeSec: number;
   previousStateKey?: string;
 }): { stateKey: string; didRedraw: boolean } {
-  const { ctx2d, widthPx, heightPx, chunks, theme, canvasFormat, timeSec, previousStateKey } = options;
+  const {
+    ctx2d,
+    widthPx,
+    heightPx,
+    chunks,
+    overlays = [],
+    theme,
+    canvasFormat,
+    timeSec,
+    previousStateKey,
+  } = options;
 
   const active = chunks.find(
     (c) => timeSec >= c.startSec - 0.02 && timeSec <= c.endSec + 0.08,
   );
-  if (!active) {
+  const activeOverlays = overlays.filter((o) => timeSec >= o.startSec && timeSec <= o.endSec);
+  const overlayStatePart =
+    activeOverlays.length === 0
+      ? "ov:none"
+      : activeOverlays
+          .map((o) => {
+            // Quantize pop-in/fade window to 60fps steps; steady mid-hold shares a single cached frame key!
+            const el = timeSec - o.startSec;
+            const rem = o.endSec - timeSec;
+            const phase =
+              el < 0.36
+                ? `in${Math.round(el * 60)}`
+                : rem < 0.22
+                  ? `out${Math.round(rem * 60)}`
+                  : "hold";
+            const normKey = o.targetScreenNorm
+              ? `${Math.round(o.targetScreenNorm[0] * 100)},${Math.round(o.targetScreenNorm[1] * 100)}`
+              : "-";
+            return `${o.id}@${phase}@${normKey}`;
+          })
+          .join("|");
+
+  if (!active && activeOverlays.length === 0) {
     const emptyKey = `empty:${theme.fontFamily}:${widthPx}x${heightPx}`;
     if (previousStateKey === emptyKey) {
       return { stateKey: emptyKey, didRedraw: false };
@@ -256,15 +463,25 @@ export function renderHudCanvasAt(options: {
     return { stateKey: emptyKey, didRedraw: true };
   }
 
-  const activeWord =
-    active.words.find((w) => timeSec >= w.startSec && timeSec <= w.endSec) ??
-    active.words[active.words.length - 1];
-  const stateKey = `${active.boundingBoxPx.id}:${activeWord?.index ?? -1}:${theme.fontFamily}:${theme.pillBgCss}:${theme.activeWordAccentCss}:${widthPx}x${heightPx}`;
+  const activeWord = active
+    ? (active.words.find((w) => timeSec >= w.startSec && timeSec <= w.endSec) ??
+      active.words[active.words.length - 1])
+    : undefined;
+  const stateKey = `${active?.boundingBoxPx.id ?? "no-cap"}:${activeWord?.index ?? -1}:${overlayStatePart}:${theme.fontFamily}:${theme.pillBgCss}:${theme.activeWordAccentCss}:${widthPx}x${heightPx}`;
   if (previousStateKey === stateKey) {
     return { stateKey, didRedraw: false };
   }
 
   ctx2d.clearRect(0, 0, widthPx, heightPx);
+  const spec = getCanvasSafeZoneSpec(canvasFormat);
+
+  if (activeOverlays.length > 0) {
+    drawActiveHudOverlays(ctx2d, activeOverlays, spec, theme, timeSec);
+  }
+
+  if (!active) {
+    return { stateKey, didRedraw: true };
+  }
 
   const fontSizePx = canvasFormat === "16:9" ? 46 : 52;
   const lineHeightPx = Math.round(fontSizePx * 1.24);

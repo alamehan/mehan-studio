@@ -26,13 +26,14 @@ describe("@mehan-studio/styles — Pluggable 1..N Registry & Semantic Material C
     expect(registeredIds).toEqual(diskDirs);
     expect(registeredIds).toEqual([
       "cinema-3d",
+      "illustrated-2d",
       "ink-storybook",
       "pixel-diorama",
       "whitebox-lab",
     ]);
   });
 
-  it("constructs and disposes all 9 semantic material roles and lighting rigs cleanly across every launch pack, plus custom #5 pack registration", () => {
+  it("constructs and disposes all 9 semantic material roles and lighting rigs cleanly across every launch pack, plus custom #6 pack registration", () => {
     const registry = new StylePackRegistry();
     for (const pack of BUILTIN_STYLE_PACKS) {
       const rig = pack.buildLighting("tense_lab", 0.4, "draft");
@@ -46,8 +47,8 @@ describe("@mehan-studio/styles — Pluggable 1..N Registry & Semantic Material C
       rig.dispose();
     }
 
-    // Verify 1..N pluggability by registering a drop-in 5th StylePack with zero core edits
-    const customPack5 = defineStylePack({
+    // Verify 1..N pluggability by registering a drop-in 6th StylePack with zero core edits
+    const customPack6 = defineStylePack({
       ...whiteboxLabStylePack,
       manifest: {
         ...whiteboxLabStylePack.manifest,
@@ -56,8 +57,8 @@ describe("@mehan-studio/styles — Pluggable 1..N Registry & Semantic Material C
         titleId: "Cetak Biru CAD",
       },
     });
-    registry.register(customPack5);
+    registry.register(customPack6);
     expect(registry.has("blueprint-cad")).toBe(true);
-    expect(registry.listIds()).toHaveLength(5);
+    expect(registry.listIds()).toHaveLength(6);
   });
 });

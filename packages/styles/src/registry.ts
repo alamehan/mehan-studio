@@ -1,12 +1,14 @@
 import type { StylePackManifest } from "@mehan-studio/schema";
 import type { StylePackDefinition } from "./defineStylePack.js";
 import { cinema3dStylePack } from "./packs/cinema-3d/index.js";
+import { illustrated2dStylePack } from "./packs/illustrated-2d/index.js";
 import { inkStorybookStylePack } from "./packs/ink-storybook/index.js";
 import { pixelDioramaStylePack } from "./packs/pixel-diorama/index.js";
 import { whiteboxLabStylePack } from "./packs/whitebox-lab/index.js";
 
 export const BUILTIN_STYLE_PACKS: readonly StylePackDefinition[] = [
   cinema3dStylePack,
+  illustrated2dStylePack,
   inkStorybookStylePack,
   pixelDioramaStylePack,
   whiteboxLabStylePack,

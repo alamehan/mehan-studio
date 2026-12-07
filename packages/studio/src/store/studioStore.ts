@@ -184,7 +184,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
   isExportingMp4: false,
   exportProgressPct: 0,
 
-  quality: "draft",
+  quality: "ultra",
   safeZoneVisible: false,
   annotationMode: false,
   selectedEntityId: null,

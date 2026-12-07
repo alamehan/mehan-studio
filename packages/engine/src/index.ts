@@ -5,6 +5,7 @@ export {
   type StageMemoryStats,
   StageRuntime,
 } from "./core/StageRuntime.js";
+export { StageAtmosphereFx } from "./fx/StageAtmosphereFx.js";
 export {
   type CanvasSafeZoneSpec,
   type CaptionLayoutOptions,
@@ -13,9 +14,23 @@ export {
   estimateTextWidthPx,
   getCanvasSafeZoneSpec,
   type RectPx,
+  type ResolvedHudOverlayItem,
   rectsIntersectPx,
   renderHudCanvasAt,
 } from "./hud/CaptionHudLayer.js";
+export {
+  clamp01,
+  type DirectorEaseName,
+  easeDirector,
+  evaluateAction3Phase,
+  evaluateBlink01,
+  evaluateVisemeShape,
+  type KeyframeStop,
+  keyDirector,
+  settleDirector,
+  squashStretchScale,
+  type VisemeMouthShape,
+} from "./math/AnimationDirectorKinematics.js";
 export {
   deterministicWave,
   DisposablePool,
@@ -36,7 +51,7 @@ export {
   type MountedCustomProp,
 } from "./sandbox/CustomHost.js";
 export { type LoadedTakeTrack, TakePlayer } from "./takes/TakePlayer.js";
-export { evaluateClayDropAt } from "./transitions/ClayDrop.js";
+export { type ClayDropSample, evaluateClayDropAt } from "./transitions/ClayDrop.js";
 export {
   type ArticulatedGlbInstance,
   type ArticulatedJointSpec,

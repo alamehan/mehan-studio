@@ -1,0 +1,255 @@
+{
+  "schemaVersion": 1,
+  "episodeSlug": "style-5-harbor-dawn",
+  "totalDurationSec": 12.1015,
+  "beats": [
+    {
+      "beatId": "b01",
+      "speaker": "actor:keeper",
+      "startSec": 0,
+      "endSec": 6.0412,
+      "words": [
+        {
+          "index": 0,
+          "display": "In",
+          "spoken": "In",
+          "spokenWordCount": 1,
+          "startSec": 0.03,
+          "endSec": 0.27
+        },
+        {
+          "index": 1,
+          "display": "1822",
+          "spoken": "eighteen twenty two",
+          "spokenWordCount": 3,
+          "startSec": 0.34,
+          "endSec": 1.18
+        },
+        {
+          "index": 2,
+          "display": "stepped",
+          "spoken": "stepped",
+          "spokenWordCount": 1,
+          "startSec": 1.7,
+          "endSec": 1.89
+        },
+        {
+          "index": 3,
+          "display": "glass",
+          "spoken": "glass",
+          "spokenWordCount": 1,
+          "startSec": 2.08,
+          "endSec": 2.43
+        },
+        {
+          "index": 4,
+          "display": "rings",
+          "spoken": "rings",
+          "spokenWordCount": 1,
+          "startSec": 2.51,
+          "endSec": 2.86
+        },
+        {
+          "index": 5,
+          "display": "turned",
+          "spoken": "turned",
+          "spokenWordCount": 1,
+          "startSec": 2.98,
+          "endSec": 3.3173
+        },
+        {
+          "index": 6,
+          "display": "one",
+          "spoken": "one",
+          "spokenWordCount": 1,
+          "startSec": 3.3253,
+          "endSec": 3.5958
+        },
+        {
+          "index": 7,
+          "display": "oil",
+          "spoken": "oil",
+          "spokenWordCount": 1,
+          "startSec": 3.6038,
+          "endSec": 3.74
+        },
+        {
+          "index": 8,
+          "display": "flame",
+          "spoken": "flame",
+          "spokenWordCount": 1,
+          "startSec": 3.91,
+          "endSec": 4.35
+        },
+        {
+          "index": 9,
+          "display": "into",
+          "spoken": "into",
+          "spokenWordCount": 1,
+          "startSec": 4.43,
+          "endSec": 4.54
+        },
+        {
+          "index": 10,
+          "display": "a",
+          "spoken": "a",
+          "spokenWordCount": 1,
+          "startSec": 4.62,
+          "endSec": 4.66
+        },
+        {
+          "index": 11,
+          "display": "20-mile",
+          "spoken": "twenty mile",
+          "spokenWordCount": 2,
+          "startSec": 4.73,
+          "endSec": 5.3147
+        },
+        {
+          "index": 12,
+          "display": "sea",
+          "spoken": "sea",
+          "spokenWordCount": 1,
+          "startSec": 5.3227,
+          "endSec": 5.56
+        },
+        {
+          "index": 13,
+          "display": "beacon.",
+          "spoken": "beacon",
+          "spokenWordCount": 1,
+          "startSec": 5.62,
+          "endSec": 5.71
+        }
+      ]
+    },
+    {
+      "beatId": "b02",
+      "speaker": "narrator",
+      "startSec": 6.2412,
+      "endSec": 11.8515,
+      "words": [
+        {
+          "index": 0,
+          "display": "Fresnel",
+          "spoken": "Fresnel",
+          "spokenWordCount": 1,
+          "startSec": 6.3112,
+          "endSec": 6.7012
+        },
+        {
+          "index": 1,
+          "display": "carved",
+          "spoken": "carved",
+          "spokenWordCount": 1,
+          "startSec": 6.7812,
+          "endSec": 6.9812
+        },
+        {
+          "index": 2,
+          "display": "thin",
+          "spoken": "thin",
+          "spokenWordCount": 1,
+          "startSec": 7.1612,
+          "endSec": 7.2768
+        },
+        {
+          "index": 3,
+          "display": "prism",
+          "spoken": "prism",
+          "spokenWordCount": 1,
+          "startSec": 7.2848,
+          "endSec": 7.5573
+        },
+        {
+          "index": 4,
+          "display": "steps",
+          "spoken": "steps",
+          "spokenWordCount": 1,
+          "startSec": 7.5653,
+          "endSec": 7.9012
+        },
+        {
+          "index": 5,
+          "display": "so",
+          "spoken": "so",
+          "spokenWordCount": 1,
+          "startSec": 8.0012,
+          "endSec": 8.1012
+        },
+        {
+          "index": 6,
+          "display": "every",
+          "spoken": "every",
+          "spokenWordCount": 1,
+          "startSec": 8.4412,
+          "endSec": 8.6912
+        },
+        {
+          "index": 7,
+          "display": "stray",
+          "spoken": "stray",
+          "spokenWordCount": 1,
+          "startSec": 8.7612,
+          "endSec": 9.1012
+        },
+        {
+          "index": 8,
+          "display": "ray",
+          "spoken": "ray",
+          "spokenWordCount": 1,
+          "startSec": 9.1612,
+          "endSec": 9.3196
+        },
+        {
+          "index": 9,
+          "display": "bent",
+          "spoken": "bent",
+          "spokenWordCount": 1,
+          "startSec": 9.3276,
+          "endSec": 9.5413
+        },
+        {
+          "index": 10,
+          "display": "straight",
+          "spoken": "straight",
+          "spokenWordCount": 1,
+          "startSec": 9.5493,
+          "endSec": 9.8812
+        },
+        {
+          "index": 11,
+          "display": "across",
+          "spoken": "across",
+          "spokenWordCount": 1,
+          "startSec": 10.1312,
+          "endSec": 10.4512
+        },
+        {
+          "index": 12,
+          "display": "the",
+          "spoken": "the",
+          "spokenWordCount": 1,
+          "startSec": 10.5512,
+          "endSec": 10.7412
+        },
+        {
+          "index": 13,
+          "display": "dawn",
+          "spoken": "dawn",
+          "spokenWordCount": 1,
+          "startSec": 10.8012,
+          "endSec": 11.0066
+        },
+        {
+          "index": 14,
+          "display": "horizon.",
+          "spoken": "horizon",
+          "spokenWordCount": 1,
+          "startSec": 11.0146,
+          "endSec": 11.6512
+        }
+      ]
+    }
+  ]
+}

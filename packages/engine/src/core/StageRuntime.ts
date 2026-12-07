@@ -15,10 +15,12 @@ import {
 } from "@mehan-studio/styles";
 import * as THREE from "three";
 import { evaluateCameraAt } from "../camera/CameraSolver.js";
+import { StageAtmosphereFx } from "../fx/StageAtmosphereFx.js";
 import {
   type CaptionPillChunk,
   computeCaptionChunks,
   getCanvasSafeZoneSpec,
+  type ResolvedHudOverlayItem,
   renderHudCanvasAt,
 } from "../hud/CaptionHudLayer.js";
 import { DisposablePool } from "../math/DeterministicRng.js";
@@ -148,6 +150,10 @@ export class StageRuntime {
   private activeLayout: SolvedSceneLayout | null = null;
   private activeWallBoxes: THREE.Box3[] = [];
   private activeCaptionChunks: CaptionPillChunk[] = [];
+  private activeHudOverlays: Array<
+    Omit<ResolvedHudOverlayItem, "targetScreenNorm"> & { targetId?: string }
+  > = [];
+  private atmosphereFx: StageAtmosphereFx | null = null;
   private lightingRig: LightingRigResult | null = null;
 
   private readonly actors = new Map<string, MehanRig>();
@@ -171,7 +177,7 @@ export class StageRuntime {
 
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
-      antialias: false,
+      antialias: true,
       alpha: false,
       powerPreference: "high-performance",
       preserveDrawingBuffer: true,
@@ -187,7 +193,7 @@ export class StageRuntime {
     this.renderer.autoClear = false;
 
     this.studioEnvTarget = createProceduralStudioEnvTarget(this.renderer);
-    this.camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 140);
+    this.camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 140);
     this.scene3d.add(this.takePlayer.root);
 
     this.hudCanvas = document.createElement("canvas");
@@ -337,7 +343,11 @@ export class StageRuntime {
         (solved.rotationDeg[1] * Math.PI) / 180,
         (solved.rotationDeg[2] * Math.PI) / 180,
       );
-      rig.root.scale.setScalar(solved.scale * clay.scaleMultiplier);
+      rig.root.scale.set(
+        solved.scale * clay.scaleXZ,
+        solved.scale * clay.scaleY,
+        solved.scale * clay.scaleXZ,
+      );
 
       // Find latest action triggered at or before currentTimeSec
       let activeClip = "idle";
@@ -372,6 +382,7 @@ export class StageRuntime {
         clipLocalSec,
         isSpeakingThisActor,
         speechRms01: isSpeakingThisActor ? rms01 : 0,
+        activeWordText: isSpeakingThisActor ? activeWord?.display : undefined,
         lookAtWorldPos,
       });
     }
@@ -399,7 +410,11 @@ export class StageRuntime {
           const handWorld = holderRig.getHandWorldTransform(propSpec.placement.hand);
           targetGroup.position.copy(handWorld.position);
           targetGroup.quaternion.copy(handWorld.quaternion);
-          targetGroup.scale.setScalar(solved.scale * clay.scaleMultiplier);
+          targetGroup.scale.set(
+            solved.scale * clay.scaleXZ,
+            solved.scale * clay.scaleY,
+            solved.scale * clay.scaleXZ,
+          );
         }
       } else {
         targetGroup.position.set(
@@ -412,7 +427,11 @@ export class StageRuntime {
           (solved.rotationDeg[1] * Math.PI) / 180,
           (solved.rotationDeg[2] * Math.PI) / 180,
         );
-        targetGroup.scale.setScalar(solved.scale * clay.scaleMultiplier);
+        targetGroup.scale.set(
+          solved.scale * clay.scaleXZ,
+          solved.scale * clay.scaleY,
+          solved.scale * clay.scaleXZ,
+        );
       }
 
       // Stateless deterministic articulated joint (`s3d_joint`) actuation via `beat.propActions`
@@ -494,8 +513,9 @@ export class StageRuntime {
       }
     }
 
-    // 5. Evaluate O(1) MSTK binary simulation tracks
+    // 5. Evaluate O(1) MSTK binary simulation tracks & stateless atmosphere VFX (`cueEffects`)
     const dynamicPositions = this.takePlayer.evaluateAt(this.currentTimeSec);
+    this.atmosphereFx?.evaluateAt(this.currentTimeSec);
 
     // 6. Solve deterministic camera pose & frustum
     const camPose = evaluateCameraAt({
@@ -512,12 +532,33 @@ export class StageRuntime {
     this.camera.lookAt(camPose.target);
     this.camera.updateMatrixWorld(true);
 
-    // 7. Render 2D kinetic captions onto HUD canvas ONLY when active pill/word changes
+    // 7. Project any targeted `hudOverlays` into normalized 2D screen coordinates & draw HUD canvas
+    const projVec = new THREE.Vector3();
+    const resolvedOverlays: ResolvedHudOverlayItem[] = this.activeHudOverlays.map((ov) => {
+      if (!ov.targetId || !this.activeLayout) return ov;
+      const targetEnt = this.activeLayout.entities.get(ov.targetId);
+      if (!targetEnt) return ov;
+      projVec
+        .set(
+          targetEnt.position[0],
+          targetEnt.position[1] + targetEnt.dimensions[1] * 0.55,
+          targetEnt.position[2],
+        )
+        .project(this.camera);
+      const normX = (projVec.x + 1) * 0.5;
+      const normY = (1 - projVec.y) * 0.5;
+      return {
+        ...ov,
+        targetScreenNorm: [normX, normY],
+      };
+    });
+
     const hudUpdate = renderHudCanvasAt({
       ctx2d: this.hudCtx2d,
       widthPx: this.hudCanvas.width,
       heightPx: this.hudCanvas.height,
       chunks: this.activeCaptionChunks,
+      overlays: resolvedOverlays,
       theme: stylePack.captionTheme,
       canvasFormat: scene.canvasFormat,
       timeSec: this.currentTimeSec,
@@ -567,6 +608,8 @@ export class StageRuntime {
     this.customProps.length = 0;
     this.customPropCutaways.clear();
     this.customBeats.length = 0;
+    this.activeHudOverlays = [];
+    this.atmosphereFx = null;
     this.scenePool.disposeAll();
     this.renderer.renderLists.dispose();
   }
@@ -578,17 +621,20 @@ export class StageRuntime {
     const { scene, wordMap, customProps, customBeats, bakedTracks } = this.activeLoad;
     const stylePack = this.registry.get(scene.styleId);
 
-    // 1. Lighting & Atmosphere
+    // 1. Lighting & Atmosphere (`backgroundTexture` 4-stop sky gradient when provided!)
     this.lightingRig = stylePack.buildLighting(
       scene.environment.lightMood,
       scene.environment.timeOfDay01,
       this.quality,
       scene.styleParams,
     );
-    this.scene3d.background = this.lightingRig.backgroundColor;
+    this.scene3d.background =
+      this.lightingRig.backgroundTexture ?? this.lightingRig.backgroundColor;
     this.scene3d.fog = this.lightingRig.fog;
     this.scene3d.environment =
-      scene.styleId === "ink-storybook" ? null : this.studioEnvTarget.texture;
+      scene.styleId === "ink-storybook" || scene.styleId === "illustrated-2d"
+        ? null
+        : this.studioEnvTarget.texture;
     this.scene3d.add(this.lightingRig.root);
 
     // 2. Environment World
@@ -705,7 +751,7 @@ export class StageRuntime {
       this.scene3d.add(root);
     }
 
-    // 7. Build MSTK Simulation Tracks
+    // 7. Build MSTK Simulation Tracks & Stateless Atmosphere VFX (`140` living motes + landing dust)
     if (scene.bakedTracks.length > 0 && bakedTracks) {
       this.takePlayer.buildTracks({
         trackRefs: scene.bakedTracks,
@@ -717,7 +763,14 @@ export class StageRuntime {
       });
     }
 
-    // 8. Precompute language-aware caption chunks using real 2D canvas font metrics
+    this.atmosphereFx = new StageAtmosphereFx({
+      scene,
+      layout: this.activeLayout,
+      pool: this.scenePool,
+    });
+    this.scene3d.add(this.atmosphereFx.root);
+
+    // 8. Precompute language-aware caption chunks & resolved `hudOverlays` using real 2D canvas font metrics
     const fontSizePx = scene.canvasFormat === "16:9" ? 46 : 52;
     this.hudCtx2d.font = `700 ${fontSizePx}px "${stylePack.captionTheme.fontFamily}", sans-serif`;
     this.lastHudStateKey = "";
@@ -727,6 +780,22 @@ export class StageRuntime {
       fontSizePx,
       measureTextPx: (str) => this.hudCtx2d.measureText(str).width,
     });
+
+    this.activeHudOverlays = [];
+    for (const beat of scene.beats) {
+      for (let hIdx = 0; hIdx < beat.hudOverlays.length; hIdx += 1) {
+        const ov = beat.hudOverlays[hIdx]!;
+        const startSec = resolveTimeAnchor(ov.at, wordMap).sec;
+        this.activeHudOverlays.push({
+          id: `${beat.id}-hud-${hIdx}`,
+          startSec,
+          endSec: startSec + ov.durationSec,
+          kind: ov.kind,
+          content: ov.content,
+          ...(ov.targetId ? { targetId: ov.targetId } : {}),
+        });
+      }
+    }
   }
 
   dispose(): void {

@@ -217,7 +217,13 @@ test("Phase 2 Gate: Out-of-order renderAt(t) pixel SHA-256 determinism, 4 StyleP
     const shotsDir = path.join(repoRoot, ".ops", "phase2-style-shots");
     mkdirSync(shotsDir, { recursive: true });
 
-    const styleIds = ["cinema-3d", "ink-storybook", "pixel-diorama", "whitebox-lab"] as const;
+    const styleIds = [
+      "cinema-3d",
+      "illustrated-2d",
+      "ink-storybook",
+      "pixel-diorama",
+      "whitebox-lab",
+    ] as const;
     const styleHashesAt450 = new Set<string>();
 
     for (const styleId of styleIds) {
@@ -270,16 +276,22 @@ test("Phase 2 Gate: Out-of-order renderAt(t) pixel SHA-256 determinism, 4 StyleP
       styleHashesAt450.add(pngSha256);
     }
 
-    // All 4 launch StylePacks must produce visually distinct frames
-    expect(styleHashesAt450.size).toBe(4);
+    // All 5 launch StylePacks must produce visually distinct frames
+    expect(styleHashesAt450.size).toBe(5);
 
-    // Hot style swap memory leak check (8 full swaps across styles -> flat geometry count -> 0 after dispose)
+    // Hot style swap memory leak check (10 full swaps across styles -> flat geometry count -> 0 after dispose)
     const memReport = await page.evaluate(() => {
       const stage = (window as unknown as { __stage: any }).__stage;
       stage.setStyle("cinema-3d");
       const baseline = stage.getMemoryStats();
 
-      const cycle = ["ink-storybook", "pixel-diorama", "whitebox-lab", "cinema-3d"];
+      const cycle = [
+        "illustrated-2d",
+        "ink-storybook",
+        "pixel-diorama",
+        "whitebox-lab",
+        "cinema-3d",
+      ];
       for (let round = 0; round < 2; round += 1) {
         for (const s of cycle) {
           stage.setStyle(s);

@@ -2,18 +2,21 @@ import * as THREE from "three";
 import {
   defineStylePack,
   oklchToThreeColor,
-  resolveMoodPalette,
   type StyleMaterialOptions,
 } from "../../defineStylePack.js";
+import {
+  getProceduralSurfaceMaps,
+  getSkyBackdropTexture,
+} from "../../textures/ProceduralSurfaceMaps.js";
 
 function createSteppedInkGradientTexture(): THREE.DataTexture {
-  // 5-step luminous editorial gouache cel ramp (never muddy dark!)
+  // 5-step luminous editorial gouache cel ramp (warm sunlit parchment to velvety sepia shadow)
   const data = new Uint8Array([
-    108, 96, 94, 255,
-    158, 146, 138, 255,
-    206, 196, 184, 255,
-    238, 230, 216, 255,
-    255, 251, 242, 255,
+    114, 100, 96, 255,
+    164, 150, 140, 255,
+    210, 200, 186, 255,
+    240, 232, 218, 255,
+    255, 251, 243, 255,
   ]);
   const tex = new THREE.DataTexture(data, 5, 1, THREE.RGBAFormat);
   tex.minFilter = THREE.NearestFilter;
@@ -29,8 +32,10 @@ export const inkStorybookStylePack = defineStylePack({
     id: "ink-storybook",
     titleEn: "Ink & Painted Storybook",
     titleId: "Buku Cerita Tinta & Lukis",
-    taglineEn: "Stepped gouache shading, dynamic Sobel ink outlines, warm parchment haze & Fraunces captions.",
-    taglineId: "Shading cat gouache bertingkat, garis tinta dinamis, kabut kertas hangat & teks Fraunces.",
+    taglineEn:
+      "Hand-painted gouache surface blotches, dynamic Sobel ink lines, warm vellum sky & Fraunces captions.",
+    taglineId:
+      "Sapuan cat gouache berlapis, garis tinta dinamis, langit kertas hangat & teks Fraunces.",
     captionFontFamily: "Fraunces",
     params: [
       {
@@ -45,35 +50,39 @@ export const inkStorybookStylePack = defineStylePack({
     ],
   },
   buildLighting(mood, timeOfDay01, quality) {
-    // Editorial Storybook palette: always warm sunlit vellum / parchment atmosphere (Mr Omi / Ricks Clips)
-    const parchmentBase =
-      mood === "practical_night" || mood === "dusk"
-        ? new THREE.Color(0xd9ccb8)
-        : mood === "tense_lab"
-          ? new THREE.Color(0xe6dbc8)
-          : new THREE.Color(0xf5ecdc);
+    const sky = getSkyBackdropTexture(mood, timeOfDay01, "storybook");
     const root = new THREE.Group();
     root.name = "lighting-ink-storybook";
 
-    const hemi = new THREE.HemisphereLight(new THREE.Color(0xfffaf0), new THREE.Color(0x8c7662), 1.45);
+    const hemi = new THREE.HemisphereLight(new THREE.Color(0xfffaf0), new THREE.Color(0x967e67), 1.52);
     root.add(hemi);
 
-    const sun = new THREE.DirectionalLight(new THREE.Color(0xfff4dc), 2.35);
+    const sun = new THREE.DirectionalLight(new THREE.Color(0xfff4dc), 2.45);
     sun.position.set(5.5 + (timeOfDay01 - 0.35) * 4, 8.2, 5.8);
     sun.castShadow = true;
-    const mapDim = quality === "ultra" ? 1536 : 1024;
+    const mapDim = quality === "ultra" ? 2048 : 1024;
     sun.shadow.mapSize.set(mapDim, mapDim);
-    sun.shadow.bias = -0.0005;
+    sun.shadow.camera.left = -8.5;
+    sun.shadow.camera.right = 8.5;
+    sun.shadow.camera.top = 8.5;
+    sun.shadow.camera.bottom = -8.5;
+    sun.shadow.bias = -0.0004;
+    sun.shadow.radius = 4.0;
     root.add(sun);
 
-    const warmFill = new THREE.DirectionalLight(new THREE.Color(0xfde6c4), 0.9);
-    warmFill.position.set(-4.5, 3.6, 4.2);
+    const warmFill = new THREE.DirectionalLight(new THREE.Color(0xfde6c4), 1.05);
+    warmFill.position.set(-4.5, 3.8, 4.4);
     root.add(warmFill);
+
+    const rim = new THREE.DirectionalLight(new THREE.Color(0xffedd5), 1.35);
+    rim.position.set(-5.0, 4.6, -5.2);
+    root.add(rim);
 
     return {
       root,
-      backgroundColor: parchmentBase,
-      fog: new THREE.FogExp2(parchmentBase.getHex(), 0.012),
+      backgroundColor: sky.horizonColor,
+      backgroundTexture: sky.texture,
+      fog: new THREE.FogExp2(sky.horizonColor.getHex(), 0.011),
       dispose: () => {
         if (sun.shadow.map) {
           sun.shadow.map.dispose();
@@ -81,12 +90,14 @@ export const inkStorybookStylePack = defineStylePack({
         }
         sun.dispose();
         warmFill.dispose();
+        rim.dispose();
         hemi.dispose();
       },
     };
   },
   createMaterial(role, options: StyleMaterialOptions = {}) {
     const tint = options.tintHex !== undefined ? new THREE.Color(options.tintHex) : null;
+    const surf = getProceduralSurfaceMaps(role, "illustrated");
 
     if (role === "glass") {
       return new THREE.MeshToonMaterial({
@@ -101,7 +112,7 @@ export const inkStorybookStylePack = defineStylePack({
       return new THREE.MeshToonMaterial({
         color: c,
         emissive: c,
-        emissiveIntensity: options.emissiveIntensity ?? (role === "emissive" ? 1.1 : 0.32),
+        emissiveIntensity: options.emissiveIntensity ?? (role === "emissive" ? 1.15 : 0.34),
         gradientMap: SHARED_INK_RAMP,
         transparent: role === "liquid",
         opacity: role === "liquid" ? (options.opacity ?? 0.88) : 1.0,
@@ -109,16 +120,19 @@ export const inkStorybookStylePack = defineStylePack({
     }
 
     const basePalette: Record<Exclude<typeof role, "glass" | "emissive" | "liquid">, THREE.Color> = {
-      metal: oklchToThreeColor(0.72, 0.05, 232),
-      wood: oklchToThreeColor(0.62, 0.11, 64),
-      fabric: oklchToThreeColor(0.62, 0.12, 34),
-      stone: oklchToThreeColor(0.84, 0.04, 82),
+      metal: oklchToThreeColor(0.74, 0.05, 232),
+      wood: oklchToThreeColor(0.64, 0.11, 64),
+      fabric: oklchToThreeColor(0.64, 0.12, 34),
+      stone: oklchToThreeColor(0.85, 0.04, 82),
       paper: oklchToThreeColor(0.96, 0.03, 88),
-      skin: oklchToThreeColor(0.84, 0.09, 58),
+      skin: oklchToThreeColor(0.85, 0.09, 58),
     };
 
     return new THREE.MeshToonMaterial({
       color: tint ?? basePalette[role],
+      map: surf.albedoMap,
+      bumpMap: surf.bumpMap,
+      bumpScale: surf.bumpScale * 0.75,
       gradientMap: SHARED_INK_RAMP,
     });
   },

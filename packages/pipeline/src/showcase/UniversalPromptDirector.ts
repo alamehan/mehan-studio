@@ -589,9 +589,11 @@ export function buildUniversalSceneFromPrompt(
       ? "pixel-diorama"
       : /\b(whitebox|telemetry|clean|cad|minimal)\b/.test(low)
         ? "whitebox-lab"
-        : /\b(ink|storybook|sketch|2d|illustrat|paper|watercolor|lukis|buku cerita)\b/.test(low)
-          ? "ink-storybook"
-          : options.baseScene?.styleId ?? "cinema-3d");
+        : /\b(2d|illustrated|cutout|flat|multi-plane|ilustrasi)\b/.test(low)
+          ? "illustrated-2d"
+          : /\b(ink|storybook|sketch|paper|watercolor|gouache|lukis|buku cerita)\b/.test(low)
+            ? "ink-storybook"
+            : options.baseScene?.styleId ?? "cinema-3d");
 
   const lang = detectLanguage(cleanPrompt);
   const world = classifyWorldAndMood(cleanPrompt, styleId);

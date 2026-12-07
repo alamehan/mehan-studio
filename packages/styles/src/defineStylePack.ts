@@ -19,12 +19,18 @@ export interface StyleMaterialOptions {
 export interface LightingRigResult {
   root: THREE.Group;
   backgroundColor: THREE.Color;
+  backgroundTexture?: THREE.Texture;
   fog: THREE.Fog | THREE.FogExp2 | null;
   dispose(): void;
 }
 
 export interface PostPassConfig {
-  kind: "cinema-dof-grain" | "ink-outline-paint" | "pixel-quantize" | "whitebox-crisp";
+  kind:
+    | "cinema-dof-grain"
+    | "ink-outline-paint"
+    | "pixel-quantize"
+    | "whitebox-crisp"
+    | "illustrated-2d-paper";
   intensity: number;
   pixelSize: number;
   outlineStrength: number;
@@ -115,30 +121,30 @@ export function resolveMoodPalette(mood: LightMood): {
       };
     case "dusk":
       return {
-        bg: oklchToThreeColor(0.34, 0.08, 282),
-        key: oklchToThreeColor(0.9, 0.13, 42),
-        fill: oklchToThreeColor(0.66, 0.09, 272),
-        rim: oklchToThreeColor(0.92, 0.15, 325),
-        keyIntensity: 2.8,
-        fogDensity: 0.016,
+        bg: oklchToThreeColor(0.46, 0.09, 286),
+        key: oklchToThreeColor(0.93, 0.14, 52),
+        fill: oklchToThreeColor(0.74, 0.08, 268),
+        rim: oklchToThreeColor(0.95, 0.15, 330),
+        keyIntensity: 3.15,
+        fogDensity: 0.014,
       };
     case "tense_lab":
       return {
-        bg: oklchToThreeColor(0.36, 0.05, 236),
-        key: oklchToThreeColor(0.96, 0.07, 78),
-        fill: oklchToThreeColor(0.74, 0.07, 232),
-        rim: oklchToThreeColor(0.94, 0.14, 205),
-        keyIntensity: 3.25,
-        fogDensity: 0.011,
+        bg: oklchToThreeColor(0.46, 0.06, 232),
+        key: oklchToThreeColor(0.97, 0.1, 74),
+        fill: oklchToThreeColor(0.79, 0.07, 230),
+        rim: oklchToThreeColor(0.96, 0.14, 205),
+        keyIntensity: 3.45,
+        fogDensity: 0.009,
       };
     case "practical_night":
       return {
-        bg: oklchToThreeColor(0.28, 0.05, 252),
-        key: oklchToThreeColor(0.92, 0.13, 68),
-        fill: oklchToThreeColor(0.58, 0.07, 250),
-        rim: oklchToThreeColor(0.88, 0.12, 225),
-        keyIntensity: 2.85,
-        fogDensity: 0.018,
+        bg: oklchToThreeColor(0.38, 0.065, 248),
+        key: oklchToThreeColor(0.94, 0.13, 68),
+        fill: oklchToThreeColor(0.68, 0.07, 246),
+        rim: oklchToThreeColor(0.92, 0.12, 220),
+        keyIntensity: 3.1,
+        fogDensity: 0.015,
       };
     case "foggy_blue":
       return {

@@ -141,8 +141,45 @@
           "lookAtId": "jar"
         }
       ],
-      "hudOverlays": [],
-      "propActions": [],
+      "hudOverlays": [
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b01",
+            "wordIndex": 1,
+            "offsetSec": 0
+          },
+          "durationSec": 2.2,
+          "kind": "year_stamp",
+          "content": "COPENHAGEN · 1940"
+        },
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b01",
+            "wordIndex": 8,
+            "offsetSec": 0
+          },
+          "durationSec": 2.6,
+          "kind": "sketch_circle",
+          "content": "HCl + HNO3",
+          "targetId": "jar"
+        }
+      ],
+      "propActions": [
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b01",
+            "wordIndex": 6,
+            "offsetSec": 0
+          },
+          "propId": "jar",
+          "joint": "stopper_lift",
+          "target": 0.14,
+          "durationSec": 0.9
+        }
+      ],
       "sfxCues": [
         {
           "at": {

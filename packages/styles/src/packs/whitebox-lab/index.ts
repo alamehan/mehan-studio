@@ -1,13 +1,19 @@
 import * as THREE from "three";
 import { defineStylePack, type StyleMaterialOptions } from "../../defineStylePack.js";
+import {
+  getProceduralSurfaceMaps,
+  getSkyBackdropTexture,
+} from "../../textures/ProceduralSurfaceMaps.js";
 
 export const whiteboxLabStylePack = defineStylePack({
   manifest: {
     id: "whitebox-lab",
     titleEn: "Architectural Crash-Test Whitebox",
     titleId: "Whitebox Arsitektural Uji Tabrak",
-    taglineEn: "Porcelain 10m/1m grid (#f4f6f9), International Orange (#ff4d00) accents, cyan glass & RAGE clearcoat.",
-    taglineId: "Grid porselen 10m/1m (#f4f6f9), aksen Oranye Internasional (#ff4d00), kaca sian & clearcoat RAGE.",
+    taglineEn:
+      "Porcelain 10m/1m grid (#f4f6f9), International Orange (#ff4d00) accents, cyan glass & RAGE clearcoat.",
+    taglineId:
+      "Grid porselen 10m/1m (#f4f6f9), aksen Oranye Internasional (#ff4d00), kaca sian & clearcoat RAGE.",
     captionFontFamily: "Geist Mono",
     params: [
       {
@@ -19,15 +25,15 @@ export const whiteboxLabStylePack = defineStylePack({
       },
     ],
   },
-  buildLighting(_mood, _timeOfDay01, quality) {
-    const bg = new THREE.Color(0xf4f6f9);
+  buildLighting(mood, timeOfDay01, quality) {
+    const sky = getSkyBackdropTexture(mood, timeOfDay01, "whitebox");
     const root = new THREE.Group();
     root.name = "lighting-whitebox-lab";
 
-    const hemi = new THREE.HemisphereLight(0xffffff, 0xcbd5e1, 1.08);
+    const hemi = new THREE.HemisphereLight(0xffffff, 0xcbd5e1, 1.15);
     root.add(hemi);
 
-    const key = new THREE.DirectionalLight(0xffffff, 2.15);
+    const key = new THREE.DirectionalLight(0xffffff, 2.25);
     key.position.set(8.0, 12.0, 6.5);
     key.castShadow = true;
     const mapSize = quality === "ultra" ? 2048 : 1024;
@@ -37,16 +43,18 @@ export const whiteboxLabStylePack = defineStylePack({
     key.shadow.camera.top = 12;
     key.shadow.camera.bottom = -12;
     key.shadow.bias = -0.0003;
+    key.shadow.radius = 4.0;
     root.add(key);
 
-    const coolRim = new THREE.DirectionalLight(0xe0f2fe, 0.9);
+    const coolRim = new THREE.DirectionalLight(0xbae6fd, 1.15);
     coolRim.position.set(-7.0, 6.0, -7.0);
     root.add(coolRim);
 
     return {
       root,
-      backgroundColor: bg,
-      fog: new THREE.Fog(0xf4f6f9, 22, 68),
+      backgroundColor: sky.horizonColor,
+      backgroundTexture: sky.texture,
+      fog: new THREE.Fog(sky.horizonColor.getHex(), 20, 64),
       dispose: () => {
         if (key.shadow.map) {
           key.shadow.map.dispose();
@@ -61,13 +69,16 @@ export const whiteboxLabStylePack = defineStylePack({
   createMaterial(role, options: StyleMaterialOptions = {}, params = {}) {
     const useOrange = params.accentOrange !== false;
     const tint = options.tintHex !== undefined ? new THREE.Color(options.tintHex) : null;
+    const surf = getProceduralSurfaceMaps(role, "realistic");
 
     switch (role) {
       case "metal":
         return new THREE.MeshPhysicalMaterial({
           color: tint ?? new THREE.Color(0x334155),
+          map: surf.albedoMap,
+          roughnessMap: surf.roughnessMap,
           metalness: 0.72,
-          roughness: 0.22,
+          roughness: 0.24,
           clearcoat: 0.9,
           clearcoatRoughness: 0.12,
         });
@@ -86,7 +97,7 @@ export const whiteboxLabStylePack = defineStylePack({
         return new THREE.MeshStandardMaterial({
           color: accent,
           emissive: accent,
-          emissiveIntensity: options.emissiveIntensity ?? (role === "emissive" ? 1.3 : 0.35),
+          emissiveIntensity: options.emissiveIntensity ?? (role === "emissive" ? 1.35 : 0.35),
           roughness: 0.2,
           transparent: role === "liquid",
           opacity: role === "liquid" ? (options.opacity ?? 0.88) : 1.0,
@@ -95,12 +106,16 @@ export const whiteboxLabStylePack = defineStylePack({
       case "fabric":
         return new THREE.MeshStandardMaterial({
           color: tint ?? new THREE.Color(useOrange ? 0xff4d00 : 0x1e293b),
+          map: surf.albedoMap,
+          bumpMap: surf.bumpMap,
+          bumpScale: surf.bumpScale * 0.6,
           roughness: 0.62,
           metalness: 0.05,
         });
       case "skin":
         return new THREE.MeshStandardMaterial({
           color: tint ?? new THREE.Color(0xe2e8f0),
+          map: surf.albedoMap,
           roughness: 0.48,
           metalness: 0.04,
         });
@@ -110,7 +125,10 @@ export const whiteboxLabStylePack = defineStylePack({
       default:
         return new THREE.MeshStandardMaterial({
           color: tint ?? new THREE.Color(role === "stone" ? 0xe2e8f0 : 0xffffff),
-          roughness: 0.74,
+          map: surf.albedoMap,
+          bumpMap: surf.bumpMap,
+          bumpScale: surf.bumpScale * 0.5,
+          roughness: 0.72,
           metalness: 0.02,
         });
     }

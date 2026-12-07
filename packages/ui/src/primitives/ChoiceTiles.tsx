@@ -136,6 +136,12 @@ export function StyleSchematicGlyph({ styleId }: { styleId: string }) {
           <rect x="2" y="2.5" width="28" height="15" rx="3" fill="currentColor" fillOpacity="0.14" stroke="currentColor" strokeWidth="1.6" />
           <path d="M7 13.5C10 8.5 14 14 18 9.5C21 6.5 24 11 26 8" stroke="currentColor" strokeWidth="1.7" />
         </>
+      ) : styleId === "illustrated-2d" ? (
+        <>
+          <rect x="3" y="4.5" width="20" height="12" rx="2.5" fill="currentColor" fillOpacity="0.16" stroke="currentColor" strokeWidth="1.4" />
+          <rect x="9" y="2.5" width="20" height="12" rx="2.5" fill="currentColor" fillOpacity="0.28" stroke="currentColor" strokeWidth="1.5" />
+          <path d="M12 11.5L16.5 7.5L20 10.5L23.5 8L26.5 11.5" stroke="currentColor" strokeWidth="1.4" />
+        </>
       ) : styleId === "pixel-diorama" ? (
         <>
           <rect x="5" y="4" width="6" height="6" fill="currentColor" fillOpacity="0.35" stroke="currentColor" strokeWidth="1.4" />

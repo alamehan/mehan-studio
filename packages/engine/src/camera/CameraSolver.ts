@@ -5,6 +5,7 @@ import {
   type SceneDocumentV1,
 } from "@mehan-studio/schema";
 import * as THREE from "three";
+import { easeDirector, settleDirector } from "../math/AnimationDirectorKinematics.js";
 import { deterministicWave } from "../math/DeterministicRng.js";
 import type { SolvedSceneLayout } from "../placement/SocketSolver.js";
 
@@ -41,50 +42,54 @@ function solveRawKeyframePose(
   const height = solved ? solved.dimensions[1] * solved.scale : 1.6;
   const baseYawRad = solved ? (solved.rotationDeg[1] * Math.PI) / 180 : 0;
   const orbitRad = baseYawRad + (kf.framing.orbitDeg * Math.PI) / 180;
-  // Widen pullback slightly on vertical 9:16 so horizontal scene context & companion props fit comfortably
-  const portraitPullback = canvasFormat === "9:16" ? 1.28 : 1.0;
+
+  // Narrower `34°` cinematic lens (`template_3d.html:88` parity) when default `38°` is used,
+  // paired with proportional pullback (`1.12x`) so portraits look flattering without clipping safe zones!
+  const isDefaultFov = Math.abs(kf.framing.fovDeg - 38) < 0.01;
+  let resolvedFovDeg = isDefaultFov ? 34 : kf.framing.fovDeg;
+  const lensCompressionPullback = isDefaultFov ? 1.12 : 1.0;
+  const portraitPullback = (canvasFormat === "9:16" ? 1.28 : 1.0) * lensCompressionPullback;
 
   let dist = 2.8;
   let camYOffset = height * 0.88;
   let targetYOffset = height * 0.78;
-  let resolvedFovDeg = kf.framing.fovDeg;
   let resolvedOrbitRad = orbitRad;
 
   switch (kf.framing.shot) {
     case "establishing_wide":
-      dist = 5.2 * portraitPullback;
-      camYOffset = 2.15;
+      dist = 5.25 * portraitPullback;
+      camYOffset = 2.12;
       targetYOffset = height * 0.62;
       break;
     case "medium_two_shot":
-      dist = 3.35 * portraitPullback;
-      camYOffset = 1.52;
-      targetYOffset = height * 0.72;
+      dist = 3.38 * portraitPullback;
+      camYOffset = 1.5;
+      targetYOffset = height * 0.73;
       break;
     case "over_shoulder":
-      dist = 1.95 * portraitPullback;
-      camYOffset = 1.64;
-      targetYOffset = height * 0.86;
+      dist = 1.98 * portraitPullback;
+      camYOffset = 1.62;
+      targetYOffset = height * 0.85;
       break;
     case "low_angle_close_up":
-      dist = 1.65 * portraitPullback;
-      camYOffset = height * 0.72;
-      targetYOffset = height * 0.88;
+      dist = 1.72 * portraitPullback;
+      camYOffset = height * 0.71;
+      targetYOffset = height * 0.87;
       break;
     case "macro_prop":
-      dist = Math.max(0.65, height * 2.1) * portraitPullback;
+      dist = Math.max(0.68, height * 2.15) * portraitPullback;
       camYOffset = height * 0.75;
       targetYOffset = height * 0.5;
       break;
     case "top_down":
-      dist = 0.6;
-      camYOffset = Math.max(3.6, height + 2.5);
+      dist = 0.65;
+      camYOffset = Math.max(3.8, height + 2.65);
       targetYOffset = height * 0.4;
       break;
     case "isometric_telephoto":
-      resolvedFovDeg = kf.framing.fovDeg === 38 ? 14 : Math.min(18, kf.framing.fovDeg);
-      dist = 11.8 * portraitPullback;
-      camYOffset = 7.8 * portraitPullback;
+      resolvedFovDeg = isDefaultFov ? 14 : Math.min(18, kf.framing.fovDeg);
+      dist = 11.8 * (canvasFormat === "9:16" ? 1.28 : 1.0);
+      camYOffset = 7.8 * (canvasFormat === "9:16" ? 1.28 : 1.0);
       targetYOffset = height * 0.48;
       if (kf.framing.orbitDeg === 0) {
         resolvedOrbitRad = baseYawRad + Math.PI * 0.25;
@@ -92,16 +97,18 @@ function solveRawKeyframePose(
       break;
   }
 
-  // On medium_two_shot or isometric_telephoto, subtly bias target X toward scene centroid
+  // On establishing_wide, medium_two_shot or isometric_telephoto, subtly bias target X toward scene centroid
   let biasX = 0;
   if (
-    (kf.framing.shot === "medium_two_shot" || kf.framing.shot === "isometric_telephoto") &&
+    (kf.framing.shot === "establishing_wide" ||
+      kf.framing.shot === "medium_two_shot" ||
+      kf.framing.shot === "isometric_telephoto") &&
     layout.entities.size > 1
   ) {
     let sumX = 0;
     for (const ent of layout.entities.values()) sumX += ent.position[0];
     const meanX = sumX / layout.entities.size;
-    biasX = (meanX - basePos.x) * 0.46;
+    biasX = (meanX - basePos.x) * 0.5;
   }
 
   const target = new THREE.Vector3(basePos.x + biasX, basePos.y + targetYOffset, basePos.z);
@@ -138,7 +145,6 @@ function pullInCameraAgainstWalls(
   let minHitDist = fullDist;
 
   for (const box of wallBoxes) {
-    // Only pull in when target is OUTSIDE the wall box and the camera segment crosses into it
     if (box.containsPoint(target)) continue;
     if (ray.intersectBox(box, hitPoint)) {
       const d = target.distanceTo(hitPoint);
@@ -189,15 +195,24 @@ export function evaluateCameraAt(options: {
   const poseA = solveRawKeyframePose(entryA.kf, layout, scene.canvasFormat, dynamicEntityPositions);
   const poseB = solveRawKeyframePose(entryB.kf, layout, scene.canvasFormat, dynamicEntityPositions);
 
+  // Continuous one-way eased shot push-in (`5.5%` `inOutSine` drift across active shot span,
+  // `animation_director` rule: camera never freezes dead mid-shot and never reverses direction!)
+  const totalSec = Math.max(1.5, wordMap.totalDurationSec);
+  const shotEndSec = idxB !== idxA ? entryB.sec : totalSec;
+  const shotSpan = Math.max(0.4, shotEndSec - entryA.sec);
+  if (entryA.kf.framing.kind === "preset") {
+    const shotProgress = easeDirector((timeSec - entryA.sec) / shotSpan, "inOutSine");
+    poseA.position.lerp(poseA.target, shotProgress * 0.055);
+  }
+
   let alpha = 0;
   const span = entryB.sec - entryA.sec;
   if (idxB !== idxA && span > 0.05) {
-    // Smooth ease over the final 0.85s leading into the next keyframe (or full span if shorter)
     const transDur = Math.min(span, 0.85);
     const transStart = entryB.sec - transDur;
     if (timeSec > transStart) {
       const rawT = Math.min(1, Math.max(0, (timeSec - transStart) / transDur));
-      alpha = rawT * rawT * (3 - 2 * rawT);
+      alpha = easeDirector(rawT, "inOutSine");
     }
   }
 
@@ -211,21 +226,25 @@ export function evaluateCameraAt(options: {
     position = pullInCameraAgainstWalls(target, position, wallBoxes, true);
   }
 
+  // Subtle `clay_drop` landing camera reaction bump at t = 0.26..0.65s (`cueMotion` weight)
+  if (scene.introTransition === "clay_drop" && timeSec >= 0.26 && timeSec <= 0.75) {
+    position.y -= settleDirector(timeSec - 0.26, 18.0, 8.5) * 0.018;
+  }
+
   // Deterministic seeded camera breathing / impact shake
   const shake = entryA.kf.shakePreset;
   if (shake !== "none") {
     const amp =
-      shake === "impact" ? 0.055 : shake === "tense_pulse" ? 0.022 : 0.009;
-    const freq = shake === "impact" ? 8.5 : shake === "tense_pulse" ? 1.8 : 0.45;
+      shake === "impact" ? 0.052 : shake === "tense_pulse" ? 0.02 : 0.0075;
+    const freq = shake === "impact" ? 8.5 : shake === "tense_pulse" ? 1.8 : 0.42;
     position.x += deterministicWave(timeSec, scene.seed, freq, 10) * amp;
     position.y += deterministicWave(timeSec, scene.seed, freq * 1.15, 11) * amp * 0.75;
   }
 
   // Seamless loopBridge whip_pan over the final 0.25s back toward keyframe 0
-  const totalSec = wordMap.totalDurationSec;
   if (scene.loopBridge === "whip_pan" && totalSec > 1.5 && timeSec > totalSec - 0.25) {
     const bridgeT = Math.min(1, (timeSec - (totalSec - 0.25)) / 0.25);
-    const smoothBridge = bridgeT * bridgeT * (3 - 2 * bridgeT);
+    const smoothBridge = easeDirector(bridgeT, "inOut");
     const pose0 = solveRawKeyframePose(first.kf, layout, scene.canvasFormat, dynamicEntityPositions);
     position.lerp(pose0.position, smoothBridge);
     target.lerp(pose0.target, smoothBridge);

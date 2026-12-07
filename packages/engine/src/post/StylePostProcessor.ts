@@ -15,7 +15,7 @@ precision highp float;
 uniform sampler2D uSceneTex;
 uniform sampler2D uHudTex;
 uniform vec2 uResolution;
-uniform int uMode; // 0=cinema, 1=ink, 2=pixel, 3=whitebox
+uniform int uMode; // 0=cinema, 1=ink, 2=pixel, 3=whitebox, 4=illustrated-2d
 uniform float uPixelSize;
 uniform float uOutlineStrength;
 uniform float uGrainAmount;
@@ -41,10 +41,10 @@ vec3 sampleSoftBloom(sampler2D tex, vec2 uv, vec2 texel, float threshold) {
   offsets[1] = vec2( 2.5, -2.5);
   offsets[2] = vec2(-2.5,  2.5);
   offsets[3] = vec2( 2.5,  2.5);
-  offsets[4] = vec2(-4.5,  0.0);
-  offsets[5] = vec2( 4.5,  0.0);
-  offsets[6] = vec2( 0.0, -4.5);
-  offsets[7] = vec2( 0.0,  4.5);
+  offsets[4] = vec2(-4.8,  0.0);
+  offsets[5] = vec2( 4.8,  0.0);
+  offsets[6] = vec2( 0.0, -4.8);
+  offsets[7] = vec2( 0.0,  4.8);
   for (int i = 0; i < 8; i++) {
     vec3 s = texture2D(tex, clamp(uv + offsets[i] * texel, 0.001, 0.999)).rgb;
     float bright = max(0.0, max(max(s.r, s.g), s.b) - threshold);
@@ -53,11 +53,24 @@ vec3 sampleSoftBloom(sampler2D tex, vec2 uv, vec2 texel, float threshold) {
   return acc * 0.145;
 }
 
+vec3 sampleOpticalDiscBlur(sampler2D tex, vec2 uv, vec2 radius) {
+  vec3 acc = texture2D(tex, uv).rgb * 2.0;
+  acc += texture2D(tex, clamp(uv + vec2( radius.x,  0.0), 0.001, 0.999)).rgb;
+  acc += texture2D(tex, clamp(uv + vec2(-radius.x,  0.0), 0.001, 0.999)).rgb;
+  acc += texture2D(tex, clamp(uv + vec2( 0.0,  radius.y), 0.001, 0.999)).rgb;
+  acc += texture2D(tex, clamp(uv + vec2( 0.0, -radius.y), 0.001, 0.999)).rgb;
+  acc += texture2D(tex, clamp(uv + vec2( radius.x * 0.72,  radius.y * 0.72), 0.001, 0.999)).rgb;
+  acc += texture2D(tex, clamp(uv + vec2(-radius.x * 0.72,  radius.y * 0.72), 0.001, 0.999)).rgb;
+  acc += texture2D(tex, clamp(uv + vec2( radius.x * 0.72, -radius.y * 0.72), 0.001, 0.999)).rgb;
+  acc += texture2D(tex, clamp(uv + vec2(-radius.x * 0.72, -radius.y * 0.72), 0.001, 0.999)).rgb;
+  return acc / 10.0;
+}
+
 void main() {
   vec2 texel = 1.0 / uResolution;
   vec2 sampleUv = vUv;
 
-  // Pixel quantization mode (Style 3: pixel-diorama — Octopath HD-2D look)
+  // Pixel quantization mode (Style 2: pixel-diorama — Octopath HD-2D look)
   if (uMode == 2 && uPixelSize > 1.0) {
     vec2 grid = uResolution / uPixelSize;
     sampleUv = (floor(vUv * grid) + 0.5) / grid;
@@ -66,12 +79,24 @@ void main() {
   vec4 sceneCol = texture2D(uSceneTex, sampleUv);
   vec3 col = sceneCol.rgb;
 
-  // Style 0: Tactical 3D Cinema — Selective highlight bloom + subtle warm/cool film grade
+  // Style 0: Tactical 3D Cinema (template_3d.html optical DOF + warm highlight bloom + filmic S-grade)
   if (uMode == 0) {
-    vec3 bloom = sampleSoftBloom(uSceneTex, sampleUv, texel * 1.4, 0.68);
-    col += bloom * 0.48;
-    // Gentle cinema S-contrast
-    col = mix(col, smoothstep(0.0, 1.0, col), 0.12);
+    // Peripheral & foreground/horizon optical depth softness keeping center hero stage razor-sharp
+    vec2 focalDelta = (vUv - vec2(0.5, 0.54)) * vec2(1.05, 1.25);
+    float dofMask = smoothstep(0.42, 0.88, length(focalDelta));
+    if (dofMask > 0.015) {
+      vec3 blurred = sampleOpticalDiscBlur(uSceneTex, sampleUv, texel * (2.2 * dofMask));
+      col = mix(col, blurred, dofMask * 0.48);
+    }
+
+    vec3 bloom = sampleSoftBloom(uSceneTex, sampleUv, texel * 1.45, 0.65);
+    col += bloom * 0.52;
+
+    // Warm golden highlights + cool slate shadows + gentle filmic S-curve
+    float lum = luma(col);
+    vec3 warmCoolGrade = mix(vec3(0.97, 0.99, 1.04), vec3(1.03, 1.01, 0.96), smoothstep(0.2, 0.82, lum));
+    col *= warmCoolGrade;
+    col = mix(col, smoothstep(0.0, 1.0, col), 0.13);
   }
 
   // Style 1: Ink & Painted Storybook — Multi-channel Sobel sepia ink lines + warm gouache paper stipple
@@ -91,7 +116,6 @@ void main() {
     float edge = colorGrad * uOutlineStrength;
     float inkMask = smoothstep(0.72, 1.42, edge);
 
-    // Subtle procedural watercolor paper fiber warmth
     float paperFiber = (detHash(floor(vUv * uResolution * 0.5)) - 0.5) * 0.026;
     col = clamp(col * vec3(1.03, 1.00, 0.95) + paperFiber, 0.0, 1.0);
     col = mix(col, vec3(0.14, 0.10, 0.08), inkMask * 0.88);
@@ -106,19 +130,12 @@ void main() {
     float cD = luma(texture2D(uSceneTex, sampleUv - vec2(0.0, pxStep.y)).rgb);
     float pxEdge = smoothstep(0.16, 0.36, abs(cR - cL) + abs(cU - cD));
 
-    // Tilt-shift top/bottom miniature blur band
     float tiltBand = smoothstep(0.26, 0.48, abs(vUv.y - 0.52));
     if (tiltBand > 0.02) {
-      vec3 blurCol = (
-        texture2D(uSceneTex, sampleUv + vec2(pxStep.x, pxStep.y)).rgb +
-        texture2D(uSceneTex, sampleUv - vec2(pxStep.x, pxStep.y)).rgb +
-        texture2D(uSceneTex, sampleUv + vec2(-pxStep.x, pxStep.y)).rgb +
-        texture2D(uSceneTex, sampleUv + vec2(pxStep.x, -pxStep.y)).rgb
-      ) * 0.25;
-      col = mix(col, blurCol, tiltBand * 0.55);
+      vec3 blurCol = sampleOpticalDiscBlur(uSceneTex, sampleUv, pxStep * 1.15);
+      col = mix(col, blurCol, tiltBand * 0.58);
     }
 
-    // Subtle jewel saturation + crisp 28-step quantization + gentle sprite contour
     float lum = luma(col);
     col = mix(vec3(lum), col, 1.08);
     col = floor(col * 28.0 + 0.5) / 28.0;
@@ -131,15 +148,49 @@ void main() {
     col += sampleSoftBloom(uSceneTex, sampleUv, texel * 1.2, 0.80) * 0.28;
   }
 
-  // Deterministic vignette
-  vec2 centered = vUv - 0.5;
-  float vig = 1.0 - dot(centered, centered) * uVignetteAmount * 1.45;
-  col *= clamp(vig, 0.55, 1.0);
+  // Style 4: Multi-Plane Illustrated 2D (template_2d.html paper-cutout contour + watercolor multiply + card DOF)
+  if (uMode == 4) {
+    vec3 tl = texture2D(uSceneTex, sampleUv + vec2(-texel.x,  texel.y)).rgb;
+    vec3 l  = texture2D(uSceneTex, sampleUv + vec2(-texel.x,  0.0)).rgb;
+    vec3 bl = texture2D(uSceneTex, sampleUv + vec2(-texel.x, -texel.y)).rgb;
+    vec3 t  = texture2D(uSceneTex, sampleUv + vec2( 0.0,      texel.y)).rgb;
+    vec3 b  = texture2D(uSceneTex, sampleUv + vec2( 0.0,     -texel.y)).rgb;
+    vec3 tr = texture2D(uSceneTex, sampleUv + vec2( texel.x,  texel.y)).rgb;
+    vec3 r  = texture2D(uSceneTex, sampleUv + vec2( texel.x,  0.0)).rgb;
+    vec3 br = texture2D(uSceneTex, sampleUv + vec2( texel.x, -texel.y)).rgb;
 
-  // Deterministic timestamp-locked film grain (zero Math.random!)
+    vec3 gx = -tl - 2.0 * l - bl + tr + 2.0 * r + br;
+    vec3 gy = -tl - 2.0 * t - tr + bl + 2.0 * b + br;
+    float edge = (length(gx) + length(gy)) * uOutlineStrength;
+    float penMask = smoothstep(0.64, 1.34, edge);
+
+    // Multi-plane optical DOF blur on foreground lower edge & upper horizon
+    float planeDof = smoothstep(0.30, 0.50, abs(vUv.y - 0.53));
+    if (planeDof > 0.02) {
+      vec3 cardBlur = sampleOpticalDiscBlur(uSceneTex, sampleUv, texel * (2.4 * planeDof));
+      col = mix(col, cardBlur, planeDof * 0.45);
+    }
+
+    // Cold-press watercolor paper multiply weave + crisp indigo-charcoal pen contour
+    vec2 paperCoord = vUv * uResolution * 0.42;
+    float paperWeave =
+      sin(paperCoord.x * 0.85) * cos(paperCoord.y * 0.85) * 0.012 +
+      (detHash(floor(paperCoord)) - 0.5) * 0.022;
+    col = clamp(col * vec3(1.02, 1.005, 0.975) + paperWeave, 0.0, 1.0);
+    col = mix(col, vec3(0.11, 0.13, 0.19), penMask * 0.84 * (1.0 - planeDof * 0.5));
+    col += sampleSoftBloom(uSceneTex, sampleUv, texel * 1.4, 0.74) * 0.34;
+  }
+
+  // Elliptical optical lens vignette (template_3d.html smooth periphery falloff)
+  vec2 centered = (vUv - 0.5) * vec2(1.06, 0.96);
+  float vig = 1.0 - dot(centered, centered) * uVignetteAmount * 1.42;
+  col *= clamp(vig, 0.56, 1.0);
+
+  // Overlay-weighted deterministic timestamp-locked film grain (zero Math.random, gentle in deep shadows!)
   if (uGrainAmount > 0.0005) {
     float n = detHash(floor(vUv * uResolution) + vec2(uFramePhase * 13.0, uFramePhase * 7.0)) - 0.5;
-    col += n * uGrainAmount;
+    float midtoneWeight = 0.55 + 0.45 * (1.0 - abs(luma(col) * 2.0 - 1.0));
+    col += n * uGrainAmount * midtoneWeight;
   }
 
   // Alpha-composite crisp 2D HUD caption & callout layer on top
@@ -250,7 +301,9 @@ export class StylePostProcessor {
           ? 2
           : postConfig.kind === "whitebox-crisp"
             ? 3
-            : 0;
+            : postConfig.kind === "illustrated-2d-paper"
+              ? 4
+              : 0;
 
     this.material.uniforms.uMode!.value = modeInt;
     this.material.uniforms.uPixelSize!.value = postConfig.pixelSize;

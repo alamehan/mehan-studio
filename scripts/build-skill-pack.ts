@@ -155,7 +155,13 @@ function buildFederationManifest(repoRoot: string, brand: BrandConfig): void {
       studioPort: brand.defaultPort,
       releaseBundleGlob: "release/mehan-studio-bundle-v*.tgz",
     },
-    launchStylePacks: ["cinema-3d", "ink-storybook", "pixel-diorama", "whitebox-lab"],
+    launchStylePacks: [
+      "cinema-3d",
+      "illustrated-2d",
+      "ink-storybook",
+      "pixel-diorama",
+      "whitebox-lab",
+    ],
   };
 
   writeFileSync(

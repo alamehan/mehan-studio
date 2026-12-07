@@ -56,7 +56,7 @@
       "description": "Author the `10%` bespoke `beats/*.ts` or `props/*.ts` modules using `defineBeat()`, `defineProp()`, and `ctx.material(role)`.",
       "steps": [
         "Create `episodes/<slug>/props/<id>.ts` (`defineProp`) or `episodes/<slug>/beats/<id>.ts` (`defineBeat`) importing only `@mehan-studio/sdk-sandbox` and pure `three` math/geometry classes.",
-        "Use `ctx.rand(salt)` for seeded variation and `ctx.material(role)` for all mesh surfaces so `cinema-3d`, `ink-storybook`, `pixel-diorama`, and `whitebox-lab` swap cleanly.",
+        "Use `ctx.rand(salt)` for seeded variation and `ctx.material(role)` for all mesh surfaces so `cinema-3d`, `illustrated-2d`, `ink-storybook`, `pixel-diorama`, and `whitebox-lab` swap cleanly.",
         "Run `mstudio lint <slug>` immediately to verify `AstGate` determinism and disposal safety."
       ]
     },

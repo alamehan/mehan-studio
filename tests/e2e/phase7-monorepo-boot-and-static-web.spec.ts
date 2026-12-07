@@ -44,9 +44,10 @@ test("Overhaul Gate: Monorepo-root zero-blank boot (4 Showcase Films) + Pure Sta
     await expect(page.getByTestId("panel-studio")).toBeVisible();
     await expect(page.getByTestId("panel-studio-empty")).toHaveCount(0);
 
-    // Confirm all 4 Flagship Showcase Films are present in the quick-switch bar
+    // Confirm all 5 Flagship Showcase Films are present in the quick-switch bar
     for (const slug of [
       "starter-nobel-jar",
+      "style-5-harbor-dawn",
       "style-2-galileo-storybook",
       "style-3-archimedes-diorama",
       "style-4-rage-whitebox",
@@ -72,15 +73,24 @@ test("Overhaul Gate: Monorepo-root zero-blank boot (4 Showcase Films) + Pure Sta
     const audioBytes = await audioRes.arrayBuffer();
     expect(audioBytes.byteLength).toBeGreaterThan(40_000);
 
-    // Export full Wave 2 voiced `starter-nobel-jar` MP4 so the Owner can play and compare directly!
+    // Export fast CI smoke `starter-nobel-jar` MP4 in Draft 60fps mode (after capturing full Ultra HD screenshot above), then restore Ultra HD!
+    await page.getByTestId("quality-draft").click();
     const nobelDownloadPromise = page.waitForEvent("download", { timeout: 120_000 });
     await page.getByTestId("export-mp4-btn").click();
     const nobelDownload = await nobelDownloadPromise;
     const nobelMp4Path = path.join(qaShotsDir, "starter-nobel-jar-wave2-human-voice.mp4");
     await nobelDownload.saveAs(nobelMp4Path);
     expect(statSync(nobelMp4Path).size).toBeGreaterThan(50_000);
+    await page.getByTestId("quality-ultra").click();
 
-    // Click through the other 3 Flagship Showcase Films & capture visual proof of each upgraded world/style
+    // Click through the other 4 Flagship Showcase Films & capture visual proof of each upgraded world/style
+    await page.getByTestId("quick-episode-style-5-harbor-dawn").click();
+    await page.waitForTimeout(350);
+    await page.screenshot({
+      path: path.join(qaShotsDir, "01b-showcase-harbor-dawn-illustrated2d.png"),
+      fullPage: false,
+    });
+
     await page.getByTestId("quick-episode-style-2-galileo-storybook").click();
     await page.waitForTimeout(350);
     await page.screenshot({
@@ -119,6 +129,7 @@ test("Overhaul Gate: Monorepo-root zero-blank boot (4 Showcase Films) + Pure Sta
   expect(existsSync(path.join(distWebDir, "index.html"))).toBe(true);
   expect(existsSync(path.join(distWebDir, ".nojekyll"))).toBe(true);
   expect(existsSync(path.join(distWebDir, "previews", "cinema-3d.webp"))).toBe(true);
+  expect(existsSync(path.join(distWebDir, "previews", "illustrated-2d.webp"))).toBe(true);
   expect(existsSync(path.join(distWebDir, "glb", "aqua-regia-jar.glb"))).toBe(true);
   expect(
     existsSync(path.join(distWebDir, "showcase-audio", "starter-nobel-jar", "b01.wav")),
@@ -175,6 +186,7 @@ test("Overhaul Gate: Monorepo-root zero-blank boot (4 Showcase Films) + Pure Sta
     await expect(page.getByTestId("quick-episode-web-quick-test")).toBeVisible();
 
     // Switch to fast Draft 60fps & click 1-Click In-Browser `Export MP4` -> verify real `.mp4` download!
+    await page.getByTestId("quality-draft").click();
     await page.getByTestId("duration-test8s").click();
     const downloadPromise = page.waitForEvent("download", { timeout: 120_000 });
     await page.getByTestId("export-mp4-btn").click();

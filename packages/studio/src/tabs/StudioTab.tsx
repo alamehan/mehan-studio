@@ -48,6 +48,12 @@ export const FRIENDLY_EPISODE_LABELS: Record<
     tag: "Cinema 3D",
     styleId: "cinema-3d",
   },
+  "style-5-harbor-dawn": {
+    en: "Harbor Dawn Lighthouse",
+    id: "Fajar Pelabuhan Fresnel",
+    tag: "Illustrated 2D",
+    styleId: "illustrated-2d",
+  },
   "style-2-galileo-storybook": {
     en: "Galileo Gravity Drop",
     id: "Uji Gravitasi Galileo",

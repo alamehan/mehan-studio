@@ -370,6 +370,56 @@ function parseJointSpec(raw: unknown): ArticulatedJointSpec | undefined {
 }
 
 /**
+ * Deterministically synthesizes seamless dominant-normal Box/Triplanar UV coordinates (`TEXCOORD_0`)
+ * for `.glb` / `sand3d` meshes emitted without explicit UV maps so procedural `albedoMap`, `bumpMap`,
+ * and `roughnessMap` textures render cleanly across every surface.
+ */
+function computeTriplanarBoxUvs(
+  positions: Float32Array,
+  normals: Float32Array | null,
+  uvScale = 1.65,
+): Float32Array {
+  const vertexCount = Math.floor(positions.length / 3);
+  const uvs = new Float32Array(vertexCount * 2);
+
+  let cx = 0;
+  let cy = 0;
+  let cz = 0;
+  if (!normals && vertexCount > 0) {
+    for (let i = 0; i < vertexCount; i += 1) {
+      cx += positions[i * 3]!;
+      cy += positions[i * 3 + 1]!;
+      cz += positions[i * 3 + 2]!;
+    }
+    cx /= vertexCount;
+    cy /= vertexCount;
+    cz /= vertexCount;
+  }
+
+  for (let i = 0; i < vertexCount; i += 1) {
+    const px = positions[i * 3]!;
+    const py = positions[i * 3 + 1]!;
+    const pz = positions[i * 3 + 2]!;
+
+    const nx = normals ? Math.abs(normals[i * 3]!) : Math.abs(px - cx);
+    const ny = normals ? Math.abs(normals[i * 3 + 1]!) : Math.abs(py - cy);
+    const nz = normals ? Math.abs(normals[i * 3 + 2]!) : Math.abs(pz - cz);
+
+    if (nx >= ny && nx >= nz) {
+      uvs[i * 2] = pz * uvScale;
+      uvs[i * 2 + 1] = py * uvScale;
+    } else if (ny >= nz) {
+      uvs[i * 2] = px * uvScale;
+      uvs[i * 2 + 1] = pz * uvScale;
+    } else {
+      uvs[i * 2] = px * uvScale;
+      uvs[i * 2 + 1] = py * uvScale;
+    }
+  }
+  return uvs;
+}
+
+/**
  * 100% synchronous Khronos `glTF 2.0` binary (`.glb`) parser.
  * Zero Promises, zero microtasks — guarantees frame-0 `loadEpisode() -> renderAt(0)` determinism.
  */
@@ -462,10 +512,11 @@ export function parseGlbToTemplateSync(glbBytes: Uint8Array, assetId = "custom")
           attrs.NORMAL !== undefined && rawAccessors[attrs.NORMAL]
             ? readFloatAccessor(rawAccessors[attrs.NORMAL]!, rawViews, binChunk)
             : null;
-        const uvs =
+        const rawUvs =
           attrs.TEXCOORD_0 !== undefined && rawAccessors[attrs.TEXCOORD_0]
             ? readFloatAccessor(rawAccessors[attrs.TEXCOORD_0]!, rawViews, binChunk)
             : null;
+        const uvs = rawUvs ?? computeTriplanarBoxUvs(positions, normals);
         const indices =
           typeof prim.indices === "number" && rawAccessors[prim.indices]
             ? readIndexAccessor(rawAccessors[prim.indices]!, rawViews, binChunk)

@@ -207,7 +207,9 @@
       "beatId": "b02",
       "wordIndex": 5,
       "offsetSec": 0
-    }
+    },
+    "autoSfx": true,
+    "ambientTone": "auto"
   },
   "userLockedPaths": []
 }
