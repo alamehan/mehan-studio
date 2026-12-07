@@ -41,7 +41,9 @@ export interface BrowserChannelInfo {
 }
 
 export async function launchBestWebCodecsBrowser(): Promise<BrowserChannelInfo> {
-  const { chromium } = await import("playwright");
+  const { chromium } = await import("playwright").catch(() =>
+    Promise.resolve(cliRequire("playwright") as typeof import("playwright")),
+  );
   const args =
     process.platform === "win32"
       ? ["--use-angle=d3d11"]
@@ -61,7 +63,7 @@ export async function launchBestWebCodecsBrowser(): Promise<BrowserChannelInfo> 
   return { browser, channelUsed: "bundled-chromium" };
 }
 
-function resolveSafeTakePath(episodeDir: string, reqUrl: string): string | null {
+export function resolveSafeTakePath(episodeDir: string, reqUrl: string): string | null {
   const cleanUrl = reqUrl.split("?")[0] ?? "";
   if (!cleanUrl.startsWith("/takes/")) return null;
   const takesRoot = path.resolve(episodeDir, "takes");
@@ -169,7 +171,7 @@ export function ensureEpisodeAudioAndAlignment(
   return { wordMap: snappedWordMap, masterWavPath };
 }
 
-async function buildEpisodeBrowserBundle(
+export async function buildEpisodeBrowserBundle(
   episodeDir: string,
   workspaceDir: string,
   scene: SceneDocumentV1,
@@ -384,7 +386,7 @@ async function ensureNeuralVoicesOnDiskForRender(
   }
 }
 
-async function resolveSand3dGlbBase64ForRender(
+export async function resolveSand3dGlbBase64ForRender(
   workspaceDir: string,
   scene: SceneDocumentV1,
 ): Promise<Record<string, string>> {
@@ -1012,6 +1014,69 @@ export async function renderStylePackPreviews(outputDir: string): Promise<string
           };
         }
 
+        if (sid === "illustrated-2d") {
+          return {
+            schemaVersion: 1,
+            episodeSlug: "style-preview",
+            storyGenre: "promo",
+            canvasFormat: "16:9",
+            styleId: sid,
+            seed: 1822,
+            environment: {
+              builder: "coastal_water",
+              lightMood: "golden_hour",
+              timeOfDay01: 0.28,
+            },
+            cast: [
+              {
+                id: "host",
+                costumeId: "maritime-parka",
+                initialPlacement: { mode: "ground", x: -0.54, z: -0.18, yawDeg: 20 },
+              },
+            ],
+            props: [
+              {
+                id: "lighthouse",
+                source: { type: "catalog", assetId: "coastal-lighthouse" },
+                placement: { mode: "ground", x: 0.95, z: -2.15, yawDeg: -16 },
+              },
+              {
+                id: "sailboat",
+                source: { type: "catalog", assetId: "wooden-sailboat" },
+                placement: { mode: "ground", x: -1.35, z: -2.95, yawDeg: 28 },
+              },
+            ],
+            beats: [
+              {
+                id: "b01",
+                speaker: "actor:host",
+                rawScript: "Mehan Studio",
+                actions: [{ at: { kind: "sec", sec: 0 }, actorId: "host", clip: "point_camera" }],
+                hudOverlays: [
+                  {
+                    at: { kind: "sec", sec: 0 },
+                    durationSec: 3.0,
+                    kind: "year_stamp",
+                    content: "CORDOUAN · 1822",
+                  },
+                ],
+              },
+            ],
+            cameraTrack: [
+              {
+                id: "c1",
+                at: { kind: "sec", sec: 0 },
+                framing: {
+                  kind: "preset",
+                  shot: "establishing_wide",
+                  subjectId: "host",
+                },
+              },
+            ],
+            music: { stemPackId: "storybook-warm-01" },
+          };
+        }
+
         if (sid === "pixel-diorama") {
           return {
             schemaVersion: 1,
@@ -1131,7 +1196,7 @@ export async function renderStylePackPreviews(outputDir: string): Promise<string
       const results: Record<string, string> = {};
       for (const sid of styleIds) {
         stage.loadEpisode({ scene: makeSceneForStyle(sid), wordMap });
-        stage.resize(640, 360);
+        stage.resize(800, 500);
         stage.renderAt(1.2);
         results[sid] = canvas.toDataURL("image/webp", 0.92);
       }

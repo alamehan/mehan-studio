@@ -163,6 +163,7 @@ describe("Wave 4A — SoundKit DSP, AutoSoundDirector, Sand3D USDA->GLB & De-Bia
       expect(hit.kind).toBe(kind);
       expect(rmsSlice(hit.audio.left, 0, hit.audio.left.length)).toBeGreaterThan(0.01);
     }
+    expect(synthesizeSoundKitHit({ kindOrName: "water-drop", seed: 5, sampleRate: sr }).kind).toBe("splash");
 
     const breeze = synthesizeAmbientToneStereo({ kind: "wind", durationSec: 2.5, seed: 42, sampleRate: sr });
     expect(rmsSlice(breeze.left, 4000, 60000)).toBeGreaterThan(0.002);
@@ -244,6 +245,28 @@ describe("Wave 4A — SoundKit DSP, AutoSoundDirector, Sand3D USDA->GLB & De-Bia
     const engineTemplate = parseGlbToTemplateSync(compiled.glbBytes, "sand3d-desk-lamp");
     expect(engineTemplate.joints.has("arm_tilt")).toBe(true);
     expect(engineTemplate.boundsMin[1]).toBeGreaterThanOrEqual(-0.002);
+
+    // Quad mesh (`faceVertexCounts = [4]`), inline `customData = { ... }` braces, and `mimicJoint` round-trip
+    const quadMimicUsda = SAMPLE_SAND3D_LAMP_USDA
+      .replace(
+        'def Scope "Geometry"\n    {',
+        'def Scope "Geometry"\n    {\n        customData = { string cadSource = "quad_fixture" }',
+      )
+      .replace("int[] faceVertexCounts = [3, 3]\n                int[] faceVertexIndices = [0, 1, 2, 0, 2, 3]", "int[] faceVertexCounts = [4]\n                int[] faceVertexIndices = [0, 1, 2, 3]")
+      .replace(
+        "normal3f[] normals = [(0, -1, 0), (0, -1, 0), (0, -1, 0), (0, -1, 0), (0, -1, 0), (0, -1, 0)]",
+        "normal3f[] normals = [(0, -1, 0), (0, -1, 0), (0, -1, 0), (0, -1, 0)]",
+      )
+      .replace(
+        "float physics:upperLimit = 90",
+        "float physics:upperLimit = 90\n            rel newton:mimicJoint = </articulated_desk_lamp/Joints/base_gear>\n            float newton:mimicCoef1 = -0.5",
+      );
+    const quadCompiled = convertSand3dUsdaToGlb(quadMimicUsda, { assetId: "sand3d-quad-lamp" });
+    expect(quadCompiled.triangleCount).toBe(6); // 4 base triangles + 2 fan-triangulated quad triangles
+    const quadTpl = parseGlbToTemplateSync(quadCompiled.glbBytes, "sand3d-quad-lamp");
+    const parsedJoint = quadTpl.joints.get("arm_tilt");
+    expect(parsedJoint?.mimicJoint).toBe("base_gear");
+    expect(parsedJoint?.mimicRatio).toBeCloseTo(-0.5, 4);
   });
 
   it("re-ranks Sand3D search hits by entry/family over incidental program code matches and filters megascenes", async () => {

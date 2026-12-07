@@ -8,6 +8,7 @@ import {
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import {
+  computeCaptionChunks,
   DisposablePool,
   easeDirector,
   evaluateAction3Phase,
@@ -197,5 +198,75 @@ describe("Wave 4B — 6-Cues Visual Craft Engine (`animation_director` 3D & 2D P
     const dLate = pLate.position.distanceTo(pLate.target);
     expect(dMid).toBeLessThan(d0);
     expect(dLate).toBeLessThan(dMid);
+  });
+
+  it("preserves multi-space [[Display|Spoken]] tokens in CaptionPillChunk.lineWords and wraps ±180 deg MehanRig gaze without backward snap", () => {
+    const chunks = computeCaptionChunks(
+      {
+        schemaVersion: 1,
+        episodeSlug: "caption-multiword-test",
+        totalDurationSec: 2.0,
+        beats: [
+          {
+            beatId: "b01",
+            speaker: "narrator",
+            startSec: 0,
+            endSec: 2.0,
+            words: [
+              {
+                index: 0,
+                display: "Mix",
+                spoken: "mix",
+                spokenWordCount: 1,
+                startSec: 0.0,
+                endSec: 0.4,
+              },
+              {
+                index: 1,
+                display: "HCl : HNO3",
+                spoken: "hydrochloric and nitric acid",
+                spokenWordCount: 4,
+                startSec: 0.4,
+                endSec: 1.4,
+              },
+              {
+                index: 2,
+                display: "carefully.",
+                spoken: "carefully",
+                spokenWordCount: 1,
+                startSec: 1.4,
+                endSec: 1.9,
+              },
+            ],
+          },
+        ],
+      },
+      { canvasFormat: "9:16" },
+    );
+    expect(chunks.length).toBeGreaterThanOrEqual(1);
+    const flatLineWords = chunks.flatMap((c) => (c.lineWords ?? []).flat());
+    expect(flatLineWords.map((w) => w.display)).toEqual(["Mix", "HCl : HNO3", "carefully."]);
+
+    const pool = new DisposablePool();
+    const rig = new MehanRig({
+      actorId: "turned-actor",
+      costumeId: "lab-coat",
+      bodyBuild: "regular",
+      seed: 99,
+      stylePack: BUILTIN_STYLE_PACKS[0]!,
+      pool,
+    });
+    // Actor rotated 180 deg facing -Z looking at a target along -Z -> neck yaw should stay ~0 (never snap backward)
+    rig.root.rotation.y = Math.PI;
+    rig.evaluateAt({
+      timeSec: 1.0,
+      activeClip: "idle_breathe",
+      clipLocalSec: 1.0,
+      isSpeakingThisActor: false,
+      speechRms01: 0,
+      lookAtWorldPos: new THREE.Vector3(0, 1.55, -2.5),
+    });
+    expect(Math.abs(rig.neck.rotation.y)).toBeLessThan(0.12);
+    pool.disposeAll();
   });
 });

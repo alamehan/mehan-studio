@@ -34,11 +34,11 @@ Membuat video animasi 3D pendek yang berkarakter biasanya memaksa kreator memili
 
 ## Keunggulan Utama
 
-- **Tanpa Biaya Langganan Tambahan (`$0 / Rp0`):** Sintesis suara multi-karakter, penjernih rekaman mikrofon laptop setara podcast, perata kata otomatis, musik latar akustik bebas klaim hak cipta, efek suara, hingga ekspor video `60fps` berjalan penuh di komputer lokal.
-- **Satu Cerita, Banyak Paket Gaya Visual 3D:** Ubah suasana seluruh episode antara *Tactical 3D Cinema*, *Ink & Painted Storybook*, *Crisp Pixel-3D Diorama*, dan *Architectural Whitebox* dalam satu klik—dengan arsitektur *pluggable* yang siap menampung gaya visual baru.
-- **Kru Film Otomatis di Antigravity + Mode Chat AI Web Gratis (BYOAI):** Sutradarai film secara otomatis di Google Antigravity lewat enam keahlian bertahap, atau buka laci BYOAI untuk menyalin prompt ke chat AI web gratis dan menyelamatkan balasannya secara otomatis ke panggung 3D.
+- **Tanpa Biaya Langganan Tambahan (`$0 / Rp0`):** Sintesis suara neural `Kokoro-82M` multi-karakter, penjernih rekaman mikrofon laptop setara podcast, perata kata otomatis, musik latar akustik bebas klaim hak cipta, efek suara otomatis tepat di titik aksi & *room tone* stereo, hingga ekspor video `60fps` berjalan penuh di komputer lokal.
+- **Satu Cerita, Lima Paket Gaya Visual 3D & 2D:** Ubah suasana seluruh episode antara *Tactical 3D Cinema*, *Multi-Plane Illustrated 2D*, *Ink & Painted Storybook*, *Crisp Pixel-3D Diorama*, dan *Architectural Whitebox* dalam satu klik—didukung 26 properti `.glb` berartikulasi bawaan serta akses *on-demand* ke 100.000+ aset 3D `Sand3D` (`CC-BY-4.0`).
+- **Kru Film Otomatis di Antigravity + Mode Chat AI Web Gratis (BYOAI):** Sutradarai film secara otomatis di Google Antigravity lewat enam keahlian bertahap (atau antrean kerja MCP), atau buka laci BYOAI untuk menyalin prompt ke chat AI web gratis dan menyelamatkan balasannya secara otomatis ke panggung 3D.
 - **Ko-Sutradara Visual Anti-Bentrok:** Geser pad orbit kamera 3D secara langsung pada `60fps` (otomatis mengunci posisi agar tidak ditimpa AI), gambar kotak catatan revisi di atas layar, serta gunakan Undo/Redo yang tetap tersimpan meski server dimatikan.
-- **Paket Siap Unggah Terverifikasi:** Pemeriksa matematis instan memastikan teks tak pernah menabrak tombol TikTok/Shorts/Reels di rasio `9:16`, `16:9`, maupun `1:1` sebelum merender MP4 `60fps`, memvalidasi kekerasan suara `-14 LUFS` tanpa layar hitam, dan menyiapkan 3 gambar sampul.
+- **Paket Siap Unggah & Kartu Skor 6-Cues Terverifikasi:** Pemeriksa matematis instan memastikan teks aman di rasio `9:16`, `16:9`, dan `1:1`, sementara `mstudio score` mengaudit rentang cahaya, tekstur permukaan, nol frame beku, kekerasan suara `-14 LUFS`, dan sinkronisasi efek suara `<=1.5` frame sebelum merender MP4 `60fps`.
 
 ---
 
@@ -55,7 +55,7 @@ Membutuhkan **Node.js `>= 22.20.0`** dan **pnpm `>= 11.0.0`**.
 pnpm install
 pnpm build
 
-# Jalankan Visual Studio lokal lengkap dengan 4 film contoh bersuara (atau klik ganda START-STUDIO.cmd di Windows)
+# Jalankan Visual Studio lokal lengkap dengan 5 film contoh bersuara (atau klik ganda START-STUDIO.cmd di Windows)
 pnpm dev
 
 # Bangun bundel web statis murni tanpa server (dist-web/) siap rilis ke GitHub Pages (mis. /mehan-studio/) lengkap dengan ekspor MP4 di peramban
@@ -75,8 +75,8 @@ pnpm test:e2e
 # Bangun paket rilis komersial bebas kode sumber (0 berkas *.ts, 0 sourcemap)
 pnpm pack:release
 
-# Buat workspace film baru dari bundel rilis
-npx create-mehan-studio film-saya --bundle ./release/mehan-studio-bundle-v0.1.0.tgz
+# Buat workspace film baru dari bundel rilis lokal (atau lewat `npx create-mehan-studio` setelah terbit di npm)
+node ./packages/create-mehan-studio/dist/bin.js film-saya --bundle ./release/mehan-studio-bundle-v0.1.0.tgz
 cd film-saya
 
 # Jalankan Visual Studio 127.0.0.1 secara instan (opsional: jalankan `pnpm install` sebelum `bake` / `render`)
@@ -98,6 +98,7 @@ npx mstudio upgrade --bundle ../release/mehan-studio-bundle-v0.1.1.tgz
 | `mstudio bake <slug>` | Menjalankan simulasi fisika deterministik `jolt-physics` (`physics-spec.json` -> `takes/*.f32.bin`) |
 | `mstudio patch-scene <slug> --ops ...` | Memperbarui `scene.json` secara aman dengan validasi `baseSha256` dan `userLockedPaths` |
 | `mstudio lint <slug>` | Menjalankan gerbang `<50ms` tanpa kuota token (`MathSafeZoneLinter`, `AstGate`, `RetentionGate`) |
+| `mstudio score <slug>` | Menjalankan kartu skor kualitas 12-poin 6-Cues (cahaya, tekstur, gerak, `-14 LUFS`, & sinkronisasi aksi-audio `<=1.5f`) |
 | `mstudio contact-sheet <slug>` | Merender 1 lembar kontak `3×3` untuk peninjauan visual hemat token |
 | `mstudio preview-styles` | Merender kartu pratinjau `.webp` deterministik untuk seluruh `StylePack` terdaftar |
 | `mstudio render <slug>` | Mengekspor video `60fps` WebCodecs (`X-Write-Offset`, RAM `<600 MB`), lolos `Mp4Probe`, ke `publish-pack/` |
@@ -131,12 +132,12 @@ flowchart LR
 | `@mehan-studio/schema` | Skema Zod (`SceneDocumentV1Schema`, `PhysicsBakeSpecV1Schema`), parser `[[Display\|Spoken]]`, codec biner `MSTK` `TakeBuffer`, `scene-patcher`, dan JSON Schema |
 | `@mehan-studio/ui` | Kunci offline **Mehan Design System** (`design-system.css` + fon WOFF2 SIL OFL) dan komponen UI taktil |
 | `@mehan-studio/sdk-sandbox` | Kontrak sandbox `defineProp()`, `defineBeat()`, dan slot material semantik `ctx.material(role)` |
-| `@mehan-studio/styles` | Registri `defineStylePack()` + 4 gaya bawaan (`cinema-3d`, `ink-storybook`, `pixel-diorama`, `whitebox-lab`) |
-| `@mehan-studio/assets-core` | Katalog aset prosedural + `CC0` (`catalog-index.json`) tanpa ketergantungan berkas Mixamo |
-| `@mehan-studio/engine` | Mesin Vanilla `Three.js` deterministik `StageRuntime.renderAt(t)`, `MehanRig` IK + `Life-Rig`, `KitbashCore` (`three-bvh-csg`), `CameraSolver`, `TakePlayer`, dan `CaptionHudLayer` |
-| `@mehan-studio/pipeline` | Jembatan TTS lokal/Voicebox, `ViterbiAligner`, `RageAudioSynth`, mixer EBU R128 `-14 LUFS`, `JoltBaker`, dan gerbang `<50ms` `AstGate` / `MathSafeZoneLinter` / `RetentionGate` |
-| `@mehan-studio/studio` | Aplikasi Visual Studio React 19 + Vite 5-tab (`EN`/`ID`), `MicDspProcessor`, penyelamat 6-lapis `ByoaiDrawer`, `agyBridge`, dan server RPC `127.0.0.1` |
-| `@mehan-studio/cli` | CLI `mstudio` / `short`, server MCP `stdio`, `WebCodecsRunner` `X-Write-Offset`, dan 6-cek `Mp4Probe` |
+| `@mehan-studio/styles` | Registri `defineStylePack()`, tekstur permukaan/langit prosedural 3-oktaf + 5 gaya bawaan (`cinema-3d`, `illustrated-2d`, `ink-storybook`, `pixel-diorama`, `whitebox-lab`) |
+| `@mehan-studio/assets-core` | 26 properti `.glb` berartikulasi bawaan + katalog aset `CC0` (`catalog-index.json`) tanpa ketergantungan berkas Mixamo |
+| `@mehan-studio/engine` | Mesin Vanilla `Three.js` deterministik `StageRuntime.renderAt(t)`, `MehanRig` v2 (kedipan mata, pelacakan pupil, viseme & overlap 12-prinsip), `StageAtmosphereFx`, `KitbashCore`, `CameraSolver`, `TakePlayer`, dan `CaptionHudLayer` |
+| `@mehan-studio/pipeline` | Jembatan TTS neural `Kokoro-82M`/Voicebox, `ViterbiAligner`, `SoundKitSynth` + `AutoSoundDirector`, mixer EBU R128 `-14 LUFS`, kompilator `Sand3D` (`#usda 1.0 -> .glb`), `UniversalPromptDirector`, `JoltBaker`, dan gerbang `<50ms` |
+| `@mehan-studio/studio` | Aplikasi Visual Studio React 19 + Vite 5-tab (`EN`/`ID`), `Sand3dLibraryDrawer`, `MicDspProcessor`, penyelamat 6-lapis `ByoaiDrawer`, `agyBridge`, dan server RPC `127.0.0.1` |
+| `@mehan-studio/cli` | CLI `mstudio` / `short`, server MCP `stdio`, `WebCodecsRunner` `X-Write-Offset`, `VisualAudioScoreGate`, dan 6-cek `Mp4Probe` |
 | `create-mehan-studio` | Scaffolder workspace dan pemasang bundel `.tgz` tanpa dependensi eksternal (`MIT`) |
 
 </details>

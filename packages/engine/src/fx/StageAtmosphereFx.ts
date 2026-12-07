@@ -168,7 +168,7 @@ export class StageAtmosphereFx {
     );
 
     for (const propSpec of scene.props) {
-      if (propSpec.placement.mode !== "ground") continue;
+      if (propSpec.placement.mode !== "ground" && propSpec.placement.mode !== "manual") continue;
       const solved = layout.entities.get(propSpec.id);
       if (!solved || solved.position[1] > 0.25) continue;
       const sx = Math.max(0.45, solved.dimensions[0] * solved.scale * 1.18);
@@ -226,10 +226,18 @@ export class StageAtmosphereFx {
       };
 
       for (const actor of scene.cast) {
-        registerLandingTarget(actor.id, actor.initialPlacement.mode === "ground");
+        const solved = layout.entities.get(actor.id);
+        const onFloor =
+          actor.initialPlacement.mode === "ground" ||
+          (actor.initialPlacement.mode === "manual" && (solved?.position[1] ?? 1) <= 0.25);
+        registerLandingTarget(actor.id, onFloor);
       }
       for (const prop of scene.props) {
-        registerLandingTarget(prop.id, prop.placement.mode === "ground");
+        const solved = layout.entities.get(prop.id);
+        const onFloor =
+          prop.placement.mode === "ground" ||
+          (prop.placement.mode === "manual" && (solved?.position[1] ?? 1) <= 0.25);
+        registerLandingTarget(prop.id, onFloor);
       }
     }
   }

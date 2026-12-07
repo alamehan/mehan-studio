@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -31,20 +32,25 @@ describe("Monorepo Charter & Mirror Hygiene", () => {
     expect(Math.ceil(totalIdleBytes / 4)).toBeLessThan(1500);
   });
 
-  it("leaks zero machine-specific drive paths in tracked docs, configs, or lock manifests", () => {
-    const checkTargets = [
-      "AGENTS.md",
-      "GEMINI.md",
-      "THIRD_PARTY_NOTICES.md",
-      "brand.config.json",
-      "docs/MASTER-CHARTER.md",
-      "docs/EXECUTION-BLUEPRINT.md",
-      "packages/ui/vendor/ds-sync.lock.json",
-    ];
-    for (const rel of checkTargets) {
-      const text = readFileSync(path.join(repoRoot, rel), "utf8");
-      expect(text, `Leaked path in ${rel}`).not.toMatch(/[A-Za-z]:\\/);
-      expect(text, `Leaked user path in ${rel}`).not.toMatch(/\/Users\/|C:\/Users|Elabram/i);
+  it("leaks zero machine-specific drive paths in tracked docs, configs, scripts, or tests", () => {
+    const trackedOut = execFileSync("git", ["ls-files", "-z"], {
+      cwd: repoRoot,
+      encoding: "utf8",
+    });
+    const textExtRx = /\.(md|ts|tsx|mjs|cjs|js|json|yaml|yml|css|svg)$/i;
+    const trackedFiles = trackedOut
+      .split("\0")
+      .filter((rel) => rel.length > 0 && textExtRx.test(rel) && rel !== "tests/agents-mirror.test.ts");
+
+    expect(trackedFiles.length).toBeGreaterThan(50);
+    for (const rel of trackedFiles) {
+      const fullPath = path.join(repoRoot, rel);
+      if (!existsSync(fullPath)) continue;
+      const text = readFileSync(fullPath, "utf8");
+      expect(text, `Leaked Windows drive path in ${rel}`).not.toMatch(
+        /(?<![A-Za-z0-9_])[A-Za-z]:\\[A-Za-z0-9_.-]{2,}/,
+      );
+      expect(text, `Leaked personal user path in ${rel}`).not.toMatch(/\/Users\/|C:\/Users|Elabram/i);
     }
   });
 });

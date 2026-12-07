@@ -205,7 +205,7 @@ test("Phase 4 Gate 1 & 2: 60s 60fps (3,600-frame 1080x1920) X-Write-Offset MP4 e
 
     const previewsDir = path.join(repoRoot, "packages", "styles", "previews");
     const previewFiles = await renderStylePackPreviews(previewsDir);
-    expect(previewFiles).toHaveLength(4);
+    expect(previewFiles).toHaveLength(5);
 
     // 2. Falsifiable Gate 2: Encode standalone corrupt MP4s (2 black frames & 10 frozen frames)
     // and prove standalone `probeMp4File` physically decodes and rejects BOTH!

@@ -88,9 +88,15 @@ export function deriveEffectiveSoundPlan(
       silenceWindows.push([w.startSec - 0.28, w.startSec + 0.02]);
     }
   }
-  const overlapsSilenceDrop = (sec: number, isRiser = false): boolean => {
-    const startCheck = isRiser ? sec - 1.3 : sec - 0.08;
-    return silenceWindows.some(([ws, we]) => sec >= ws && startCheck <= we);
+  const overlapsSilenceDrop = (
+    sec: number,
+    cueKind: "impact" | "whoosh" | "tick" | "shimmer" | "riser" | "splash" = "tick",
+  ): boolean => {
+    const preSec = cueKind === "riser" ? 1.32 : cueKind === "whoosh" ? 0.38 : 0.04;
+    const tailSec = cueKind === "riser" ? 0.04 : cueKind === "shimmer" ? 0.75 : 0.36;
+    const cueStart = sec - preSec;
+    const cueEnd = sec + tailSec;
+    return silenceWindows.some(([ws, we]) => cueEnd >= ws && cueStart <= we);
   };
 
   const autoCandidates: PlannedSoundCue[] = [];
@@ -109,10 +115,10 @@ export function deriveEffectiveSoundPlan(
     return mode === "auto";
   };
 
-  // 1. Intro `clay_drop` landing thud
+  // 1. Intro `clay_drop` landing thud (`0.26s` exact visual ground impact frame!)
   if (scene.introTransition === "clay_drop" && isBeatAutoAllowed(firstBeatId)) {
-    const landingSec = 0.38;
-    if (!overlapsSilenceDrop(landingSec)) {
+    const landingSec = 0.26;
+    if (!overlapsSilenceDrop(landingSec, "impact")) {
       autoCandidates.push({
         beatId: firstBeatId,
         atSec: landingSec,
@@ -129,13 +135,14 @@ export function deriveEffectiveSoundPlan(
     const cutSec = resolveTimeAnchor(kf.at, wordMap).sec;
     if (cutSec <= 0.15 || cutSec >= wordMap.totalDurationSec - 0.15) continue;
     const ownerBeat = findBeatIdAtSec(cutSec);
-    if (!isBeatAutoAllowed(ownerBeat) || overlapsSilenceDrop(cutSec)) continue;
-
     const isWater = scene.environment.builder === "coastal_water" && c === 1;
+    const cutSfx = isWater ? "splash" : "whoosh";
+    if (!isBeatAutoAllowed(ownerBeat) || overlapsSilenceDrop(cutSec, cutSfx)) continue;
+
     autoCandidates.push({
       beatId: ownerBeat,
       atSec: cutSec,
-      sfxId: isWater ? "splash" : "whoosh",
+      sfxId: cutSfx,
       gainDb: -7.5,
       source: "auto",
     });
@@ -149,14 +156,14 @@ export function deriveEffectiveSoundPlan(
     for (const pa of beat.propActions) {
       if (perBeatAutoCount >= 2) break;
       const paSec = resolveTimeAnchor(pa.at, wordMap).sec;
-      if (overlapsSilenceDrop(paSec)) continue;
       const sfxId =
         /spin|open|lift|hinge|sail|pitch/i.test(pa.joint) && Math.abs(pa.target) > 0.35
           ? "whoosh"
           : "tick";
+      if (overlapsSilenceDrop(paSec, sfxId)) continue;
       autoCandidates.push({
         beatId: beat.id,
-        atSec: paSec + Math.min(0.18, pa.durationSec * 0.35),
+        atSec: paSec,
         sfxId,
         gainDb: -7.0,
         source: "auto",
@@ -167,11 +174,12 @@ export function deriveEffectiveSoundPlan(
     for (const hud of beat.hudOverlays) {
       if (perBeatAutoCount >= 3) break;
       const hudSec = resolveTimeAnchor(hud.at, wordMap).sec;
-      if (overlapsSilenceDrop(hudSec)) continue;
+      const hudSfx = hud.kind === "formula_card" ? "shimmer" : "tick";
+      if (overlapsSilenceDrop(hudSec, hudSfx)) continue;
       autoCandidates.push({
         beatId: beat.id,
         atSec: hudSec,
-        sfxId: hud.kind === "formula_card" ? "shimmer" : "tick",
+        sfxId: hudSfx,
         gainDb: -8.0,
         source: "auto",
       });
@@ -182,10 +190,10 @@ export function deriveEffectiveSoundPlan(
       if (perBeatAutoCount >= 3) break;
       if (act.clip !== "dramatic_turn" && act.clip !== "point_camera") continue;
       const actSec = resolveTimeAnchor(act.at, wordMap).sec;
-      if (actSec < 0.12 || overlapsSilenceDrop(actSec)) continue;
+      if (actSec < 0.12 || overlapsSilenceDrop(actSec, "whoosh")) continue;
       autoCandidates.push({
         beatId: beat.id,
-        atSec: actSec + 0.14,
+        atSec: actSec,
         sfxId: "whoosh",
         gainDb: -9.0,
         source: "auto",
@@ -202,7 +210,7 @@ export function deriveEffectiveSoundPlan(
       : 0;
   if (climaxSec >= 1.35 && climaxSec <= wordMap.totalDurationSec - 0.25) {
     const climaxBeat = findBeatIdAtSec(climaxSec);
-    if (isBeatAutoAllowed(climaxBeat) && !overlapsSilenceDrop(climaxSec, true)) {
+    if (isBeatAutoAllowed(climaxBeat) && !overlapsSilenceDrop(climaxSec, "riser")) {
       autoCandidates.push({
         beatId: climaxBeat,
         atSec: climaxSec,
@@ -210,7 +218,7 @@ export function deriveEffectiveSoundPlan(
         gainDb: -8.5,
         source: "auto",
       });
-      if (!overlapsSilenceDrop(climaxSec, false)) {
+      if (!overlapsSilenceDrop(climaxSec, "shimmer")) {
         autoCandidates.push({
           beatId: climaxBeat,
           atSec: climaxSec,

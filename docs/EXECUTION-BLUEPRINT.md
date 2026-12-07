@@ -1,6 +1,6 @@
-# Mehan Studio — Execution Blueprint & Risk Audit (`Playbook #3`)
+# Mehan Studio — Execution Blueprint & Risk Audit
 
-> **Execution Posture:** `Speed 1 — Read-Only Blueprint Lock` (`0` source code files created before Phase 0 approval)
+> **Execution Posture:** `Implemented v1.0 Architecture & Falsifiable Verification Contract` (`Phases 0–7` + `Waves 1–5` verified on `main`; `Phase 8 / v1.5` staged)
 > **Upstream Charter:** [MASTER-CHARTER.md](MASTER-CHARTER.md)
 > **Canonical Brand Source:** `brand.config.json` (`brandId: "mehan-studio"`, scope `@mehan-studio/*`, CLI `mstudio` + alias `short`, default Studio port `4321`)
 
@@ -9,7 +9,7 @@
 ## 1. Recorded Baseline, Toolchain & Commercial Distribution Contract
 
 ### 1.1 Repository & Machine Baseline
-- **Git Baseline:** Greenfield repository on branch `main` (`0` source code files prior to Phase 0; root-anchored `.gitignore` isolates `/session-logs/`, `/_vendor-ref/`, and `/references/` so zero brainstorm PDFs or third-party reference frames ever enter Git or release tarballs).
+- **Git Baseline:** Monorepo on branch `main` (root-anchored `.gitignore` isolates `/extras/`, `/session-logs/`, `/_vendor-ref/`, `/references/`, `/.ops/`, `/.cache/`, and `/.mehan-studio/` so zero brainstorm PDFs, workspace scratch files, or third-party reference frames ever enter Git or release tarballs).
 - **Verified Local Runtime:** `Node.js v22.23.2` (`engines.node: ">=22.20.0"`), `pnpm 11.12.0` (`packageManager: "pnpm@11.12.0"`).
 - **Pinned Workspace Stack (`pnpm-workspace.yaml` `catalog:`):**
   - **Language & Bundler:** `TypeScript ^5.8.3` (`strict: true`, `noUncheckedIndexedAccess: true`, `verbatimModuleSyntax: true`), `Vite ^8.1.3` (or `>=6.x`), `esbuild` (compiling user/library `beats/*.ts`, `props/*.ts`, and `styles/*.ts` modules after `AstGate`).
@@ -21,7 +21,7 @@
 ### 1.2 Commercial Release & Upgrade Packaging (`pnpm pack:release`)
 To uphold the **Commercial Single-Seat Engine License** without publishing proprietary TypeScript source (`src/`) to public npm:
 1. **`scripts/pack-release.ts` (`pnpm pack:release`):** Compiles every `@mehan-studio/*` package into minified ESM (`dist/` only, `sourcemap: false`, `0` `src/` or `skills-src/` raw templates), verifies `pnpm check:licenses`, and emits a versioned, checksummed distribution bundle `release/mehan-studio-bundle-v<X.Y.Z>.tgz` alongside the lightweight public/bootstrap scaffolder `packages/create-mehan-studio`.
-2. **Buyer Install & Zero-Touch Upgrade:** Buyers initialize a workspace via `npx create-mehan-studio --bundle <path-or-license-url>` (which unpacks prebuilt `.tgz` packages into a local `.mehan-studio/packages/` vendor cache, copies `templates/starter-workspace/`, and renames `_gitignore` $\rightarrow$ `.gitignore`). Running `mstudio upgrade --bundle <new-tgz-or-url>` updates `.mehan-studio/packages/` and refreshes `.agents/` + `episodes/AGENTS.md` while leaving `episodes/<slug>/**`, `custom-library/**`, and `channel-brand.json` `100%` untouched (`0` changed bytes).
+2. **Buyer Install & Zero-Touch Upgrade:** Buyers initialize a workspace via `node ./packages/create-mehan-studio/dist/bin.js <dir> --bundle <tgz>` (or `npx create-mehan-studio --bundle <path-or-license-url>` once published to npm, unpacking prebuilt `.tgz` packages into a local `.mehan-studio/packages/` vendor cache, copying `templates/starter-workspace/`, and renaming `_gitignore` $\rightarrow$ `.gitignore`). Running `mstudio upgrade --bundle <new-tgz-or-url>` updates `.mehan-studio/packages/` and refreshes `.agents/` + `episodes/AGENTS.md` while leaving `episodes/<slug>/**`, `custom-library/**`, and `channel-brand.json` `100%` untouched (`0` changed bytes).
 
 ---
 
@@ -31,7 +31,7 @@ To uphold the **Commercial Single-Seat Engine License** without publishing propr
 
 ```text
 mehan-studio/
-├── .gitignore                              # Root-anchored /session-logs/, /_vendor-ref/, /references/, /.ops/, /.cache/
+├── .gitignore                              # Root-anchored /extras/, /session-logs/, /_vendor-ref/, /references/, /.ops/, /.cache/, /.mehan-studio/
 ├── brand.config.json                       # [UPSTREAM] Single source of brandId, @scope, CLI bin names & default port
 ├── package.json                            # Canonical root scripts (see §2.3)
 ├── pnpm-workspace.yaml                     # Workspace globs + centralized dependency version catalog
@@ -41,7 +41,7 @@ mehan-studio/
 ├── AGENTS.md                               # Concise monorepo developer agent charter (<800 tokens)
 ├── GEMINI.md                               # Pointer mirror to AGENTS.md (locked 1:1 by tests/agents-mirror.test.ts)
 ├── LICENSE                                 # Commercial Single-Seat Engine License (100% royalty-free creator output rights)
-├── THIRD_PARTY_NOTICES.md                  # Static attribution ledger (MIT, Apache-2.0, MPL-2.0, OFL-1.1, CC0 — never mutated at runtime)
+├── THIRD_PARTY_NOTICES.md                  # Static attribution ledger (MIT, Apache-2.0, MPL-2.0, OFL-1.1, CC0, CC-BY-4.0 — never mutated at runtime)
 ├── README.md                               # Public @alamehan English documentation & collapsible developer drawers
 ├── README.id.md                            # Public @alamehan Bahasa Indonesia documentation
 ├── federation.manifest.json                # [GENERATED] Portfolio V5 Pillar #4 federation metadata & DS lock hash
@@ -54,10 +54,10 @@ mehan-studio/
 ├── scripts/
 │   ├── sync-ds.ts                          # Syncs from ../mehan-design-system (fallback ../portfolio-v5/design-system); --check verifies committed lock offline
 │   ├── check-license-gate.ts               # Automated lockfile, asset & model-weight license firewall
-│   ├── assets-fetch-cc0.ts                 # Optional SHA-256-pinned fetcher for curated CC0 .glb / .opus expansion packs
-│   ├── build-assets.ts                     # Meshopt normalization + catalog-index.json generator -> packages/assets-core
+│   ├── build-assets.ts                     # Meshopt normalization + 26 cleanroom .glb + catalog-index.json generator -> packages/assets-core
 │   ├── build-readme-banners.ts             # Generates assets/readme-header-{light,dark}.svg from local WOFF2 fonts
 │   ├── build-skill-pack.ts                 # Generates GEMINI.md, federation.manifest.json & starter-workspace from skills-src/
+│   ├── build-web.ts                        # Builds 100% static GitHub Pages Studio bundle in dist-web/ (`pnpm build:web`)
 │   ├── pack-release.ts                     # Builds minified dist-only commercial release tarball + standalone bin/mstudio.mjs (0 *.ts, sourcemap: false)
 │   └── spikes/                             # Phase-0 runtime verification spikes (U-01 .. U-06)
 ├── skills-src/                             # [UPSTREAM] Single-source templates for the 6 progressive agent skills & rules
@@ -86,36 +86,42 @@ mehan-studio/
 │   │   └── src/
 │   │       ├── defineStylePack.ts          # StylePack runtime contract & semantic material resolver
 │   │       ├── registry.ts                 # Auto-discovers built-in packs + AstGate-verified custom-library/styles/*
+│   │       ├── textures/ProceduralSurfaceMaps.ts # Cached 3-octave toroidal surface maps, diagonal pen hatching & 4-stop sky maps
 │   │       ├── packs/
-│   │       │   ├── cinema-3d/              # Style 1 (Default): OKLCH micro-roughness, 3-point rim, PCSS, Bokeh DOF, grain
-│   │       │   ├── ink-storybook/          # Style 2: Procedural brush paint, dynamic depth/normal ink outlines, card shade
-│   │       │   ├── pixel-diorama/          # Style 3: Cutaway tabletop base, pixel quantization pass, curated palette
-│   │       │   └── whitebox-lab/           # Style 4: 10m/1m architectural grid, #ff4d00 joints, cyan glass, clearcoat
+│   │       │   ├── cinema-3d/              # Style 1 (Default): 3-octave surface grain, 4-stop sky, 3-point rim, Bokeh DOF, grain
+│   │       │   ├── illustrated-2d/         # Style 2: Multi-plane CardShade, diagonal pen hatching, watercolor paper & pen contour
+│   │       │   ├── ink-storybook/          # Style 3: Gouache surface blotches, Sobel sepia ink outlines & warm vellum haze
+│   │       │   ├── pixel-diorama/          # Style 4: Cutaway tabletop base, HD-2D tilt-shift & pixel quantization pass
+│   │       │   └── whitebox-lab/           # Style 5: 10m/1m architectural grid, #ff4d00 joints, cyan glass, clearcoat
 │   │       └── index.ts
-│   ├── assets-core/                        # @mehan-studio/assets-core — Zero-blocker procedural + CC0 catalog
-│   │   ├── catalog-index.json              # [GENERATED] Bounding boxes, semantic sockets & tags for rigs, props, vehicles, stems & SFX
-│   │   ├── audio-stems/                    # Multi-layer CC0 .opus stems (bed, pulse, climax)
-│   │   ├── sfx/                            # Curated CC0 .opus Foley + procedural RageAudioSynth presets
-│   │   └── models/                         # Optional meshopt-compressed CC0 .glb props/characters (0 Mixamo files)
+│   ├── assets-core/                        # @mehan-studio/assets-core — Zero-blocker cleanroom .glb + CC0 catalog
+│   │   ├── catalog-index.json              # [GENERATED] Bounding boxes, semantic sockets & tags for 26 props, 8 costumes, stems & SFX
+│   │   ├── glb/                            # [GENERATED] 26 articulated cleanroom .glb prop binaries (0 Mixamo files)
+│   │   └── showcase-audio/                 # Pre-baked Kokoro-82M neural human .wav voiceovers for all 5 flagship showcase films
 │   ├── engine/                             # @mehan-studio/engine — Deterministic Vanilla Three.js Stage
 │   │   └── src/
 │   │       ├── core/StageRuntime.ts        # init(), seek(t)/renderAt(t), resize(), setStyle(), setQuality(), dispose()
-│   │       ├── rig/MehanRig.ts             # Clean-room TypeScript IK humanoid + modular wardrobe + speaker-gated RMS Life-Rig
-│   │       ├── world/KitbashCore.ts        # Parametric rooms, CSG trenches (three-bvh-csg), ez-tree, vehicles & BreakableGlass
+│   │       ├── rig/MehanRig.ts             # Clean-room TypeScript IK humanoid v2 (blinks, pupil tracking, visemes & 12-principles overlap)
+│   │       ├── fx/StageAtmosphereFx.ts     # Stateless deterministic living air motes, contact shadows & landing dust puffs
+│   │       ├── math/AnimationDirectorKinematics.ts # Closed-form ease, key, settle, 3-phase overlap & volume-preserving squash-stretch
+│   │       ├── world/KitbashCore.ts        # 10 universal 3-plane environments, CSG rooms/trenches & articulated .glb props
 │   │       ├── placement/SocketSolver.ts   # Deterministic ground, surface, hold/gripSocket & manual gizmo transforms
-│   │       ├── camera/CameraSolver.ts      # Catmull-Rom splines, bone-shot presets, raycast pull-in & seeded camera breathe
+│   │       ├── camera/CameraSolver.ts      # 34 deg lens presets, one-way shot push-in, raycast pull-in & seeded camera breathe
 │   │       ├── takes/TakePlayer.ts         # O(1) Float32Array frame slerp/lerp reader + dynamic entity spawner over takes/*.f32.bin
-│   │       ├── transitions/ClayDrop.ts     # White Clay / Whitebox drop-in opening hook (0–2.5s)
-│   │       ├── hud/CaptionHudLayer.ts      # Kinetic Pill Captions + language-aware pixel-box Safe-Zone layout (9:16, 16:9, 1:1)
+│   │       ├── transitions/ClayDrop.ts     # Volume-preserving stretch-in-air + 3-frame landing squash + damped settle
+│   │       ├── hud/CaptionHudLayer.ts      # Kinetic Pill Captions + projected sketch hudOverlays + Safe-Zone layout (9:16, 16:9, 1:1)
 │   │       └── sandbox/CustomHost.ts       # Token-isolated host for defineBeat() & defineProp() providing ctx.material(role)
-│   ├── pipeline/                           # @mehan-studio/pipeline — $0 Audio, Alignment, Jolt Baker & <50ms Gates
+│   ├── pipeline/                           # @mehan-studio/pipeline — $0 Audio, Alignment, Sand3D, Jolt Baker & <50ms Gates
 │   │   └── src/
 │   │       ├── tts/KokoroPiperNode.ts      # Local ONNX Kokoro-82M q8 & commercial-whitelisted Piper / Sherpa-ONNX VITS voices
 │   │       ├── tts/OsDraftTts.ts           # Zero-download <4s OS speech draft (Windows SAPI / macOS say)
 │   │       ├── tts/VoiceboxBridge.ts       # Same-origin proxy client + strict CC-BY-NC model blocker
 │   │       ├── align/ViterbiAligner.ts     # pronunciation-scoring (EN) + sherpa-onnx WASM (ID/multi) + [[Display|Spoken]] stitcher
-│   │       ├── audio/RageAudioSynth.ts     # Zero-asset procedural Foley/impact/whoosh/pulse DSP generator
+│   │       ├── audio/SoundKitSynth.ts      # Frame-accurate FFT/STFT whoosh, impact, riser, shimmer, splash, tick & ambient tone
+│   │       ├── audio/AutoSoundDirector.ts  # Zero-config hit-point SFX & ambient tone planner with manual override support
 │   │       ├── audio/OfflineMixer.ts       # -14 LUFS EBU R128 normalizer, vocal EQ carving, 0.25s Silence Drop & 3D stereo pan
+│   │       ├── sand3d/                     # Pure-TS #usda 1.0 -> articulated .glb compiler + 100K HuggingFace Sand3D (CC-BY-4.0) client
+│   │       ├── showcase/                   # 5 flagship showcase films + universal zero-bias Prompt-to-Scene Director
 │   │       ├── physics/JoltBaker.ts        # Seeded deterministic jolt-physics WASM baker (physics-spec.json -> takes/*.f32.bin)
 │   │       └── lint/                       # MathSafeZoneLinter (<25ms), AstGate (<15ms), RetentionGate (<5ms)
 │   ├── studio/                             # @mehan-studio/studio — Local Bilingual 5-Tab Visual Studio
@@ -123,23 +129,24 @@ mehan-studio/
 │   │   │   ├── store/studioStore.ts        # Zustand store + persisted .history/meta.json + 01..20.json ring + baseSha256 sync
 │   │   │   ├── security/studioRpcClient.ts # Reads & removes <meta name="ms-csrf"> into private closure before custom code runs
 │   │   │   ├── workers/phonon.worker.ts    # Client-side WebGPU/WASM blixt/phonon (phonon-31m-en) native word-timing worker
-│   │   │   ├── audio/MicDspProcessor.ts    # WebAudio 80Hz high-pass + noise gate + podcast compressor + de-esser recorder
+│   │   │   ├── audio/                      # WYSIWYG StageAudioPlayer, BeatVoiceStore auto-Kokoro & MicDspProcessor
+│   │   │   ├── library/Sand3dLibraryDrawer.tsx # Live 100K Sand3D (CC-BY-4.0) search & 1-click articulated .glb stage swapper
 │   │   │   ├── tabs/                       # StudioTab, FilmsTab, StylesBrandTab, GuidesTab, SettingsTab
-│   │   │   ├── viewport/StageCanvas.tsx    # Draft 60fps / Cinema Ultra stage + TransformControls + Safe-Zone overlay
+│   │   │   ├── viewport/StageCanvas.tsx    # Ultra HD 4x-MSAA / Draft 60fps stage + Orbit Gizmo + Safe-Zone overlay
 │   │   │   ├── viewport/AnnotationPad.tsx  # Object click (.active-context.json) + freehand/box sketch -> selection.json
 │   │   │   ├── handoff/ByoaiDrawer.tsx     # 1-Click Web-Chat Prompt Builder + 6-Layer JSON Salvage & Repair Importer (§3.5)
 │   │   │   ├── timeline/BeatTimeline.tsx   # Canvas keyframe scrubber + duration pills (8s | 15s | Standard)
 │   │   │   ├── crew/CrewProgressRail.tsx   # Autopilot toggle + Build button + live Antigravity ConversationService status
 │   │   │   └── publish/ProfileGrid.tsx     # 3-column social profile cover simulator for thumbnail candidates
 │   │   └── server/
-│   │       ├── studioRpcPlugin.ts          # 127.0.0.1 bind, X-Studio-Token, baseSha256 lock, AstGate+esbuild & /__studio/api/voicebox/*
-│   │       └── agyBridge.ts                # Official Antigravity ConversationService HTTP+JSON client + graceful queue fallback
+│   │       ├── studioRpcPlugin.ts          # 127.0.0.1 bind, X-Studio-Token, baseSha256 lock, Sand3D API & Kokoro synthesis
+│   │       └── agyBridge.ts                # Loopback-guarded Antigravity ConversationService client + context-enriched queue fallback
 │   ├── cli/                                # @mehan-studio/cli — `mstudio` (alias `short`) & Streaming Exporter
 │   │   └── src/
-│   │       ├── commands/                   # init, dev, doctor, catalog, align, bake, patch-scene, lint, contact-sheet, preview-styles, render, upgrade
-│   │       ├── mcp/mcpServer.ts            # Lightweight stdio MCP server (`mstudio mcp`) for zero-shell-escaping agent tool calls
+│   │       ├── commands/                   # init, dev, doctor, catalog, align, bake, patch-scene, lint, score, contact-sheet, preview-styles, render, upgrade
+│   │       ├── mcp/mcpServer.ts            # Lightweight stdio MCP server (`mstudio mcp`) including score_episode & poll_studio_jobs
 │   │       ├── render/WebCodecsRunner.ts   # OS Chrome/Edge AAC priority + Opus fallback + rational timing + X-Write-Offset sink
-│   │       └── qa/Mp4Probe.ts              # 6 physical media checks + atomic .part rename + publish-pack/ builder
+│   │       └── qa/                         # Mp4Probe (6 media checks) + VisualAudioScoreGate (12-point 6-Cues scorecard)
 │   ├── create-mehan-studio/                # npx create-mehan-studio — Buyer workspace scaffolder & bundle installer
 │   │   └── src/index.ts
 │   └── sandbox/                            # [PHASE 8 / v1.5] @mehan-studio/sandbox — Playable RAGE Lab & Take Recorder
@@ -173,10 +180,10 @@ mehan-studio/
 | `brand.config.json` + `skills-src/**` | `pnpm build:skills` | `templates/starter-workspace/{AGENTS.md,episodes/AGENTS.md,mcp_config.json,.agents/**}` | `packages/cli/tests/skills-hygiene.test.ts` |
 | `packages/schema/src/*.schema.ts` | `pnpm --filter @mehan-studio/schema build` | `packages/schema/schemas/*.schema.json` + `packages/schema/dist/*` | `packages/schema/tests/json-schema-parity.test.ts` |
 | `packages/assets-core` builders + `CC0` manifest | `pnpm build:assets` | `packages/assets-core/catalog-index.json` | `packages/assets-core/tests/catalog-drift.test.ts` |
-| `packages/styles/src/packs/*` | `mstudio preview-styles` | `packages/styles/previews/<styleId>.webp` | `packages/styles/tests/style-registry.test.ts` |
+| `packages/styles/src/packs/*` | `pnpm mstudio preview-styles` | `packages/styles/previews/<styleId>.webp` | `packages/styles/tests/style-registry.test.ts` |
 | `packages/ui/vendor/fonts/*` | `pnpm build:banners` | `assets/readme-header-{light,dark}.svg` | `tests/e2e/phase6-starter-boot-and-lifecycle.spec.ts` |
 | `episodes/<slug>/script.md` + audio | `mstudio align <slug>` | `episodes/<slug>/{word-map.json,word-digest.txt}` | `MathSafeZoneLinter` (`ANCHOR_SYNC`) |
-| `episodes/<slug>/physics-spec.json` *(or `v1.5` Sandbox)* | `mstudio bake <slug>` *(or `[V] Record Take`)* | `episodes/<slug>/takes/<id>.f32.bin` | `packages/pipeline/tests/jolt-determinism.test.ts` |
+| `episodes/<slug>/physics-spec.json` *(or `v1.5` Sandbox)* | `mstudio bake <slug>` *(or `[V] Record Take`)* | `episodes/<slug>/takes/<id>.f32.bin` | `packages/pipeline/tests/phase3-audio-and-jolt.test.ts` |
 | `{episodes/<slug>/{beats,props},custom-library/{props,styles}}/**/*.ts` | `studioRpcPlugin` (`AstGate` $\rightarrow$ `esbuild`) | `.cache/compiled/**/*.mjs` | `packages/pipeline/tests/ast-gate.test.ts` |
 | `packages/*` (`dist/` + `templates/starter-workspace`) | `pnpm pack:release` | `release/mehan-studio-bundle-v<X.Y.Z>.tgz` (`0` `src/`) | `packages/cli/tests/release-hygiene.test.ts` |
 
@@ -185,10 +192,12 @@ mehan-studio/
 - `pnpm spike:all` — Executes Phase-0 runtime spikes `U-01..U-06` and writes `.ops/spike-report.json`.
 - `pnpm build:assets` — Normalizes procedural/`CC0` catalogs into `packages/assets-core/catalog-index.json`.
 - `pnpm build:skills` — Synchronizes `GEMINI.md` and compiles `templates/starter-workspace/.agents/**`, `AGENTS.md`, `episodes/AGENTS.md`, and `mcp_config.json` from `brand.config.json` + `skills-src/`.
-- `pnpm build` — Builds all `@mehan-studio/*` workspace packages in topological order.
+- `pnpm build` — Builds all `@mehan-studio/*` workspace packages in topological order and runs `build:assets` + `build:skills`.
+- `pnpm build:web` — Builds the pure static serverless Studio bundle in `dist-web/`.
 - `pnpm typecheck` — Runs `tsc --noEmit` across every package and test suite.
 - `pnpm check:licenses` — Audits `pnpm-lock.yaml`, `packages/assets-core`, and voice registries against the §6.2 blacklist.
 - `pnpm test` (`vitest run`) & `pnpm test:e2e` (`playwright test`) — Executes unit/drift-lock and real-browser E2E/WebCodecs suites.
+- `pnpm mstudio score <slug>` — Runs the 12-point 6-Cues visual, motion, `-14 LUFS` loudness, and `<= 1.5`-frame hit-point audio QA scorecard.
 - `pnpm pack:release` — Produces the commercial source-free distribution bundle in `release/`.
 
 ---
@@ -219,7 +228,8 @@ export const SemanticPlacementSchema = z.discriminatedUnion("mode", [
   z.object({ mode: z.literal("ground"), x: z.number(), z: z.number(), yawDeg: z.number().default(0) }),
   z.object({
     mode: z.literal("surface"),
-    targetId: z.string(),
+    targetId: z.string().min(1),
+    socket: z.string().min(1).optional(),
     align: z.enum(["center", "left", "right", "front", "back"]).default("center"),
     offsetXZ: z.tuple([z.number(), z.number()]).default([0, 0]),
   }),
@@ -249,16 +259,17 @@ export const CameraKeyframeSchema = z.object({
         "low_angle_close_up",
         "macro_prop",
         "top_down",
+        "isometric_telephoto",
       ]),
-      subjectId: z.string(),
+      subjectId: z.string().min(1),
       orbitDeg: z.number().min(-180).max(180).default(0),
-      fovDeg: z.number().min(22).max(82).default(38),
+      fovDeg: z.number().min(8).max(82).default(38),
     }),
     z.object({
       kind: z.literal("manual"),
       position: z.tuple([z.number(), z.number(), z.number()]),
       target: z.tuple([z.number(), z.number(), z.number()]),
-      fovDeg: z.number().min(22).max(82),
+      fovDeg: z.number().min(8).max(82),
     }),
   ]),
   focusTargetId: z.string().optional(),
@@ -288,7 +299,18 @@ export const SceneDocumentV1Schema = z
     loopBridge: z.enum(["none", "whip_pan", "match_cut"]).default("whip_pan"),
     sources: z.array(z.object({ claim: z.string(), title: z.string(), urlOrCitation: z.string() })).default([]),
     environment: z.object({
-      builder: z.enum(["interior_room", "exterior_trench", "exterior_road", "diorama_island", "whitebox_arena"]),
+      builder: z.enum([
+        "interior_room",
+        "exterior_trench",
+        "exterior_road",
+        "diorama_island",
+        "whitebox_arena",
+        "open_horizon",
+        "coastal_water",
+        "planet_surface",
+        "forest_clearing",
+        "editorial_cyclorama",
+      ]),
       params: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).default({}),
       lightMood: z.enum([
         "daylight",
@@ -316,10 +338,26 @@ export const SceneDocumentV1Schema = z
       z.object({
         id: z.string().regex(/^[a-z0-9-]+$/),
         source: z.discriminatedUnion("type", [
-          z.object({ type: z.literal("catalog"), assetId: z.string() }),
+          z.object({ type: z.literal("catalog"), assetId: z.string().min(1) }),
           z.object({ type: z.literal("parametric"), modulePath: z.string().regex(/^(props|custom-props)\/[a-z0-9-]+\.ts$/) }),
+          z.object({
+            type: z.literal("sand3d"),
+            query: z.string().min(1),
+            dataset: z.string().min(1).optional(),
+            entryId: z.string().min(1).optional(),
+            fallbackAssetId: z.string().min(1).optional(),
+          }),
         ]),
         placement: SemanticPlacementSchema,
+        scale: z.number().positive().default(1),
+        cutaway: z
+          .object({
+            enabled: z.boolean().default(false),
+            axis: z.enum(["x", "y", "z"]).default("z"),
+            offset: z.number().min(-2).max(2).default(0),
+          })
+          .optional(),
+        explode01: z.number().min(0).max(1).default(0),
       }),
     ),
     bakedTracks: z.array(BakedTrackRefSchema).default([]),
@@ -342,11 +380,30 @@ export const SceneDocumentV1Schema = z
           z.object({
             at: TimeAnchorSchema,
             durationSec: z.number().positive(),
-            kind: z.enum(["year_stamp", "formula_card", "metric_callout", "pointer_arrow"]),
+            kind: z.enum([
+              "year_stamp",
+              "formula_card",
+              "metric_callout",
+              "pointer_arrow",
+              "sketch_circle",
+              "highlight_box",
+            ]),
             content: z.string(),
             targetId: z.string().optional(),
           }),
         ),
+        propActions: z
+          .array(
+            z.object({
+              at: TimeAnchorSchema,
+              propId: z.string().min(1),
+              joint: z.string().min(1),
+              target: z.number(),
+              durationSec: z.number().positive().default(0.6),
+            }),
+          )
+          .default([]),
+        stageTitle: z.string().max(120).optional(),
         sfxCues: z.array(
           z.object({
             at: TimeAnchorSchema,
@@ -354,6 +411,7 @@ export const SceneDocumentV1Schema = z
             gainDb: z.number().min(-24).max(6).default(0),
           }),
         ),
+        sfxMode: z.enum(["auto", "manual", "muted"]).optional(),
         silenceDropBeforeWordIndex: z.number().int().min(0).optional(),
         customBeatModule: z.string().regex(/^beats\/[a-z0-9-]+\.ts$/).optional(),
       }),
@@ -362,6 +420,8 @@ export const SceneDocumentV1Schema = z
     music: z.object({
       stemPackId: z.string(),
       climaxAt: TimeAnchorSchema.optional(),
+      autoSfx: z.boolean().optional(),
+      ambientTone: z.enum(["auto", "room", "wind", "night", "none"]).optional(),
     }),
     userLockedPaths: z.array(z.string()).default([]),
   })
@@ -451,7 +511,7 @@ export const SceneDocumentV1Schema = z
 | **12** | `180s` (`10,800`-frame) export accumulates float `dt` without backpressure | `720ms` A/V drift + GPU `VideoFrame` OOM crash | Rational `f / fps` & `Math.round((f * 1e6) / fps)` math + mandatory `await canvasSource.add()` per frame |
 | **13** | Headless Chromium on Windows laptop falls back to CPU SwiftShader | 60s export slows from `~1 min` to `>15 min` | `mstudio doctor` & runner inject `--use-angle=d3d11` (Win) / `--use-angle=metal` (macOS) & verify renderer string |
 | **14** | Standalone repo clone or CI runs `pnpm sync:ds --check` without sibling repos | Hard failure looking for `../mehan-design-system` | `--check` validates committed `packages/ui/vendor/*` purely against local `ds-sync.lock.json` |
-| **15** | User selects `CC-BY-NC` voice (`OmniVoice` / `phonon-40m`) or Mixamo `.glb` | Copyright/license breach upon YouTube monetization or product sale | `check-license-gate.ts` & `VoiceboxBridge` enforce strict `MIT`/`Apache-2.0`/`CC0` commercial allowlists |
+| **15** | User selects `CC-BY-NC` voice (`OmniVoice` / `phonon-40m`) or Mixamo `.glb` | Copyright/license breach upon YouTube monetization or product sale | `check-license-gate.ts` & `VoiceboxBridge` enforce strict `MIT`/`Apache-2.0`/`CC0`/`CC-BY-4.0` commercial allowlists |
 | **16** | Buyer initializes Git in starter workspace or runs `mstudio upgrade` | `.history/`/`*.onnx` tracked in Git or `episodes/` overwritten | `_gitignore` renames to `.gitignore` on `init`; `upgrade` updates only `.mehan-studio/packages/` & `.agents/` |
 
 ---
@@ -498,21 +558,21 @@ Every phase holds equal engineering rigor; **no phase advances until its falsifi
   4. `scene-patcher` rejects stale `baseSha256` (`ConflictError`) and refuses mutations on `userLockedPaths` without `--unlock`; `RetentionGate` enforces `>=2` sources on `"factual"` and `<=180s` duration caps.
 
 ### Phase 2 · `@mehan-studio/styles` (`1..N` Registry) & `@mehan-studio/engine` (`renderAt(t)`)
-- **Deliverables:** `defineStylePack()` + 4 initial packs (`cinema-3d`, `ink-storybook`, `pixel-diorama`, `whitebox-lab`), `MehanRig` (clean-room IK + costumes + speaker-gated `Life-Rig` RMS), `KitbashCore` (`three-bvh-csg`, `ez-tree`, vehicles, Voronoi `BreakableGlass`), `SocketSolver`, `CameraSolver`, `TakePlayer` (spawning `MSTK` dynamic entities), `ClayDrop`, `CaptionHudLayer` (`9:16`, `16:9`, `1:1` pixel-fit), token-isolated `CustomHost`, and `MathSafeZoneLinter`.
+- **Deliverables:** `defineStylePack()` + 5 built-in StylePacks (`cinema-3d`, `illustrated-2d`, `ink-storybook`, `pixel-diorama`, `whitebox-lab`), `MehanRig` v2 (clean-room IK + costumes + blinks/pupil tracking/visemes/overlap + speaker-gated `Life-Rig` RMS), `StageAtmosphereFx`, `KitbashCore` (10 universal 3-plane worlds, `three-bvh-csg`, `ez-tree`, vehicles, Voronoi `BreakableGlass`, 26 articulated `.glb` props), `SocketSolver`, `CameraSolver`, `TakePlayer` (spawning `MSTK` dynamic entities), `ClayDrop`, `CaptionHudLayer` (`9:16`, `16:9`, `1:1` pixel-fit + projected `hudOverlays`), token-isolated `CustomHost`, and `MathSafeZoneLinter`.
 - **Falsifiable Gate (`Vitest` + `Playwright`):**
-  1. **Out-of-Order Pixel Determinism:** Calling `renderAt(4.50)` $\rightarrow$ `renderAt(16.80)` $\rightarrow$ `renderAt(4.50)` produces `100%` byte-identical canvas SHA-256 hashes across all 4 `StylePack`s and a `defineProp` + `defineBeat` + `TakePlayer` scene.
-  2. **Hot Style Swap & Memory Proof:** Switching `styleId` across all 4 packs updates `ctx.material(role)` meshes with `0` leaked WebGL geometries/programs (`renderer.info.memory` assertion).
+  1. **Out-of-Order Pixel Determinism:** Calling `renderAt(4.50)` $\rightarrow$ `renderAt(16.80)` $\rightarrow$ `renderAt(4.50)` produces `100%` byte-identical canvas SHA-256 hashes across all 5 `StylePack`s and a `defineProp` + `defineBeat` + `TakePlayer` scene.
+  2. **Hot Style Swap & Memory Proof:** Switching `styleId` across all 5 packs updates `ctx.material(role)` meshes with `0` leaked WebGL geometries/programs (`renderer.info.memory` assertion).
   3. `MathSafeZoneLinter` flags simulated floating props, wall-occluded faces, and long Indonesian captions overflowing the `9:16` right-rail exclusion zone.
 
-### Phase 3 · `@mehan-studio/pipeline`: `$0` Multi-Path Audio, Aligner, `JoltBaker` & `-14 LUFS` Mixer
-- **Deliverables:** `Phonon` WebGPU worker integration, `KokoroPiperNode`, `OsDraftTts`, `VoiceboxBridge`, `ViterbiAligner` (`pronunciation-scoring` EN + `sherpa-onnx` WASM ID), `RageAudioSynth`, `OfflineMixer` (`-14 LUFS`, vocal EQ carving, `0.25s` Silence Drop, 3D motion stereo pan/whoosh), and deterministic `JoltBaker` (`physics-spec.json` $\rightarrow$ `takes/*.f32.bin`).
+### Phase 3 · `@mehan-studio/pipeline`: `$0` Multi-Path Audio, Aligner, `Sand3D`, `JoltBaker` & `-14 LUFS` Mixer
+- **Deliverables:** `Phonon` WebGPU worker integration, `KokoroPiperNode`, `OsDraftTts`, `VoiceboxBridge`, `ViterbiAligner` (`pronunciation-scoring` EN + `sherpa-onnx` WASM ID), `SoundKitSynth` + `AutoSoundDirector`, `OfflineMixer` (`-14 LUFS`, vocal EQ carving, `0.25s` Silence Drop, 3D motion stereo pan/whoosh), pure-TS `Sand3D` (`#usda 1.0 -> .glb`) compiler, `UniversalPromptDirector`, and deterministic `JoltBaker` (`physics-spec.json` $\rightarrow$ `takes/*.f32.bin`).
 - **Falsifiable Gate (`Vitest`):**
   1. Mixed 30-second voice + stem + Foley output measures `-14.0 ± 0.5 LUFS` integrated loudness and `<= -1.0 dBTP` true peak on an EBU R128 meter.
   2. `silenceDropBeforeWordIndex` attenuates music stems `<= -48 dBFS` across the `[-0.25s, 0.00s]` pre-word window with zero click spikes.
   3. Two independent `JoltBaker` runs with identical `seed` emit byte-identical `MSTK` `.f32.bin` files.
 
-### Phase 4 · `@mehan-studio/cli`: `mstudio` Commands, `mcp` Server, Random-Access WebCodecs & `Mp4Probe`
-- **Deliverables:** `mstudio` (`init`, `dev`, `doctor`, `catalog`, `align`, `bake`, `patch-scene`, `lint`, `contact-sheet`, `preview-styles`, `render`, `upgrade`, `mcp`), `WebCodecsRunner` (OS `chrome`/`msedge` hardware H.264+AAC priority + royalty-free `Opus` fallback + rational timestamps + `await canvasSource.add()` backpressure + `X-Write-Offset` random-access `/__render/chunk` sink), and 6-check `Mp4Probe` + `publish-pack/`.
+### Phase 4 · `@mehan-studio/cli`: `mstudio` Commands, `mcp` Server, Random-Access WebCodecs, `VisualAudioScoreGate` & `Mp4Probe`
+- **Deliverables:** `mstudio` (`init`, `dev`, `doctor`, `catalog`, `align`, `bake`, `patch-scene`, `lint`, `score`, `contact-sheet`, `preview-styles`, `render`, `upgrade`, `mcp`), `WebCodecsRunner` (OS `chrome`/`msedge` hardware H.264+AAC priority + royalty-free `Opus` fallback + rational timestamps + `await canvasSource.add()` backpressure + `X-Write-Offset` random-access `/__render/chunk` sink), 12-point 6-Cues `VisualAudioScoreGate`, and 6-check `Mp4Probe` + `publish-pack/`.
 - **Falsifiable Gate (`Playwright` / Integration):**
   1. Rendering a `60s` `60fps` (`3,600`-frame, `1080×1920`) episode keeps Node RSS `<600 MB`, writes valid seek-patched `moov` headers via `X-Write-Offset`, exhibits `<17ms` (`<=1` frame) A/V duration delta, and promotes `publish-pack/short.mp4` + `thumbnail-01..03.png`.
   2. `Mp4Probe` rejects test streams injected with 2 black frames or 10 frozen frames (`exit 1`).
@@ -528,10 +588,10 @@ Every phase holds equal engineering rigor; **no phase advances until its falsifi
 - **Deliverables:** `build-skill-pack.ts` generating `starter-workspace` (`_gitignore`, `AGENTS.md`, `episodes/AGENTS.md`, `mcp_config.json`, `.agents/rules/`, 6 `.agents/skills/`), pre-voiced `starter-nobel-jar` (`<3s` interactive `60fps` boot), and full 1-sentence-to-`publish-pack/` E2E test.
 - **Falsifiable Gate:** Always-on workspace rule/skill-header token count measures `<1,500` tokens; cold offline boot renders frame `0` of `starter-nobel-jar` at `60fps` in `<3.0s` with `0` external network requests.
 
-### Phase 7 · `create-mehan-studio`, Source-Free `pnpm pack:release`, `mstudio upgrade` & `Playbook #0`
-- **Deliverables:** `packages/create-mehan-studio`, `scripts/pack-release.ts` (`release/mehan-studio-bundle-v<X.Y.Z>.tgz` containing `0` `src/` files and `0` sourcemaps), `mstudio upgrade` test (`1.0.0` $\rightarrow$ `1.0.1`), bilingual `README.md` & `README.id.md`, `Portfolio V5` federation metadata hook, and isolated `0%`-memory cold release audit (`Playbook #0`).
+### Phase 7 · `create-mehan-studio`, Source-Free `pnpm pack:release`, `mstudio upgrade` & Isolated `0%`-Memory Release Audit
+- **Deliverables:** `packages/create-mehan-studio`, `scripts/pack-release.ts` (`release/mehan-studio-bundle-v<X.Y.Z>.tgz` containing `0` `src/` files and `0` sourcemaps), `mstudio upgrade` test (`1.0.0` $\rightarrow$ `1.0.1`), bilingual `README.md` & `README.id.md`, `Portfolio V5` federation metadata hook, and isolated `0%`-memory cold release audit.
 - **Falsifiable Gate:** Tarball inspection proves `0` `*.ts` source files or sourcemaps inside `release/*.tgz`; scaffolding initializes `.gitignore` cleanly; running `mstudio upgrade` on a populated workspace exits `0` with `git diff episodes/ custom-library/ channel-brand.json` equal to `0` changed lines.
 
 ### Phase 8 (`v1.5` Expansion) · `@mehan-studio/sandbox`: Playable RAGE Physics Lab & `[V] Record Take` Bridge
 - **Deliverables:** Modular `SandboxRuntime` (`Jolt` 4-wheel suspension presets `GTA IV | GTA V | Drift`, compound capsule turn-lean & hood-vault, carjacking & high-speed bail-out, articulated active-ragdoll dummies, `InstancedMesh` skidmarks/shards), `RagTunerPanel`, and `TakeRecorder` (`[V]` writing `storyGenre: "simulation_take"` episodes + `MSTK` `.f32.bin` entity tracks), enforcing 4 explicit simulation hygiene invariants: (1) explicit `.dispose()` on particle/shard ring-buffer eviction and scenario teardown, (2) co-destroying assigned AI driver entities whenever vehicles despawn, (3) restricting per-frame HUD reticle raycasts to interactive layer masks instead of full-scene traversal, and (4) driving barrel chain-reactions, ragdoll limb motion, and police strobes strictly from `simDt` (`0` wall-clock `setTimeout` or `performance.now()`).
-- **Falsifiable Gate:** Capturing a 10-second live vehicle-jump glass-shatter stunt in `Sandbox Lab` emits a valid `MSTK` `.f32.bin` track with vehicle/ragdoll/shard `entities[]`, opens in `Film Studio` (`storyGenre: "simulation_take"`, `0` spoken words, `kind: "sec"` camera anchors), switches cleanly across all 4 `StylePack`s with `O(1)` timeline scrubbing and `0` GPU memory leaks across 10 scenario switches, and exports a valid `60fps` MP4.
+- **Falsifiable Gate:** Capturing a 10-second live vehicle-jump glass-shatter stunt in `Sandbox Lab` emits a valid `MSTK` `.f32.bin` track with vehicle/ragdoll/shard `entities[]`, opens in `Film Studio` (`storyGenre: "simulation_take"`, `0` spoken words, `kind: "sec"` camera anchors), switches cleanly across all 5 `StylePack`s with `O(1)` timeline scrubbing and `0` GPU memory leaks across 10 scenario switches, and exports a valid `60fps` MP4.

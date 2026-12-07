@@ -383,7 +383,7 @@ export function packReleaseBundle(options: PackReleaseOptions): PackReleaseResul
       /(^|\/)src\//.test(p) ||
       /\.tsx?$/i.test(p) ||
       /\.map$/i.test(p) ||
-      /session-logs|_vendor-ref|references/i.test(p),
+      /extras|session-logs|_vendor-ref|references/i.test(p),
   );
   if (forbiddenLeaks.length > 0) {
     throw new Error(

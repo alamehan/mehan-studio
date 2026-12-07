@@ -37,7 +37,7 @@ test("Overhaul Gate: Monorepo-root zero-blank boot (4 Showcase Films) + Pure Sta
   test.setTimeout(180_000);
   mkdirSync(qaShotsDir, { recursive: true });
 
-  // PART A: Boot Studio directly on `d:\mehan-studio` repoRoot (reproducing `pnpm mstudio dev` at root!)
+  // PART A: Boot Studio directly on the monorepo root (reproducing `pnpm mstudio dev` at root!)
   const running = await startStudioServer({ workspaceDir: repoRoot, port: 0 });
   try {
     await page.goto(running.url);

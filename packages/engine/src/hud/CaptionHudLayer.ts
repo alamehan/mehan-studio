@@ -30,6 +30,7 @@ export interface CaptionPillChunk {
   endSec: number;
   words: WordTimingUnit[];
   lines: string[];
+  lineWords?: WordTimingUnit[][];
   boundingBoxPx: RectPx;
 }
 
@@ -170,9 +171,13 @@ export function computeCaptionChunks(
     (options.overrideMaxInnerWidthPx ?? spec.safeZoneInnerWidthPx) - horizontalPadPx * 2;
   const maxWords = options.maxWordsPerPill ?? 4;
 
-  const wrapWordsIntoLines = (words: WordTimingUnit[]): { lines: string[]; maxLinePx: number } => {
+  const wrapWordsIntoLines = (
+    words: WordTimingUnit[],
+  ): { lines: string[]; lineWords: WordTimingUnit[][]; maxLinePx: number } => {
     const lines: string[] = [];
+    const lineWords: WordTimingUnit[][] = [];
     let currentLine = "";
+    let currentGroup: WordTimingUnit[] = [];
     let maxLinePx = 0;
 
     for (const w of words) {
@@ -182,17 +187,21 @@ export function computeCaptionChunks(
         const curWidth = estimateTextWidthPx(currentLine, fontSizePx, fontFamily, options.measureTextPx);
         if (curWidth > maxLinePx) maxLinePx = curWidth;
         lines.push(currentLine);
+        lineWords.push(currentGroup);
         currentLine = w.display;
+        currentGroup = [w];
       } else {
         currentLine = candidate;
+        currentGroup.push(w);
       }
     }
     if (currentLine) {
       const curWidth = estimateTextWidthPx(currentLine, fontSizePx, fontFamily, options.measureTextPx);
       if (curWidth > maxLinePx) maxLinePx = curWidth;
       lines.push(currentLine);
+      lineWords.push(currentGroup);
     }
-    return { lines, maxLinePx };
+    return { lines, lineWords, maxLinePx };
   };
 
   const chunks: CaptionPillChunk[] = [];
@@ -232,6 +241,7 @@ export function computeCaptionChunks(
         endSec: group[group.length - 1]!.endSec,
         words: group,
         lines: wrapped.lines,
+        lineWords: wrapped.lineWords,
         boundingBoxPx: {
           id: `caption-${beat.beatId}-${group[0]!.index}`,
           x: pillX,
@@ -504,9 +514,15 @@ export function renderHudCanvasAt(options: {
   let wordPtr = 0;
   for (let lineIdx = 0; lineIdx < active.lines.length; lineIdx += 1) {
     const lineStr = active.lines[lineIdx]!;
-    const lineWordsCount = lineStr.split(/\s+/).length;
-    const lineSlice = active.words.slice(wordPtr, wordPtr + lineWordsCount);
-    wordPtr += lineWordsCount;
+    const explicitSlice = active.lineWords?.[lineIdx];
+    let lineSlice: WordTimingUnit[];
+    if (explicitSlice) {
+      lineSlice = explicitSlice;
+    } else {
+      const lineWordsCount = lineStr.split(/\s+/).length;
+      lineSlice = active.words.slice(wordPtr, wordPtr + lineWordsCount);
+      wordPtr += lineWordsCount;
+    }
 
     const totalLineW = ctx2d.measureText(lineStr).width;
     let drawX = box.x + (box.width - totalLineW) * 0.5;

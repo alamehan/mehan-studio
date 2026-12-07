@@ -72,7 +72,7 @@ function resolveStudioAssetDirs(): {
 }
 
 const SLUG_RX = /^[a-z0-9-]+$/;
-export const STUDIO_SERVER_BUILD_STAMP = "wave4a-20261207";
+export const STUDIO_SERVER_BUILD_STAMP = "wave5-v1.0";
 
 function resolveSand3dCacheDir(workspaceDir: string): string {
   const dir = path.join(workspaceDir, "custom-library", "sand3d");

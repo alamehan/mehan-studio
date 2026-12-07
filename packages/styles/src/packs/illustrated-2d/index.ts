@@ -59,9 +59,9 @@ varying vec3 vMsIllustWorld;`,
         `#include <dithering_fragment>
 float msIllustLum = dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114));
 float msShadowZone = 1.0 - smoothstep(0.24, 0.58, msIllustLum);
+vec2 msHatchUv = (vMsIllustWorld.xy + vMsIllustWorld.zy * 0.65) * uMsHatchScale;
+float msHatchInk = texture2D(uMsHatchTex, msHatchUv).r;
 if (msShadowZone > 0.01) {
-  vec2 msHatchUv = (vMsIllustWorld.xy + vMsIllustWorld.zy * 0.65) * uMsHatchScale;
-  float msHatchInk = texture2D(uMsHatchTex, msHatchUv).r;
   vec3 msHatched = gl_FragColor.rgb * mix(1.0, msHatchInk, msShadowZone * 0.55);
   gl_FragColor.rgb = mix(gl_FragColor.rgb, msHatched * vec3(0.95, 0.97, 1.04), msShadowZone * 0.72);
 }`,

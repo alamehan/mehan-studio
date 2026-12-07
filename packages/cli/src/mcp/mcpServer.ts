@@ -8,8 +8,10 @@ import {
   runLintCommand,
   runListEpisodesCommand,
   runPatchSceneCommand,
+  runPollStudioJobsCommand,
   runReadWordDigestCommand,
   runRenderCommand,
+  runScoreCommand,
 } from "../commands/episodeCommands.js";
 
 export interface JsonRpcRequest {
@@ -138,6 +140,29 @@ export const MCP_TOOLS_MANIFEST = [
       properties: { slug: { type: "string" } },
     },
   },
+  {
+    name: "score_episode",
+    description: "Run the automated 12-point 6-Cues visual & audio quality scorecard (blank/flash/frozen, tonal range, flat-fill texture, -14 LUFS & <=1.5f hit-point sync).",
+    inputSchema: {
+      type: "object",
+      required: ["slug"],
+      properties: {
+        slug: { type: "string" },
+        sampleFps: { type: "number" },
+      },
+    },
+  },
+  {
+    name: "poll_studio_jobs",
+    description: "Inspect, claim, or complete queued 'Build my film' requests from .studio-job-queue.json.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        claim: { type: "boolean" },
+        completeJobId: { type: "string" },
+      },
+    },
+  },
 ] as const;
 
 export async function handleMcpJsonRpcRequest(
@@ -149,6 +174,14 @@ export async function handleMcpJsonRpcRequest(
   }
 
   try {
+    if (req.method === "ping") {
+      return {
+        jsonrpc: "2.0",
+        id: req.id ?? null,
+        result: {},
+      };
+    }
+
     if (req.method === "initialize") {
       return {
         jsonrpc: "2.0",
@@ -209,6 +242,20 @@ export async function handleMcpJsonRpcRequest(
         case "render_episode":
           payload = await runRenderCommand(workspaceDir, String(args.slug ?? ""));
           break;
+        case "score_episode":
+          payload = await runScoreCommand(
+            workspaceDir,
+            String(args.slug ?? ""),
+            typeof args.sampleFps === "number" ? args.sampleFps : undefined,
+          );
+          break;
+        case "poll_studio_jobs":
+          payload = runPollStudioJobsCommand(workspaceDir, {
+            claim: Boolean(args.claim),
+            completeJobId:
+              typeof args.completeJobId === "string" ? args.completeJobId : undefined,
+          });
+          break;
         default:
           return {
             jsonrpc: "2.0",
@@ -244,18 +291,29 @@ export async function handleMcpJsonRpcRequest(
 }
 
 export function startMcpStdioServer(workspaceDir: string): void {
+  // Guard MCP stdio JSON-RPC framing: redirect any incidental runtime console.log/info to stderr
+  const writeStderr = (...args: unknown[]) => {
+    process.stderr.write(`${args.map((a) => (typeof a === "string" ? a : JSON.stringify(a))).join(" ")}\n`);
+  };
+  console.log = writeStderr;
+  console.info = writeStderr;
+
   const rl = readline.createInterface({ input: process.stdin, terminal: false });
-  rl.on("line", async (line) => {
+  let requestChain = Promise.resolve();
+
+  rl.on("line", (line) => {
     const trimmed = line.trim();
     if (!trimmed.startsWith("{")) return;
-    try {
-      const req = JSON.parse(trimmed) as JsonRpcRequest;
-      const resp = await handleMcpJsonRpcRequest(req, workspaceDir);
-      if (resp) {
-        process.stdout.write(`${JSON.stringify(resp)}\n`);
+    requestChain = requestChain.then(async () => {
+      try {
+        const req = JSON.parse(trimmed) as JsonRpcRequest;
+        const resp = await handleMcpJsonRpcRequest(req, workspaceDir);
+        if (resp) {
+          process.stdout.write(`${JSON.stringify(resp)}\n`);
+        }
+      } catch {
+        // Ignore malformed non-JSON lines
       }
-    } catch {
-      // Ignore malformed non-JSON lines
-    }
+    });
   });
 }

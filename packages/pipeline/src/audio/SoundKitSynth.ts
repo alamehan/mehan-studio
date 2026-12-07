@@ -16,6 +16,7 @@ export interface SynthesizedSoundKitHit {
 }
 
 const SOUND_KEYWORDS: ReadonlyArray<readonly [SoundKitCueKind, readonly string[]]> = [
+  ["splash", ["splash", "water", "ripple", "drip", "wave", "fizz", "liquid", "sea"]],
   [
     "impact",
     [
@@ -90,7 +91,6 @@ const SOUND_KEYWORDS: ReadonlyArray<readonly [SoundKitCueKind, readonly string[]
     ],
   ],
   ["riser", ["rise", "riser", "build", "charge", "anticip", "windup", "wind-up"]],
-  ["splash", ["splash", "water", "ripple", "drip", "wave", "fizz", "liquid", "sea"]],
 ];
 
 const DIRECT_KINDS = new Set<SoundKitCueKind>([

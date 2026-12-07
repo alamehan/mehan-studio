@@ -1,5 +1,5 @@
-import { createHash } from "node:crypto";
-import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import type http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,6 +24,10 @@ import {
   renderEpisodeToPublishPack,
   renderStylePackPreviews,
 } from "../render/WebCodecsRunner.js";
+import {
+  scoreEpisodeQuality,
+  type VisualAudioScoreReport,
+} from "../qa/VisualAudioScoreGate.js";
 import {
   loadEpisodeScene,
   loadEpisodeWordMapIfPresent,
@@ -319,6 +323,69 @@ export async function runRenderCommand(
 ): Promise<RenderEpisodeResult> {
   resolveEpisodeDir(workspaceDir, slug);
   return renderEpisodeToPublishPack({ workspaceDir, episodeSlug: slug });
+}
+
+export async function runScoreCommand(
+  workspaceDir: string,
+  slug: string,
+  sampleFps?: number,
+): Promise<VisualAudioScoreReport> {
+  resolveEpisodeDir(workspaceDir, slug);
+  return scoreEpisodeQuality({ workspaceDir, episodeSlug: slug, sampleFps });
+}
+
+export function runPollStudioJobsCommand(
+  workspaceDir: string,
+  options?: { claim?: boolean; completeJobId?: string },
+) {
+  const queuePath = path.join(path.resolve(workspaceDir), ".studio-job-queue.json");
+  if (!existsSync(queuePath)) {
+    return { pendingCount: 0, claimedJob: null, jobs: [] };
+  }
+  const parsed = JSON.parse(readFileSync(queuePath, "utf8")) as {
+    schemaVersion?: number;
+    jobs?: Array<Record<string, unknown>>;
+  };
+  const jobs = Array.isArray(parsed.jobs) ? parsed.jobs : [];
+  let mutated = false;
+
+  if (options?.completeJobId) {
+    for (const job of jobs) {
+      if (job.id === options.completeJobId && job.status !== "completed") {
+        job.status = "completed";
+        job.updatedAtIso = new Date().toISOString();
+        mutated = true;
+      }
+    }
+  }
+
+  let claimedJob: Record<string, unknown> | null = null;
+  if (options?.claim) {
+    const next = jobs.find((j) => j.status === "queued");
+    if (next) {
+      next.status = "claimed";
+      next.updatedAtIso = new Date().toISOString();
+      claimedJob = next;
+      mutated = true;
+    }
+  }
+
+  if (mutated) {
+    const tmpPath = `${queuePath}.${randomUUID().slice(0, 8)}.tmp`;
+    writeFileSync(
+      tmpPath,
+      `${JSON.stringify({ schemaVersion: 1, jobs }, null, 2)}\n`,
+      "utf8",
+    );
+    renameSync(tmpPath, queuePath);
+  }
+
+  const pending = jobs.filter((j) => j.status === "queued");
+  return {
+    pendingCount: pending.length,
+    claimedJob,
+    jobs: pending,
+  };
 }
 
 export interface UpgradeCommandOptions {

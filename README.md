@@ -34,11 +34,11 @@ Creating standout animated 3D Shorts usually forces creators into an expensive c
 
 ## Highlights
 
-- **Zero Extra Monthly Subscriptions:** Neural voice synthesis, podcast-grade laptop microphone cleanup, word-level caption timing, copyright-safe acoustic scores, sound effects, and hardware-accelerated 60fps video export all run locally on your machine.
-- **One Story, Scalable Visual Style Packs:** Swap an entire episode between *Tactical 3D Cinema*, *Ink & Painted Storybook*, *Crisp Pixel-3D Diorama*, and *Architectural Whitebox* in one click—with pluggable support for future style packs.
-- **Native Antigravity Crew + Free Web-AI Handoff:** Co-direct automatically inside Google Antigravity through six progressive film-crew skills, or open the built-in BYOAI drawer to copy a prompt into any free web chat and auto-salvage the reply back onto the 3D stage.
+- **Zero Extra Monthly Subscriptions:** Neural `Kokoro-82M` voice synthesis, podcast-grade laptop microphone cleanup, word-level caption timing, copyright-safe acoustic scores, automatic frame-accurate hit-point sound effects & stereo room tone, and hardware-accelerated 60fps video export all run locally on your machine.
+- **One Story, Five Scalable Visual Style Packs:** Swap an entire episode between *Tactical 3D Cinema*, *Multi-Plane Illustrated 2D*, *Ink & Painted Storybook*, *Crisp Pixel-3D Diorama*, and *Architectural Whitebox* in one click—backed by 26 built-in articulated `.glb` archetypes plus on-demand access to 100,000+ open-source `Sand3D` (`CC-BY-4.0`) 3D props.
+- **Native Antigravity Crew + Free Web-AI Handoff:** Co-direct automatically inside Google Antigravity through six progressive film-crew skills (or MCP job-queue polling), or open the built-in BYOAI drawer to copy a prompt into any free web chat and auto-salvage the reply back onto the 3D stage.
 - **Conflict-Free Visual Co-Directing:** Drag the 3D camera orbit pad to frame your shot at 60fps (automatically locking your edit so AI revisions never overwrite it), sketch revision boxes right over the stage, and step backward or forward across restarts.
-- **Broadcast-Checked Publish Packs:** Instant mathematical linters verify caption safe zones across `9:16`, `16:9`, and `1:1` before streaming crisp `60fps` video, checking `-14 LUFS` loudness and zero black frames, and generating cover thumbnails.
+- **Broadcast-Checked Publish Packs & 6-Cues Scorecard:** Instant mathematical linters verify caption safe zones across `9:16`, `16:9`, and `1:1` while `mstudio score` audits tonal lighting, surface texture, zero frozen frames, `-14 LUFS` loudness, and `<=1.5`-frame hit-point audio sync before streaming crisp `60fps` MP4 video.
 
 ---
 
@@ -55,7 +55,7 @@ Requires **Node.js `>= 22.20.0`** and **pnpm `>= 11.0.0`**.
 pnpm install
 pnpm build
 
-# Launch the local Studio immediately with 4 pre-voiced showcase films (or double-click START-STUDIO.cmd on Windows)
+# Launch the local Studio immediately with 5 pre-voiced showcase films (or double-click START-STUDIO.cmd on Windows)
 pnpm dev
 
 # Build a 100% static serverless web bundle (dist-web/) ready for GitHub Pages (e.g. /mehan-studio/) with in-browser MP4 export
@@ -75,8 +75,8 @@ pnpm test:e2e
 # Pack a source-free commercial release bundle (0 *.ts files, 0 sourcemaps)
 pnpm pack:release
 
-# Initialize a creator workspace from a release bundle
-npx create-mehan-studio my-films --bundle ./release/mehan-studio-bundle-v0.1.0.tgz
+# Initialize a creator workspace from a local release bundle (or via `npx create-mehan-studio` once published)
+node ./packages/create-mehan-studio/dist/bin.js my-films --bundle ./release/mehan-studio-bundle-v0.1.0.tgz
 cd my-films
 
 # Launch the local 127.0.0.1 Studio immediately (optional: run `pnpm install` before headless `bake` / `render`)
@@ -98,6 +98,7 @@ npx mstudio upgrade --bundle ../release/mehan-studio-bundle-v0.1.1.tgz
 | `mstudio bake <slug>` | Step deterministic `jolt-physics` WASM (`physics-spec.json`) into aligned `MSTK` `takes/*.f32.bin` |
 | `mstudio patch-scene <slug> --ops ...` | Apply `baseSha256`-verified patches to `scene.json` while honoring `userLockedPaths` |
 | `mstudio lint <slug>` | Run `<50ms` zero-token `MathSafeZoneLinter`, `AstGate`, and `RetentionGate` |
+| `mstudio score <slug>` | Run the 12-point 6-Cues visual, motion, `-14 LUFS` loudness, and `<=1.5f` hit-point sync scorecard |
 | `mstudio contact-sheet <slug>` | Render a single `3×3` keyframe sheet for low-token multimodal visual review |
 | `mstudio preview-styles` | Deterministically render `.webp` showcase preview cards for every registered `StylePack` |
 | `mstudio render <slug>` | Stream `60fps` WebCodecs video (`X-Write-Offset`, `<600 MB` RAM), run `Mp4Probe`, and emit `publish-pack/` |
@@ -131,12 +132,12 @@ flowchart LR
 | `@mehan-studio/schema` | Zod contracts (`SceneDocumentV1Schema`, `PhysicsBakeSpecV1Schema`), `[[Display\|Spoken]]` stitcher, `MSTK` binary `TakeBuffer`, `scene-patcher`, and generated JSON Schemas |
 | `@mehan-studio/ui` | Offline-locked **Mehan Design System** (`design-system.css` + SIL OFL WOFF2 fonts) and tactile primitives |
 | `@mehan-studio/sdk-sandbox` | Typed `defineProp()`, `defineBeat()`, and semantic `ctx.material(role)` sandbox API |
-| `@mehan-studio/styles` | Pluggable `defineStylePack()` registry + 4 launch styles (`cinema-3d`, `ink-storybook`, `pixel-diorama`, `whitebox-lab`) |
-| `@mehan-studio/assets-core` | Procedural + `CC0` prop/costume/stem/SFX catalog (`catalog-index.json`) with `0` Mixamo files |
-| `@mehan-studio/engine` | Pure deterministic Vanilla `Three.js` `StageRuntime.renderAt(t)`, `MehanRig` IK + speaker-gated `Life-Rig`, `KitbashCore` (`three-bvh-csg`), `CameraSolver`, `TakePlayer`, and `CaptionHudLayer` |
-| `@mehan-studio/pipeline` | Local TTS/Voicebox bridge, `ViterbiAligner`, `RageAudioSynth`, `-14 LUFS` EBU R128 `OfflineMixer`, `JoltBaker`, and `<50ms` `AstGate` / `MathSafeZoneLinter` / `RetentionGate` |
-| `@mehan-studio/studio` | Bilingual (`EN`/`ID`) 5-tab React 19 + Vite Visual Studio, `MicDspProcessor`, 6-layer `ByoaiDrawer`, `agyBridge`, and hardened `127.0.0.1` RPC server |
-| `@mehan-studio/cli` | `mstudio` / `short` CLI, `stdio` MCP server, `X-Write-Offset` `WebCodecsRunner`, and 6-check `Mp4Probe` |
+| `@mehan-studio/styles` | Pluggable `defineStylePack()` registry, 3-octave procedural surface/sky maps + 5 launch styles (`cinema-3d`, `illustrated-2d`, `ink-storybook`, `pixel-diorama`, `whitebox-lab`) |
+| `@mehan-studio/assets-core` | 26 cleanroom articulated `.glb` archetypes + `CC0` prop/costume/stem/SFX catalog (`catalog-index.json`) with `0` Mixamo files |
+| `@mehan-studio/engine` | Deterministic Vanilla `Three.js` `StageRuntime.renderAt(t)`, `MehanRig` v2 (blinks, pupil tracking, visemes & 12-principles overlap), `StageAtmosphereFx`, `KitbashCore` (`three-bvh-csg`), `CameraSolver`, `TakePlayer`, and `CaptionHudLayer` |
+| `@mehan-studio/pipeline` | Local `Kokoro-82M` TTS/Voicebox bridge, `ViterbiAligner`, `SoundKitSynth` + `AutoSoundDirector`, `-14 LUFS` EBU R128 `OfflineMixer`, pure-TS `Sand3D` (`#usda 1.0 -> .glb`) compiler, `UniversalPromptDirector`, `JoltBaker`, and `<50ms` gates |
+| `@mehan-studio/studio` | Bilingual (`EN`/`ID`) 5-tab React 19 + Vite Visual Studio, `Sand3dLibraryDrawer`, `MicDspProcessor`, 6-layer `ByoaiDrawer`, `agyBridge`, and hardened `127.0.0.1` RPC server |
+| `@mehan-studio/cli` | `mstudio` / `short` CLI, `stdio` MCP server, `X-Write-Offset` `WebCodecsRunner`, `VisualAudioScoreGate`, and 6-check `Mp4Probe` |
 | `create-mehan-studio` | Zero-dependency `MIT` workspace scaffolder and `.tgz` bundle installer |
 
 </details>

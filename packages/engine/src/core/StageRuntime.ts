@@ -319,90 +319,23 @@ export class StageRuntime {
       ? (speechRmsAt ? speechRmsAt(this.currentTimeSec, activeBeat.beatId) : defaultRms)
       : 0;
 
-    // 2. Evaluate cast rigs (deterministic pose + clay_drop + speaker-gated Life-Rig jaw)
-    let entityOrderIdx = 0;
-    for (const actorSpec of scene.cast) {
-      const rig = this.actors.get(actorSpec.id);
-      const solved = this.activeLayout.entities.get(actorSpec.id);
-      if (!rig || !solved) continue;
+    // 2. Evaluate O(1) MSTK binary simulation tracks first so dynamic entities are ready for lookAt, camera & HUD
+    const dynamicPositions = this.takePlayer.evaluateAt(this.currentTimeSec);
+
+    const evaluateSinglePropAt = (propSpec: SceneDocumentV1["props"][number], propOrderIdx: number): void => {
+      const solved = this.activeLayout?.entities.get(propSpec.id);
+      if (!solved) return;
 
       const clay = evaluateClayDropAt(
         this.currentTimeSec,
-        entityOrderIdx,
+        propOrderIdx,
         scene.introTransition === "clay_drop",
       );
-      entityOrderIdx += 1;
-
-      rig.root.position.set(
-        solved.position[0],
-        solved.position[1] + clay.yOffset,
-        solved.position[2],
-      );
-      rig.root.rotation.set(
-        (solved.rotationDeg[0] * Math.PI) / 180,
-        (solved.rotationDeg[1] * Math.PI) / 180,
-        (solved.rotationDeg[2] * Math.PI) / 180,
-      );
-      rig.root.scale.set(
-        solved.scale * clay.scaleXZ,
-        solved.scale * clay.scaleY,
-        solved.scale * clay.scaleXZ,
-      );
-
-      // Find latest action triggered at or before currentTimeSec
-      let activeClip = "idle";
-      let clipLocalSec = this.currentTimeSec;
-      let lookAtWorldPos: THREE.Vector3 | undefined;
-
-      for (const beat of scene.beats) {
-        for (const act of beat.actions) {
-          if (act.actorId !== actorSpec.id) continue;
-          const actSec = resolveTimeAnchor(act.at, wordMap).sec;
-          if (actSec <= this.currentTimeSec + 1e-6) {
-            activeClip = act.clip;
-            clipLocalSec = Math.max(0, this.currentTimeSec - actSec);
-            if (act.lookAtId) {
-              const lookTarget = this.activeLayout.entities.get(act.lookAtId);
-              if (lookTarget) {
-                lookAtWorldPos = new THREE.Vector3(
-                  lookTarget.position[0],
-                  lookTarget.position[1] + lookTarget.dimensions[1] * 0.7,
-                  lookTarget.position[2],
-                );
-              }
-            }
-          }
-        }
-      }
-
-      const isSpeakingThisActor = activeBeat?.speaker === `actor:${actorSpec.id}`;
-      rig.evaluateAt({
-        timeSec: this.currentTimeSec,
-        activeClip,
-        clipLocalSec,
-        isSpeakingThisActor,
-        speechRms01: isSpeakingThisActor ? rms01 : 0,
-        activeWordText: isSpeakingThisActor ? activeWord?.display : undefined,
-        lookAtWorldPos,
-      });
-    }
-
-    // 3. Evaluate catalog & custom props (including hand-socket follow + wind sway + clay_drop)
-    for (const propSpec of scene.props) {
-      const solved = this.activeLayout.entities.get(propSpec.id);
-      if (!solved) continue;
-
-      const clay = evaluateClayDropAt(
-        this.currentTimeSec,
-        entityOrderIdx,
-        scene.introTransition === "clay_drop",
-      );
-      entityOrderIdx += 1;
 
       const builtCat = this.catalogProps.get(propSpec.id);
       const customMounted = this.customProps.find((cp) => cp.id === propSpec.id);
       const targetGroup = builtCat?.root ?? customMounted?.root;
-      if (!targetGroup) continue;
+      if (!targetGroup) return;
 
       if (propSpec.placement.mode === "hold") {
         const holderRig = this.actors.get(propSpec.placement.actorId);
@@ -497,6 +430,112 @@ export class StageRuntime {
           holder.sides,
         );
       }
+    };
+
+    // 3a. Evaluate non-held props BEFORE cast rigs so actor `lookAtId` reads exact current-frame prop transforms
+    for (let pIdx = 0; pIdx < scene.props.length; pIdx += 1) {
+      const propSpec = scene.props[pIdx]!;
+      if (propSpec.placement.mode !== "hold") {
+        evaluateSinglePropAt(propSpec, scene.cast.length + pIdx);
+      }
+    }
+
+    // 3b. Position all cast roots first (preserving 100% stateless cross-actor `lookAtId` determinism)
+    for (let cIdx = 0; cIdx < scene.cast.length; cIdx += 1) {
+      const actorSpec = scene.cast[cIdx]!;
+      const rig = this.actors.get(actorSpec.id);
+      const solved = this.activeLayout.entities.get(actorSpec.id);
+      if (!rig || !solved) continue;
+
+      const clay = evaluateClayDropAt(
+        this.currentTimeSec,
+        cIdx,
+        scene.introTransition === "clay_drop",
+      );
+      rig.root.position.set(
+        solved.position[0],
+        solved.position[1] + clay.yOffset,
+        solved.position[2],
+      );
+      rig.root.rotation.set(
+        (solved.rotationDeg[0] * Math.PI) / 180,
+        (solved.rotationDeg[1] * Math.PI) / 180,
+        (solved.rotationDeg[2] * Math.PI) / 180,
+      );
+      rig.root.scale.set(
+        solved.scale * clay.scaleXZ,
+        solved.scale * clay.scaleY,
+        solved.scale * clay.scaleXZ,
+      );
+      rig.root.updateMatrixWorld(true);
+    }
+
+    // 3c. Evaluate cast rigs (deterministic pose + speaker-gated Life-Rig jaw & visemes)
+    for (const actorSpec of scene.cast) {
+      const rig = this.actors.get(actorSpec.id);
+      const solved = this.activeLayout.entities.get(actorSpec.id);
+      if (!rig || !solved) continue;
+
+      let activeClip = "idle";
+      let clipLocalSec = this.currentTimeSec;
+      let lookAtWorldPos: THREE.Vector3 | undefined;
+
+      for (const beat of scene.beats) {
+        for (const act of beat.actions) {
+          if (act.actorId !== actorSpec.id) continue;
+          const actSec = resolveTimeAnchor(act.at, wordMap).sec;
+          if (actSec <= this.currentTimeSec + 1e-6) {
+            activeClip = act.clip;
+            clipLocalSec = Math.max(0, this.currentTimeSec - actSec);
+            if (act.lookAtId) {
+              const dynPos = dynamicPositions.get(act.lookAtId);
+              const liveActor = this.actors.get(act.lookAtId);
+              const liveCatProp = this.catalogProps.get(act.lookAtId)?.root;
+              const liveCustomProp = this.customProps.find((cp) => cp.id === act.lookAtId)?.root;
+              const lookTarget = this.activeLayout.entities.get(act.lookAtId);
+              if (dynPos) {
+                lookAtWorldPos = dynPos.clone();
+              } else if (liveActor) {
+                const actorH = lookTarget ? lookTarget.dimensions[1] * 0.88 : 1.52;
+                lookAtWorldPos = new THREE.Vector3(
+                  liveActor.root.position.x,
+                  liveActor.root.position.y + actorH,
+                  liveActor.root.position.z,
+                );
+              } else if (liveCatProp || liveCustomProp) {
+                const grp = (liveCatProp ?? liveCustomProp)!;
+                const hOff = lookTarget ? lookTarget.dimensions[1] * 0.6 : 0.35;
+                lookAtWorldPos = new THREE.Vector3(grp.position.x, grp.position.y + hOff, grp.position.z);
+              } else if (lookTarget) {
+                lookAtWorldPos = new THREE.Vector3(
+                  lookTarget.position[0],
+                  lookTarget.position[1] + lookTarget.dimensions[1] * 0.7,
+                  lookTarget.position[2],
+                );
+              }
+            }
+          }
+        }
+      }
+
+      const isSpeakingThisActor = activeBeat?.speaker === `actor:${actorSpec.id}`;
+      rig.evaluateAt({
+        timeSec: this.currentTimeSec,
+        activeClip,
+        clipLocalSec,
+        isSpeakingThisActor,
+        speechRms01: isSpeakingThisActor ? rms01 : 0,
+        activeWordText: isSpeakingThisActor ? activeWord?.display : undefined,
+        lookAtWorldPos,
+      });
+    }
+
+    // 3d. Evaluate hand-held props AFTER cast rigs so hand sockets reflect current-frame arm poses
+    for (let pIdx = 0; pIdx < scene.props.length; pIdx += 1) {
+      const propSpec = scene.props[pIdx]!;
+      if (propSpec.placement.mode === "hold") {
+        evaluateSinglePropAt(propSpec, scene.cast.length + pIdx);
+      }
     }
 
     // 4. Evaluate custom procedural beat modules
@@ -513,8 +552,7 @@ export class StageRuntime {
       }
     }
 
-    // 5. Evaluate O(1) MSTK binary simulation tracks & stateless atmosphere VFX (`cueEffects`)
-    const dynamicPositions = this.takePlayer.evaluateAt(this.currentTimeSec);
+    // 5. Evaluate stateless atmosphere VFX (`cueEffects`)
     this.atmosphereFx?.evaluateAt(this.currentTimeSec);
 
     // 6. Solve deterministic camera pose & frustum
@@ -536,15 +574,33 @@ export class StageRuntime {
     const projVec = new THREE.Vector3();
     const resolvedOverlays: ResolvedHudOverlayItem[] = this.activeHudOverlays.map((ov) => {
       if (!ov.targetId || !this.activeLayout) return ov;
+      const dynPos = dynamicPositions.get(ov.targetId);
       const targetEnt = this.activeLayout.entities.get(ov.targetId);
-      if (!targetEnt) return ov;
-      projVec
-        .set(
+      const liveActor = this.actors.get(ov.targetId);
+      const liveProp =
+        this.catalogProps.get(ov.targetId)?.root ??
+        this.customProps.find((cp) => cp.id === ov.targetId)?.root;
+      if (dynPos) {
+        projVec.copy(dynPos);
+      } else if (liveActor) {
+        liveActor.getChestWorldPosition(projVec);
+      } else if (liveProp) {
+        const hOff = targetEnt ? targetEnt.dimensions[1] * 0.55 : 0.3;
+        projVec.set(liveProp.position.x, liveProp.position.y + hOff, liveProp.position.z);
+      } else if (targetEnt) {
+        projVec.set(
           targetEnt.position[0],
           targetEnt.position[1] + targetEnt.dimensions[1] * 0.55,
           targetEnt.position[2],
-        )
-        .project(this.camera);
+        );
+      } else {
+        return ov;
+      }
+      projVec.project(this.camera);
+      // Guard against behind-camera targets (`projVec.z > 1`) inverting screen coordinates
+      if (projVec.z > 1.0) {
+        return ov;
+      }
       const normX = (projVec.x + 1) * 0.5;
       const normY = (1 - projVec.y) * 0.5;
       return {

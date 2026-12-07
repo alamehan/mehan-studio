@@ -351,12 +351,19 @@ export async function resolveAndCompileSand3dAsset(options: {
 
   let targetHit: Sand3dSearchHit | null = null;
   if (options.dataset && options.entryId && options.usdaPath) {
+    const validDs = (SAND3D_DATASETS as readonly string[]).includes(options.dataset);
+    const cleanUsdaPath = options.usdaPath.replace(/^\/+/, "");
+    const safeUsdaPath =
+      /^[a-zA-Z0-9_./-]+\.usda$/i.test(cleanUsdaPath) && !cleanUsdaPath.includes("..");
+    if (!validDs || !safeUsdaPath) {
+      return null;
+    }
     targetHit = {
       dataset: options.dataset,
       entryId: options.entryId,
       title: options.query,
       family: "",
-      usdaPath: options.usdaPath,
+      usdaPath: cleanUsdaPath,
       usdaBytes: 0,
       nJoints: 0,
       nParts: 1,
@@ -364,7 +371,7 @@ export async function resolveAndCompileSand3dAsset(options: {
       relevanceScore: 200,
       license: "CC-BY-4.0",
       datasetUrl: `https://huggingface.co/datasets/Sandflow/${options.dataset}`,
-      usdaDownloadUrl: `https://huggingface.co/datasets/Sandflow/${options.dataset}/resolve/main/${options.usdaPath}`,
+      usdaDownloadUrl: `https://huggingface.co/datasets/Sandflow/${options.dataset}/resolve/main/${cleanUsdaPath}`,
     };
   } else {
     const searchQuery = options.entryId ? options.entryId : options.query;
@@ -401,10 +408,14 @@ export async function resolveAndCompileSand3dAsset(options: {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 25_000);
   try {
+    const maxBytes = options.maxUsdaBytes ?? DEFAULT_MAX_USDA_BYTES;
     const resp = await fetchFn(targetHit.usdaDownloadUrl, { signal: controller.signal });
     if (!resp.ok) return null;
+    const declaredLen = Number(resp.headers?.get?.("content-length") ?? "0");
+    if (Number.isFinite(declaredLen) && declaredLen > maxBytes * 1.35) {
+      return null;
+    }
     const usdaText = await resp.text();
-    const maxBytes = options.maxUsdaBytes ?? DEFAULT_MAX_USDA_BYTES;
     if (usdaText.length > maxBytes * 1.35) return null;
 
     const conversion = convertSand3dUsdaToGlb(usdaText, {

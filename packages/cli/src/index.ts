@@ -9,14 +9,23 @@ export {
   runLintCommand,
   runListEpisodesCommand,
   runPatchSceneCommand,
+  runPollStudioJobsCommand,
   runPreviewStylesCommand,
   runReadWordDigestCommand,
   runRenderCommand,
+  runScoreCommand,
   runUpgradeCommand,
   startMinimalDevServer,
   type UnifiedLintReport,
   type UpgradeCommandOptions,
 } from "./commands/episodeCommands.js";
+export {
+  type CueScoreBreakdown,
+  type HitSyncEntry,
+  type LookHintSample,
+  scoreEpisodeQuality,
+  type VisualAudioScoreReport,
+} from "./qa/VisualAudioScoreGate.js";
 export {
   handleMcpJsonRpcRequest,
   type JsonRpcRequest,

@@ -54,6 +54,7 @@ interface ParsedUsdaLook {
 interface ParsedUsdaMesh {
   name: string;
   materialPath: string | null;
+  faceVertexCounts: Int32Array;
   faceVertexIndices: Int32Array;
   points: Float32Array; // 3 floats per point
   normals: Float32Array; // 3 floats per corner (faceVarying) or per vertex
@@ -496,6 +497,7 @@ export function convertSand3dUsdaToGlb(
         const mesh: ParsedUsdaMesh = {
           name: primName,
           materialPath: null,
+          faceVertexCounts: new Int32Array(0),
           faceVertexIndices: new Int32Array(0),
           points: new Float32Array(0),
           normals: new Float32Array(0),
@@ -566,6 +568,13 @@ export function convertSand3dUsdaToGlb(
       continue;
     }
 
+    // Track inline dictionary/override blocks (e.g. `customData = {`, `variants = {`, `over "x" {`)
+    // so their closing `}` pops the inner block rather than the enclosing `Scope`!
+    if (trimmed.endsWith("{") && !trimmed.includes("}")) {
+      stack.push({ kind: "other" });
+      continue;
+    }
+
     const cur = stack[stack.length - 1];
     if (!cur) continue;
 
@@ -585,6 +594,18 @@ export function convertSand3dUsdaToGlb(
       if (trimmed.startsWith("rel material:binding")) {
         const m = /<([^>]+)>/.exec(trimmed);
         if (m) cur.mesh.materialPath = m[1]!;
+      } else if (trimmed.startsWith("int[] faceVertexCounts")) {
+        const eqIdx = trimmed.indexOf("=");
+        const openIdx = trimmed.indexOf("[", eqIdx >= 0 ? eqIdx : 0);
+        let chunk = openIdx >= 0 ? trimmed.slice(openIdx + 1) : "";
+        while (!chunk.includes("]") && li + 1 < lines.length) {
+          li += 1;
+          chunk += " " + lines[li]!;
+        }
+        const endBracket = chunk.indexOf("]");
+        cur.mesh.faceVertexCounts = parseInt32ArrayFast(
+          endBracket >= 0 ? chunk.slice(0, endBracket) : chunk,
+        );
       } else if (trimmed.startsWith("int[] faceVertexIndices")) {
         const eqIdx = trimmed.indexOf("=");
         const openIdx = trimmed.indexOf("[", eqIdx >= 0 ? eqIdx : 0);
@@ -876,12 +897,34 @@ export function convertSand3dUsdaToGlb(
 
     for (const mesh of meshes) {
       const fvi = mesh.faceVertexIndices;
+      const fvc = mesh.faceVertexCounts;
       const pts = mesh.points;
       const nrms = mesh.normals;
-      const cornerCount = fvi.length - (fvi.length % 3);
-      if (cornerCount < 3 || pts.length < 9) continue;
+      if (fvi.length < 3 || pts.length < 9) continue;
 
-      const isFaceVaryingNormals = nrms.length >= cornerCount * 3;
+      // Fan-triangulate quad / n-gon faces when `faceVertexCounts` contains non-triangle polygons
+      let cornerSlots: number[] | null = null;
+      if (fvc.length > 0 && fvc.some((cnt) => cnt !== 3)) {
+        cornerSlots = [];
+        let cursor = 0;
+        for (let fi = 0; fi < fvc.length; fi += 1) {
+          const cnt = fvc[fi]!;
+          if (cnt >= 3 && cursor + cnt <= fvi.length) {
+            for (let k = 1; k < cnt - 1; k += 1) {
+              cornerSlots.push(cursor, cursor + k, cursor + k + 1);
+            }
+          }
+          cursor += Math.max(0, cnt);
+        }
+      }
+
+      const rawCornerTotal = fvi.length;
+      const triCornerCount = cornerSlots
+        ? cornerSlots.length
+        : fvi.length - (fvi.length % 3);
+      if (triCornerCount < 3) continue;
+
+      const isFaceVaryingNormals = nrms.length >= rawCornerTotal * 3;
       const isVertexNormals = !isFaceVaryingNormals && nrms.length === pts.length;
 
       const uniqueMap = new Map<string, number>();
@@ -896,7 +939,8 @@ export function convertSand3dUsdaToGlb(
       let maxY = -Infinity;
       let maxZ = -Infinity;
 
-      for (let c = 0; c < cornerCount; c += 1) {
+      for (let t = 0; t < triCornerCount; t += 1) {
+        const c = cornerSlots ? cornerSlots[t]! : t;
         const vIdx = fvi[c]!;
         const pBase = vIdx * 3;
         if (pBase + 2 >= pts.length) continue;
@@ -1113,6 +1157,8 @@ export function convertSand3dUsdaToGlb(
         min: jointInfo.min,
         max: jointInfo.max,
         initial: Math.max(jointInfo.min, Math.min(jointInfo.max, 0)),
+        ...(jointInfo.mimicJoint ? { mimicJoint: jointInfo.mimicJoint } : {}),
+        ...(jointInfo.mimicRatio !== undefined ? { mimicRatio: jointInfo.mimicRatio } : {}),
       };
     }
 

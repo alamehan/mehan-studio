@@ -11,6 +11,8 @@ export interface ArticulatedJointSpec {
   min: number;
   max: number;
   initial: number;
+  mimicJoint?: string;
+  mimicRatio?: number;
 }
 
 export interface ParsedMaterialRoleSpec {
@@ -359,6 +361,10 @@ function parseJointSpec(raw: unknown): ArticulatedJointSpec | undefined {
   const min = typeof obj.min === "number" ? obj.min : -3.1416;
   const max = typeof obj.max === "number" ? obj.max : 3.1416;
   const initial = typeof obj.initial === "number" ? obj.initial : 0;
+  const mimicJoint =
+    typeof obj.mimicJoint === "string" && obj.mimicJoint.length > 0 ? obj.mimicJoint : undefined;
+  const mimicRatio =
+    typeof obj.mimicRatio === "number" && Number.isFinite(obj.mimicRatio) ? obj.mimicRatio : undefined;
   return {
     id: obj.id,
     type,
@@ -366,6 +372,7 @@ function parseJointSpec(raw: unknown): ArticulatedJointSpec | undefined {
     min: Math.min(min, max),
     max: Math.max(min, max),
     initial,
+    ...(mimicJoint ? { mimicJoint, mimicRatio: mimicRatio ?? 1 } : {}),
   };
 }
 
@@ -909,9 +916,18 @@ export function instantiateArticulatedGlb(options: {
   const setJointValue = (jointId: string, value: number): void => {
     const targets = jointBindings.get(jointId);
     if (!targets) return;
+    let clampedLeader = value;
     for (const b of targets) {
       if (!b.joint) continue;
-      b.currentJointValue = Math.max(b.joint.min, Math.min(b.joint.max, value));
+      clampedLeader = Math.max(b.joint.min, Math.min(b.joint.max, value));
+      b.currentJointValue = clampedLeader;
+      syncBindingTransform(b);
+    }
+    // Propagate coupled Sand3D mimic joints (scissors, pliers, double-doors, gears)
+    for (const b of bindings) {
+      if (!b.joint || b.joint.id === jointId || b.joint.mimicJoint !== jointId) continue;
+      const coupled = clampedLeader * (b.joint.mimicRatio ?? 1);
+      b.currentJointValue = Math.max(b.joint.min, Math.min(b.joint.max, coupled));
       syncBindingTransform(b);
     }
   };

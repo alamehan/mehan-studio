@@ -11,10 +11,22 @@ import {
   runPatchSceneCommand,
   runPreviewStylesCommand,
   runRenderCommand,
+  runScoreCommand,
   runUpgradeCommand,
   startMinimalDevServer,
 } from "./commands/episodeCommands.js";
 import { startMcpStdioServer } from "./mcp/mcpServer.js";
+
+const VALUE_FLAGS = new Set([
+  "--workspace",
+  "--query",
+  "--ops",
+  "--base-sha",
+  "--out",
+  "--fps",
+  "--bundle",
+  "--port",
+]);
 
 function readFlag(args: readonly string[], flag: string): string | undefined {
   const idx = args.indexOf(flag);
@@ -24,14 +36,32 @@ function readFlag(args: readonly string[], flag: string): string | undefined {
   return undefined;
 }
 
+function extractPositionals(args: readonly string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < args.length; i += 1) {
+    const token = args[i]!;
+    if (VALUE_FLAGS.has(token)) {
+      i += 1;
+      continue;
+    }
+    if (token.startsWith("--")) {
+      continue;
+    }
+    out.push(token);
+  }
+  return out;
+}
+
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);
-  const sub = argv[0] ?? "help";
+  const positionals = extractPositionals(argv);
+  const sub = positionals[0] ?? "help";
+  const slugArg = positionals[1];
   const workspaceDir = readFlag(argv, "--workspace") ?? process.cwd();
 
   switch (sub) {
     case "init": {
-      const target = argv[1] && !argv[1].startsWith("--") ? argv[1] : process.cwd();
+      const target = slugArg ?? process.cwd();
       const res = runInitCommand(target);
       console.log(JSON.stringify(res, null, 2));
       return;
@@ -48,26 +78,25 @@ async function main(): Promise<void> {
       return;
     }
     case "align": {
-      const slug = argv[1];
-      if (!slug) throw new Error("Usage: mstudio align <slug>");
-      console.log(JSON.stringify(runAlignCommand(workspaceDir, slug), null, 2));
+      if (!slugArg) throw new Error("Usage: mstudio align <slug>");
+      console.log(JSON.stringify(runAlignCommand(workspaceDir, slugArg), null, 2));
       return;
     }
     case "bake": {
-      const slug = argv[1];
-      if (!slug) throw new Error("Usage: mstudio bake <slug>");
-      console.log(JSON.stringify(await runBakeCommand(workspaceDir, slug), null, 2));
+      if (!slugArg) throw new Error("Usage: mstudio bake <slug>");
+      console.log(JSON.stringify(await runBakeCommand(workspaceDir, slugArg), null, 2));
       return;
     }
     case "patch-scene": {
-      const slug = argv[1];
       const opsRaw = readFlag(argv, "--ops");
-      if (!slug || !opsRaw) {
-        throw new Error("Usage: mstudio patch-scene <slug> --ops '<json-array>' [--base-sha <sha>] [--unlock]");
+      if (!slugArg || !opsRaw) {
+        throw new Error(
+          "Usage: mstudio patch-scene <slug> --ops '<json-array>' [--base-sha <sha>] [--unlock]",
+        );
       }
       const res = runPatchSceneCommand({
         workspaceDir,
-        slug,
+        slug: slugArg,
         operations: JSON.parse(opsRaw) as ScenePatchOperation[],
         baseSha256: readFlag(argv, "--base-sha"),
         unlock: argv.includes("--unlock"),
@@ -76,17 +105,15 @@ async function main(): Promise<void> {
       return;
     }
     case "lint": {
-      const slug = argv[1];
-      if (!slug) throw new Error("Usage: mstudio lint <slug>");
-      const report = runLintCommand(workspaceDir, slug);
+      if (!slugArg) throw new Error("Usage: mstudio lint <slug>");
+      const report = runLintCommand(workspaceDir, slugArg);
       console.log(JSON.stringify(report, null, 2));
       if (!report.ok) process.exit(1);
       return;
     }
     case "contact-sheet": {
-      const slug = argv[1];
-      if (!slug) throw new Error("Usage: mstudio contact-sheet <slug>");
-      console.log(JSON.stringify(await runContactSheetCommand(workspaceDir, slug), null, 2));
+      if (!slugArg) throw new Error("Usage: mstudio contact-sheet <slug>");
+      console.log(JSON.stringify(await runContactSheetCommand(workspaceDir, slugArg), null, 2));
       return;
     }
     case "preview-styles": {
@@ -95,10 +122,21 @@ async function main(): Promise<void> {
       return;
     }
     case "render": {
-      const slug = argv[1];
-      if (!slug) throw new Error("Usage: mstudio render <slug>");
-      const res = await runRenderCommand(workspaceDir, slug);
+      if (!slugArg) throw new Error("Usage: mstudio render <slug>");
+      const res = await runRenderCommand(workspaceDir, slugArg);
       console.log(JSON.stringify(res, null, 2));
+      return;
+    }
+    case "score": {
+      if (!slugArg) throw new Error("Usage: mstudio score <slug> [--fps <n>]");
+      const fpsFlag = readFlag(argv, "--fps");
+      const report = await runScoreCommand(
+        workspaceDir,
+        slugArg,
+        fpsFlag ? Number(fpsFlag) : undefined,
+      );
+      console.log(JSON.stringify(report, null, 2));
+      if (!report.ok) process.exit(1);
       return;
     }
     case "upgrade": {
@@ -120,7 +158,7 @@ async function main(): Promise<void> {
     }
     default: {
       console.log(
-        "Mehan Studio CLI (`mstudio` / `short`)\nCommands: init, dev, doctor, catalog, align, bake, patch-scene, lint, contact-sheet, preview-styles, render, upgrade, mcp",
+        "Mehan Studio CLI (`mstudio` / `short`)\nCommands: init, dev, doctor, catalog, align, bake, patch-scene, lint, score, contact-sheet, preview-styles, render, upgrade, mcp",
       );
     }
   }

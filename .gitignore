@@ -9,6 +9,7 @@ node_modules/
 .pnpm-store/
 
 # Root & package build outputs, compiled sandboxes & generated caches
+/.mehan-studio/
 /dist/
 /dist-web/
 /build/
@@ -20,6 +21,7 @@ packages/*/dist/
 *.tsbuildinfo
 
 # User episode transient state, undo ring-buffers & active render chunks
+**/custom-library/sand3d/
 **/.history/
 **/.active-context.json
 **/.studio-job-queue.json

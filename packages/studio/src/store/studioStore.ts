@@ -18,7 +18,7 @@ import {
   studioPostJson,
 } from "../security/studioRpcClient.js";
 
-export const CLIENT_STUDIO_BUILD_STAMP = "wave4a-20261207";
+export const CLIENT_STUDIO_BUILD_STAMP = "wave5-v1.0";
 
 export type StudioTabId = "studio" | "films" | "styles-brand" | "guides" | "settings";
 export type StudioTheme = "light" | "dark";

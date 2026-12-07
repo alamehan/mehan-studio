@@ -819,7 +819,9 @@ export class MehanRig {
       const dx = input.lookAtWorldPos.x - headWorld.x;
       const dy = input.lookAtWorldPos.y - headWorld.y;
       const dz = input.lookAtWorldPos.z - headWorld.z;
-      const targetYaw = Math.atan2(dx, dz) - this.root.rotation.y;
+      const bodyYaw = this.root.rotation.y + this.hips.rotation.y + this.chest.rotation.y;
+      const rawYaw = Math.atan2(dx, dz) - bodyYaw;
+      const targetYaw = Math.atan2(Math.sin(rawYaw), Math.cos(rawYaw));
       const distXZ = Math.hypot(dx, dz) || 1;
       const targetPitch = -Math.atan2(dy, distXZ);
       this.head.rotation.y = Math.max(-0.82, Math.min(0.82, targetYaw * 0.62));
