@@ -7,11 +7,15 @@ import type {
 } from "@mehan-studio/schema";
 import type { StyleQualityTier } from "@mehan-studio/styles";
 import { create } from "zustand";
+import { stageAudioPlayer } from "../audio/StageAudioPlayer.js";
+import { exportEpisodeMp4InBrowser } from "../export/BrowserMp4Exporter.js";
 import { STUDIO_COPY, type StudioLocale } from "../i18n/copy.js";
 import { StudioRpcHttpError, studioGetJson, studioPostJson } from "../security/studioRpcClient.js";
 
 export type StudioTabId = "studio" | "films" | "styles-brand" | "guides" | "settings";
 export type StudioTheme = "light" | "dark";
+export type MehanAtmosphere = "porcelain" | "confectionery" | "stone" | "matcha" | "obsidian";
+export type MehanAccent = "blueberry" | "tangerine" | "strawberry" | "mint" | "grape" | "teal";
 
 export interface StylePackCardInfo extends StylePackManifest {
   previewUrl: string;
@@ -29,7 +33,7 @@ export interface LintSummaryState {
 }
 
 export interface AgyBridgeStatus {
-  mode: "antigravity" | "standalone_queue";
+  mode?: "antigravity" | "standalone_queue";
   connected: boolean;
   lsAddress?: string;
 }
@@ -58,6 +62,8 @@ export interface StudioStoreState {
   loading: boolean;
   locale: StudioLocale;
   theme: StudioTheme;
+  atmosphere: MehanAtmosphere;
+  accent: MehanAccent;
   activeTab: StudioTabId;
 
   episodes: string[];
@@ -73,6 +79,11 @@ export interface StudioStoreState {
 
   playheadSec: number;
   isPlaying: boolean;
+  audioMuted: boolean;
+  browserSpeechVoice: boolean;
+  isExportingMp4: boolean;
+  exportProgressPct: number;
+
   quality: StyleQualityTier;
   safeZoneVisible: boolean;
   annotationMode: boolean;
@@ -82,24 +93,35 @@ export interface StudioStoreState {
   crewPrompt: string;
   crewActiveStep: number;
   byoaiOpen: boolean;
+  newFilmOpen: boolean;
   toastMessage: string | null;
 
   setLocale: (locale: StudioLocale) => void;
   setTheme: (theme: StudioTheme) => void;
+  setAtmosphere: (atmosphere: MehanAtmosphere) => void;
+  setAccent: (accent: MehanAccent) => void;
   setActiveTab: (tab: StudioTabId) => void;
   setPlayheadSec: (sec: number) => void;
   setIsPlaying: (playing: boolean) => void;
+  setAudioMuted: (muted: boolean) => void;
+  setBrowserSpeechVoice: (enabled: boolean) => void;
   setQuality: (quality: StyleQualityTier) => void;
   setSafeZoneVisible: (visible: boolean) => void;
   setAnnotationMode: (active: boolean) => void;
   setAutopilot: (on: boolean) => void;
   setCrewPrompt: (text: string) => void;
   setByoaiOpen: (open: boolean) => void;
+  setNewFilmOpen: (open: boolean) => void;
   showToast: (msg: string | null) => void;
 
   loadState: (slug?: string) => Promise<void>;
+  createNewEpisode: (input: { slug?: string; prompt: string; styleId?: string }) => Promise<void>;
+  exportMp4InBrowser: () => Promise<void>;
   selectEntity: (entityId: string | null) => Promise<void>;
-  patchScene: (operations: ScenePatchOperation[], options?: { unlock?: boolean }) => Promise<boolean>;
+  patchScene: (
+    operations: ScenePatchOperation[],
+    options?: { unlock?: boolean },
+  ) => Promise<boolean>;
   replaceScene: (nextScene: SceneDocumentV1) => Promise<boolean>;
   undo: () => Promise<void>;
   redo: () => Promise<void>;
@@ -117,6 +139,8 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
   loading: true,
   locale: "en",
   theme: "light",
+  atmosphere: "porcelain",
+  accent: "blueberry",
   activeTab: "studio",
 
   episodes: [],
@@ -132,8 +156,13 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
 
   playheadSec: 0,
   isPlaying: false,
+  audioMuted: false,
+  browserSpeechVoice: false,
+  isExportingMp4: false,
+  exportProgressPct: 0,
+
   quality: "draft",
-  safeZoneVisible: true,
+  safeZoneVisible: false,
   annotationMode: false,
   selectedEntityId: null,
 
@@ -141,6 +170,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
   crewPrompt: "",
   crewActiveStep: 0,
   byoaiOpen: false,
+  newFilmOpen: false,
   toastMessage: null,
 
   setLocale: (locale) => {
@@ -153,36 +183,97 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
   setTheme: (theme) => {
     if (typeof document !== "undefined") {
       document.documentElement.dataset.theme = theme;
+      document.documentElement.style.colorScheme = theme;
     }
     set({ theme });
   },
 
+  setAtmosphere: (atmosphere) => {
+    if (typeof document !== "undefined") {
+      if (atmosphere === "porcelain") {
+        delete document.documentElement.dataset.atmosphere;
+      } else {
+        document.documentElement.dataset.atmosphere = atmosphere;
+      }
+    }
+    set({ atmosphere });
+  },
+
+  setAccent: (accent) => {
+    if (typeof document !== "undefined") {
+      document.documentElement.dataset.accent = accent;
+    }
+    set({ accent });
+  },
+
   setActiveTab: (activeTab) => {
+    stageAudioPlayer.stop();
     if (typeof window !== "undefined") {
       window.scrollTo({ top: 0 });
     }
-    set({ activeTab });
+    set({ activeTab, isPlaying: false });
   },
+
   setPlayheadSec: (playheadSec) => set({ playheadSec: Math.max(0, playheadSec) }),
-  setIsPlaying: (isPlaying) => set({ isPlaying }),
+
+  setIsPlaying: (isPlaying) => {
+    const { scene, wordMap, playheadSec, audioMuted, browserSpeechVoice } = get();
+    if (isPlaying && scene && wordMap) {
+      const startAt =
+        playheadSec >= wordMap.totalDurationSec - 0.12 ? 0 : Math.max(0, playheadSec);
+      if (startAt !== playheadSec) {
+        set({ playheadSec: startAt });
+      }
+      stageAudioPlayer.start({
+        scene,
+        wordMap,
+        offsetSec: startAt,
+        muted: audioMuted,
+        useBrowserSpeechVoice: browserSpeechVoice,
+      });
+    } else {
+      stageAudioPlayer.stop();
+    }
+    set({ isPlaying });
+  },
+
+  setAudioMuted: (audioMuted) => {
+    if (audioMuted) {
+      stageAudioPlayer.stop();
+    } else {
+      const { isPlaying, scene, wordMap, playheadSec, browserSpeechVoice } = get();
+      if (isPlaying && scene && wordMap) {
+        stageAudioPlayer.start({
+          scene,
+          wordMap,
+          offsetSec: playheadSec,
+          muted: false,
+          useBrowserSpeechVoice: browserSpeechVoice,
+        });
+      }
+    }
+    set({ audioMuted });
+  },
+
+  setBrowserSpeechVoice: (browserSpeechVoice) => set({ browserSpeechVoice }),
   setQuality: (quality) => set({ quality }),
   setSafeZoneVisible: (safeZoneVisible) => set({ safeZoneVisible }),
   setAnnotationMode: (annotationMode) => set({ annotationMode }),
   setAutopilot: (autopilot) => set({ autopilot }),
   setCrewPrompt: (crewPrompt) => set({ crewPrompt }),
   setByoaiOpen: (byoaiOpen) => set({ byoaiOpen }),
+  setNewFilmOpen: (newFilmOpen) => set({ newFilmOpen }),
   showToast: (toastMessage) => set({ toastMessage }),
 
   loadState: async (slug?: string) => {
-    set({ loading: true });
+    stageAudioPlayer.stop();
+    set({ loading: true, isPlaying: false });
     try {
       const qs = slug ? `?slug=${encodeURIComponent(slug)}` : "";
       const payload = await studioGetJson<StudioApiStatePayload>(`/__studio/api/state${qs}`);
       const totalDur = payload.wordMap?.totalDurationSec ?? 0;
       const restingPlayhead =
-        payload.scene?.introTransition === "clay_drop" && totalDur > 1.1
-          ? 0.95
-          : 0;
+        payload.scene?.introTransition === "clay_drop" && totalDur > 1.1 ? 0.95 : 0;
 
       set({
         loading: false,
@@ -202,6 +293,75 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
     } catch (err) {
       set({
         loading: false,
+        toastMessage: err instanceof Error ? err.message : String(err),
+      });
+    }
+  },
+
+  createNewEpisode: async ({ slug, prompt, styleId }) => {
+    stageAudioPlayer.stop();
+    try {
+      const res = await studioPostJson<{
+        ok: boolean;
+        slug: string;
+        scene: SceneDocumentV1;
+        baseSha256: string;
+        historyMeta: UndoMetaState;
+        wordMap: EpisodeWordMap;
+      }>("/__studio/api/episode/create", { slug, prompt, styleId });
+
+      const nextEpisodes = Array.from(new Set([...get().episodes, res.slug]));
+      const restingPlayhead =
+        res.scene.introTransition === "clay_drop" && res.wordMap.totalDurationSec > 1.1
+          ? 0.95
+          : 0;
+      set({
+        episodes: nextEpisodes,
+        activeSlug: res.slug,
+        scene: res.scene,
+        baseSha256: res.baseSha256,
+        historyMeta: res.historyMeta,
+        wordMap: res.wordMap,
+        playheadSec: restingPlayhead,
+        isPlaying: false,
+        newFilmOpen: false,
+        activeTab: "studio",
+        toastMessage:
+          get().locale === "id"
+            ? `Episode baru '${res.slug}' siap di panggung 3D.`
+            : `New episode '${res.slug}' staged at 60fps.`,
+      });
+    } catch (err) {
+      set({ toastMessage: err instanceof Error ? err.message : String(err) });
+    }
+  },
+
+  exportMp4InBrowser: async () => {
+    const { scene, wordMap, quality, isExportingMp4, locale } = get();
+    if (!scene || !wordMap || isExportingMp4) return;
+    stageAudioPlayer.stop();
+    set({ isPlaying: false, isExportingMp4: true, exportProgressPct: 1 });
+    try {
+      const out = await exportEpisodeMp4InBrowser({
+        scene,
+        wordMap,
+        quality,
+        fps: 60,
+        onProgress: (pct) => set({ exportProgressPct: pct }),
+      });
+      const mb = (out.byteLength / (1024 * 1024)).toFixed(2);
+      set({
+        isExportingMp4: false,
+        exportProgressPct: 0,
+        toastMessage:
+          locale === "id"
+            ? `Video ${out.fileName} (${mb} MB, 60fps) berhasil diunduh.`
+            : `Downloaded ${out.fileName} (${mb} MB, 60fps MP4).`,
+      });
+    } catch (err) {
+      set({
+        isExportingMp4: false,
+        exportProgressPct: 0,
         toastMessage: err instanceof Error ? err.message : String(err),
       });
     }
@@ -231,6 +391,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
   patchScene: async (operations, options) => {
     const { activeSlug, baseSha256 } = get();
     if (!activeSlug) return false;
+    stageAudioPlayer.stop();
     try {
       const out = await studioPostJson<PatchOrUndoResponse>("/__studio/api/scene/patch", {
         slug: activeSlug,
@@ -243,6 +404,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
         baseSha256: out.baseSha256,
         historyMeta: out.historyMeta,
         wordMap: out.wordMap,
+        isPlaying: false,
       });
       return true;
     } catch (err) {
@@ -260,6 +422,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
   replaceScene: async (nextScene) => {
     const { activeSlug, baseSha256 } = get();
     if (!activeSlug) return false;
+    stageAudioPlayer.stop();
     try {
       const out = await studioPostJson<PatchOrUndoResponse>("/__studio/api/scene/replace", {
         slug: activeSlug,
@@ -271,6 +434,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
         baseSha256: out.baseSha256,
         historyMeta: out.historyMeta,
         wordMap: out.wordMap,
+        isPlaying: false,
         toastMessage: STUDIO_COPY[get().locale].toasts.sceneUpdated,
       });
       return true;
@@ -283,6 +447,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
   undo: async () => {
     const { activeSlug } = get();
     if (!activeSlug) return;
+    stageAudioPlayer.stop();
     const out = await studioPostJson<PatchOrUndoResponse>("/__studio/api/scene/undo", {
       slug: activeSlug,
     });
@@ -291,12 +456,14 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
       baseSha256: out.baseSha256,
       historyMeta: out.historyMeta,
       wordMap: out.wordMap,
+      isPlaying: false,
     });
   },
 
   redo: async () => {
     const { activeSlug } = get();
     if (!activeSlug) return;
+    stageAudioPlayer.stop();
     const out = await studioPostJson<PatchOrUndoResponse>("/__studio/api/scene/redo", {
       slug: activeSlug,
     });
@@ -305,6 +472,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
       baseSha256: out.baseSha256,
       historyMeta: out.historyMeta,
       wordMap: out.wordMap,
+      isPlaying: false,
     });
   },
 
@@ -345,23 +513,49 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
   },
 
   triggerCrewBuild: async () => {
-    const { activeSlug, crewPrompt, autopilot } = get();
+    const { activeSlug, crewPrompt, autopilot, locale } = get();
     if (!activeSlug) return;
-    set({ crewActiveStep: 1 });
+    stageAudioPlayer.stop();
+    set({ crewActiveStep: 1, isPlaying: false });
     try {
       const res = await studioPostJson<{
-        dispatched: boolean;
-        channel: string;
-        message: string;
+        mode?: string;
+        message?: string;
+        scene?: SceneDocumentV1;
+        baseSha256?: string;
+        historyMeta?: UndoMetaState;
+        wordMap?: EpisodeWordMap;
       }>("/__studio/api/crew/build", {
         slug: activeSlug,
         prompt: crewPrompt.trim() || "Polish visual pacing and camera framing",
         autopilot,
       });
-      set({
-        crewActiveStep: 6,
-        toastMessage: res.message,
-      });
+
+      if (res.scene && res.baseSha256 && res.historyMeta && res.wordMap) {
+        const restingPlayhead =
+          res.scene.introTransition === "clay_drop" && res.wordMap.totalDurationSec > 1.1
+            ? 0.95
+            : 0;
+        set({
+          crewActiveStep: 6,
+          scene: res.scene,
+          baseSha256: res.baseSha256,
+          historyMeta: res.historyMeta,
+          wordMap: res.wordMap,
+          playheadSec: restingPlayhead,
+          toastMessage:
+            locale === "id"
+              ? "Adegan 3D & ritme kata berhasil dirakit ke panggung!"
+              : "Staged new 3D scene, camera cuts & word timing!",
+        });
+      } else {
+        set({
+          crewActiveStep: 6,
+          toastMessage:
+            res.message ??
+            (locale === "id" ? "Instruksi dikirim ke Kru Film AI." : "Dispatched to AI Film Crew."),
+        });
+      }
     } catch (err) {
       set({
         crewActiveStep: 0,

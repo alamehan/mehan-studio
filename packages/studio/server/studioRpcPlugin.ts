@@ -1,5 +1,5 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 import {
   alignEpisodeBeats,
   assertVoiceboxModelCommercialSafe,
+  buildFlagshipShowcaseTemplates,
+  buildInstantSceneFromPrompt,
   decodeWavToStereo,
   runAstGate,
   runMathSafeZoneLinter,
@@ -267,12 +269,62 @@ function contentTypeForExt(ext: string): string {
  * - Persisted `.history/meta.json` + `01..20.json` Undo/Redo ring across server restarts
  * - Same-origin `/__studio/api/voicebox/*` proxy with `CC-BY-NC` commercial blocker
  */
+function resolveEffectiveStudioWorkspace(rawWorkspaceDir: string): string {
+  const abs = path.resolve(rawWorkspaceDir);
+  const directEpisodes = path.join(abs, "episodes");
+  if (
+    existsSync(directEpisodes) &&
+    readdirSync(directEpisodes, { withFileTypes: true }).some(
+      (d) => d.isDirectory() && existsSync(path.join(directEpisodes, d.name, "scene.json")),
+    )
+  ) {
+    return abs;
+  }
+
+  const monorepoStarter = path.join(abs, "templates", "starter-workspace");
+  if (
+    existsSync(path.join(abs, "pnpm-workspace.yaml")) &&
+    existsSync(path.join(monorepoStarter, "episodes"))
+  ) {
+    const devSandbox = path.join(abs, ".ops", "studio-dev-workspace");
+    mkdirSync(path.join(devSandbox, "episodes"), { recursive: true });
+    if (
+      !existsSync(path.join(devSandbox, "channel-brand.json")) &&
+      existsSync(path.join(monorepoStarter, "channel-brand.json"))
+    ) {
+      cpSync(
+        path.join(monorepoStarter, "channel-brand.json"),
+        path.join(devSandbox, "channel-brand.json"),
+      );
+    }
+    for (const epEntry of readdirSync(path.join(monorepoStarter, "episodes"), {
+      withFileTypes: true,
+    })) {
+      if (!epEntry.isDirectory()) continue;
+      const dstEp = path.join(devSandbox, "episodes", epEntry.name);
+      if (!existsSync(dstEp)) {
+        cpSync(path.join(monorepoStarter, "episodes", epEntry.name), dstEp, { recursive: true });
+      }
+    }
+    return devSandbox;
+  }
+
+  mkdirSync(directEpisodes, { recursive: true });
+  for (const tpl of buildFlagshipShowcaseTemplates({ includeRecordedWavPaths: false })) {
+    const epDir = path.join(directEpisodes, tpl.slug);
+    mkdirSync(epDir, { recursive: true });
+    writeFileSync(path.join(epDir, "script.md"), tpl.scriptMd, "utf8");
+    writeFileSync(path.join(epDir, "scene.json"), `${JSON.stringify(tpl.scene, null, 2)}\n`, "utf8");
+  }
+  return abs;
+}
+
 export async function startStudioServer(options: {
   workspaceDir: string;
   port?: number;
   voiceboxUpstreamUrl?: string;
 }): Promise<RunningStudioServer> {
-  const workspaceDir = path.resolve(options.workspaceDir);
+  const workspaceDir = resolveEffectiveStudioWorkspace(options.workspaceDir);
   const voiceboxBase = options.voiceboxUpstreamUrl ?? "http://127.0.0.1:8123";
   const csrfSecret = randomBytes(32).toString("hex");
   const csrfBuf = Buffer.from(csrfSecret, "utf8");
@@ -598,18 +650,103 @@ export async function startStudioServer(options: {
           return sendJson(res, 200, { ok: true, channelBrand: validated });
         }
 
+        if (req.method === "POST" && pathname === "/__studio/api/episode/create") {
+          const body = await readJsonBody(req);
+          const rawSlug = String(body.slug ?? "")
+            .trim()
+            .toLowerCase()
+            .replace(/[^a-z0-9-]+/g, "-")
+            .replace(/^-+|-+$/g, "");
+          const slug = rawSlug || `film-${Date.now().toString(36)}`;
+          const epDir = safeEpisodeDir(workspaceDir, slug);
+          if (!epDir) return sendJson(res, 403, { error: "Forbidden episode slug." });
+
+          mkdirSync(epDir, { recursive: true });
+          const prompt = String(body.prompt ?? "A 60fps 3D short story about a breakthrough experiment.");
+          const preferredStyleId =
+            typeof body.styleId === "string" && body.styleId.length > 0 ? body.styleId : undefined;
+
+          const newScene = buildInstantSceneFromPrompt({
+            episodeSlug: slug,
+            prompt,
+            preferredStyleId,
+          });
+          writeFileSync(path.join(epDir, "scene.json"), `${JSON.stringify(newScene, null, 2)}\n`, "utf8");
+          const histDir = path.join(epDir, ".history");
+          mkdirSync(histDir, { recursive: true });
+          writeFileSync(path.join(histDir, "01.json"), `${JSON.stringify(newScene, null, 2)}\n`, "utf8");
+          writeFileSync(
+            path.join(histDir, "meta.json"),
+            `${JSON.stringify({ cursor: 1, count: 1 }, null, 2)}\n`,
+            "utf8",
+          );
+          const wordMap = ensureWordMapForEpisode(epDir, newScene, true);
+          return sendJson(res, 200, {
+            ok: true,
+            slug,
+            scene: newScene,
+            baseSha256: computeSceneSha256(newScene),
+            historyMeta: { cursor: 1, count: 1 },
+            wordMap,
+          });
+        }
+
         if (req.method === "POST" && pathname === "/__studio/api/crew/build") {
           const body = await readJsonBody(req);
           const slug = String(body.slug ?? "");
-          if (!safeEpisodeDir(workspaceDir, slug)) {
+          const epDir = safeEpisodeDir(workspaceDir, slug);
+          if (!epDir) {
             return sendJson(res, 403, { error: "Forbidden episode slug." });
           }
+          const promptText = String(body.prompt ?? "").trim();
           const result = await triggerAntigravityFilmBuild({
             workspaceDir,
             episodeSlug: slug,
-            prompt: String(body.prompt ?? ""),
+            prompt: promptText,
             autopilot: Boolean(body.autopilot),
           });
+
+          // When running standalone without a live Antigravity daemon, ALSO immediately stage
+          // the requested story on the 3D canvas while respecting any `userLockedPaths`!
+          if (
+            result.mode === "job_queue_fallback" &&
+            promptText.length > 0 &&
+            existsSync(path.join(epDir, "scene.json"))
+          ) {
+            const current = SceneDocumentV1Schema.parse(
+              JSON.parse(readFileSync(path.join(epDir, "scene.json"), "utf8")),
+            );
+            let nextDoc = buildInstantSceneFromPrompt({
+              episodeSlug: slug,
+              prompt: promptText,
+              baseScene: current,
+            });
+            for (const locked of current.userLockedPaths) {
+              const segs = normalizeScenePath(locked);
+              const lockedVal = readValueAtSegments(current, segs);
+              if (lockedVal !== undefined) {
+                try {
+                  nextDoc = patchSceneDocument(
+                    nextDoc,
+                    [{ path: locked, value: lockedVal }],
+                    { unlock: true },
+                  ).document;
+                } catch {
+                  // Keep base locked field safe if structure differed
+                }
+              }
+            }
+            const historyMeta = pushUndoSnapshotAndWriteScene(epDir, nextDoc);
+            const wordMap = ensureWordMapForEpisode(epDir, nextDoc, true);
+            return sendJson(res, 200, {
+              ...result,
+              scene: nextDoc,
+              baseSha256: computeSceneSha256(nextDoc),
+              historyMeta,
+              wordMap,
+            });
+          }
+
           return sendJson(res, 200, result);
         }
 

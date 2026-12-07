@@ -54,6 +54,14 @@ Membutuhkan **Node.js `>= 22.20.0`** dan **pnpm `>= 11.0.0`**.
 ```bash
 pnpm install
 pnpm build
+
+# Jalankan Visual Studio lokal lengkap dengan 4 film contoh bersuara (atau klik ganda START-STUDIO.cmd di Windows)
+pnpm dev
+
+# Bangun bundel web statis murni tanpa server (dist-web/) siap rilis ke GitHub Pages (mis. /mehan-studio/) lengkap dengan ekspor MP4 di peramban
+pnpm build:web
+
+# Rangkaian verifikasi penuh
 pnpm sync:ds --check
 pnpm check:licenses
 pnpm typecheck

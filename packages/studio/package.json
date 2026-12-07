@@ -27,6 +27,7 @@
     "@mehan-studio/ui": "workspace:*",
     "esbuild": "catalog:",
     "lucide-react": "catalog:",
+    "mediabunny": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "three": "catalog:",

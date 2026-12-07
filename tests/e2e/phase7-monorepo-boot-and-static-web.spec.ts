@@ -1,0 +1,150 @@
+import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { startStudioServer } from "@mehan-studio/studio";
+import { expect, test } from "@playwright/test";
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+const qaShotsDir = path.join(repoRoot, ".ops", "overhaul-qa-shots");
+
+function mimeForExt(ext: string): string {
+  switch (ext.toLowerCase()) {
+    case ".html":
+      return "text/html; charset=utf-8";
+    case ".js":
+      return "application/javascript; charset=utf-8";
+    case ".css":
+      return "text/css; charset=utf-8";
+    case ".woff2":
+      return "font/woff2";
+    case ".webp":
+      return "image/webp";
+    case ".svg":
+      return "image/svg+xml";
+    default:
+      return "application/octet-stream";
+  }
+}
+
+test("Overhaul Gate: Monorepo-root zero-blank boot (4 Showcase Films) + Pure Static GitHub Pages Mode (dist-web + in-browser MP4 download)", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-chromium", "Desktop visual & MP4 export proof runs once");
+  test.setTimeout(180_000);
+  mkdirSync(qaShotsDir, { recursive: true });
+
+  // PART A: Boot Studio directly on `d:\mehan-studio` repoRoot (reproducing `pnpm mstudio dev` at root!)
+  const running = await startStudioServer({ workspaceDir: repoRoot, port: 0 });
+  try {
+    await page.goto(running.url);
+    await expect(page.getByTestId("panel-studio")).toBeVisible();
+    await expect(page.getByTestId("panel-studio-empty")).toHaveCount(0);
+
+    // Confirm all 4 Flagship Showcase Films are present in the quick-switch bar
+    for (const slug of [
+      "starter-nobel-jar",
+      "style-2-galileo-storybook",
+      "style-3-archimedes-diorama",
+      "style-4-rage-whitebox",
+    ]) {
+      await expect(page.getByTestId(`quick-episode-${slug}`)).toBeVisible();
+    }
+
+    await page.screenshot({
+      path: path.join(qaShotsDir, "01-root-studio-cinema3d-light.png"),
+      fullPage: false,
+    });
+
+    // Click through the other 3 Flagship Showcase Films & capture visual proof of each upgraded world/style
+    await page.getByTestId("quick-episode-style-2-galileo-storybook").click();
+    await page.waitForTimeout(350);
+    await page.screenshot({
+      path: path.join(qaShotsDir, "02-showcase-galileo-storybook.png"),
+      fullPage: false,
+    });
+
+    await page.getByTestId("quick-episode-style-3-archimedes-diorama").click();
+    await page.waitForTimeout(350);
+    await page.screenshot({
+      path: path.join(qaShotsDir, "03-showcase-archimedes-diorama.png"),
+      fullPage: false,
+    });
+
+    await page.getByTestId("quick-episode-style-4-rage-whitebox").click();
+    await page.waitForTimeout(350);
+    await page.screenshot({
+      path: path.join(qaShotsDir, "04-showcase-rage-whitebox.png"),
+      fullPage: false,
+    });
+
+    // Capture upgraded Styles & Brand 4-card gallery
+    await page.getByTestId("tab-styles-brand").click();
+    await expect(page.getByTestId("panel-styles-brand")).toBeVisible();
+    await page.waitForTimeout(250);
+    await page.screenshot({
+      path: path.join(qaShotsDir, "05-upgraded-styles-gallery.png"),
+      fullPage: false,
+    });
+  } finally {
+    await running.close();
+  }
+
+  // PART B: Pure Static File Server over `dist-web/` (exact GitHub Pages `alamehan.github.io/mehan-studio/` simulation!)
+  const distWebDir = path.join(repoRoot, "dist-web");
+  expect(existsSync(path.join(distWebDir, "index.html"))).toBe(true);
+  expect(existsSync(path.join(distWebDir, ".nojekyll"))).toBe(true);
+  expect(existsSync(path.join(distWebDir, "previews", "cinema-3d.webp"))).toBe(true);
+
+  const staticServer = http.createServer((req, res) => {
+    const parsed = new URL(req.url ?? "/", "http://127.0.0.1");
+    // Simulate mounting under `/mehan-studio/` subpath just like `alamehan.github.io/mehan-studio/`!
+    if (!parsed.pathname.startsWith("/mehan-studio/")) {
+      res.writeHead(404);
+      res.end("Not found");
+      return;
+    }
+    const rel = parsed.pathname.slice("/mehan-studio/".length) || "index.html";
+    const filePath = path.resolve(distWebDir, rel);
+    if (!filePath.startsWith(distWebDir) || !existsSync(filePath) || !statSync(filePath).isFile()) {
+      res.writeHead(404);
+      res.end("Not found");
+      return;
+    }
+    res.writeHead(200, { "Content-Type": mimeForExt(path.extname(filePath)) });
+    res.end(readFileSync(filePath));
+  });
+
+  await new Promise<void>((resolve) => staticServer.listen(0, "127.0.0.1", () => resolve()));
+  const staticPort = (staticServer.address() as AddressInfo).port;
+
+  try {
+    await page.goto(`http://127.0.0.1:${staticPort}/mehan-studio/`);
+    await expect(page.getByTestId("panel-studio")).toBeVisible();
+    await expect(page.getByTestId("quick-episode-starter-nobel-jar")).toBeVisible();
+
+    // Create a brand-new short film inside static GitHub Pages mode (persisted in localStorage, 0 backend!)
+    await page.getByTestId("new-film-btn").click();
+    await page.getByTestId("new-film-slug-input").fill("web-quick-test");
+    await page
+      .getByTestId("new-film-prompt-input")
+      .fill("One drop proved gravity accelerates lead and wood equally.");
+    await page.getByTestId("new-film-create-submit").click();
+    await expect(page.getByTestId("quick-episode-web-quick-test")).toBeVisible();
+
+    // Switch to fast Draft 60fps & click 1-Click In-Browser `Export MP4` -> verify real `.mp4` download!
+    await page.getByTestId("duration-test8s").click();
+    const downloadPromise = page.waitForEvent("download", { timeout: 120_000 });
+    await page.getByTestId("export-mp4-btn").click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toContain("web-quick-test");
+    expect(download.suggestedFilename().endsWith(".mp4")).toBe(true);
+    const savedMp4Path = path.join(qaShotsDir, download.suggestedFilename());
+    await download.saveAs(savedMp4Path);
+    expect(statSync(savedMp4Path).size).toBeGreaterThan(20_000);
+  } finally {
+    staticServer.closeAllConnections();
+    await new Promise<void>((resolve) => staticServer.close(() => resolve()));
+  }
+});

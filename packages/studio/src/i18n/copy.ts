@@ -14,6 +14,10 @@ export interface StudioCopy {
     dark: string;
     qualityDraft: string;
     qualityUltra: string;
+    exportMp4: string;
+    exportingMp4: (pct: number) => string;
+    newFilm: string;
+    showcaseLabel: string;
   };
   crew: {
     autopilot: string;
@@ -132,6 +136,10 @@ export const STUDIO_COPY: Record<StudioLocale, StudioCopy> = {
       dark: "Dark",
       qualityDraft: "Draft 60fps",
       qualityUltra: "Ultra HD",
+      exportMp4: "Export MP4",
+      exportingMp4: (pct) => `Rendering ${pct}%`,
+      newFilm: "New Film",
+      showcaseLabel: "Sample Films",
     },
     crew: {
       autopilot: "Autopilot",
@@ -266,6 +274,10 @@ export const STUDIO_COPY: Record<StudioLocale, StudioCopy> = {
       dark: "Gelap",
       qualityDraft: "Draf 60fps",
       qualityUltra: "Ultra HD",
+      exportMp4: "Ekspor MP4",
+      exportingMp4: (pct) => `Merender ${pct}%`,
+      newFilm: "Film Baru",
+      showcaseLabel: "Sampel Film",
     },
     crew: {
       autopilot: "Otomatis",

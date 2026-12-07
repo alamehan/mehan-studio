@@ -4,11 +4,15 @@ export default defineConfig({
   testDir: "./tests/e2e",
   timeout: 60_000,
   fullyParallel: false,
+  workers: process.env.CI ? 1 : 2,
   retries: 0,
   reporter: "list",
   use: {
     baseURL: "http://127.0.0.1:4321",
     trace: "retain-on-failure",
+    launchOptions: {
+      args: process.platform === "win32" ? ["--use-angle=d3d11"] : [],
+    },
   },
   projects: [
     {

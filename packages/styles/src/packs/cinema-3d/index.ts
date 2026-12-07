@@ -86,12 +86,12 @@ export const cinema3dStylePack = defineStylePack({
     const root = new THREE.Group();
     root.name = "lighting-cinema-3d";
 
-    const hemi = new THREE.HemisphereLight(pal.fill, new THREE.Color(0x090d16), 0.72);
+    const hemi = new THREE.HemisphereLight(pal.fill, new THREE.Color(0x1e293b), 1.18);
     root.add(hemi);
 
     const azimuth = (timeOfDay01 - 0.35) * Math.PI * 0.9;
     const key = new THREE.DirectionalLight(pal.key, pal.keyIntensity);
-    key.position.set(Math.cos(azimuth) * 6.5, 8.2, Math.sin(azimuth) * 5.5 + 3.0);
+    key.position.set(Math.cos(azimuth) * 6.2, 8.0, Math.sin(azimuth) * 5.2 + 3.8);
     key.castShadow = true;
     const shadowSize = quality === "ultra" ? 2048 : 1024;
     key.shadow.mapSize.set(shadowSize, shadowSize);
@@ -104,13 +104,18 @@ export const cinema3dStylePack = defineStylePack({
     key.shadow.bias = -0.0004;
     root.add(key);
 
-    const rim = new THREE.DirectionalLight(pal.rim, 1.55 * rimBoost);
-    rim.position.set(-5.0, 4.8, -6.2);
+    const rim = new THREE.DirectionalLight(pal.rim, 1.95 * rimBoost);
+    rim.position.set(-5.2, 4.8, -5.8);
     root.add(rim);
 
-    const fill = new THREE.DirectionalLight(pal.fill, 0.55);
-    fill.position.set(-4.2, 2.4, 4.5);
+    const fill = new THREE.DirectionalLight(pal.fill, 1.05);
+    fill.position.set(-4.0, 2.8, 5.2);
     root.add(fill);
+
+    // Subtle warm practical bounce near stage center so faces & props pop cleanly
+    const practical = new THREE.PointLight(0xffcf8b, 1.8, 9.5, 1.6);
+    practical.position.set(0.6, 2.1, 1.4);
+    root.add(practical);
 
     return {
       root,
@@ -177,8 +182,8 @@ export const cinema3dStylePack = defineStylePack({
       }
       case "stone": {
         const mat = new THREE.MeshStandardMaterial({
-          color: tint ?? oklchToThreeColor(0.46, 0.02, 245),
-          roughness: 0.78,
+          color: tint ?? oklchToThreeColor(0.62, 0.035, 238),
+          roughness: 0.76,
           metalness: 0.05,
         });
         attachCinemaMicroRoughness(mat, 10.0);

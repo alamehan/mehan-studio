@@ -3,12 +3,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   alignEpisodeBeats,
+  buildFlagshipShowcaseTemplates,
   encodeWavStereo16,
   runMathSafeZoneLinter,
   runRetentionGate,
   synthesizeDeterministicDraftSpeech,
 } from "../packages/pipeline/dist/index.js";
-import { SceneDocumentV1Schema } from "../packages/schema/dist/index.js";
 
 interface BrandConfig {
   brandId: string;
@@ -42,169 +42,50 @@ export function buildExpectedGeminiMirror(agentsMdContent: string): string {
   return `${GENERATED_MIRROR_HEADER}${normalized}\n`;
 }
 
-function buildStarterNobelJarEpisode(starterDir: string): void {
-  const epDir = path.join(starterDir, "episodes", "starter-nobel-jar");
-  const audioDir = path.join(epDir, "audio");
-  mkdirSync(audioDir, { recursive: true });
+function buildFlagshipStarterEpisodes(starterDir: string): void {
+  const templates = buildFlagshipShowcaseTemplates({ includeRecordedWavPaths: true });
 
-  const scriptMd = `# The Nobel Medals Hidden in Acid (1940)
+  for (const tpl of templates) {
+    const epDir = path.join(starterDir, "episodes", tpl.slug);
+    const audioDir = path.join(epDir, "audio");
+    mkdirSync(audioDir, { recursive: true });
 
-- **Genre:** \`factual\` · **Format:** \`9:16\` · **Style:** \`cinema-3d\`
-- **Beat b01 (\`actor:hevesy\`):** In \`[[1940|nineteen forty]]\` de Hevesy hid two golden Nobel medals inside \`[[HCl : HNO3|hydrochloric and nitric acid]]\`.
-- **Beat b02 (\`narrator\`):** After the war he precipitated the pure gold back out and recast both medals.
-`;
-  writeFileSync(path.join(epDir, "script.md"), scriptMd, "utf8");
+    writeFileSync(path.join(epDir, "script.md"), tpl.scriptMd, "utf8");
+    const scene = tpl.scene;
 
-  const scene = SceneDocumentV1Schema.parse({
-    schemaVersion: 1,
-    episodeSlug: "starter-nobel-jar",
-    episodeLang: "en",
-    storyGenre: "factual",
-    canvasFormat: "9:16",
-    durationMode: "short15s",
-    maxDurationSec: 15,
-    styleId: "cinema-3d",
-    seed: 1940,
-    introTransition: "clay_drop",
-    loopBridge: "whip_pan",
-    sources: [
-      {
-        claim:
-          "George de Hevesy dissolved Max von Laue and James Franck's Nobel medals in aqua regia in 1940.",
-        title: "Nobel Prize Official Archive",
-        urlOrCitation:
-          "https://www.nobelprize.org/prizes/uncategorized/the-nobel-medals-and-the-nazi-occupation/",
-      },
-      {
-        claim: "Gold precipitated back out after WWII and the medals were recast in 1952.",
-        title: "Royal Society of Chemistry — Aqua Regia",
-        urlOrCitation: "https://www.rsc.org/",
-      },
-    ],
-    environment: {
-      builder: "interior_room",
-      lightMood: "tense_lab",
-      timeOfDay01: 0.35,
-    },
-    cast: [
-      {
-        id: "hevesy",
-        costumeId: "lab-coat-1940",
-        bodyBuild: "regular",
-        initialPlacement: { mode: "ground", x: -0.75, z: -0.2, yawDeg: 18 },
-      },
-    ],
-    props: [
-      {
-        id: "bench",
-        source: { type: "catalog", assetId: "wooden-workbench" },
-        placement: { mode: "ground", x: 0.65, z: -1.1, yawDeg: -14 },
-      },
-      {
-        id: "jar",
-        source: { type: "catalog", assetId: "aqua-regia-jar" },
-        placement: { mode: "surface", targetId: "bench", align: "center" },
-      },
-    ],
-    beats: [
-      {
-        id: "b01",
-        speaker: "actor:hevesy",
-        rawScript:
-          "In [[1940|nineteen forty]] de Hevesy hid two golden Nobel medals inside [[HCl : HNO3|hydrochloric and nitric acid]].",
-        recordedAudioPath: "audio/b01.wav",
-        actions: [
-          {
-            at: { kind: "word", beatId: "b01", wordIndex: 0 },
-            actorId: "hevesy",
-            clip: "anxious_glance",
-            lookAtId: "jar",
-          },
-          {
-            at: { kind: "word", beatId: "b01", wordIndex: 8 },
-            actorId: "hevesy",
-            clip: "hold_inspect",
-            lookAtId: "jar",
-          },
-        ],
-        sfxCues: [
-          { at: { kind: "word", beatId: "b01", wordIndex: 6 }, sfxId: "acid-fizz", gainDb: -2 },
-        ],
-      },
-      {
-        id: "b02",
-        speaker: "narrator",
-        rawScript:
-          "After the war he precipitated the pure gold back out and recast both medals.",
-        recordedAudioPath: "audio/b02.wav",
-        silenceDropBeforeWordIndex: 7,
-      },
-    ],
-    cameraTrack: [
-      {
-        id: "cam-01",
-        at: { kind: "sec", sec: 0 },
-        framing: { kind: "preset", shot: "medium_two_shot", subjectId: "hevesy" },
-      },
-      {
-        id: "cam-02",
-        at: { kind: "word", beatId: "b01", wordIndex: 4 },
-        framing: { kind: "preset", shot: "low_angle_close_up", subjectId: "hevesy" },
-      },
-      {
-        id: "cam-03",
-        at: { kind: "word", beatId: "b01", wordIndex: 9 },
-        framing: { kind: "preset", shot: "over_shoulder", subjectId: "hevesy" },
-      },
-      {
-        id: "cam-04",
-        at: { kind: "word", beatId: "b02", wordIndex: 0 },
-        framing: { kind: "preset", shot: "establishing_wide", subjectId: "hevesy" },
-      },
-      {
-        id: "cam-05",
-        at: { kind: "word", beatId: "b02", wordIndex: 6 },
-        framing: { kind: "preset", shot: "medium_two_shot", subjectId: "hevesy" },
-      },
-    ],
-    music: {
-      stemPackId: "acoustic-tension-01",
-      climaxAt: { kind: "word", beatId: "b02", wordIndex: 7 },
-    },
-  });
+    const beatAudios = new Map(
+      scene.beats.map((b, idx) => {
+        const stereo = synthesizeDeterministicDraftSpeech({
+          rawScript: b.rawScript,
+          voicePitchHz: idx === 0 ? 138 : 152,
+          sampleRate: 24000,
+        });
+        writeFileSync(path.join(audioDir, `${b.id}.wav`), encodeWavStereo16(stereo));
+        return [b.id, stereo] as const;
+      }),
+    );
 
-  const beatAudios = new Map(
-    scene.beats.map((b, idx) => {
-      const stereo = synthesizeDeterministicDraftSpeech({
-        rawScript: b.rawScript,
-        voicePitchHz: idx === 0 ? 138 : 152,
-        sampleRate: 24000,
-      });
-      writeFileSync(path.join(audioDir, `${b.id}.wav`), encodeWavStereo16(stereo));
-      return [b.id, stereo] as const;
-    }),
-  );
+    const aligned = alignEpisodeBeats({ scene, beatAudios });
 
-  const aligned = alignEpisodeBeats({ scene, beatAudios });
+    // Build-time zero-token verification so every showcase episode is guaranteed 100% lint-clean
+    const spatial = runMathSafeZoneLinter(scene, aligned.wordMap);
+    const retention = runRetentionGate(scene, aligned.wordMap);
+    if (!spatial.ok || !retention.ok) {
+      const errs = [
+        ...spatial.diagnostics.filter((d) => d.severity === "error").map((d) => d.message),
+        ...retention.diagnostics.filter((d) => d.severity === "error").map((d) => d.message),
+      ];
+      throw new Error(`Showcase episode ${tpl.slug} failed build-time lint: ${errs.join("; ")}`);
+    }
 
-  // Build-time zero-token verification so starter-nobel-jar is guaranteed 100% lint-clean
-  const spatial = runMathSafeZoneLinter(scene, aligned.wordMap);
-  const retention = runRetentionGate(scene, aligned.wordMap);
-  if (!spatial.ok || !retention.ok) {
-    const errs = [
-      ...spatial.diagnostics.filter((d) => d.severity === "error").map((d) => d.message),
-      ...retention.diagnostics.filter((d) => d.severity === "error").map((d) => d.message),
-    ];
-    throw new Error(`Starter episode starter-nobel-jar failed build-time lint: ${errs.join("; ")}`);
+    writeFileSync(path.join(epDir, "scene.json"), `${JSON.stringify(scene, null, 2)}\n`, "utf8");
+    writeFileSync(
+      path.join(epDir, "word-map.json"),
+      `${JSON.stringify(aligned.wordMap, null, 2)}\n`,
+      "utf8",
+    );
+    writeFileSync(path.join(epDir, "word-digest.txt"), aligned.wordDigestText, "utf8");
   }
-
-  writeFileSync(path.join(epDir, "scene.json"), `${JSON.stringify(scene, null, 2)}\n`, "utf8");
-  writeFileSync(
-    path.join(epDir, "word-map.json"),
-    `${JSON.stringify(aligned.wordMap, null, 2)}\n`,
-    "utf8",
-  );
-  writeFileSync(path.join(epDir, "word-digest.txt"), aligned.wordDigestText, "utf8");
 }
 
 function buildFederationManifest(repoRoot: string, brand: BrandConfig): void {
@@ -419,8 +300,8 @@ ${stepsList}
     );
   }
 
-  // 4. Pre-bake interactive 60fps Starter Episode (`starter-nobel-jar`) with audio + word-map
-  buildStarterNobelJarEpisode(starterDir);
+  // 4. Pre-bake all 4 interactive 60fps Flagship Showcase Episodes (1 per StylePack) with audio + word-map
+  buildFlagshipStarterEpisodes(starterDir);
 
   const estimatedAlwaysOnTokens = Math.ceil(alwaysOnBytes / 4);
   if (estimatedAlwaysOnTokens >= 1500) {

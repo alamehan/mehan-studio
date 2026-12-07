@@ -1,0 +1,337 @@
+import {
+  alignEpisodeBeats,
+  buildFlagshipShowcaseTemplates,
+  buildInstantSceneFromPrompt,
+  runMathSafeZoneLinter,
+  runRetentionGate,
+  synthesizeDeterministicDraftSpeech,
+} from "@mehan-studio/pipeline/browser";
+import {
+  type ChannelBrand,
+  ChannelBrandSchema,
+  computeSceneSha256,
+  type EpisodeWordMap,
+  normalizeScenePath,
+  patchSceneDocument,
+  type SceneDocumentV1,
+  SceneDocumentV1Schema,
+  type ScenePatchOperation,
+} from "@mehan-studio/schema";
+import { BUILTIN_STYLE_PACKS } from "@mehan-studio/styles";
+
+interface StoredEpisodeRecord {
+  slug: string;
+  history: SceneDocumentV1[];
+  cursor: number; // 1-based index into history (1..20)
+}
+
+interface StaticWorkspaceDb {
+  schemaVersion: 1;
+  channelBrand: ChannelBrand;
+  episodes: Record<string, StoredEpisodeRecord>;
+}
+
+const STORAGE_KEY = "mehan-studio-static-ws-v1";
+
+function alignSceneInBrowser(scene: SceneDocumentV1): EpisodeWordMap {
+  const beatAudios = new Map(
+    scene.beats.map((b, idx) => [
+      b.id,
+      synthesizeDeterministicDraftSpeech({
+        rawScript: b.rawScript,
+        voicePitchHz: idx === 0 ? 138 : 152,
+        sampleRate: 24000,
+      }),
+    ]),
+  );
+  return alignEpisodeBeats({ scene, beatAudios }).wordMap;
+}
+
+function createInitialStaticDb(): StaticWorkspaceDb {
+  const episodes: Record<string, StoredEpisodeRecord> = {};
+  for (const tpl of buildFlagshipShowcaseTemplates({ includeRecordedWavPaths: false })) {
+    episodes[tpl.slug] = {
+      slug: tpl.slug,
+      history: [tpl.scene],
+      cursor: 1,
+    };
+  }
+  return {
+    schemaVersion: 1,
+    channelBrand: ChannelBrandSchema.parse({
+      schemaVersion: 1,
+      channelName: "Mehan Studio",
+      defaultStyleId: "cinema-3d",
+      defaultCanvasFormat: "9:16",
+      defaultEpisodeLang: "en",
+      watermarkHandle: "@mehanstudio",
+    }),
+    episodes,
+  };
+}
+
+function loadDb(): StaticWorkspaceDb {
+  if (typeof localStorage === "undefined") return createInitialStaticDb();
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) {
+      const seeded = createInitialStaticDb();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(seeded));
+      return seeded;
+    }
+    const parsed = JSON.parse(raw) as StaticWorkspaceDb;
+    if (!parsed.episodes || Object.keys(parsed.episodes).length === 0) {
+      const seeded = createInitialStaticDb();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(seeded));
+      return seeded;
+    }
+    return parsed;
+  } catch {
+    return createInitialStaticDb();
+  }
+}
+
+function saveDb(db: StaticWorkspaceDb): void {
+  if (typeof localStorage === "undefined") return;
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function pushHistory(rec: StoredEpisodeRecord, nextDoc: SceneDocumentV1): void {
+  const truncated = rec.history.slice(0, rec.cursor);
+  truncated.push(nextDoc);
+  if (truncated.length > 20) {
+    truncated.shift();
+  }
+  rec.history = truncated;
+  rec.cursor = rec.history.length;
+}
+
+function readAtSegments(obj: unknown, segs: readonly string[]): unknown {
+  let cur: unknown = obj;
+  for (const s of segs) {
+    if (cur === null || typeof cur !== "object") return undefined;
+    if (Array.isArray(cur)) {
+      cur = cur[Number(s)];
+    } else {
+      cur = (cur as Record<string, unknown>)[s];
+    }
+  }
+  return cur;
+}
+
+function resolvePreviewUrl(styleId: string): string {
+  return `./previews/${styleId}.webp`;
+}
+
+export async function handleStaticStudioGet<T>(pathUrl: string): Promise<T> {
+  const db = loadDb();
+  const parsed = new URL(pathUrl, "https://static.mehan.local");
+
+  if (parsed.pathname === "/__studio/api/state") {
+    const slugs = Object.keys(db.episodes).sort((a, b) => {
+      if (a === "starter-nobel-jar") return -1;
+      if (b === "starter-nobel-jar") return 1;
+      return a.localeCompare(b);
+    });
+    const requestedSlug = parsed.searchParams.get("slug") || slugs[0] || "";
+    const rec = db.episodes[requestedSlug];
+    const scene = rec ? SceneDocumentV1Schema.parse(rec.history[rec.cursor - 1]) : null;
+    const wordMap = scene ? alignSceneInBrowser(scene) : null;
+    let lintSummary = { ok: true, errorCount: 0, warnCount: 0 };
+    if (scene && wordMap) {
+      const sp = runMathSafeZoneLinter(scene, wordMap);
+      const rt = runRetentionGate(scene, wordMap);
+      const all = [...sp.diagnostics, ...rt.diagnostics];
+      lintSummary = {
+        ok: sp.ok && rt.ok,
+        errorCount: all.filter((d) => d.severity === "error").length,
+        warnCount: all.filter((d) => d.severity === "warn").length,
+      };
+    }
+
+    return {
+      episodes: slugs,
+      activeSlug: requestedSlug,
+      scene,
+      baseSha256: scene ? computeSceneSha256(scene) : "",
+      wordMap,
+      historyMeta: rec ? { cursor: rec.cursor, count: rec.history.length } : { cursor: 0, count: 0 },
+      lintSummary,
+      channelBrand: db.channelBrand,
+      stylePacks: BUILTIN_STYLE_PACKS.map((p) => ({
+        ...p.manifest,
+        previewUrl: resolvePreviewUrl(p.manifest.id),
+      })),
+      agyStatus: { mode: "standalone_queue", connected: false },
+    } as unknown as T;
+  }
+
+  throw new Error(`Unsupported static GET endpoint: ${parsed.pathname}`);
+}
+
+export async function handleStaticStudioPost<T>(
+  pathUrl: string,
+  rawBody: unknown,
+  HttpErrorCtor: new (status: number, payload: Record<string, unknown>) => Error,
+): Promise<T> {
+  const db = loadDb();
+  const body = (rawBody ?? {}) as Record<string, unknown>;
+
+  if (pathUrl === "/__studio/api/scene/patch") {
+    const slug = String(body.slug ?? "");
+    const rec = db.episodes[slug];
+    if (!rec) throw new HttpErrorCtor(404, { error: "Episode not found." });
+    const current = SceneDocumentV1Schema.parse(rec.history[rec.cursor - 1]);
+    try {
+      const patched = patchSceneDocument(
+        current,
+        (body.operations as ScenePatchOperation[]) ?? [],
+        {
+          baseSha256: typeof body.baseSha256 === "string" ? body.baseSha256 : undefined,
+          unlock: Boolean(body.unlock),
+        },
+      );
+      pushHistory(rec, patched.document);
+      saveDb(db);
+      return {
+        scene: patched.document,
+        baseSha256: patched.nextSha256,
+        historyMeta: { cursor: rec.cursor, count: rec.history.length },
+        wordMap: alignSceneInBrowser(patched.document),
+      } as unknown as T;
+    } catch (err) {
+      throw new HttpErrorCtor(409, { error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
+  if (pathUrl === "/__studio/api/scene/replace") {
+    const slug = String(body.slug ?? "");
+    const rec = db.episodes[slug];
+    if (!rec) throw new HttpErrorCtor(404, { error: "Episode not found." });
+    const current = SceneDocumentV1Schema.parse(rec.history[rec.cursor - 1]);
+    const currentSha = computeSceneSha256(current);
+    if (typeof body.baseSha256 === "string" && body.baseSha256 !== currentSha) {
+      throw new HttpErrorCtor(409, { error: "Scene baseSha256 conflict." });
+    }
+    const nextDoc = SceneDocumentV1Schema.parse(body.scene);
+    if (!body.unlock && current.userLockedPaths.length > 0) {
+      for (const locked of current.userLockedPaths) {
+        const segs = normalizeScenePath(locked);
+        if (
+          JSON.stringify(readAtSegments(current, segs)) !==
+          JSON.stringify(readAtSegments(nextDoc, segs))
+        ) {
+          throw new HttpErrorCtor(409, {
+            error: `Refusing to overwrite user-locked path '${locked}'.`,
+          });
+        }
+      }
+    }
+    pushHistory(rec, nextDoc);
+    saveDb(db);
+    return {
+      scene: nextDoc,
+      baseSha256: computeSceneSha256(nextDoc),
+      historyMeta: { cursor: rec.cursor, count: rec.history.length },
+      wordMap: alignSceneInBrowser(nextDoc),
+    } as unknown as T;
+  }
+
+  if (
+    pathUrl === "/__studio/api/scene/undo" ||
+    pathUrl === "/__studio/api/scene/redo" ||
+    pathUrl === "/__studio/api/undo" ||
+    pathUrl === "/__studio/api/redo"
+  ) {
+    const slug = String(body.slug ?? "");
+    const rec = db.episodes[slug];
+    if (!rec) throw new HttpErrorCtor(404, { error: "Episode not found." });
+    if (pathUrl.endsWith("/undo") && rec.cursor > 1) rec.cursor -= 1;
+    if (pathUrl.endsWith("/redo") && rec.cursor < rec.history.length) rec.cursor += 1;
+    saveDb(db);
+    const doc = SceneDocumentV1Schema.parse(rec.history[rec.cursor - 1]);
+    return {
+      scene: doc,
+      baseSha256: computeSceneSha256(doc),
+      historyMeta: { cursor: rec.cursor, count: rec.history.length },
+      wordMap: alignSceneInBrowser(doc),
+    } as unknown as T;
+  }
+
+  if (pathUrl === "/__studio/api/episode/create") {
+    const rawSlug = String(body.slug ?? "")
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+    const slug = rawSlug || `film-${Date.now().toString(36)}`;
+    const prompt = String(body.prompt ?? "A 60fps 3D short story about a breakthrough experiment.");
+    const preferredStyleId =
+      typeof body.styleId === "string" && body.styleId.length > 0 ? body.styleId : undefined;
+    const newScene = buildInstantSceneFromPrompt({ episodeSlug: slug, prompt, preferredStyleId });
+    db.episodes[slug] = { slug, history: [newScene], cursor: 1 };
+    saveDb(db);
+    return {
+      ok: true,
+      slug,
+      scene: newScene,
+      baseSha256: computeSceneSha256(newScene),
+      historyMeta: { cursor: 1, count: 1 },
+      wordMap: alignSceneInBrowser(newScene),
+    } as unknown as T;
+  }
+
+  if (pathUrl === "/__studio/api/crew/build") {
+    const slug = String(body.slug ?? "");
+    const rec = db.episodes[slug];
+    if (!rec) throw new HttpErrorCtor(404, { error: "Episode not found." });
+    const current = SceneDocumentV1Schema.parse(rec.history[rec.cursor - 1]);
+    const promptText = String(body.prompt ?? "").trim() || "A surprising physics breakthrough.";
+    let nextDoc = buildInstantSceneFromPrompt({
+      episodeSlug: slug,
+      prompt: promptText,
+      baseScene: current,
+    });
+    for (const locked of current.userLockedPaths) {
+      const segs = normalizeScenePath(locked);
+      const lockedVal = readAtSegments(current, segs);
+      if (lockedVal !== undefined) {
+        try {
+          nextDoc = patchSceneDocument(nextDoc, [{ path: locked, value: lockedVal }], {
+            unlock: true,
+          }).document;
+        } catch {
+          // Keep safe
+        }
+      }
+    }
+    pushHistory(rec, nextDoc);
+    saveDb(db);
+    return {
+      mode: "job_queue_fallback",
+      jobId: `web-${Date.now()}`,
+      cliCommandHint: `mstudio render ${slug}`,
+      scene: nextDoc,
+      baseSha256: computeSceneSha256(nextDoc),
+      historyMeta: { cursor: rec.cursor, count: rec.history.length },
+      wordMap: alignSceneInBrowser(nextDoc),
+    } as unknown as T;
+  }
+
+  if (pathUrl === "/__studio/api/channel-brand") {
+    const validated = ChannelBrandSchema.parse(body);
+    db.channelBrand = validated;
+    saveDb(db);
+    return { ok: true, channelBrand: validated } as unknown as T;
+  }
+
+  if (pathUrl === "/__studio/api/selection" || pathUrl === "/__studio/api/active-context") {
+    return { ok: true } as unknown as T;
+  }
+
+  throw new HttpErrorCtor(404, { error: `Unknown static endpoint: ${pathUrl}` });
+}

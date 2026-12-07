@@ -1,0 +1,48 @@
+import { execFileSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const studioRoot = path.join(repoRoot, "packages", "studio");
+const outDir = path.join(repoRoot, "dist-web");
+
+rmSync(outDir, { recursive: true, force: true });
+
+// Build self-contained relative-URL static SPA (`base: ./`) for GitHub Pages (`alamehan.github.io/mehan-studio/`)
+const pnpmCmd = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
+execFileSync(
+  pnpmCmd,
+  [
+    "--filter",
+    "@mehan-studio/studio",
+    "exec",
+    "vite",
+    "build",
+    "--base=./",
+    `--outDir=${outDir}`,
+    "--emptyOutDir",
+  ],
+  {
+    cwd: studioRoot,
+    stdio: "inherit",
+    shell: process.platform === "win32",
+  },
+);
+
+// Copy StylePack `.webp` preview cards to `dist-web/previews/` for static mode
+const previewsSrc = path.join(repoRoot, "packages", "styles", "previews");
+const previewsDst = path.join(outDir, "previews");
+mkdirSync(previewsDst, { recursive: true });
+if (existsSync(previewsSrc)) {
+  for (const name of readdirSync(previewsSrc)) {
+    if (name.endsWith(".webp")) {
+      cpSync(path.join(previewsSrc, name), path.join(previewsDst, name));
+    }
+  }
+}
+
+// Prevent GitHub Pages Jekyll from ignoring underscore/dot assets
+writeFileSync(path.join(outDir, ".nojekyll"), "", "utf8");
+
+console.log(`[build:web] PASS -> ${outDir} (100% static GitHub Pages bundle ready)`);

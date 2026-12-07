@@ -55,6 +55,11 @@ export {
   synthesizeOsDraftTts,
 } from "./tts/OsDraftTts.js";
 export {
+  buildFlagshipShowcaseTemplates,
+  buildInstantSceneFromPrompt,
+  type ShowcaseEpisodeTemplate,
+} from "./showcase/flagshipEpisodes.js";
+export {
   assertVoiceboxModelCommercialSafe,
   COMMERCIAL_VOICEBOX_MODELS,
   type VoiceboxModelSpec,

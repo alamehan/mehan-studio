@@ -34,10 +34,30 @@ float detHash(vec2 p) {
   return fract((p3.x + p3.y) * p3.z);
 }
 
+vec3 sampleSoftBloom(sampler2D tex, vec2 uv, vec2 texel, float threshold) {
+  vec3 acc = vec3(0.0);
+  vec2 offsets[8];
+  offsets[0] = vec2(-2.5, -2.5);
+  offsets[1] = vec2( 2.5, -2.5);
+  offsets[2] = vec2(-2.5,  2.5);
+  offsets[3] = vec2( 2.5,  2.5);
+  offsets[4] = vec2(-4.5,  0.0);
+  offsets[5] = vec2( 4.5,  0.0);
+  offsets[6] = vec2( 0.0, -4.5);
+  offsets[7] = vec2( 0.0,  4.5);
+  for (int i = 0; i < 8; i++) {
+    vec3 s = texture2D(tex, clamp(uv + offsets[i] * texel, 0.001, 0.999)).rgb;
+    float bright = max(0.0, max(max(s.r, s.g), s.b) - threshold);
+    acc += s * bright;
+  }
+  return acc * 0.145;
+}
+
 void main() {
+  vec2 texel = 1.0 / uResolution;
   vec2 sampleUv = vUv;
 
-  // Pixel quantization mode (Style 3: pixel-diorama)
+  // Pixel quantization mode (Style 3: pixel-diorama — Octopath HD-2D look)
   if (uMode == 2 && uPixelSize > 1.0) {
     vec2 grid = uResolution / uPixelSize;
     sampleUv = (floor(vUv * grid) + 0.5) / grid;
@@ -46,34 +66,75 @@ void main() {
   vec4 sceneCol = texture2D(uSceneTex, sampleUv);
   vec3 col = sceneCol.rgb;
 
-  // Ink Sobel edge outline + warm paper tint (Style 2: ink-storybook)
-  if (uMode == 1 && uOutlineStrength > 0.01) {
-    vec2 texel = 1.0 / uResolution;
-    float tl = luma(texture2D(uSceneTex, sampleUv + vec2(-texel.x,  texel.y)).rgb);
-    float l  = luma(texture2D(uSceneTex, sampleUv + vec2(-texel.x,  0.0)).rgb);
-    float bl = luma(texture2D(uSceneTex, sampleUv + vec2(-texel.x, -texel.y)).rgb);
-    float t  = luma(texture2D(uSceneTex, sampleUv + vec2( 0.0,      texel.y)).rgb);
-    float b  = luma(texture2D(uSceneTex, sampleUv + vec2( 0.0,     -texel.y)).rgb);
-    float tr = luma(texture2D(uSceneTex, sampleUv + vec2( texel.x,  texel.y)).rgb);
-    float r  = luma(texture2D(uSceneTex, sampleUv + vec2( texel.x,  0.0)).rgb);
-    float br = luma(texture2D(uSceneTex, sampleUv + vec2( texel.x, -texel.y)).rgb);
-
-    float gx = -tl - 2.0 * l - bl + tr + 2.0 * r + br;
-    float gy = -tl - 2.0 * t - tr + bl + 2.0 * b + br;
-    float edge = clamp(sqrt(gx * gx + gy * gy) * 2.4 * uOutlineStrength, 0.0, 1.0);
-    float inkMask = smoothstep(0.18, 0.52, edge);
-    col = mix(col, vec3(0.11, 0.08, 0.07), inkMask * 0.88);
+  // Style 0: Tactical 3D Cinema — Selective highlight bloom + subtle warm/cool film grade
+  if (uMode == 0) {
+    vec3 bloom = sampleSoftBloom(uSceneTex, sampleUv, texel * 1.4, 0.68);
+    col += bloom * 0.48;
+    // Gentle cinema S-contrast
+    col = mix(col, smoothstep(0.0, 1.0, col), 0.12);
   }
 
-  // Palette step quantization for pixel-diorama
+  // Style 1: Ink & Painted Storybook — Multi-channel Sobel sepia ink lines + warm gouache paper stipple
+  if (uMode == 1 && uOutlineStrength > 0.01) {
+    vec3 tl = texture2D(uSceneTex, sampleUv + vec2(-texel.x,  texel.y)).rgb;
+    vec3 l  = texture2D(uSceneTex, sampleUv + vec2(-texel.x,  0.0)).rgb;
+    vec3 bl = texture2D(uSceneTex, sampleUv + vec2(-texel.x, -texel.y)).rgb;
+    vec3 t  = texture2D(uSceneTex, sampleUv + vec2( 0.0,      texel.y)).rgb;
+    vec3 b  = texture2D(uSceneTex, sampleUv + vec2( 0.0,     -texel.y)).rgb;
+    vec3 tr = texture2D(uSceneTex, sampleUv + vec2( texel.x,  texel.y)).rgb;
+    vec3 r  = texture2D(uSceneTex, sampleUv + vec2( texel.x,  0.0)).rgb;
+    vec3 br = texture2D(uSceneTex, sampleUv + vec2( texel.x, -texel.y)).rgb;
+
+    vec3 gx = -tl - 2.0 * l - bl + tr + 2.0 * r + br;
+    vec3 gy = -tl - 2.0 * t - tr + bl + 2.0 * b + br;
+    float colorGrad = length(gx) + length(gy);
+    float edge = colorGrad * uOutlineStrength;
+    float inkMask = smoothstep(0.72, 1.42, edge);
+
+    // Subtle procedural watercolor paper fiber warmth
+    float paperFiber = (detHash(floor(vUv * uResolution * 0.5)) - 0.5) * 0.026;
+    col = clamp(col * vec3(1.03, 1.00, 0.95) + paperFiber, 0.0, 1.0);
+    col = mix(col, vec3(0.14, 0.10, 0.08), inkMask * 0.88);
+  }
+
+  // Style 2: Crisp Pixel-3D Diorama — HD-2D miniature tilt-shift + pixel sprite outline + jewel bloom
   if (uMode == 2) {
-    col = floor(col * 20.0 + 0.5) / 20.0;
+    vec2 pxStep = texel * max(1.0, uPixelSize);
+    float cL = luma(texture2D(uSceneTex, sampleUv - vec2(pxStep.x, 0.0)).rgb);
+    float cR = luma(texture2D(uSceneTex, sampleUv + vec2(pxStep.x, 0.0)).rgb);
+    float cU = luma(texture2D(uSceneTex, sampleUv + vec2(0.0, pxStep.y)).rgb);
+    float cD = luma(texture2D(uSceneTex, sampleUv - vec2(0.0, pxStep.y)).rgb);
+    float pxEdge = smoothstep(0.16, 0.36, abs(cR - cL) + abs(cU - cD));
+
+    // Tilt-shift top/bottom miniature blur band
+    float tiltBand = smoothstep(0.26, 0.48, abs(vUv.y - 0.52));
+    if (tiltBand > 0.02) {
+      vec3 blurCol = (
+        texture2D(uSceneTex, sampleUv + vec2(pxStep.x, pxStep.y)).rgb +
+        texture2D(uSceneTex, sampleUv - vec2(pxStep.x, pxStep.y)).rgb +
+        texture2D(uSceneTex, sampleUv + vec2(-pxStep.x, pxStep.y)).rgb +
+        texture2D(uSceneTex, sampleUv + vec2(pxStep.x, -pxStep.y)).rgb
+      ) * 0.25;
+      col = mix(col, blurCol, tiltBand * 0.55);
+    }
+
+    // Subtle jewel saturation + crisp 28-step quantization + gentle sprite contour
+    float lum = luma(col);
+    col = mix(vec3(lum), col, 1.08);
+    col = floor(col * 28.0 + 0.5) / 28.0;
+    col = mix(col, col * 0.52, pxEdge * 0.30 * (1.0 - tiltBand));
+    col += sampleSoftBloom(uSceneTex, sampleUv, pxStep * 1.1, 0.74) * 0.42;
+  }
+
+  // Style 3: Architectural Crash-Test Whitebox — crisp specular bloom on #ff4d00 & cyan glass
+  if (uMode == 3) {
+    col += sampleSoftBloom(uSceneTex, sampleUv, texel * 1.2, 0.80) * 0.28;
   }
 
   // Deterministic vignette
   vec2 centered = vUv - 0.5;
-  float vig = 1.0 - dot(centered, centered) * uVignetteAmount * 1.65;
-  col *= clamp(vig, 0.45, 1.0);
+  float vig = 1.0 - dot(centered, centered) * uVignetteAmount * 1.45;
+  col *= clamp(vig, 0.55, 1.0);
 
   // Deterministic timestamp-locked film grain (zero Math.random!)
   if (uGrainAmount > 0.0005) {

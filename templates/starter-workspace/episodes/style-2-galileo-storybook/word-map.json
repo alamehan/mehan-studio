@@ -1,0 +1,167 @@
+{
+  "schemaVersion": 1,
+  "episodeSlug": "style-2-galileo-storybook",
+  "totalDurationSec": 9.635,
+  "beats": [
+    {
+      "beatId": "b01",
+      "speaker": "actor:galileo",
+      "startSec": 0,
+      "endSec": 4.304,
+      "words": [
+        {
+          "index": 0,
+          "display": "In",
+          "spoken": "In",
+          "spokenWordCount": 1,
+          "startSec": 0.09,
+          "endSec": 0.26
+        },
+        {
+          "index": 1,
+          "display": "1589",
+          "spoken": "fifteen eighty nine",
+          "spokenWordCount": 3,
+          "startSec": 0.34,
+          "endSec": 1.35
+        },
+        {
+          "index": 2,
+          "display": "one",
+          "spoken": "one",
+          "spokenWordCount": 1,
+          "startSec": 1.44,
+          "endSec": 1.67
+        },
+        {
+          "index": 3,
+          "display": "drop",
+          "spoken": "drop",
+          "spokenWordCount": 1,
+          "startSec": 1.75,
+          "endSec": 1.93
+        },
+        {
+          "index": 4,
+          "display": "shattered",
+          "spoken": "shattered",
+          "spokenWordCount": 1,
+          "startSec": 2,
+          "endSec": 2.3
+        },
+        {
+          "index": 5,
+          "display": "2,000",
+          "spoken": "two thousand",
+          "spokenWordCount": 2,
+          "startSec": 2.39,
+          "endSec": 2.94
+        },
+        {
+          "index": 6,
+          "display": "years",
+          "spoken": "years",
+          "spokenWordCount": 1,
+          "startSec": 3.03,
+          "endSec": 3.33
+        },
+        {
+          "index": 7,
+          "display": "of",
+          "spoken": "of",
+          "spokenWordCount": 1,
+          "startSec": 3.42,
+          "endSec": 3.6
+        },
+        {
+          "index": 8,
+          "display": "Aristotle.",
+          "spoken": "Aristotle",
+          "spokenWordCount": 1,
+          "startSec": 3.67,
+          "endSec": 4.04
+        }
+      ]
+    },
+    {
+      "beatId": "b02",
+      "speaker": "narrator",
+      "startSec": 4.484,
+      "endSec": 9.385,
+      "words": [
+        {
+          "index": 0,
+          "display": "Heavy",
+          "spoken": "Heavy",
+          "spokenWordCount": 1,
+          "startSec": 4.574,
+          "endSec": 4.864
+        },
+        {
+          "index": 1,
+          "display": "lead",
+          "spoken": "lead",
+          "spokenWordCount": 1,
+          "startSec": 4.964,
+          "endSec": 5.204
+        },
+        {
+          "index": 2,
+          "display": "and",
+          "spoken": "and",
+          "spokenWordCount": 1,
+          "startSec": 5.284,
+          "endSec": 5.454
+        },
+        {
+          "index": 3,
+          "display": "light",
+          "spoken": "light",
+          "spokenWordCount": 1,
+          "startSec": 5.524,
+          "endSec": 5.704
+        },
+        {
+          "index": 4,
+          "display": "oak",
+          "spoken": "oak",
+          "spokenWordCount": 1,
+          "startSec": 5.774,
+          "endSec": 6.014
+        },
+        {
+          "index": 5,
+          "display": "fall",
+          "spoken": "fall",
+          "spokenWordCount": 1,
+          "startSec": 6.094,
+          "endSec": 6.264
+        },
+        {
+          "index": 6,
+          "display": "together",
+          "spoken": "together",
+          "spokenWordCount": 1,
+          "startSec": 6.344,
+          "endSec": 6.644
+        },
+        {
+          "index": 7,
+          "display": "at",
+          "spoken": "at",
+          "spokenWordCount": 1,
+          "startSec": 6.734,
+          "endSec": 6.904
+        },
+        {
+          "index": 8,
+          "display": "9.8 m/s2",
+          "spoken": "nine point eight meters per second squared",
+          "spokenWordCount": 7,
+          "startSec": 6.984,
+          "endSec": 9.124
+        }
+      ]
+    }
+  ]
+}

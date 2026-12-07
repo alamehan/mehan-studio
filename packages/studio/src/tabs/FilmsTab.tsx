@@ -1,4 +1,5 @@
 import { Button } from "@mehan-studio/ui";
+import { Download, Play, Plus } from "lucide-react";
 import { STUDIO_COPY } from "../i18n/copy.js";
 import { useStudioStore } from "../store/studioStore.js";
 
@@ -9,14 +10,23 @@ export function FilmsTab() {
   const scene = useStudioStore((s) => s.scene);
   const loadState = useStudioStore((s) => s.loadState);
   const setActiveTab = useStudioStore((s) => s.setActiveTab);
+  const setNewFilmOpen = useStudioStore((s) => s.setNewFilmOpen);
+  const exportMp4InBrowser = useStudioStore((s) => s.exportMp4InBrowser);
+  const isExportingMp4 = useStudioStore((s) => s.isExportingMp4);
 
   const t = STUDIO_COPY[locale].films;
 
   return (
     <div className="mh-stack" data-testid="panel-films">
-      <div>
-        <h2 className="mh-h2">{t.heading}</h2>
-        <p className="mh-muted">{t.subtitle}</p>
+      <div className="mh-between">
+        <div>
+          <h2 className="mh-h2">{t.heading}</h2>
+          <p className="mh-muted">{t.subtitle}</p>
+        </div>
+        <Button variant="primary" size="sm" onClick={() => setNewFilmOpen(true)}>
+          <Plus size={14} />
+          <span>{STUDIO_COPY[locale].topbar.newFilm}</span>
+        </Button>
       </div>
 
       <div className="mh-grid-3">
@@ -53,19 +63,33 @@ export function FilmsTab() {
                 </code>
               </div>
 
-              <Button
-                variant={isCurrent ? "secondary" : "primary"}
-                size="sm"
-                onClick={async () => {
-                  if (!isCurrent) {
-                    await loadState(slug);
-                  }
-                  setActiveTab("studio");
-                }}
-                data-testid={`open-episode-${slug}`}
-              >
-                {t.openInStudio}
-              </Button>
+              <div className="mh-row">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={async () => {
+                    if (!isCurrent) {
+                      await loadState(slug);
+                    }
+                    setActiveTab("studio");
+                  }}
+                  data-testid={`open-episode-${slug}`}
+                >
+                  <Play size={13} />
+                  <span>{t.openInStudio}</span>
+                </Button>
+                {isCurrent ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={isExportingMp4}
+                    onClick={() => void exportMp4InBrowser()}
+                  >
+                    <Download size={13} />
+                    <span>MP4</span>
+                  </Button>
+                ) : null}
+              </div>
             </div>
           );
         })}

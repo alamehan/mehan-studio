@@ -817,7 +817,7 @@ export async function renderStylePackPreviews(outputDir: string): Promise<string
     }
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
     res.end(`<!doctype html><html><body>
-      <canvas id="stage" width="480" height="270"></canvas>
+      <canvas id="stage" width="640" height="360"></canvas>
       <script src="/bundle.js"></script>
     </body></html>`);
   });
@@ -837,44 +837,6 @@ export async function renderStylePackPreviews(outputDir: string): Promise<string
       const canvas = document.getElementById("stage") as HTMLCanvasElement;
       const stage = new Engine.StageRuntime({ canvas, quality: "ultra" });
 
-      const demoScene = {
-        schemaVersion: 1,
-        episodeSlug: "style-preview",
-        storyGenre: "promo",
-        canvasFormat: "16:9",
-        styleId: "cinema-3d",
-        seed: 7,
-        environment: { builder: "interior_room", lightMood: "tense_lab" },
-        cast: [
-          {
-            id: "host",
-            costumeId: "lab-coat-1940",
-            initialPlacement: { mode: "ground", x: -0.45, z: -0.4, yawDeg: 20 },
-          },
-        ],
-        props: [
-          {
-            id: "bench",
-            source: { type: "catalog", assetId: "wooden-workbench" },
-            placement: { mode: "ground", x: 0.65, z: -0.85, yawDeg: -15 },
-          },
-          {
-            id: "jar",
-            source: { type: "catalog", assetId: "aqua-regia-jar" },
-            placement: { mode: "surface", targetId: "bench", align: "center" },
-          },
-        ],
-        beats: [{ id: "b01", speaker: "actor:host", rawScript: "Mehan Studio" }],
-        cameraTrack: [
-          {
-            id: "c1",
-            at: { kind: "sec", sec: 0 },
-            framing: { kind: "preset", shot: "medium_two_shot", subjectId: "host" },
-          },
-        ],
-        music: { stemPackId: "acoustic-tension-01" },
-      };
-
       const wordMap = {
         schemaVersion: 1,
         episodeSlug: "style-preview",
@@ -882,14 +844,181 @@ export async function renderStylePackPreviews(outputDir: string): Promise<string
         beats: [{ beatId: "b01", speaker: "actor:host", startSec: 0, endSec: 4, words: [] }],
       };
 
-      stage.loadEpisode({ scene: demoScene, wordMap });
-      stage.resize(480, 270);
+      const makeSceneForStyle = (sid: string) => {
+        if (sid === "whitebox-lab") {
+          return {
+            schemaVersion: 1,
+            episodeSlug: "style-preview",
+            storyGenre: "promo",
+            canvasFormat: "16:9",
+            styleId: sid,
+            seed: 19,
+            environment: { builder: "whitebox_arena", lightMood: "studio_bright" },
+            cast: [
+              {
+                id: "host",
+                costumeId: "crash-test-suit",
+                initialPlacement: { mode: "ground", x: -0.75, z: -0.35, yawDeg: 22 },
+              },
+            ],
+            props: [
+              {
+                id: "car",
+                source: { type: "catalog", assetId: "rage-sedan" },
+                placement: { mode: "ground", x: 1.15, z: -1.45, yawDeg: -32 },
+              },
+              {
+                id: "drum",
+                source: { type: "catalog", assetId: "explosive-barrel" },
+                placement: { mode: "ground", x: -1.55, z: -1.35, yawDeg: 0 },
+              },
+            ],
+            beats: [
+              {
+                id: "b01",
+                speaker: "actor:host",
+                rawScript: "Mehan Studio",
+                actions: [{ at: { kind: "sec", sec: 0 }, actorId: "host", clip: "point_camera" }],
+              },
+            ],
+            cameraTrack: [
+              {
+                id: "c1",
+                at: { kind: "sec", sec: 0 },
+                framing: {
+                  kind: "manual",
+                  position: [0.35, 1.55, 3.1],
+                  target: [0.15, 0.98, -0.8],
+                  fovDeg: 38,
+                },
+              },
+            ],
+            music: { stemPackId: "whitebox-telemetry-01" },
+          };
+        }
+
+        if (sid === "pixel-diorama") {
+          return {
+            schemaVersion: 1,
+            episodeSlug: "style-preview",
+            storyGenre: "promo",
+            canvasFormat: "16:9",
+            styleId: sid,
+            seed: 12,
+            environment: { builder: "diorama_island", lightMood: "golden_hour" },
+            cast: [
+              {
+                id: "host",
+                costumeId: "casual-hoodie",
+                initialPlacement: { mode: "ground", x: -0.35, z: 0.25, yawDeg: 18 },
+              },
+            ],
+            props: [
+              {
+                id: "tree",
+                source: { type: "catalog", assetId: "oak-tree" },
+                placement: { mode: "ground", x: -1.65, z: -1.35, yawDeg: 10 },
+              },
+              {
+                id: "bench",
+                source: { type: "catalog", assetId: "wooden-workbench" },
+                placement: { mode: "ground", x: 0.8, z: -0.65, yawDeg: -22 },
+              },
+              {
+                id: "medal",
+                source: { type: "catalog", assetId: "gold-medal" },
+                placement: { mode: "surface", targetId: "bench", align: "center" },
+              },
+            ],
+            beats: [
+              {
+                id: "b01",
+                speaker: "actor:host",
+                rawScript: "Mehan Studio",
+                actions: [{ at: { kind: "sec", sec: 0 }, actorId: "host", clip: "dramatic_turn" }],
+              },
+            ],
+            cameraTrack: [
+              {
+                id: "c1",
+                at: { kind: "sec", sec: 0 },
+                framing: {
+                  kind: "manual",
+                  position: [1.85, 2.25, 4.3],
+                  target: [-0.1, 0.92, -0.4],
+                  fovDeg: 36,
+                },
+              },
+            ],
+            music: { stemPackId: "storybook-warm-01" },
+          };
+        }
+
+        return {
+          schemaVersion: 1,
+          episodeSlug: "style-preview",
+          storyGenre: "promo",
+          canvasFormat: "16:9",
+          styleId: sid,
+          seed: 7,
+          environment: {
+            builder: "interior_room",
+            lightMood: sid === "ink-storybook" ? "daylight" : "tense_lab",
+          },
+          cast: [
+            {
+              id: "host",
+              costumeId: "lab-coat-1940",
+              initialPlacement: { mode: "ground", x: -0.52, z: -0.45, yawDeg: 22 },
+            },
+          ],
+          props: [
+            {
+              id: "bench",
+              source: { type: "catalog", assetId: "wooden-workbench" },
+              placement: { mode: "ground", x: 0.58, z: -0.9, yawDeg: -16 },
+            },
+            {
+              id: "jar",
+              source: { type: "catalog", assetId: "aqua-regia-jar" },
+              placement: { mode: "surface", targetId: "bench", align: "center" },
+            },
+            {
+              id: "scope",
+              source: { type: "catalog", assetId: "microscope" },
+              placement: { mode: "surface", targetId: "bench", align: "right" },
+            },
+          ],
+          beats: [
+            {
+              id: "b01",
+              speaker: "actor:host",
+              rawScript: "Mehan Studio",
+              actions: [{ at: { kind: "sec", sec: 0 }, actorId: "host", clip: "anxious_glance", lookAtId: "jar" }],
+            },
+          ],
+          cameraTrack: [
+            {
+              id: "c1",
+              at: { kind: "sec", sec: 0 },
+              framing: {
+                kind: "manual",
+                position: [0.25, 1.48, 2.35],
+                target: [0.05, 1.16, -0.75],
+                fovDeg: 37,
+              },
+            },
+          ],
+          music: { stemPackId: "acoustic-tension-01" },
+        };
+      };
 
       const results: Record<string, string> = {};
       for (const sid of styleIds) {
-        stage.setStyle(sid);
+        stage.loadEpisode({ scene: makeSceneForStyle(sid), wordMap });
+        stage.resize(640, 360);
         stage.renderAt(1.2);
-        results[sid] = canvas.toDataURL("image/webp", 0.9);
+        results[sid] = canvas.toDataURL("image/webp", 0.92);
       }
       stage.dispose();
       return results;

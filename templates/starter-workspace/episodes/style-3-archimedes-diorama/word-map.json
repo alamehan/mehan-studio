@@ -1,0 +1,183 @@
+{
+  "schemaVersion": 1,
+  "episodeSlug": "style-3-archimedes-diorama",
+  "totalDurationSec": 10.232,
+  "beats": [
+    {
+      "beatId": "b01",
+      "speaker": "actor:host",
+      "startSec": 0,
+      "endSec": 4.51,
+      "words": [
+        {
+          "index": 0,
+          "display": "In",
+          "spoken": "In",
+          "spokenWordCount": 1,
+          "startSec": 0.09,
+          "endSec": 0.26
+        },
+        {
+          "index": 1,
+          "display": "250 BC",
+          "spoken": "two hundred fifty B C",
+          "spokenWordCount": 5,
+          "startSec": 0.33,
+          "endSec": 1.64
+        },
+        {
+          "index": 2,
+          "display": "one",
+          "spoken": "one",
+          "spokenWordCount": 1,
+          "startSec": 1.71,
+          "endSec": 1.95
+        },
+        {
+          "index": 3,
+          "display": "overflowing",
+          "spoken": "overflowing",
+          "spokenWordCount": 1,
+          "startSec": 2.04,
+          "endSec": 2.4
+        },
+        {
+          "index": 4,
+          "display": "bath",
+          "spoken": "bath",
+          "spokenWordCount": 1,
+          "startSec": 2.49,
+          "endSec": 2.67
+        },
+        {
+          "index": 5,
+          "display": "exposed",
+          "spoken": "exposed",
+          "spokenWordCount": 1,
+          "startSec": 2.75,
+          "endSec": 3.04
+        },
+        {
+          "index": 6,
+          "display": "a",
+          "spoken": "a",
+          "spokenWordCount": 1,
+          "startSec": 3.13,
+          "endSec": 3.31
+        },
+        {
+          "index": 7,
+          "display": "royal",
+          "spoken": "royal",
+          "spokenWordCount": 1,
+          "startSec": 3.38,
+          "endSec": 3.68
+        },
+        {
+          "index": 8,
+          "display": "gold",
+          "spoken": "gold",
+          "spokenWordCount": 1,
+          "startSec": 3.77,
+          "endSec": 3.95
+        },
+        {
+          "index": 9,
+          "display": "fraud.",
+          "spoken": "fraud",
+          "spokenWordCount": 1,
+          "startSec": 4.02,
+          "endSec": 4.25
+        }
+      ]
+    },
+    {
+      "beatId": "b02",
+      "speaker": "narrator",
+      "startSec": 4.69,
+      "endSec": 9.982,
+      "words": [
+        {
+          "index": 0,
+          "display": "Pure",
+          "spoken": "Pure",
+          "spokenWordCount": 1,
+          "startSec": 4.78,
+          "endSec": 5.02
+        },
+        {
+          "index": 1,
+          "display": "gold",
+          "spoken": "gold",
+          "spokenWordCount": 1,
+          "startSec": 5.1,
+          "endSec": 5.27
+        },
+        {
+          "index": 2,
+          "display": "packs",
+          "spoken": "packs",
+          "spokenWordCount": 1,
+          "startSec": 5.34,
+          "endSec": 5.52
+        },
+        {
+          "index": 3,
+          "display": "19.3 g/cm3",
+          "spoken": "nineteen point three grams per cubic centimeter",
+          "spokenWordCount": 7,
+          "startSec": 5.59,
+          "endSec": 7.87
+        },
+        {
+          "index": 4,
+          "display": "so",
+          "spoken": "so",
+          "spokenWordCount": 1,
+          "startSec": 7.97,
+          "endSec": 8.14
+        },
+        {
+          "index": 5,
+          "display": "fake",
+          "spoken": "fake",
+          "spokenWordCount": 1,
+          "startSec": 8.22,
+          "endSec": 8.45
+        },
+        {
+          "index": 6,
+          "display": "silver",
+          "spoken": "silver",
+          "spokenWordCount": 1,
+          "startSec": 8.53,
+          "endSec": 8.77
+        },
+        {
+          "index": 7,
+          "display": "spilled",
+          "spoken": "spilled",
+          "spokenWordCount": 1,
+          "startSec": 8.85,
+          "endSec": 9.09
+        },
+        {
+          "index": 8,
+          "display": "more",
+          "spoken": "more",
+          "spokenWordCount": 1,
+          "startSec": 9.17,
+          "endSec": 9.41
+        },
+        {
+          "index": 9,
+          "display": "water.",
+          "spoken": "water",
+          "spokenWordCount": 1,
+          "startSec": 9.49,
+          "endSec": 9.73
+        }
+      ]
+    }
+  ]
+}

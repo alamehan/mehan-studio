@@ -1,4 +1,6 @@
 import { Button, Segmented } from "@mehan-studio/ui";
+import { Pause, Play, RotateCcw, RotateCw, Volume2, VolumeX } from "lucide-react";
+import { useEffect } from "react";
 import { STUDIO_COPY } from "../i18n/copy.js";
 import { useStudioStore } from "../store/studioStore.js";
 
@@ -10,6 +12,8 @@ export function BeatTimeline() {
   const setPlayheadSec = useStudioStore((s) => s.setPlayheadSec);
   const isPlaying = useStudioStore((s) => s.isPlaying);
   const setIsPlaying = useStudioStore((s) => s.setIsPlaying);
+  const audioMuted = useStudioStore((s) => s.audioMuted);
+  const setAudioMuted = useStudioStore((s) => s.setAudioMuted);
   const historyMeta = useStudioStore((s) => s.historyMeta);
   const undo = useStudioStore((s) => s.undo);
   const redo = useStudioStore((s) => s.redo);
@@ -21,18 +25,45 @@ export function BeatTimeline() {
   const canUndo = historyMeta.cursor > 1;
   const canRedo = historyMeta.cursor < historyMeta.count;
 
+  // Spacebar Play/Pause shortcut when not typing in inputs/textareas
+  useEffect(() => {
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.code !== "Space") return;
+      const tag = (ev.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      ev.preventDefault();
+      const cur = useStudioStore.getState().isPlaying;
+      useStudioStore.getState().setIsPlaying(!cur);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   return (
     <div className="mh-tray mh-stack" style={{ gap: 10 }} data-testid="beat-timeline">
       <div className="mh-between">
-        <div className="mh-row">
+        <div className="mh-row" style={{ gap: 6 }}>
           <Button
-            variant="primary"
+            variant="secondary"
             size="sm"
             onClick={() => setIsPlaying(!isPlaying)}
             data-testid="play-pause-btn"
           >
-            {isPlaying ? t.pause : t.play}
+            {isPlaying ? <Pause size={14} /> : <Play size={14} />}
+            <span>{isPlaying ? t.pause : t.play}</span>
           </Button>
+
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={audioMuted ? "Unmute stage audio" : "Mute stage audio"}
+            title={audioMuted ? "Unmute stage audio" : "Mute stage audio"}
+            onClick={() => setAudioMuted(!audioMuted)}
+            data-testid="toggle-audio-mute-btn"
+          >
+            {audioMuted ? <VolumeX size={15} /> : <Volume2 size={15} />}
+          </Button>
+
           <Button
             variant="secondary"
             size="sm"
@@ -40,7 +71,8 @@ export function BeatTimeline() {
             disabled={!canUndo}
             data-testid="undo-btn"
           >
-            {t.undo}
+            <RotateCcw size={13} />
+            <span>{t.undo}</span>
           </Button>
           <Button
             variant="secondary"
@@ -49,7 +81,8 @@ export function BeatTimeline() {
             disabled={!canRedo}
             data-testid="redo-btn"
           >
-            {t.redo}
+            <RotateCw size={13} />
+            <span>{t.redo}</span>
           </Button>
           <span className="mh-badge mh-mono" data-testid="history-cursor-badge">
             {historyMeta.cursor}/{historyMeta.count}
@@ -63,9 +96,7 @@ export function BeatTimeline() {
                 ariaLabel="Duration Mode"
                 value={scene.durationMode}
                 testIdPrefix="duration"
-                onChange={(mode) =>
-                  void patchScene([{ path: "durationMode", value: mode }])
-                }
+                onChange={(mode) => void patchScene([{ path: "durationMode", value: mode }])}
                 options={[
                   { value: "test8s", label: t.duration8s },
                   { value: "short15s", label: t.duration15s },
@@ -76,9 +107,7 @@ export function BeatTimeline() {
                 ariaLabel="Canvas Format"
                 value={scene.canvasFormat}
                 testIdPrefix="format"
-                onChange={(fmt) =>
-                  void patchScene([{ path: "canvasFormat", value: fmt }])
-                }
+                onChange={(fmt) => void patchScene([{ path: "canvasFormat", value: fmt }])}
                 options={[
                   { value: "9:16", label: "9:16" },
                   { value: "16:9", label: "16:9" },
@@ -90,13 +119,14 @@ export function BeatTimeline() {
         </div>
       </div>
 
-      {/* Scrubbing Playhead Bar */}
+      {/* Tactile Mehan Recessed-Well + 3D Dome Scrubber */}
       <div className="mh-row" style={{ gap: 10 }}>
-        <span className="mh-mono" style={{ minWidth: 86 }}>
+        <span className="mh-mono" style={{ minWidth: 88 }}>
           {playheadSec.toFixed(2)}s / {totalSec.toFixed(2)}s
         </span>
         <input
           type="range"
+          className="mh-range"
           min={0}
           max={totalSec}
           step={1 / 60}
@@ -105,10 +135,11 @@ export function BeatTimeline() {
             setIsPlaying(false);
             setPlayheadSec(Number(e.target.value));
           }}
-          style={{ flex: "1 1 140px", minWidth: 0, accentColor: "var(--mh-accent)" }}
+          style={{ flex: "1 1 140px", minWidth: 0 }}
           aria-label="Timeline Scrub"
           data-testid="timeline-scrub-input"
         />
+        <span className="mh-kbd ms-hide-mobile">Space</span>
       </div>
 
       {/* Beat Segment Track */}

@@ -5,6 +5,54 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   size?: "sm" | "md" | "lg";
 }
 
+const MEHAN_EXTRA_CONTROL_CSS = `
+.mh-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--mh-well);
+  box-shadow: var(--mh-shadow-well);
+  outline: none;
+  cursor: pointer;
+  margin: 4px 0;
+}
+.mh-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--mh-knob-grad);
+  box-shadow: var(--mh-shadow-knob), 0 0 0 2px var(--mh-accent);
+  cursor: grab;
+  transition: transform 140ms var(--mh-ease);
+}
+.mh-range::-webkit-slider-thumb:hover {
+  transform: scale(1.1);
+}
+.mh-range::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--mh-knob-grad);
+  box-shadow: var(--mh-shadow-knob), 0 0 0 2px var(--mh-accent);
+  cursor: grab;
+}
+`;
+
+let extraCssInjected = false;
+function ensureMehanExtraCss(): void {
+  if (extraCssInjected || typeof document === "undefined") return;
+  extraCssInjected = true;
+  const tag = document.createElement("style");
+  tag.dataset.mehanExtra = "1";
+  tag.textContent = MEHAN_EXTRA_CONTROL_CSS;
+  document.head.appendChild(tag);
+}
+
 export function Button({
   variant = "secondary",
   size = "md",
@@ -13,6 +61,7 @@ export function Button({
   children,
   ...rest
 }: ButtonProps) {
+  ensureMehanExtraCss();
   const variantCls = `mh-btn-${variant}`;
   const sizeCls = size === "sm" ? "mh-btn-sm" : size === "lg" ? "mh-btn-lg" : "";
   return (
@@ -93,7 +142,12 @@ export function Segmented<T extends string>({
   testIdPrefix,
 }: SegmentedProps<T>) {
   return (
-    <div className="mh-seg" role="tablist" aria-label={ariaLabel}>
+    <div
+      className="mh-seg"
+      role="tablist"
+      aria-label={ariaLabel}
+      style={{ width: "fit-content", maxWidth: "100%" }}
+    >
       {options.map((opt) => {
         const active = opt.value === value;
         return (
@@ -274,6 +328,7 @@ export interface SliderProps {
 }
 
 export function Slider({ label, value, min, max, step = 0.01, unit = "", onChange }: SliderProps) {
+  ensureMehanExtraCss();
   return (
     <label className="mh-field">
       <span className="mh-label">
@@ -285,14 +340,59 @@ export function Slider({ label, value, min, max, step = 0.01, unit = "", onChang
       </span>
       <input
         type="range"
+        className="mh-range"
         min={min}
         max={max}
         step={step}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
-        style={{ width: "100%", accentColor: "var(--mh-accent)" }}
       />
     </label>
+  );
+}
+
+export interface ColorSwatchProps {
+  color: string;
+  label: string;
+  selected?: boolean;
+  onSelect: () => void;
+  testId?: string;
+}
+
+export function ColorSwatch({
+  color,
+  label,
+  selected = false,
+  onSelect,
+  testId,
+}: ColorSwatchProps) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      aria-pressed={selected}
+      className={`mh-swatch ${selected ? "is-selected" : ""}`}
+      style={{ backgroundColor: color, width: 22, height: 22 }}
+      onClick={onSelect}
+      data-testid={testId}
+    />
+  );
+}
+
+export interface PropertyRowProps {
+  label: string;
+  children: ReactNode;
+}
+
+export function PropertyRow({ label, children }: PropertyRowProps) {
+  return (
+    <div className="mh-property-row" style={{ gap: 8 }}>
+      <span className="mh-label" style={{ fontSize: 12, flexShrink: 0 }}>
+        {label}
+      </span>
+      <div style={{ minWidth: 0, flex: "1 1 auto", maxWidth: 164 }}>{children}</div>
+    </div>
   );
 }
 

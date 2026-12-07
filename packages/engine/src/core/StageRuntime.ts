@@ -61,6 +61,68 @@ export interface StageMemoryStats {
   programs: number;
 }
 
+function createProceduralStudioEnvTarget(renderer: THREE.WebGLRenderer): THREE.WebGLRenderTarget {
+  // Pure mathematical 64x32 equirectangular Studio Softbox dome (0 BufferGeometries leaked!)
+  const w = 64;
+  const h = 32;
+  const data = new Uint8Array(w * h * 4);
+
+  for (let y = 0; y < h; y += 1) {
+    const v = y / (h - 1); // 0 = bottom nadir, 1 = top zenith
+    for (let x = 0; x < w; x += 1) {
+      const u = x / w;
+      const theta = u * Math.PI * 2;
+
+      // Sky-to-floor studio base gradient
+      let r = 0.22 + 0.48 * v;
+      let g = 0.25 + 0.52 * v;
+      let b = 0.30 + 0.58 * v;
+
+      // Warm key softbox panel (upper front-right)
+      const keySpot = Math.max(0, Math.cos(theta - 0.85)) * Math.max(0, Math.sin(v * Math.PI));
+      const keyPow = Math.pow(keySpot, 5);
+      r += keyPow * 1.45;
+      g += keyPow * 1.28;
+      b += keyPow * 1.02;
+
+      // Crisp cyan-white rim bounce panel (upper back-left)
+      const rimSpot = Math.max(0, Math.cos(theta - 3.95)) * Math.max(0, Math.sin(v * Math.PI));
+      const rimPow = Math.pow(rimSpot, 6);
+      r += rimPow * 0.82;
+      g += rimPow * 1.15;
+      b += rimPow * 1.48;
+
+      // Overhead softbox zenith strip
+      if (v > 0.78) {
+        const zen = (v - 0.78) / 0.22;
+        r += zen * 0.55;
+        g += zen * 0.58;
+        b += zen * 0.62;
+      }
+
+      const idx = (y * w + x) * 4;
+      data[idx] = Math.min(255, Math.round(r * 135));
+      data[idx + 1] = Math.min(255, Math.round(g * 135));
+      data[idx + 2] = Math.min(255, Math.round(b * 135));
+      data[idx + 3] = 255;
+    }
+  }
+
+  const equirect = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
+  equirect.mapping = THREE.EquirectangularReflectionMapping;
+  equirect.colorSpace = THREE.SRGBColorSpace;
+  equirect.magFilter = THREE.LinearFilter;
+  equirect.minFilter = THREE.LinearFilter;
+  equirect.needsUpdate = true;
+
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+  const envTarget = pmrem.fromEquirectangular(equirect);
+  equirect.dispose();
+  pmrem.dispose();
+  return envTarget;
+}
+
 export class StageRuntime {
   readonly canvas: HTMLCanvasElement;
   readonly renderer: THREE.WebGLRenderer;
@@ -71,6 +133,7 @@ export class StageRuntime {
   private readonly hudCanvas: HTMLCanvasElement;
   private readonly hudCtx2d: CanvasRenderingContext2D;
   private readonly postProcessor: StylePostProcessor;
+  private readonly studioEnvTarget: THREE.WebGLRenderTarget;
   private readonly scenePool = new DisposablePool();
   private readonly takePlayer = new TakePlayer();
 
@@ -107,9 +170,12 @@ export class StageRuntime {
     this.renderer.setSize(width, height, false);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.14;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.autoClear = false;
 
+    this.studioEnvTarget = createProceduralStudioEnvTarget(this.renderer);
     this.camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 140);
     this.scene3d.add(this.takePlayer.root);
 
@@ -424,6 +490,8 @@ export class StageRuntime {
     );
     this.scene3d.background = this.lightingRig.backgroundColor;
     this.scene3d.fog = this.lightingRig.fog;
+    this.scene3d.environment =
+      scene.styleId === "ink-storybook" ? null : this.studioEnvTarget.texture;
     this.scene3d.add(this.lightingRig.root);
 
     // 2. Environment World
@@ -536,6 +604,8 @@ export class StageRuntime {
 
   dispose(): void {
     this.clearSceneGraphResources();
+    this.scene3d.environment = null;
+    this.studioEnvTarget.dispose();
     this.postProcessor.dispose();
     this.renderer.dispose();
   }

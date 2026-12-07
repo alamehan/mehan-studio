@@ -97,66 +97,66 @@ export function resolveMoodPalette(mood: LightMood): {
   switch (mood) {
     case "golden_hour":
       return {
-        bg: oklchToThreeColor(0.28, 0.05, 55),
-        key: oklchToThreeColor(0.88, 0.14, 70),
-        fill: oklchToThreeColor(0.55, 0.08, 250),
-        rim: oklchToThreeColor(0.92, 0.16, 60),
-        keyIntensity: 2.8,
-        fogDensity: 0.018,
+        bg: oklchToThreeColor(0.44, 0.07, 58),
+        key: oklchToThreeColor(0.94, 0.14, 72),
+        fill: oklchToThreeColor(0.72, 0.07, 245),
+        rim: oklchToThreeColor(0.96, 0.16, 62),
+        keyIntensity: 3.1,
+        fogDensity: 0.014,
       };
     case "overcast_storm":
       return {
-        bg: oklchToThreeColor(0.22, 0.03, 245),
-        key: oklchToThreeColor(0.76, 0.04, 240),
-        fill: oklchToThreeColor(0.48, 0.04, 235),
-        rim: oklchToThreeColor(0.82, 0.07, 220),
-        keyIntensity: 1.9,
-        fogDensity: 0.03,
+        bg: oklchToThreeColor(0.38, 0.04, 242),
+        key: oklchToThreeColor(0.88, 0.04, 238),
+        fill: oklchToThreeColor(0.68, 0.05, 232),
+        rim: oklchToThreeColor(0.92, 0.08, 215),
+        keyIntensity: 2.5,
+        fogDensity: 0.02,
       };
     case "dusk":
       return {
-        bg: oklchToThreeColor(0.18, 0.06, 285),
-        key: oklchToThreeColor(0.78, 0.14, 35),
-        fill: oklchToThreeColor(0.45, 0.09, 275),
-        rim: oklchToThreeColor(0.84, 0.15, 320),
-        keyIntensity: 2.2,
-        fogDensity: 0.022,
+        bg: oklchToThreeColor(0.34, 0.08, 282),
+        key: oklchToThreeColor(0.9, 0.13, 42),
+        fill: oklchToThreeColor(0.66, 0.09, 272),
+        rim: oklchToThreeColor(0.92, 0.15, 325),
+        keyIntensity: 2.8,
+        fogDensity: 0.016,
       };
     case "tense_lab":
       return {
-        bg: oklchToThreeColor(0.24, 0.04, 235),
-        key: oklchToThreeColor(0.92, 0.06, 195),
-        fill: oklchToThreeColor(0.62, 0.06, 240),
-        rim: oklchToThreeColor(0.92, 0.15, 72),
-        keyIntensity: 2.9,
-        fogDensity: 0.014,
+        bg: oklchToThreeColor(0.36, 0.05, 236),
+        key: oklchToThreeColor(0.96, 0.07, 78),
+        fill: oklchToThreeColor(0.74, 0.07, 232),
+        rim: oklchToThreeColor(0.94, 0.14, 205),
+        keyIntensity: 3.25,
+        fogDensity: 0.011,
       };
     case "practical_night":
       return {
-        bg: oklchToThreeColor(0.12, 0.03, 255),
-        key: oklchToThreeColor(0.82, 0.13, 68),
-        fill: oklchToThreeColor(0.32, 0.06, 255),
-        rim: oklchToThreeColor(0.76, 0.11, 235),
-        keyIntensity: 2.3,
-        fogDensity: 0.028,
+        bg: oklchToThreeColor(0.28, 0.05, 252),
+        key: oklchToThreeColor(0.92, 0.13, 68),
+        fill: oklchToThreeColor(0.58, 0.07, 250),
+        rim: oklchToThreeColor(0.88, 0.12, 225),
+        keyIntensity: 2.85,
+        fogDensity: 0.018,
       };
     case "foggy_blue":
       return {
-        bg: oklchToThreeColor(0.24, 0.05, 235),
-        key: oklchToThreeColor(0.82, 0.06, 225),
-        fill: oklchToThreeColor(0.52, 0.06, 235),
-        rim: oklchToThreeColor(0.9, 0.08, 210),
-        keyIntensity: 2.0,
-        fogDensity: 0.035,
+        bg: oklchToThreeColor(0.42, 0.06, 232),
+        key: oklchToThreeColor(0.92, 0.06, 220),
+        fill: oklchToThreeColor(0.7, 0.06, 232),
+        rim: oklchToThreeColor(0.96, 0.09, 205),
+        keyIntensity: 2.6,
+        fogDensity: 0.022,
       };
     case "ember":
       return {
-        bg: oklchToThreeColor(0.16, 0.06, 30),
-        key: oklchToThreeColor(0.85, 0.18, 42),
-        fill: oklchToThreeColor(0.36, 0.07, 260),
-        rim: oklchToThreeColor(0.92, 0.19, 55),
-        keyIntensity: 2.9,
-        fogDensity: 0.026,
+        bg: oklchToThreeColor(0.32, 0.08, 36),
+        key: oklchToThreeColor(0.93, 0.17, 50),
+        fill: oklchToThreeColor(0.58, 0.08, 255),
+        rim: oklchToThreeColor(0.96, 0.18, 62),
+        keyIntensity: 3.2,
+        fogDensity: 0.018,
       };
     case "studio_bright":
       return {
@@ -164,18 +164,18 @@ export function resolveMoodPalette(mood: LightMood): {
         key: new THREE.Color(0xffffff),
         fill: new THREE.Color(0xdbeafe),
         rim: new THREE.Color(0xffedd5),
-        keyIntensity: 2.5,
+        keyIntensity: 2.6,
         fogDensity: 0.004,
       };
     case "daylight":
     default:
       return {
-        bg: oklchToThreeColor(0.78, 0.04, 235),
-        key: oklchToThreeColor(0.97, 0.03, 85),
-        fill: oklchToThreeColor(0.72, 0.05, 240),
-        rim: oklchToThreeColor(0.94, 0.05, 75),
-        keyIntensity: 2.7,
-        fogDensity: 0.009,
+        bg: oklchToThreeColor(0.82, 0.05, 232),
+        key: oklchToThreeColor(0.98, 0.04, 84),
+        fill: oklchToThreeColor(0.78, 0.06, 238),
+        rim: oklchToThreeColor(0.96, 0.07, 74),
+        keyIntensity: 2.9,
+        fogDensity: 0.008,
       };
   }
 }

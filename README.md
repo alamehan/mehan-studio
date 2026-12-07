@@ -54,6 +54,14 @@ Requires **Node.js `>= 22.20.0`** and **pnpm `>= 11.0.0`**.
 ```bash
 pnpm install
 pnpm build
+
+# Launch the local Studio immediately with 4 pre-voiced showcase films (or double-click START-STUDIO.cmd on Windows)
+pnpm dev
+
+# Build a 100% static serverless web bundle (dist-web/) ready for GitHub Pages (e.g. /mehan-studio/) with in-browser MP4 export
+pnpm build:web
+
+# Full verification suite
 pnpm sync:ds --check
 pnpm check:licenses
 pnpm typecheck

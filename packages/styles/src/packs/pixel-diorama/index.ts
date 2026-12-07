@@ -20,7 +20,7 @@ export const pixelDioramaStylePack = defineStylePack({
         labelEn: "Pixel Grid Scale",
         labelId: "Skala Grid Piksel",
         type: "number",
-        defaultValue: 4,
+        defaultValue: 3,
         min: 2,
         max: 8,
       },
@@ -28,28 +28,32 @@ export const pixelDioramaStylePack = defineStylePack({
   },
   buildLighting(mood, _timeOfDay01, quality) {
     const pal = resolveMoodPalette(mood);
+    const jewelSky =
+      mood === "golden_hour"
+        ? new THREE.Color(0x5d89c7)
+        : pal.bg.clone().lerp(new THREE.Color(0x4f7ec4), 0.58);
     const root = new THREE.Group();
     root.name = "lighting-pixel-diorama";
 
-    const ambient = new THREE.AmbientLight(pal.fill, 0.85);
+    const ambient = new THREE.HemisphereLight(0xe0f2fe, 0x3b2f2f, 1.35);
     root.add(ambient);
 
-    const key = new THREE.DirectionalLight(pal.key, pal.keyIntensity * 0.95);
-    key.position.set(7.0, 9.5, 7.0);
+    const key = new THREE.DirectionalLight(0xfff3d1, pal.keyIntensity * 1.12);
+    key.position.set(6.5, 9.8, 7.2);
     key.castShadow = true;
     const shadowSize = quality === "ultra" ? 1024 : 512;
     key.shadow.mapSize.set(shadowSize, shadowSize);
     key.shadow.bias = -0.0006;
     root.add(key);
 
-    const rim = new THREE.DirectionalLight(pal.rim, 1.15);
-    rim.position.set(-6.0, 5.0, -5.0);
+    const rim = new THREE.DirectionalLight(0x38bdf8, 1.65);
+    rim.position.set(-6.0, 5.2, -5.0);
     root.add(rim);
 
     return {
       root,
-      backgroundColor: pal.bg,
-      fog: null,
+      backgroundColor: jewelSky,
+      fog: new THREE.FogExp2(jewelSky.getHex(), 0.015),
       dispose: () => {
         if (key.shadow.map) {
           key.shadow.map.dispose();
@@ -93,14 +97,14 @@ export const pixelDioramaStylePack = defineStylePack({
     });
   },
   resolvePostConfig(_quality, params = {}) {
-    const px = typeof params.pixelSize === "number" ? Math.max(2, Math.round(params.pixelSize)) : 4;
+    const px = typeof params.pixelSize === "number" ? Math.max(2, Math.round(params.pixelSize)) : 3;
     return {
       kind: "pixel-quantize",
       intensity: 1.0,
       pixelSize: px,
-      outlineStrength: 0.4,
+      outlineStrength: 0.45,
       grainAmount: 0,
-      vignetteAmount: 0.15,
+      vignetteAmount: 0.18,
     };
   },
   captionTheme: {

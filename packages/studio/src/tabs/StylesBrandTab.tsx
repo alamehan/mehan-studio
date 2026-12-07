@@ -1,7 +1,7 @@
 import { Button, Segmented, Slider, Switch, VisualTile } from "@mehan-studio/ui";
 import { useEffect, useState } from "react";
 import { STUDIO_COPY } from "../i18n/copy.js";
-import { useStudioStore } from "../store/studioStore.js";
+import { type MehanAtmosphere, useStudioStore } from "../store/studioStore.js";
 
 export function StylesBrandTab() {
   const locale = useStudioStore((s) => s.locale);
@@ -10,6 +10,8 @@ export function StylesBrandTab() {
   const channelBrand = useStudioStore((s) => s.channelBrand);
   const patchScene = useStudioStore((s) => s.patchScene);
   const saveChannelBrand = useStudioStore((s) => s.saveChannelBrand);
+  const atmosphere = useStudioStore((s) => s.atmosphere);
+  const setAtmosphere = useStudioStore((s) => s.setAtmosphere);
 
   const [channelName, setChannelName] = useState(channelBrand?.channelName ?? "Mehan Studio");
   const [watermarkHandle, setWatermarkHandle] = useState(
@@ -151,6 +153,24 @@ export function StylesBrandTab() {
                 { value: "9:16", label: "9:16" },
                 { value: "16:9", label: "16:9" },
                 { value: "1:1", label: "1:1" },
+              ]}
+            />
+          </div>
+
+          <div className="mh-field">
+            <span className="mh-label">
+              {locale === "id" ? "Atmosfer Mehan Design System" : "Mehan DS Surface Atmosphere"}
+            </span>
+            <Segmented<MehanAtmosphere>
+              ariaLabel="Mehan Surface Atmosphere"
+              value={atmosphere}
+              onChange={setAtmosphere}
+              options={[
+                { value: "porcelain", label: "Porcelain" },
+                { value: "confectionery", label: "Cream" },
+                { value: "stone", label: "Stone" },
+                { value: "matcha", label: "Matcha" },
+                { value: "obsidian", label: "Obsidian" },
               ]}
             />
           </div>

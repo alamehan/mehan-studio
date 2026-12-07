@@ -1,0 +1,191 @@
+{
+  "schemaVersion": 1,
+  "episodeSlug": "style-4-rage-whitebox",
+  "totalDurationSec": 9.131,
+  "beats": [
+    {
+      "beatId": "b01",
+      "speaker": "actor:tester",
+      "startSec": 0,
+      "endSec": 3.903,
+      "words": [
+        {
+          "index": 0,
+          "display": "Why",
+          "spoken": "Why",
+          "spokenWordCount": 1,
+          "startSec": 0.09,
+          "endSec": 0.26
+        },
+        {
+          "index": 1,
+          "display": "did",
+          "spoken": "did",
+          "spokenWordCount": 1,
+          "startSec": 0.33,
+          "endSec": 0.51
+        },
+        {
+          "index": 2,
+          "display": "GTA IV",
+          "spoken": "G T A four",
+          "spokenWordCount": 4,
+          "startSec": 0.58,
+          "endSec": 1.56
+        },
+        {
+          "index": 3,
+          "display": "cars",
+          "spoken": "cars",
+          "spokenWordCount": 1,
+          "startSec": 1.64,
+          "endSec": 1.82
+        },
+        {
+          "index": 4,
+          "display": "lean",
+          "spoken": "lean",
+          "spokenWordCount": 1,
+          "startSec": 1.89,
+          "endSec": 2.13
+        },
+        {
+          "index": 5,
+          "display": "like",
+          "spoken": "like",
+          "spokenWordCount": 1,
+          "startSec": 2.21,
+          "endSec": 2.45
+        },
+        {
+          "index": 6,
+          "display": "real",
+          "spoken": "real",
+          "spokenWordCount": 1,
+          "startSec": 2.53,
+          "endSec": 2.76
+        },
+        {
+          "index": 7,
+          "display": "steel",
+          "spoken": "steel",
+          "spokenWordCount": 1,
+          "startSec": 2.85,
+          "endSec": 3.09
+        },
+        {
+          "index": 8,
+          "display": "in",
+          "spoken": "in",
+          "spokenWordCount": 1,
+          "startSec": 3.16,
+          "endSec": 3.34
+        },
+        {
+          "index": 9,
+          "display": "corners?",
+          "spoken": "corners",
+          "spokenWordCount": 1,
+          "startSec": 3.41,
+          "endSec": 3.65
+        }
+      ]
+    },
+    {
+      "beatId": "b02",
+      "speaker": "narrator",
+      "startSec": 4.083,
+      "endSec": 8.881,
+      "words": [
+        {
+          "index": 0,
+          "display": "Soft",
+          "spoken": "Soft",
+          "spokenWordCount": 1,
+          "startSec": 4.173,
+          "endSec": 4.343
+        },
+        {
+          "index": 1,
+          "display": "15 N/mm",
+          "spoken": "fifteen newton per millimeter",
+          "spokenWordCount": 4,
+          "startSec": 4.423,
+          "endSec": 5.743
+        },
+        {
+          "index": 2,
+          "display": "springs",
+          "spoken": "springs",
+          "spokenWordCount": 1,
+          "startSec": 5.833,
+          "endSec": 6.013
+        },
+        {
+          "index": 3,
+          "display": "transfer",
+          "spoken": "transfer",
+          "spokenWordCount": 1,
+          "startSec": 6.083,
+          "endSec": 6.323
+        },
+        {
+          "index": 4,
+          "display": "load",
+          "spoken": "load",
+          "spokenWordCount": 1,
+          "startSec": 6.403,
+          "endSec": 6.643
+        },
+        {
+          "index": 5,
+          "display": "onto",
+          "spoken": "onto",
+          "spokenWordCount": 1,
+          "startSec": 6.723,
+          "endSec": 6.953
+        },
+        {
+          "index": 6,
+          "display": "outer",
+          "spoken": "outer",
+          "spokenWordCount": 1,
+          "startSec": 7.043,
+          "endSec": 7.343
+        },
+        {
+          "index": 7,
+          "display": "rubber",
+          "spoken": "rubber",
+          "spokenWordCount": 1,
+          "startSec": 7.433,
+          "endSec": 7.673
+        },
+        {
+          "index": 8,
+          "display": "before",
+          "spoken": "before",
+          "spokenWordCount": 1,
+          "startSec": 7.753,
+          "endSec": 8.053
+        },
+        {
+          "index": 9,
+          "display": "grip",
+          "spoken": "grip",
+          "spokenWordCount": 1,
+          "startSec": 8.143,
+          "endSec": 8.313
+        },
+        {
+          "index": 10,
+          "display": "breaks.",
+          "spoken": "breaks",
+          "spokenWordCount": 1,
+          "startSec": 8.393,
+          "endSec": 8.633
+        }
+      ]
+    }
+  ]
+}

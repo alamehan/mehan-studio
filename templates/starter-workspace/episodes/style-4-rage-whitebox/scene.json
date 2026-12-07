@@ -1,0 +1,207 @@
+{
+  "schemaVersion": 1,
+  "episodeSlug": "style-4-rage-whitebox",
+  "episodeLang": "en",
+  "storyGenre": "simulation_take",
+  "canvasFormat": "9:16",
+  "durationMode": "short15s",
+  "maxDurationSec": 15,
+  "styleId": "whitebox-lab",
+  "styleParams": {},
+  "seed": 2008,
+  "introTransition": "none",
+  "loopBridge": "whip_pan",
+  "sources": [],
+  "environment": {
+    "builder": "whitebox_arena",
+    "params": {},
+    "lightMood": "studio_bright",
+    "timeOfDay01": 0.5
+  },
+  "cast": [
+    {
+      "id": "tester",
+      "costumeId": "crash-test-suit",
+      "bodyBuild": "regular",
+      "initialPlacement": {
+        "mode": "ground",
+        "x": -0.78,
+        "z": -0.2,
+        "yawDeg": 22
+      }
+    }
+  ],
+  "props": [
+    {
+      "id": "coupe",
+      "source": {
+        "type": "catalog",
+        "assetId": "rage-sedan"
+      },
+      "placement": {
+        "mode": "ground",
+        "x": 1.05,
+        "z": -2.05,
+        "yawDeg": -28
+      }
+    },
+    {
+      "id": "drum",
+      "source": {
+        "type": "catalog",
+        "assetId": "explosive-barrel"
+      },
+      "placement": {
+        "mode": "ground",
+        "x": -1.45,
+        "z": -1.75,
+        "yawDeg": 0
+      }
+    }
+  ],
+  "bakedTracks": [],
+  "beats": [
+    {
+      "id": "b01",
+      "speaker": "actor:tester",
+      "rawScript": "Why did [[GTA IV|G T A four]] cars lean like real steel in corners?",
+      "recordedAudioPath": "audio/b01.wav",
+      "actions": [
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b01",
+            "wordIndex": 0,
+            "offsetSec": 0
+          },
+          "actorId": "tester",
+          "clip": "point_camera"
+        }
+      ],
+      "hudOverlays": [],
+      "sfxCues": [
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b01",
+            "wordIndex": 3,
+            "offsetSec": 0
+          },
+          "sfxId": "tire-screech",
+          "gainDb": -3
+        }
+      ]
+    },
+    {
+      "id": "b02",
+      "speaker": "narrator",
+      "rawScript": "Soft [[15 N/mm|fifteen newton per millimeter]] springs transfer load onto outer rubber before grip breaks.",
+      "recordedAudioPath": "audio/b02.wav",
+      "actions": [
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b02",
+            "wordIndex": 1,
+            "offsetSec": 0
+          },
+          "actorId": "tester",
+          "clip": "dramatic_turn",
+          "lookAtId": "coupe"
+        }
+      ],
+      "hudOverlays": [],
+      "sfxCues": [
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b02",
+            "wordIndex": 5,
+            "offsetSec": 0
+          },
+          "sfxId": "impact-heavy",
+          "gainDb": -3
+        }
+      ],
+      "silenceDropBeforeWordIndex": 5
+    }
+  ],
+  "cameraTrack": [
+    {
+      "id": "cam-01",
+      "at": {
+        "kind": "sec",
+        "sec": 0
+      },
+      "framing": {
+        "kind": "preset",
+        "shot": "medium_two_shot",
+        "subjectId": "tester",
+        "orbitDeg": 0,
+        "fovDeg": 38
+      },
+      "shakePreset": "handheld_subtle"
+    },
+    {
+      "id": "cam-02",
+      "at": {
+        "kind": "word",
+        "beatId": "b01",
+        "wordIndex": 4,
+        "offsetSec": 0
+      },
+      "framing": {
+        "kind": "preset",
+        "shot": "low_angle_close_up",
+        "subjectId": "tester",
+        "orbitDeg": 0,
+        "fovDeg": 38
+      },
+      "shakePreset": "handheld_subtle"
+    },
+    {
+      "id": "cam-03",
+      "at": {
+        "kind": "word",
+        "beatId": "b02",
+        "wordIndex": 0,
+        "offsetSec": 0
+      },
+      "framing": {
+        "kind": "preset",
+        "shot": "establishing_wide",
+        "subjectId": "tester",
+        "orbitDeg": 0,
+        "fovDeg": 38
+      },
+      "shakePreset": "handheld_subtle"
+    },
+    {
+      "id": "cam-04",
+      "at": {
+        "kind": "word",
+        "beatId": "b02",
+        "wordIndex": 5,
+        "offsetSec": 0
+      },
+      "framing": {
+        "kind": "preset",
+        "shot": "over_shoulder",
+        "subjectId": "tester",
+        "orbitDeg": 0,
+        "fovDeg": 38
+      },
+      "shakePreset": "handheld_subtle"
+    }
+  ],
+  "music": {
+    "stemPackId": "kinetic-pulse-01",
+    "climaxAt": {
+      "kind": "word",
+      "beatId": "b02",
+      "wordIndex": 5,
+      "offsetSec": 0
+    }
+  },
+  "userLockedPaths": []
+}

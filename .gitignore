@@ -2,6 +2,7 @@
 /session-logs/
 /_vendor-ref/
 /references/
+/extras/
 
 # Workspace & package dependencies
 node_modules/
@@ -9,6 +10,7 @@ node_modules/
 
 # Root & package build outputs, compiled sandboxes & generated caches
 /dist/
+/dist-web/
 /build/
 /release/
 packages/*/dist/

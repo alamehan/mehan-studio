@@ -27,7 +27,7 @@
     "builder": "interior_room",
     "params": {},
     "lightMood": "tense_lab",
-    "timeOfDay01": 0.35
+    "timeOfDay01": 0.38
   },
   "cast": [
     {
@@ -36,9 +36,9 @@
       "bodyBuild": "regular",
       "initialPlacement": {
         "mode": "ground",
-        "x": -0.75,
-        "z": -0.2,
-        "yawDeg": 18
+        "x": -0.72,
+        "z": -0.25,
+        "yawDeg": 20
       }
     }
   ],
@@ -51,7 +51,7 @@
       },
       "placement": {
         "mode": "ground",
-        "x": 0.65,
+        "x": 0.62,
         "z": -1.1,
         "yawDeg": -14
       }
@@ -70,6 +70,35 @@
           0,
           0
         ]
+      }
+    },
+    {
+      "id": "scope",
+      "source": {
+        "type": "catalog",
+        "assetId": "microscope"
+      },
+      "placement": {
+        "mode": "surface",
+        "targetId": "bench",
+        "align": "right",
+        "offsetXZ": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "shelf",
+      "source": {
+        "type": "catalog",
+        "assetId": "lab-shelf"
+      },
+      "placement": {
+        "mode": "ground",
+        "x": -2.4,
+        "z": -2.75,
+        "yawDeg": 10
       }
     }
   ],
@@ -110,6 +139,16 @@
           "at": {
             "kind": "word",
             "beatId": "b01",
+            "wordIndex": 2,
+            "offsetSec": 0
+          },
+          "sfxId": "glass-clink",
+          "gainDb": -4
+        },
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b01",
             "wordIndex": 6,
             "offsetSec": 0
           },
@@ -123,9 +162,31 @@
       "speaker": "narrator",
       "rawScript": "After the war he precipitated the pure gold back out and recast both medals.",
       "recordedAudioPath": "audio/b02.wav",
-      "actions": [],
+      "actions": [
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b02",
+            "wordIndex": 2,
+            "offsetSec": 0
+          },
+          "actorId": "hevesy",
+          "clip": "point_camera"
+        }
+      ],
       "hudOverlays": [],
-      "sfxCues": [],
+      "sfxCues": [
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b02",
+            "wordIndex": 7,
+            "offsetSec": 0
+          },
+          "sfxId": "sub-drop",
+          "gainDb": -3
+        }
+      ],
       "silenceDropBeforeWordIndex": 7
     }
   ],
