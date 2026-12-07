@@ -1,0 +1,810 @@
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import fsPromises from "node:fs/promises";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { getCanvasSafeZoneSpec } from "@mehan-studio/engine";
+import {
+  alignEpisodeBeats,
+  type BeatVoiceClip,
+  decodeWavToStereo,
+  encodeWavStereo16,
+  measureEbuR128,
+  renderOfflineMix,
+  runAstGate,
+  synthesizeDeterministicDraftSpeech,
+} from "@mehan-studio/pipeline";
+import type { EpisodeWordMap, SceneDocumentV1 } from "@mehan-studio/schema";
+import { BUILTIN_STYLE_PACKS, type StyleQualityTier } from "@mehan-studio/styles";
+import * as esbuild from "esbuild";
+import { type Browser, chromium } from "playwright";
+import { type FrameProbeSample, type Mp4ProbeResult, probeMp4File } from "../qa/Mp4Probe.js";
+import { loadEpisodeScene, loadEpisodeWordMapIfPresent } from "../workspace/episodeFs.js";
+
+const cliPkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+
+export interface BrowserChannelInfo {
+  browser: Browser;
+  channelUsed: string;
+}
+
+export async function launchBestWebCodecsBrowser(): Promise<BrowserChannelInfo> {
+  const args =
+    process.platform === "win32"
+      ? ["--use-angle=d3d11"]
+      : process.platform === "darwin"
+        ? ["--use-angle=metal"]
+        : [];
+
+  for (const channel of ["chrome", "msedge"] as const) {
+    try {
+      const browser = await chromium.launch({ channel, headless: true, args });
+      return { browser, channelUsed: channel };
+    } catch {
+      // Fallback to next channel
+    }
+  }
+  const browser = await chromium.launch({ headless: true, args });
+  return { browser, channelUsed: "bundled-chromium" };
+}
+
+/**
+ * Ensures an episode has `word-map.json`, `word-digest.txt`, and `-14 LUFS` `audio/master-mix.wav`.
+ */
+export function ensureEpisodeAudioAndAlignment(episodeDir: string, scene: SceneDocumentV1): {
+  wordMap: EpisodeWordMap;
+  masterWavPath: string;
+} {
+  const audioDir = path.join(episodeDir, "audio");
+  mkdirSync(audioDir, { recursive: true });
+  const masterWavPath = path.join(audioDir, "master-mix.wav");
+  const existingWordMap = loadEpisodeWordMapIfPresent(episodeDir);
+
+  if (existingWordMap && existsSync(masterWavPath)) {
+    return { wordMap: existingWordMap, masterWavPath };
+  }
+
+  const beatAudios = new Map<string, ReturnType<typeof synthesizeDeterministicDraftSpeech>>();
+  for (const beat of scene.beats) {
+    if (beat.recordedAudioPath) {
+      const customPath = path.join(episodeDir, beat.recordedAudioPath);
+      if (existsSync(customPath) && customPath.endsWith(".wav")) {
+        beatAudios.set(beat.id, decodeWavToStereo(readFileSync(customPath)));
+        continue;
+      }
+    }
+    const pitch = beat.speaker === "narrator" ? 132 : 154;
+    beatAudios.set(
+      beat.id,
+      synthesizeDeterministicDraftSpeech({ rawScript: beat.rawScript, voicePitchHz: pitch }),
+    );
+  }
+
+  const aligned = alignEpisodeBeats({ scene, beatAudios });
+  const voiceClips: BeatVoiceClip[] = aligned.wordMap.beats
+    .filter((b) => beatAudios.has(b.beatId))
+    .map((b) => ({
+      beatId: b.beatId,
+      startSec: b.startSec,
+      audio: beatAudios.get(b.beatId)!,
+    }));
+
+  // Guarantee exact rational frame alignment (`totalFrames / 60`) for zero A/V drift
+  const fps = 60;
+  const snappedTotalFrames = Math.max(fps, Math.ceil(aligned.wordMap.totalDurationSec * fps));
+  const snappedDurationSec = Number((snappedTotalFrames / fps).toFixed(6));
+  const snappedWordMap: EpisodeWordMap = {
+    ...aligned.wordMap,
+    totalDurationSec: snappedDurationSec,
+  };
+
+  const mix = renderOfflineMix({
+    scene,
+    wordMap: snappedWordMap,
+    voiceClips,
+    sampleRate: 48000,
+    targetLufs: -14.0,
+  });
+
+  // Trim/pad master PCM to exact `snappedTotalFrames * (48000 / 60)` = `snappedTotalFrames * 800` samples!
+  const exactPcmFrames = snappedTotalFrames * 800;
+  const exactL = new Float32Array(exactPcmFrames);
+  const exactR = new Float32Array(exactPcmFrames);
+  exactL.set(mix.master.left.subarray(0, Math.min(exactPcmFrames, mix.master.left.length)));
+  exactR.set(mix.master.right.subarray(0, Math.min(exactPcmFrames, mix.master.right.length)));
+
+  writeFileSync(
+    path.join(episodeDir, "word-map.json"),
+    `${JSON.stringify(snappedWordMap, null, 2)}\n`,
+    "utf8",
+  );
+  writeFileSync(path.join(episodeDir, "word-digest.txt"), aligned.wordDigestText, "utf8");
+  writeFileSync(
+    masterWavPath,
+    encodeWavStereo16({ sampleRate: 48000, left: exactL, right: exactR }),
+  );
+
+  return { wordMap: snappedWordMap, masterWavPath };
+}
+
+async function buildEpisodeBrowserBundle(
+  episodeDir: string,
+  workspaceDir: string,
+  scene: SceneDocumentV1,
+): Promise<string> {
+  const customPropImports: string[] = [];
+  const customPropMapEntries: string[] = [];
+  const customBeatImports: string[] = [];
+  const customBeatMapEntries: string[] = [];
+
+  for (let i = 0; i < scene.props.length; i += 1) {
+    const p = scene.props[i]!;
+    if (p.source.type !== "parametric") continue;
+    const relMod = p.source.modulePath;
+    const candidatePath = relMod.startsWith("custom-props/")
+      ? path.join(workspaceDir, "custom-library", "props", path.basename(relMod))
+      : path.join(episodeDir, relMod);
+    if (!existsSync(candidatePath)) {
+      throw new Error(`Missing parametric prop module: ${relMod}`);
+    }
+    const astRes = runAstGate(readFileSync(candidatePath, "utf8"), relMod);
+    if (!astRes.ok) {
+      throw new Error(
+        `AstGate blocked ${relMod}: ${astRes.diagnostics.map((d) => d.message).join("; ")}`,
+      );
+    }
+    const varName = `__customProp_${i}`;
+    customPropImports.push(`import ${varName} from ${JSON.stringify(candidatePath)};`);
+    customPropMapEntries.push(`[${JSON.stringify(relMod)}, ${varName}]`);
+  }
+
+  for (let i = 0; i < scene.beats.length; i += 1) {
+    const b = scene.beats[i]!;
+    if (!b.customBeatModule) continue;
+    const candidatePath = path.join(episodeDir, b.customBeatModule);
+    if (!existsSync(candidatePath)) {
+      throw new Error(`Missing customBeatModule: ${b.customBeatModule}`);
+    }
+    const astRes = runAstGate(readFileSync(candidatePath, "utf8"), b.customBeatModule);
+    if (!astRes.ok) {
+      throw new Error(
+        `AstGate blocked ${b.customBeatModule}: ${astRes.diagnostics.map((d) => d.message).join("; ")}`,
+      );
+    }
+    const varName = `__customBeat_${i}`;
+    customBeatImports.push(`import ${varName} from ${JSON.stringify(candidatePath)};`);
+    customBeatMapEntries.push(`[${JSON.stringify(b.customBeatModule)}, ${varName}]`);
+  }
+
+  const entrySource = `
+    import * as Engine from "@mehan-studio/engine";
+    import * as Styles from "@mehan-studio/styles";
+    import * as Schema from "@mehan-studio/schema";
+    import * as MB from "mediabunny";
+    ${customPropImports.join("\n")}
+    ${customBeatImports.join("\n")}
+
+    window.__MS_HARNESS = {
+      Engine,
+      Styles,
+      Schema,
+      MB,
+      customProps: new Map([${customPropMapEntries.join(",")}]),
+      customBeats: new Map([${customBeatMapEntries.join(",")}]),
+    };
+  `;
+
+  const built = await esbuild.build({
+    stdin: {
+      contents: entrySource,
+      resolveDir: cliPkgRoot,
+      loader: "ts",
+    },
+    bundle: true,
+    format: "iife",
+    platform: "browser",
+    write: false,
+  });
+
+  return built.outputFiles[0]!.text;
+}
+
+export interface RenderEpisodeOptions {
+  workspaceDir: string;
+  episodeSlug: string;
+  fps?: number;
+  quality?: StyleQualityTier;
+}
+
+export interface RenderEpisodeResult {
+  publishPackDir: string;
+  mp4Path: string;
+  thumbnails: string[];
+  browserChannel: string;
+  videoCodec: string;
+  audioCodec: string;
+  totalFrames: number;
+  backwardHeaderSeeks: number;
+  peakNodeRssMb: number;
+  probe: Mp4ProbeResult;
+}
+
+/**
+ * Streams a `60fps` episode render via WebCodecs + Mediabunny `StreamTarget` (`X-Write-Offset` random-access sink),
+ * runs 6-check `Mp4Probe`, and promotes `publish-pack/` (`short.mp4`, `thumbnail-01..03.png`, `description.md`, `sources.json`).
+ */
+export async function renderEpisodeToPublishPack(
+  options: RenderEpisodeOptions,
+): Promise<RenderEpisodeResult> {
+  const fps = options.fps ?? 60;
+  const quality = options.quality ?? "ultra";
+  const episodeDir = path.resolve(options.workspaceDir, "episodes", options.episodeSlug);
+  const scene = loadEpisodeScene(episodeDir);
+  const { wordMap, masterWavPath } = ensureEpisodeAudioAndAlignment(episodeDir, scene);
+
+  const masterAudio = decodeWavToStereo(readFileSync(masterWavPath));
+  const loudnessReport = measureEbuR128(masterAudio);
+  const bundleJs = await buildEpisodeBrowserBundle(episodeDir, options.workspaceDir, scene);
+
+  const renderId = randomUUID();
+  const rendersCacheDir = path.join(episodeDir, ".cache", "renders");
+  mkdirSync(rendersCacheDir, { recursive: true });
+  const partMp4Path = path.join(rendersCacheDir, `${renderId}.part.mp4`);
+  const fh = await fsPromises.open(partMp4Path, "w+");
+
+  let backwardHeaderSeeks = 0;
+  let maxWrittenEnd = 0;
+  let peakNodeRssBytes = process.memoryUsage().rss;
+
+  const server = http.createServer((req, res) => {
+    const url = req.url ?? "/";
+
+    if (req.method === "POST" && url === "/__render/chunk") {
+      const reqId = req.headers["x-render-id"];
+      if (reqId !== renderId) {
+        res.writeHead(403);
+        res.end("Invalid render ID");
+        return;
+      }
+      const writeOffset = Number(req.headers["x-write-offset"] ?? "0");
+      const chunks: Buffer[] = [];
+      req.on("data", (c: Buffer) => chunks.push(c));
+      req.on("end", async () => {
+        try {
+          const buf = Buffer.concat(chunks);
+          if (writeOffset < maxWrittenEnd) {
+            backwardHeaderSeeks += 1;
+          }
+          await fh.write(buf, 0, buf.byteLength, writeOffset);
+          maxWrittenEnd = Math.max(maxWrittenEnd, writeOffset + buf.byteLength);
+          const rss = process.memoryUsage().rss;
+          if (rss > peakNodeRssBytes) peakNodeRssBytes = rss;
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end('{"ok":true}');
+        } catch (err) {
+          res.writeHead(500);
+          res.end(String(err));
+        }
+      });
+      return;
+    }
+
+    if (url === "/bundle.js") {
+      res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8" });
+      res.end(bundleJs);
+      return;
+    }
+
+    if (url === "/master-mix.wav") {
+      const wavBuf = readFileSync(masterWavPath);
+      res.writeHead(200, { "Content-Type": "audio/wav", "Content-Length": wavBuf.byteLength });
+      res.end(wavBuf);
+      return;
+    }
+
+    if (url.startsWith("/takes/")) {
+      const relTake = url.slice(1);
+      const takePath = path.resolve(episodeDir, relTake);
+      if (takePath.startsWith(episodeDir) && existsSync(takePath)) {
+        const bin = readFileSync(takePath);
+        res.writeHead(200, { "Content-Type": "application/octet-stream" });
+        res.end(bin);
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+      return;
+    }
+
+    const spec = getCanvasSafeZoneSpec(scene.canvasFormat);
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    res.end(`<!doctype html><html><body style="margin:0;background:#000;">
+      <canvas id="stage" width="${spec.widthPx}" height="${spec.heightPx}"></canvas>
+      <script src="/bundle.js"></script>
+    </body></html>`);
+  });
+
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+  const port = (server.address() as AddressInfo).port;
+
+  let browser: Browser | undefined;
+  try {
+    const launched = await launchBestWebCodecsBrowser();
+    browser = launched.browser;
+    const page = await browser.newPage();
+    page.setDefaultTimeout(300_000);
+    await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: "load" });
+
+    const browserResult = await page.evaluate(
+      async (payload) => {
+        const { Engine, Schema, MB, customProps, customBeats } = (
+          window as unknown as { __MS_HARNESS: Record<string, any> }
+        ).__MS_HARNESS;
+
+        const { sceneData, wordMapData, fpsVal, qualityVal, renderIdVal } = payload;
+        const canvas = document.getElementById("stage") as HTMLCanvasElement;
+        const stage = new Engine.StageRuntime({ canvas, quality: qualityVal });
+
+        const bakedTracks = new Map<string, any>();
+        for (const ref of sceneData.bakedTracks ?? []) {
+          const resp = await fetch("/" + ref.binPath);
+          if (resp.ok) {
+            const ab = await resp.arrayBuffer();
+            bakedTracks.set(ref.id, Schema.decodeTakeBuffer(new Uint8Array(ab)));
+          }
+        }
+
+        stage.loadEpisode({
+          scene: sceneData,
+          wordMap: wordMapData,
+          customProps,
+          customBeats,
+          bakedTracks,
+        });
+
+        const videoCodec = (await MB.canEncodeVideo("avc", {
+          width: canvas.width,
+          height: canvas.height,
+        }))
+          ? "avc"
+          : "vp9";
+        const audioCodec = (await MB.canEncodeAudio("aac", {
+          sampleRate: 48000,
+          numberOfChannels: 2,
+        }))
+          ? "aac"
+          : "opus";
+
+        const writable = new WritableStream({
+          async write(chunk: { data: Uint8Array; position: number }) {
+            const resp = await fetch("/__render/chunk", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/octet-stream",
+                "X-Render-Id": renderIdVal,
+                "X-Write-Offset": String(chunk.position),
+              },
+              body: chunk.data as unknown as BodyInit,
+            });
+            if (!resp.ok) {
+              throw new Error("Chunk sink write failed: HTTP " + resp.status);
+            }
+          },
+        });
+
+        // 2 MiB chunk size keeps memory ultra-low while minimizing HTTP roundtrips
+        const target = new MB.StreamTarget(writable, { chunked: true, chunkSize: 2 * 1024 * 1024 });
+        const output = new MB.Output({
+          format: new MB.Mp4OutputFormat(),
+          target,
+        });
+
+        const canvasSource = new MB.CanvasSource(canvas, {
+          codec: videoCodec,
+          quality: MB.QUALITY_HIGH,
+          keyFrameInterval: 2,
+        });
+        const audioSource = new MB.AudioBufferSource({
+          codec: audioCodec,
+          quality: MB.QUALITY_HIGH,
+        });
+
+        output.addVideoTrack(canvasSource, { frameRate: fpsVal });
+        output.addAudioTrack(audioSource);
+        await output.start();
+
+        const wavResp = await fetch("/master-mix.wav");
+        const wavAb = await wavResp.arrayBuffer();
+        const totalFrames = Math.max(1, Math.round(wordMapData.totalDurationSec * fpsVal));
+        const expectedAudioSamples = Math.round((totalFrames / fpsVal) * 48000);
+        const offlineCtx = new OfflineAudioContext(2, expectedAudioSamples, 48000);
+        const decodedAudioBuf = await offlineCtx.decodeAudioData(wavAb);
+
+        // 16x16 full-frame downsample canvas measures mean luma & motion hash across the ENTIRE
+        // 1080x1920 viewport (never mistaking a dark costume region for a full-screen black flash!)
+        const probeCanvas = document.createElement("canvas");
+        probeCanvas.width = 16;
+        probeCanvas.height = 16;
+        const pCtx = probeCanvas.getContext("2d", { willReadFrequently: true })!;
+        const frameSamples: FrameProbeSample[] = [];
+
+        const thumbIndices = new Set([
+          Math.floor(totalFrames * 0.15),
+          Math.floor(totalFrames * 0.5),
+          Math.min(totalFrames - 1, Math.floor(totalFrames * 0.82)),
+        ]);
+        const thumbDataUrls: string[] = [];
+
+        // Feed audio in 1-second slices CONCURRENTLY with video frames so Mediabunny's
+        // interleaved MP4 muxer never deadlocks on backpressure for >10s/60s/180s episodes!
+        const feedAudioSlices = async () => {
+          const sliceSamples = 48000; // 1.0s chunks
+          const totalChSamples = Math.min(expectedAudioSamples, decodedAudioBuf.length);
+          const ch0 = decodedAudioBuf.getChannelData(0);
+          const ch1 = decodedAudioBuf.numberOfChannels > 1 ? decodedAudioBuf.getChannelData(1) : ch0;
+
+          for (let offset = 0; offset < totalChSamples; offset += sliceSamples) {
+            const len = Math.min(sliceSamples, totalChSamples - offset);
+            const sliceBuf = offlineCtx.createBuffer(2, len, 48000);
+            sliceBuf.getChannelData(0).set(ch0.subarray(offset, offset + len));
+            sliceBuf.getChannelData(1).set(ch1.subarray(offset, offset + len));
+            await audioSource.add(sliceBuf);
+          }
+        };
+
+        const feedVideoFrames = async () => {
+          for (let f = 0; f < totalFrames; f += 1) {
+            const timeSec = f / fpsVal;
+            stage.renderAt(timeSec);
+
+            pCtx.drawImage(canvas, 0, 0, 16, 16);
+            const rgba = pCtx.getImageData(0, 0, 16, 16).data;
+            let sumY = 0;
+            let h = 2166136261;
+            for (let p = 0; p < rgba.length; p += 4) {
+              const y = (rgba[p]! * 77 + rgba[p + 1]! * 150 + rgba[p + 2]! * 29) >> 8;
+              sumY += y;
+              h ^= y;
+              h = Math.imul(h, 16777619);
+            }
+            frameSamples.push({
+              frameIndex: f,
+              meanLuma01: sumY / (256 * 255),
+              lumaHash: h >>> 0,
+            });
+
+            if (thumbIndices.has(f)) {
+              thumbDataUrls.push(canvas.toDataURL("image/png"));
+            }
+
+            await canvasSource.add(f / fpsVal, 1 / fpsVal);
+
+            if (f > 0 && f % 300 === 0) {
+              stage.renderer.renderLists.dispose();
+            }
+          }
+        };
+
+        await Promise.all([feedAudioSlices(), feedVideoFrames()]);
+
+        await output.finalize();
+        stage.dispose();
+
+        return {
+          videoCodec,
+          audioCodec,
+          totalFrames,
+          frameSamples,
+          thumbDataUrls,
+        };
+      },
+      {
+        sceneData: scene,
+        wordMapData: wordMap,
+        fpsVal: fps,
+        qualityVal: quality,
+        renderIdVal: renderId,
+      },
+    );
+
+    await fh.close();
+
+    const probe = await probeMp4File({
+      mp4Path: partMp4Path,
+      canvasFormat: scene.canvasFormat,
+      expectedDurationSec: wordMap.totalDurationSec,
+      fps,
+      loudnessReport,
+      frameSamples: browserResult.frameSamples,
+    });
+
+    if (!probe.ok) {
+      rmSync(partMp4Path, { force: true });
+      throw new Error(`Mp4Probe rejected export:\n  - ${probe.failedChecks.join("\n  - ")}`);
+    }
+
+    // Atomic promotion into publish-pack/
+    const publishPackDir = path.join(episodeDir, "publish-pack");
+    mkdirSync(publishPackDir, { recursive: true });
+    const finalMp4Path = path.join(publishPackDir, "short.mp4");
+    rmSync(finalMp4Path, { force: true });
+    renameSync(partMp4Path, finalMp4Path);
+
+    const thumbnails: string[] = [];
+    for (let i = 0; i < browserResult.thumbDataUrls.length; i += 1) {
+      const thumbName = `thumbnail-0${i + 1}.png`;
+      const thumbPath = path.join(publishPackDir, thumbName);
+      const b64 = browserResult.thumbDataUrls[i]!.split(",")[1]!;
+      writeFileSync(thumbPath, Buffer.from(b64, "base64"));
+      thumbnails.push(thumbPath);
+    }
+
+    const descriptionMd = `# ${scene.episodeSlug}\n\n${scene.beats.map((b) => b.rawScript).join("\n\n")}\n`;
+    writeFileSync(path.join(publishPackDir, "description.md"), descriptionMd, "utf8");
+    writeFileSync(
+      path.join(publishPackDir, "sources.json"),
+      `${JSON.stringify(scene.sources, null, 2)}\n`,
+      "utf8",
+    );
+
+    const peakNodeRssMb = Number((peakNodeRssBytes / (1024 * 1024)).toFixed(1));
+
+    return {
+      publishPackDir,
+      mp4Path: finalMp4Path,
+      thumbnails,
+      browserChannel: launched.channelUsed,
+      videoCodec: browserResult.videoCodec,
+      audioCodec: browserResult.audioCodec,
+      totalFrames: browserResult.totalFrames,
+      backwardHeaderSeeks,
+      peakNodeRssMb,
+      probe,
+    };
+  } finally {
+    try {
+      await fh.close();
+    } catch {
+      // Already closed
+    }
+    if (browser) await browser.close();
+    server.close();
+  }
+}
+
+/**
+ * Renders a single `3x3` keyframe contact sheet (`episodes/<slug>/.cache/contact-sheet.png`)
+ * for low-token single-pass multimodal QA review.
+ */
+export async function renderEpisodeContactSheet(options: {
+  workspaceDir: string;
+  episodeSlug: string;
+}): Promise<{ sheetPath: string; timestampsSec: number[] }> {
+  const episodeDir = path.resolve(options.workspaceDir, "episodes", options.episodeSlug);
+  const scene = loadEpisodeScene(episodeDir);
+  const { wordMap } = ensureEpisodeAudioAndAlignment(episodeDir, scene);
+  const bundleJs = await buildEpisodeBrowserBundle(episodeDir, options.workspaceDir, scene);
+
+  const server = http.createServer((req, res) => {
+    if (req.url === "/bundle.js") {
+      res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8" });
+      res.end(bundleJs);
+      return;
+    }
+    if (req.url?.startsWith("/takes/")) {
+      const takePath = path.resolve(episodeDir, req.url.slice(1));
+      if (takePath.startsWith(episodeDir) && existsSync(takePath)) {
+        res.writeHead(200, { "Content-Type": "application/octet-stream" });
+        res.end(readFileSync(takePath));
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    res.end(`<!doctype html><html><body>
+      <canvas id="stage" width="360" height="640"></canvas>
+      <canvas id="sheet" width="1080" height="1920"></canvas>
+      <script src="/bundle.js"></script>
+    </body></html>`);
+  });
+
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+  const port = (server.address() as AddressInfo).port;
+
+  let browser: Browser | undefined;
+  try {
+    const launched = await launchBestWebCodecsBrowser();
+    browser = launched.browser;
+    const page = await browser.newPage();
+    await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: "load" });
+
+    const out = await page.evaluate(
+      async ({ sceneData, wordMapData }) => {
+        const { Engine, Schema, customProps, customBeats } = (
+          window as unknown as { __MS_HARNESS: Record<string, any> }
+        ).__MS_HARNESS;
+
+        const stageCanvas = document.getElementById("stage") as HTMLCanvasElement;
+        const sheetCanvas = document.getElementById("sheet") as HTMLCanvasElement;
+        const sCtx = sheetCanvas.getContext("2d")!;
+
+        const stage = new Engine.StageRuntime({ canvas: stageCanvas, quality: "draft" });
+        const bakedTracks = new Map<string, any>();
+        for (const ref of sceneData.bakedTracks ?? []) {
+          const resp = await fetch("/" + ref.binPath);
+          if (resp.ok) {
+            bakedTracks.set(ref.id, Schema.decodeTakeBuffer(new Uint8Array(await resp.arrayBuffer())));
+          }
+        }
+
+        stage.loadEpisode({
+          scene: sceneData,
+          wordMap: wordMapData,
+          customProps,
+          customBeats,
+          bakedTracks,
+        });
+        stage.resize(360, 640);
+
+        const dur = Math.max(1, wordMapData.totalDurationSec);
+        const timestampsSec: number[] = [];
+        for (let i = 0; i < 9; i += 1) {
+          const t = Number((((i + 0.5) / 9) * dur).toFixed(2));
+          timestampsSec.push(t);
+          stage.renderAt(t);
+
+          const col = i % 3;
+          const row = Math.floor(i / 3);
+          const dx = col * 360;
+          const dy = row * 640;
+          sCtx.drawImage(stageCanvas, dx, dy, 360, 640);
+
+          sCtx.fillStyle = "rgba(15, 23, 42, 0.85)";
+          sCtx.fillRect(dx + 12, dy + 12, 112, 34);
+          sCtx.fillStyle = "#f8fafc";
+          sCtx.font = "700 18px monospace";
+          sCtx.fillText(`#${i + 1} ${t.toFixed(1)}s`, dx + 20, dy + 35);
+        }
+
+        stage.dispose();
+        return { dataUrl: sheetCanvas.toDataURL("image/png"), timestampsSec };
+      },
+      { sceneData: scene, wordMapData: wordMap },
+    );
+
+    const cacheDir = path.join(episodeDir, ".cache");
+    mkdirSync(cacheDir, { recursive: true });
+    const sheetPath = path.join(cacheDir, "contact-sheet.png");
+    writeFileSync(sheetPath, Buffer.from(out.dataUrl.split(",")[1]!, "base64"));
+    return { sheetPath, timestampsSec: out.timestampsSec };
+  } finally {
+    if (browser) await browser.close();
+    server.close();
+  }
+}
+
+/**
+ * Deterministically renders `<styleId>.webp` preview cards for all registered `StylePack`s (`mstudio preview-styles`).
+ */
+export async function renderStylePackPreviews(outputDir: string): Promise<string[]> {
+  mkdirSync(outputDir, { recursive: true });
+  const bundle = await esbuild.build({
+    stdin: {
+      contents: `
+        import * as Engine from "@mehan-studio/engine";
+        import * as Styles from "@mehan-studio/styles";
+        import * as Schema from "@mehan-studio/schema";
+        window.__MS_PREVIEW = { Engine, Styles, Schema };
+      `,
+      resolveDir: cliPkgRoot,
+      loader: "ts",
+    },
+    bundle: true,
+    format: "iife",
+    platform: "browser",
+    write: false,
+  });
+  const js = bundle.outputFiles[0]!.text;
+
+  const server = http.createServer((req, res) => {
+    if (req.url === "/bundle.js") {
+      res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8" });
+      res.end(js);
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    res.end(`<!doctype html><html><body>
+      <canvas id="stage" width="480" height="320"></canvas>
+      <script src="/bundle.js"></script>
+    </body></html>`);
+  });
+
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+  const port = (server.address() as AddressInfo).port;
+
+  let browser: Browser | undefined;
+  try {
+    const launched = await launchBestWebCodecsBrowser();
+    browser = launched.browser;
+    const page = await browser.newPage();
+    await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: "load" });
+
+    const previews = await page.evaluate((styleIds) => {
+      const { Engine } = (window as unknown as { __MS_PREVIEW: Record<string, any> }).__MS_PREVIEW;
+      const canvas = document.getElementById("stage") as HTMLCanvasElement;
+      const stage = new Engine.StageRuntime({ canvas, quality: "ultra" });
+
+      const demoScene = {
+        schemaVersion: 1,
+        episodeSlug: "style-preview",
+        storyGenre: "promo",
+        canvasFormat: "16:9",
+        styleId: "cinema-3d",
+        seed: 7,
+        environment: { builder: "interior_room", lightMood: "tense_lab" },
+        cast: [
+          {
+            id: "host",
+            costumeId: "lab-coat-1940",
+            initialPlacement: { mode: "ground", x: -0.45, z: -0.4, yawDeg: 20 },
+          },
+        ],
+        props: [
+          {
+            id: "bench",
+            source: { type: "catalog", assetId: "wooden-workbench" },
+            placement: { mode: "ground", x: 0.65, z: -0.85, yawDeg: -15 },
+          },
+          {
+            id: "jar",
+            source: { type: "catalog", assetId: "aqua-regia-jar" },
+            placement: { mode: "surface", targetId: "bench", align: "center" },
+          },
+        ],
+        beats: [{ id: "b01", speaker: "actor:host", rawScript: "Mehan Studio" }],
+        cameraTrack: [
+          {
+            id: "c1",
+            at: { kind: "sec", sec: 0 },
+            framing: { kind: "preset", shot: "medium_two_shot", subjectId: "host" },
+          },
+        ],
+        music: { stemPackId: "acoustic-tension-01" },
+      };
+
+      const wordMap = {
+        schemaVersion: 1,
+        episodeSlug: "style-preview",
+        totalDurationSec: 4,
+        beats: [{ beatId: "b01", speaker: "actor:host", startSec: 0, endSec: 4, words: [] }],
+      };
+
+      stage.loadEpisode({ scene: demoScene, wordMap });
+      stage.resize(480, 320);
+
+      const results: Record<string, string> = {};
+      for (const sid of styleIds) {
+        stage.setStyle(sid);
+        stage.renderAt(1.2);
+        results[sid] = canvas.toDataURL("image/webp", 0.9);
+      }
+      stage.dispose();
+      return results;
+    }, BUILTIN_STYLE_PACKS.map((p) => p.manifest.id));
+
+    const writtenPaths: string[] = [];
+    for (const [sid, dataUrl] of Object.entries(previews)) {
+      const outPath = path.join(outputDir, `${sid}.webp`);
+      writeFileSync(outPath, Buffer.from(dataUrl.split(",")[1]!, "base64"));
+      writtenPaths.push(outPath);
+    }
+    return writtenPaths;
+  } finally {
+    if (browser) await browser.close();
+    server.close();
+  }
+}

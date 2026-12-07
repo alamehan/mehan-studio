@@ -86,6 +86,7 @@ export class StageRuntime {
   private readonly customProps: MountedCustomProp[] = [];
   private readonly customBeats: MountedCustomBeat[] = [];
   private currentTimeSec = 0;
+  private lastHudStateKey = "";
 
   constructor(options: StageInitOptions) {
     this.canvas = options.canvas;
@@ -120,7 +121,12 @@ export class StageRuntime {
       throw new Error("Failed to acquire 2D context for HUD overlay canvas.");
     }
     this.hudCtx2d = ctx2d;
-    this.postProcessor = new StylePostProcessor(width, height, this.hudCanvas);
+    this.postProcessor = new StylePostProcessor(
+      width,
+      height,
+      this.hudCanvas,
+      this.quality === "ultra" ? 4 : 0,
+    );
   }
 
   loadEpisode(options: LoadEpisodeOptions): void {
@@ -170,6 +176,7 @@ export class StageRuntime {
   setQuality(quality: StyleQualityTier): void {
     if (this.quality === quality) return;
     this.quality = quality;
+    this.postProcessor.setMultisampleCount(quality === "ultra" ? 4 : 0);
     if (this.activeLoad) {
       this.rebuildSceneGraph();
       this.renderAt(this.currentTimeSec);
@@ -343,8 +350,8 @@ export class StageRuntime {
     this.camera.lookAt(camPose.target);
     this.camera.updateMatrixWorld(true);
 
-    // 7. Render 2D kinetic captions onto HUD canvas & composite 3D + Post-FX + HUD
-    renderHudCanvasAt({
+    // 7. Render 2D kinetic captions onto HUD canvas ONLY when active pill/word changes
+    const hudUpdate = renderHudCanvasAt({
       ctx2d: this.hudCtx2d,
       widthPx: this.hudCanvas.width,
       heightPx: this.hudCanvas.height,
@@ -352,7 +359,9 @@ export class StageRuntime {
       theme: stylePack.captionTheme,
       canvasFormat: scene.canvasFormat,
       timeSec: this.currentTimeSec,
+      previousStateKey: this.lastHudStateKey,
     });
+    this.lastHudStateKey = hudUpdate.stateKey;
 
     const postConfig = stylePack.resolvePostConfig(this.quality, scene.styleParams);
     this.postProcessor.render({
@@ -361,6 +370,7 @@ export class StageRuntime {
       camera: this.camera,
       postConfig,
       timeSec: this.currentTimeSec,
+      hudDirty: hudUpdate.didRedraw,
     });
   }
 
@@ -515,6 +525,7 @@ export class StageRuntime {
     // 8. Precompute language-aware caption chunks using real 2D canvas font metrics
     const fontSizePx = scene.canvasFormat === "16:9" ? 46 : 52;
     this.hudCtx2d.font = `700 ${fontSizePx}px "${stylePack.captionTheme.fontFamily}", sans-serif`;
+    this.lastHudStateKey = "";
     this.activeCaptionChunks = computeCaptionChunks(wordMap, {
       canvasFormat: scene.canvasFormat,
       fontFamily: stylePack.captionTheme.fontFamily,

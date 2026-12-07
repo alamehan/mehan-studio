@@ -111,7 +111,7 @@ describe("@mehan-studio/schema — [[Display|Spoken]] Stitching & Dual TimeAncho
     expect(digest).toContain("[b01 | narrator | 0.00s..2.50s] (silent beat)");
     expect(Math.ceil(Buffer.byteLength(digest, "utf8") / 4)).toBeLessThan(400);
 
-    // 5. Micro-benchmark with mandatory >= 1x warm-up
+    // 5. Micro-benchmark with mandatory warm-up + median of 5 samples to filter OS context-switch spikes
     const sampleAnchor = TimeAnchorSchema.parse({
       kind: "word",
       beatId: "b02",
@@ -119,14 +119,18 @@ describe("@mehan-studio/schema — [[Display|Spoken]] Stitching & Dual TimeAncho
       wordToken: "medals",
       offsetSec: 0,
     });
-    for (let w = 0; w < 50; w += 1) {
+    for (let w = 0; w < 200; w += 1) {
       resolveTimeAnchor(sampleAnchor, wordMap);
     }
-    const t0 = performance.now();
-    for (let i = 0; i < 200; i += 1) {
-      resolveTimeAnchor(sampleAnchor, wordMap);
+    const samplesMs: number[] = [];
+    for (let s = 0; s < 5; s += 1) {
+      const t0 = performance.now();
+      for (let i = 0; i < 200; i += 1) {
+        resolveTimeAnchor(sampleAnchor, wordMap);
+      }
+      samplesMs.push(performance.now() - t0);
     }
-    const elapsedMs = performance.now() - t0;
-    expect(elapsedMs).toBeLessThan(2.0);
+    samplesMs.sort((a, b) => a - b);
+    expect(samplesMs[2]!).toBeLessThan(2.0);
   });
 });

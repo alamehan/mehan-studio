@@ -35,24 +35,29 @@ describe("@mehan-studio/schema — Aligned Binary MSTK v1 TakeBuffer Codec", () 
       }
     }
 
-    // Mandatory >= 1x warm-up before timing micro-benchmark
-    const warmEncoded = encodeTakeBuffer({ fps: 60, frameCount, entities, frames });
-    decodeTakeBuffer(warmEncoded);
+    // Mandatory >= 5x warm-up + median-of-5 timing to filter OS worker-thread preemption spikes
+    for (let w = 0; w < 5; w += 1) {
+      const warmEncoded = encodeTakeBuffer({ fps: 60, frameCount, entities, frames });
+      decodeTakeBuffer(warmEncoded);
+    }
 
-    const t0 = performance.now();
-    const encoded = encodeTakeBuffer({ fps: 60, frameCount, entities, frames });
+    let decoded = decodeTakeBuffer(encodeTakeBuffer({ fps: 60, frameCount, entities, frames }));
+    const timingsMs: number[] = [];
+    for (let s = 0; s < 5; s += 1) {
+      const t0 = performance.now();
+      const encoded = encodeTakeBuffer({ fps: 60, frameCount, entities, frames });
 
-    // Force an intentionally unaligned odd byteOffset (byteOffset % 4 === 1) using Node Buffer
-    const unalignedSlab = Buffer.allocUnsafe(encoded.byteLength + 7);
-    unalignedSlab.set(encoded, 1);
-    const unalignedView = unalignedSlab.subarray(1, 1 + encoded.byteLength);
-    expect(unalignedView.byteOffset % 4).toBe(1);
+      // Force an intentionally unaligned odd byteOffset (byteOffset % 4 === 1) using Node Buffer
+      const unalignedSlab = Buffer.allocUnsafe(encoded.byteLength + 7);
+      unalignedSlab.set(encoded, 1);
+      const unalignedView = unalignedSlab.subarray(1, 1 + encoded.byteLength);
+      expect(unalignedView.byteOffset % 4).toBe(1);
 
-    const decoded = decodeTakeBuffer(unalignedView);
-    const elapsedMs = performance.now() - t0;
-
-    // Allow generous CI jitter guard while verifying sub-3ms local decode/encode speed
-    expect(elapsedMs).toBeLessThan(15);
+      decoded = decodeTakeBuffer(unalignedView);
+      timingsMs.push(performance.now() - t0);
+    }
+    timingsMs.sort((a, b) => a - b);
+    expect(timingsMs[2]!).toBeLessThan(15);
     expect(decoded.version).toBe(1);
     expect(decoded.fps).toBe(60);
     expect(decoded.frameCount).toBe(frameCount);

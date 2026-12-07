@@ -99,11 +99,16 @@ export class StylePostProcessor {
   private hudWidth: number;
   private hudHeight: number;
 
-  constructor(widthPx: number, heightPx: number, private readonly hudCanvas: HTMLCanvasElement) {
+  constructor(
+    widthPx: number,
+    heightPx: number,
+    private readonly hudCanvas: HTMLCanvasElement,
+    samples = 4,
+  ) {
     this.renderTarget = new THREE.WebGLRenderTarget(widthPx, heightPx, {
       depthBuffer: true,
       stencilBuffer: false,
-      samples: 4,
+      samples,
     });
     this.hudWidth = hudCanvas.width;
     this.hudHeight = hudCanvas.height;
@@ -154,14 +159,28 @@ export class StylePostProcessor {
     }
   }
 
+  setMultisampleCount(samples: number): void {
+    if (this.renderTarget.samples === samples) return;
+    const w = this.renderTarget.width;
+    const h = this.renderTarget.height;
+    this.renderTarget.dispose();
+    this.renderTarget = new THREE.WebGLRenderTarget(w, h, {
+      depthBuffer: true,
+      stencilBuffer: false,
+      samples,
+    });
+    this.material.uniforms.uSceneTex!.value = this.renderTarget.texture;
+  }
+
   render(options: {
     renderer: THREE.WebGLRenderer;
     scene: THREE.Scene;
     camera: THREE.PerspectiveCamera;
     postConfig: PostPassConfig;
     timeSec: number;
+    hudDirty?: boolean;
   }): void {
-    const { renderer, scene, camera, postConfig, timeSec } = options;
+    const { renderer, scene, camera, postConfig, timeSec, hudDirty = true } = options;
 
     const modeInt =
       postConfig.kind === "ink-outline-paint"
@@ -180,7 +199,9 @@ export class StylePostProcessor {
     // Quantize timeSec to 1/120s grid so floating representation jitter never shifts grain hash
     this.material.uniforms.uFramePhase!.value = Math.round(timeSec * 120) / 120;
 
-    this.hudTexture.needsUpdate = true;
+    if (hudDirty) {
+      this.hudTexture.needsUpdate = true;
+    }
 
     renderer.setRenderTarget(this.renderTarget);
     renderer.clear(true, true, false);

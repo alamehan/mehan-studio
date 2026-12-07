@@ -1,0 +1,253 @@
+import {
+  type EpisodeWordMap,
+  resolveTimeAnchor,
+  type SceneDocumentV1,
+} from "@mehan-studio/schema";
+import {
+  applyBiquadFilter,
+  type BiquadCoeffs,
+  type EbuR128Report,
+  normalizeToEbuR128,
+} from "./EbuR128Loudness.js";
+import { synthesizeSfxCue, synthesizeStemLayer } from "./RageAudioSynth.js";
+import type { StereoAudioBuffer } from "./WavCodec.js";
+
+export interface BeatVoiceClip {
+  beatId: string;
+  startSec: number;
+  audio: StereoAudioBuffer;
+}
+
+export interface OfflineMixOptions {
+  scene: SceneDocumentV1;
+  wordMap: EpisodeWordMap;
+  voiceClips?: readonly BeatVoiceClip[];
+  /**
+   * Optional per-SFX stereo pan overrides `[-1, 1]` computed from 3D stage object coordinates.
+   */
+  sfxStereoPans?: ReadonlyMap<string, number>;
+  sampleRate?: number;
+  targetLufs?: number;
+}
+
+export interface OfflineMixResult {
+  master: StereoAudioBuffer;
+  /**
+   * Exposed strictly for deterministic Silence-Drop verification tests (`<= -48 dBFS` pre-word window).
+   */
+  musicBusPreMaster: StereoAudioBuffer;
+  loudness: EbuR128Report;
+  silenceDropWindowsSec: Array<[number, number]>;
+}
+
+/**
+ * Peaking EQ cut (`-4.5 dB @ 2,200 Hz, Q = 1.1`) applied to music stems so spoken consonants stay crisp.
+ */
+function computeVocalCarvePeakingEq(sampleRate: number): BiquadCoeffs {
+  const f0 = 2200;
+  const gainDb = -4.5;
+  const Q = 1.1;
+  const A = Math.pow(10, gainDb / 40);
+  const w0 = (2 * Math.PI * f0) / sampleRate;
+  const alpha = Math.sin(w0) / (2 * Q);
+
+  const b0 = 1 + alpha * A;
+  const b1 = -2 * Math.cos(w0);
+  const b2 = 1 - alpha * A;
+  const a0 = 1 + alpha / A;
+  const a1 = -2 * Math.cos(w0);
+  const a2 = 1 - alpha / A;
+
+  return {
+    b0: b0 / a0,
+    b1: b1 / a0,
+    b2: b2 / a0,
+    a1: a1 / a0,
+    a2: a2 / a0,
+  };
+}
+
+function resampleChannelLinear(src: Float32Array, srcRate: number, dstRate: number): Float32Array {
+  if (srcRate === dstRate) return src;
+  const dstLen = Math.max(1, Math.round((src.length * dstRate) / srcRate));
+  const out = new Float32Array(dstLen);
+  const ratio = srcRate / dstRate;
+  for (let i = 0; i < dstLen; i += 1) {
+    const pos = i * ratio;
+    const idx0 = Math.floor(pos);
+    const idx1 = Math.min(src.length - 1, idx0 + 1);
+    const frac = pos - idx0;
+    out[i] = src[idx0]! + (src[idx1]! - src[idx0]!) * frac;
+  }
+  return out;
+}
+
+/**
+ * Mixes multi-character voiceovers, 3-layer stems (`bed`, `pulse`, `climax`), and stereo-panned Foley SFX:
+ * 1. Carves 2.2 kHz vocal presence pocket + sidechain ducks stems under active speech.
+ * 2. Applies click-free `0.25s` Silence Drop (`<= -60 dBFS`, well under `-48 dBFS` gate) before `silenceDropBeforeWordIndex`.
+ * 3. Normalizes master bus to `-14.0 ± 0.5 LUFS` and `<= -1.0 dBTP` EBU R128.
+ */
+export function renderOfflineMix(options: OfflineMixOptions): OfflineMixResult {
+  const sampleRate = options.sampleRate ?? 48000;
+  const totalSec = Math.max(1.0, options.wordMap.totalDurationSec);
+  const totalFrames = Math.ceil(totalSec * sampleRate);
+
+  const voiceL = new Float32Array(totalFrames);
+  const voiceR = new Float32Array(totalFrames);
+
+  // 1. Place beat voice clips onto the voice bus
+  for (const clip of options.voiceClips ?? []) {
+    const lResampled = resampleChannelLinear(clip.audio.left, clip.audio.sampleRate, sampleRate);
+    const rResampled = resampleChannelLinear(clip.audio.right, clip.audio.sampleRate, sampleRate);
+    const startFrame = Math.max(0, Math.round(clip.startSec * sampleRate));
+    const copyLen = Math.min(lResampled.length, totalFrames - startFrame);
+    for (let i = 0; i < copyLen; i += 1) {
+      voiceL[startFrame + i] = voiceL[startFrame + i]! + lResampled[i]!;
+      voiceR[startFrame + i] = voiceR[startFrame + i]! + rResampled[i]!;
+    }
+  }
+
+  // 2. Synthesize 3-layer acoustic/cinematic stems (`bed`, `pulse`, `climax`)
+  const bed = synthesizeStemLayer({
+    stemPackId: options.scene.music.stemPackId,
+    layer: "bed",
+    durationSec: totalSec,
+    seed: options.scene.seed,
+    sampleRate,
+  });
+  const pulse = synthesizeStemLayer({
+    stemPackId: options.scene.music.stemPackId,
+    layer: "pulse",
+    durationSec: totalSec,
+    seed: options.scene.seed + 1,
+    sampleRate,
+  });
+  const climax = synthesizeStemLayer({
+    stemPackId: options.scene.music.stemPackId,
+    layer: "climax",
+    durationSec: totalSec,
+    seed: options.scene.seed + 2,
+    sampleRate,
+  });
+
+  const climaxStartSec = options.scene.music.climaxAt
+    ? resolveTimeAnchor(options.scene.music.climaxAt, options.wordMap).sec
+    : totalSec * 0.65;
+
+  let musicL = new Float32Array(totalFrames);
+  let musicR = new Float32Array(totalFrames);
+
+  for (let i = 0; i < totalFrames; i += 1) {
+    const sec = i / sampleRate;
+    const climaxEnv = sec >= climaxStartSec ? Math.min(1, (sec - climaxStartSec) / 0.8) : 0;
+    musicL[i] = bed.left[i]! * 0.85 + pulse.left[i]! * 0.55 + climax.left[i]! * climaxEnv * 0.75;
+    musicR[i] = bed.right[i]! * 0.85 + pulse.right[i]! * 0.55 + climax.right[i]! * climaxEnv * 0.75;
+  }
+
+  // Apply 2.2 kHz vocal presence EQ carve onto music bus
+  const carveCoeffs = computeVocalCarvePeakingEq(sampleRate);
+  musicL = applyBiquadFilter(musicL, carveCoeffs) as Float32Array<ArrayBuffer>;
+  musicR = applyBiquadFilter(musicR, carveCoeffs) as Float32Array<ArrayBuffer>;
+
+  // 3. Collect `0.25s` Silence Drop windows (`[wordStartSec - 0.25s, wordStartSec]`)
+  const silenceDropWindowsSec: Array<[number, number]> = [];
+  for (const beat of options.scene.beats) {
+    if (beat.silenceDropBeforeWordIndex === undefined) continue;
+    const beatMap = options.wordMap.beats.find((b) => b.beatId === beat.id);
+    const targetWord = beatMap?.words[beat.silenceDropBeforeWordIndex];
+    if (targetWord && targetWord.startSec >= 0.25) {
+      silenceDropWindowsSec.push([targetWord.startSec - 0.25, targetWord.startSec]);
+    }
+  }
+
+  // Smooth sidechain vocal ducking + click-free raised-cosine `0.25s` Silence Drop (`<= -72 dBFS` inside drop!)
+  const duckAttack = Math.exp(-1 / (sampleRate * 0.025));
+  const duckRelease = Math.exp(-1 / (sampleRate * 0.16));
+  let duckGain = 1.0;
+  const fadeRampSec = 0.012; // 12ms smooth cosine ramp BEFORE `[wStart, wEnd]` so entire `[wStart, wEnd]` is <= -48 dBFS!
+
+  for (let i = 0; i < totalFrames; i += 1) {
+    const sec = i / sampleRate;
+    const vAbs = Math.max(Math.abs(voiceL[i]!), Math.abs(voiceR[i]!));
+    const targetDuck = vAbs > 0.025 ? 0.42 : 1.0; // ~ -7.5 dB duck under active voice
+    duckGain =
+      targetDuck < duckGain
+        ? duckAttack * duckGain + (1 - duckAttack) * targetDuck
+        : duckRelease * duckGain + (1 - duckRelease) * targetDuck;
+
+    let silenceDropGain = 1.0;
+    for (const [wStart, wEnd] of silenceDropWindowsSec) {
+      if (sec >= wStart && sec <= wEnd) {
+        silenceDropGain = 0.0001; // -80 dBFS across the entire 0.25s pre-word window!
+        break;
+      }
+      if (sec >= wStart - fadeRampSec && sec < wStart) {
+        const u = (sec - (wStart - fadeRampSec)) / fadeRampSec;
+        silenceDropGain = Math.min(
+          silenceDropGain,
+          0.0001 + 0.9999 * 0.5 * (1 + Math.cos(Math.PI * u)),
+        );
+      } else if (sec > wEnd && sec <= wEnd + fadeRampSec) {
+        const u = (sec - wEnd) / fadeRampSec;
+        silenceDropGain = Math.min(
+          silenceDropGain,
+          0.0001 + 0.9999 * 0.5 * (1 - Math.cos(Math.PI * u)),
+        );
+      }
+    }
+
+    const g = duckGain * silenceDropGain;
+    musicL[i] = musicL[i]! * g;
+    musicR[i] = musicR[i]! * g;
+  }
+
+  // 4. Synthesize & place Foley SFX cues with per-cue gainDb and stereo pan
+  const sfxL = new Float32Array(totalFrames);
+  const sfxR = new Float32Array(totalFrames);
+  let sfxCounter = 0;
+
+  for (const beat of options.scene.beats) {
+    for (const cue of beat.sfxCues) {
+      const cueSec = resolveTimeAnchor(cue.at, options.wordMap).sec;
+      const panKey = `${beat.id}:${sfxCounter}`;
+      const pan = options.sfxStereoPans?.get(panKey) ?? ((sfxCounter % 3) - 1) * 0.25;
+      sfxCounter += 1;
+
+      const sfxAudio = synthesizeSfxCue({
+        sfxId: cue.sfxId,
+        seed: options.scene.seed + sfxCounter * 17,
+        pan,
+        sampleRate,
+      });
+      const linearGain = Math.pow(10, cue.gainDb / 20);
+      const startFrame = Math.max(0, Math.round(cueSec * sampleRate));
+      const copyLen = Math.min(sfxAudio.left.length, totalFrames - startFrame);
+      for (let i = 0; i < copyLen; i += 1) {
+        sfxL[startFrame + i] = sfxL[startFrame + i]! + sfxAudio.left[i]! * linearGain;
+        sfxR[startFrame + i] = sfxR[startFrame + i]! + sfxAudio.right[i]! * linearGain;
+      }
+    }
+  }
+
+  // 5. Sum Voice + Carved/Ducked Music + SFX and normalize to -14.0 LUFS / <= -1.0 dBTP
+  const rawMasterL = new Float32Array(totalFrames);
+  const rawMasterR = new Float32Array(totalFrames);
+  for (let i = 0; i < totalFrames; i += 1) {
+    rawMasterL[i] = voiceL[i]! + musicL[i]! + sfxL[i]!;
+    rawMasterR[i] = voiceR[i]! + musicR[i]! + sfxR[i]!;
+  }
+
+  const normalized = normalizeToEbuR128(
+    { sampleRate, left: rawMasterL, right: rawMasterR },
+    options.targetLufs ?? -14.0,
+    -1.0,
+  );
+
+  return {
+    master: normalized.audio,
+    musicBusPreMaster: { sampleRate, left: musicL, right: musicR },
+    loudness: normalized.report,
+    silenceDropWindowsSec,
+  };
+}

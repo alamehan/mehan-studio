@@ -229,7 +229,8 @@ export function computeCaptionChunks(
 }
 
 /**
- * Draws the active kinetic caption pill and active HUD callout cards at `timeSec` onto a 2D HUD canvas.
+ * Draws the active kinetic caption pill at `timeSec` onto a 2D HUD canvas ONLY when the active
+ * pill or highlighted word changes, returning `didRedraw = true` when the GPU texture needs upload.
  */
 export function renderHudCanvasAt(options: {
   ctx2d: CanvasRenderingContext2D;
@@ -239,14 +240,31 @@ export function renderHudCanvasAt(options: {
   theme: CaptionThemeConfig;
   canvasFormat: SceneDocumentV1["canvasFormat"];
   timeSec: number;
-}): void {
-  const { ctx2d, widthPx, heightPx, chunks, theme, canvasFormat, timeSec } = options;
-  ctx2d.clearRect(0, 0, widthPx, heightPx);
+  previousStateKey?: string;
+}): { stateKey: string; didRedraw: boolean } {
+  const { ctx2d, widthPx, heightPx, chunks, theme, canvasFormat, timeSec, previousStateKey } = options;
 
   const active = chunks.find(
     (c) => timeSec >= c.startSec - 0.02 && timeSec <= c.endSec + 0.08,
   );
-  if (!active) return;
+  if (!active) {
+    const emptyKey = `empty:${theme.fontFamily}:${widthPx}x${heightPx}`;
+    if (previousStateKey === emptyKey) {
+      return { stateKey: emptyKey, didRedraw: false };
+    }
+    ctx2d.clearRect(0, 0, widthPx, heightPx);
+    return { stateKey: emptyKey, didRedraw: true };
+  }
+
+  const activeWord =
+    active.words.find((w) => timeSec >= w.startSec && timeSec <= w.endSec) ??
+    active.words[active.words.length - 1];
+  const stateKey = `${active.boundingBoxPx.id}:${activeWord?.index ?? -1}:${theme.fontFamily}:${theme.pillBgCss}:${theme.activeWordAccentCss}:${widthPx}x${heightPx}`;
+  if (previousStateKey === stateKey) {
+    return { stateKey, didRedraw: false };
+  }
+
+  ctx2d.clearRect(0, 0, widthPx, heightPx);
 
   const fontSizePx = canvasFormat === "16:9" ? 46 : 52;
   const lineHeightPx = Math.round(fontSizePx * 1.24);
@@ -265,10 +283,6 @@ export function renderHudCanvasAt(options: {
   // Active word highlight + clean line rendering
   ctx2d.font = `700 ${fontSizePx}px "${theme.fontFamily}", sans-serif`;
   ctx2d.textBaseline = "middle";
-
-  const activeWord =
-    active.words.find((w) => timeSec >= w.startSec && timeSec <= w.endSec) ??
-    active.words[active.words.length - 1];
 
   let wordPtr = 0;
   for (let lineIdx = 0; lineIdx < active.lines.length; lineIdx += 1) {
@@ -291,4 +305,5 @@ export function renderHudCanvasAt(options: {
   }
 
   ctx2d.restore();
+  return { stateKey, didRedraw: true };
 }

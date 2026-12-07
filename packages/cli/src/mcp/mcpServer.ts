@@ -1,0 +1,223 @@
+import readline from "node:readline";
+import type { ScenePatchOperation } from "@mehan-studio/schema";
+import {
+  runAlignCommand,
+  runBakeCommand,
+  runCatalogCommand,
+  runContactSheetCommand,
+  runLintCommand,
+  runPatchSceneCommand,
+  runRenderCommand,
+} from "../commands/episodeCommands.js";
+
+export interface JsonRpcRequest {
+  jsonrpc: "2.0";
+  id?: string | number | null;
+  method: string;
+  params?: Record<string, unknown>;
+}
+
+export interface JsonRpcResponse {
+  jsonrpc: "2.0";
+  id: string | number | null;
+  result?: unknown;
+  error?: { code: number; message: string };
+}
+
+export const MCP_TOOLS_MANIFEST = [
+  {
+    name: "catalog_search",
+    description: "Search built-in procedural and CC0 props, character costumes, acoustic stems, and Foley SFX.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Keyword or tag (e.g. 'lab', 'car', 'glass')." },
+      },
+    },
+  },
+  {
+    name: "lint_episode",
+    description: "Run all three <50ms zero-token gates (MathSafeZoneLinter, AstGate, RetentionGate) on an episode.",
+    inputSchema: {
+      type: "object",
+      required: ["slug"],
+      properties: {
+        slug: { type: "string" },
+      },
+    },
+  },
+  {
+    name: "patch_scene",
+    description: "Atomically patch episodes/<slug>/scene.json with baseSha256 optimistic concurrency and userLockedPaths protection.",
+    inputSchema: {
+      type: "object",
+      required: ["slug", "operations"],
+      properties: {
+        slug: { type: "string" },
+        operations: {
+          type: "array",
+          items: {
+            type: "object",
+            required: ["path", "value"],
+            properties: {
+              path: { type: "string" },
+              value: {},
+              lockPath: { type: "boolean" },
+            },
+          },
+        },
+        baseSha256: { type: "string" },
+        unlock: { type: "boolean" },
+      },
+    },
+  },
+  {
+    name: "align_episode",
+    description: "Synthesize $0 local voiceovers, run bilingual forced alignment, and emit word-map.json + word-digest.txt + -14 LUFS mix.",
+    inputSchema: {
+      type: "object",
+      required: ["slug"],
+      properties: { slug: { type: "string" } },
+    },
+  },
+  {
+    name: "bake_physics",
+    description: "Bake deterministic 60fps Jolt physics from episodes/<slug>/physics-spec.json into takes/*.f32.bin.",
+    inputSchema: {
+      type: "object",
+      required: ["slug"],
+      properties: { slug: { type: "string" } },
+    },
+  },
+  {
+    name: "render_contact_sheet",
+    description: "Render a single 3x3 keyframe contact sheet (.cache/contact-sheet.png) for visual QA review.",
+    inputSchema: {
+      type: "object",
+      required: ["slug"],
+      properties: { slug: { type: "string" } },
+    },
+  },
+  {
+    name: "render_episode",
+    description: "Stream a 60fps hardware WebCodecs MP4 export, run 6-check Mp4Probe, and promote publish-pack/.",
+    inputSchema: {
+      type: "object",
+      required: ["slug"],
+      properties: { slug: { type: "string" } },
+    },
+  },
+] as const;
+
+export async function handleMcpJsonRpcRequest(
+  req: JsonRpcRequest,
+  workspaceDir: string,
+): Promise<JsonRpcResponse | null> {
+  if (req.method === "notifications/initialized" || req.id === undefined) {
+    return null;
+  }
+
+  try {
+    if (req.method === "initialize") {
+      return {
+        jsonrpc: "2.0",
+        id: req.id ?? null,
+        result: {
+          protocolVersion: "2024-11-05",
+          capabilities: { tools: {} },
+          serverInfo: { name: "mehan-studio", version: "0.1.0" },
+        },
+      };
+    }
+
+    if (req.method === "tools/list") {
+      return {
+        jsonrpc: "2.0",
+        id: req.id ?? null,
+        result: { tools: MCP_TOOLS_MANIFEST },
+      };
+    }
+
+    if (req.method === "tools/call") {
+      const toolName = String(req.params?.name ?? "");
+      const args = (req.params?.arguments ?? {}) as Record<string, unknown>;
+
+      let payload: unknown;
+      switch (toolName) {
+        case "catalog_search":
+          payload = runCatalogCommand(String(args.query ?? ""));
+          break;
+        case "lint_episode":
+          payload = runLintCommand(workspaceDir, String(args.slug ?? ""));
+          break;
+        case "patch_scene":
+          payload = runPatchSceneCommand({
+            workspaceDir,
+            slug: String(args.slug ?? ""),
+            operations: (args.operations as ScenePatchOperation[]) ?? [],
+            baseSha256: typeof args.baseSha256 === "string" ? args.baseSha256 : undefined,
+            unlock: Boolean(args.unlock),
+          });
+          break;
+        case "align_episode":
+          payload = runAlignCommand(workspaceDir, String(args.slug ?? ""));
+          break;
+        case "bake_physics":
+          payload = await runBakeCommand(workspaceDir, String(args.slug ?? ""));
+          break;
+        case "render_contact_sheet":
+          payload = await runContactSheetCommand(workspaceDir, String(args.slug ?? ""));
+          break;
+        case "render_episode":
+          payload = await runRenderCommand(workspaceDir, String(args.slug ?? ""));
+          break;
+        default:
+          return {
+            jsonrpc: "2.0",
+            id: req.id ?? null,
+            error: { code: -32601, message: `Unknown MCP tool '${toolName}'.` },
+          };
+      }
+
+      return {
+        jsonrpc: "2.0",
+        id: req.id ?? null,
+        result: {
+          content: [{ type: "text", text: JSON.stringify(payload, null, 2) }],
+        },
+      };
+    }
+
+    return {
+      jsonrpc: "2.0",
+      id: req.id ?? null,
+      error: { code: -32601, message: `Unsupported JSON-RPC method '${req.method}'.` },
+    };
+  } catch (err) {
+    return {
+      jsonrpc: "2.0",
+      id: req.id ?? null,
+      error: {
+        code: -32000,
+        message: err instanceof Error ? err.message : String(err),
+      },
+    };
+  }
+}
+
+export function startMcpStdioServer(workspaceDir: string): void {
+  const rl = readline.createInterface({ input: process.stdin, terminal: false });
+  rl.on("line", async (line) => {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("{")) return;
+    try {
+      const req = JSON.parse(trimmed) as JsonRpcRequest;
+      const resp = await handleMcpJsonRpcRequest(req, workspaceDir);
+      if (resp) {
+        process.stdout.write(`${JSON.stringify(resp)}\n`);
+      }
+    } catch {
+      // Ignore malformed non-JSON lines
+    }
+  });
+}

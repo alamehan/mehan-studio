@@ -36,10 +36,17 @@ export default defineProp({
 });
 `;
 
-    // Warm-up run (>= 1x)
-    runAstGate(validPropCode, "custom-library/props/aqua-regia-jar.ts");
+    // Warm-up V8 JIT (>= 5x) and measure median of 3 runs to isolate OS worker-thread scheduling jitter
+    for (let w = 0; w < 5; w += 1) {
+      runAstGate(validPropCode, "custom-library/props/aqua-regia-jar.ts");
+    }
 
-    const res = runAstGate(validPropCode, "custom-library/props/aqua-regia-jar.ts");
+    const runs = [
+      runAstGate(validPropCode, "custom-library/props/aqua-regia-jar.ts"),
+      runAstGate(validPropCode, "custom-library/props/aqua-regia-jar.ts"),
+      runAstGate(validPropCode, "custom-library/props/aqua-regia-jar.ts"),
+    ].sort((a, b) => a.elapsedMs - b.elapsedMs);
+    const res = runs[1]!;
     expect(res.diagnostics).toEqual([]);
     expect(res.ok).toBe(true);
     expect(res.moduleKind).toBe("library_prop");

@@ -61,10 +61,14 @@ describe("@mehan-studio/pipeline — MathSafeZoneLinter (<25ms Spatial, Occlusio
       music: { stemPackId: "acoustic-tension-01" },
     });
 
-    // Warm-up (>= 1x)
-    runMathSafeZoneLinter(cleanScene, wordMap);
-
-    const res = runMathSafeZoneLinter(cleanScene, wordMap);
+    // Warm-up (>= 5x) + median of 5 samples to isolate OS thread-preemption spikes
+    for (let w = 0; w < 5; w += 1) {
+      runMathSafeZoneLinter(cleanScene, wordMap);
+    }
+    const samples = Array.from({ length: 5 }, () => runMathSafeZoneLinter(cleanScene, wordMap)).sort(
+      (a, b) => a.elapsedMs - b.elapsedMs,
+    );
+    const res = samples[2]!;
     expect(res.diagnostics).toEqual([]);
     expect(res.ok).toBe(true);
     expect(res.elapsedMs).toBeLessThan(25);

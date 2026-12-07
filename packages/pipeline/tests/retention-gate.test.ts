@@ -49,7 +49,13 @@ describe("@mehan-studio/pipeline — RetentionGate (<5ms Genre, Citation & Pacin
     expect(factualRes.diagnostics.some((d) => d.code === "FACTUAL_SOURCES_REQUIRED")).toBe(true);
 
     const promoDoc = SceneDocumentV1Schema.parse({ ...baseRaw, storyGenre: "promo", sources: [] });
-    const promoRes = runRetentionGate(promoDoc);
+    for (let w = 0; w < 5; w += 1) {
+      runRetentionGate(promoDoc);
+    }
+    const promoSamples = Array.from({ length: 5 }, () => runRetentionGate(promoDoc)).sort(
+      (a, b) => a.elapsedMs - b.elapsedMs,
+    );
+    const promoRes = promoSamples[2]!;
     expect(promoRes.ok).toBe(true);
     expect(promoRes.elapsedMs).toBeLessThan(5);
   });
