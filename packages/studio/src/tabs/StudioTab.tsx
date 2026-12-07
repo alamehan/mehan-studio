@@ -1,4 +1,5 @@
 import { UPSTREAM_COSTUMES, UPSTREAM_PROPS, UPSTREAM_STEM_PACKS } from "@mehan-studio/assets-core";
+import { KOKORO_VOICES } from "@mehan-studio/pipeline/browser";
 import {
   Button,
   CameraShotGlyph,
@@ -12,9 +13,10 @@ import {
   Switch,
   Textarea,
 } from "@mehan-studio/ui";
-import { Box, Mic, Plus, Sparkles, Unlock, User } from "lucide-react";
-import { useEffect, useState } from "react";
+import { AudioLines, Box, Mic, Plus, Sparkles, Square, Unlock, User } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { type MicDspMetrics, runMicChainSelfTest } from "../audio/MicDspProcessor.js";
+import { type ActiveMicRecordingSession, startBeatMicRecording } from "../audio/VoiceRecorder.js";
 import { CrewProgressRail } from "../crew/CrewProgressRail.js";
 import { STUDIO_COPY } from "../i18n/copy.js";
 import { ProfileGrid } from "../publish/ProfileGrid.js";
@@ -82,6 +84,9 @@ export function StudioTab() {
   const selectedEntityId = useStudioStore((s) => s.selectedEntityId);
   const selectEntity = useStudioStore((s) => s.selectEntity);
   const patchScene = useStudioStore((s) => s.patchScene);
+  const uploadRecordedBeatVoice = useStudioStore((s) => s.uploadRecordedBeatVoice);
+  const synthesizeNeuralVoice = useStudioStore((s) => s.synthesizeNeuralVoice);
+  const showToast = useStudioStore((s) => s.showToast);
 
   const [micMetrics, setMicMetrics] = useState<MicDspMetrics | null>(null);
   const [editingBeatId, setEditingBeatId] = useState<string | null>(null);
@@ -89,9 +94,15 @@ export function StudioTab() {
   const [addPropAssetId, setAddPropAssetId] = useState("gold-medal");
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [rightCollapsed, setRightCollapsed] = useState(false);
+  const [recordingBeatId, setRecordingBeatId] = useState<string | null>(null);
+  const [voicingBeatId, setVoicingBeatId] = useState<string | null>(null);
+  const activeMicRef = useRef<ActiveMicRecordingSession | null>(null);
 
   useEffect(() => {
     setEditingBeatId(null);
+    activeMicRef.current?.cancel();
+    activeMicRef.current = null;
+    setRecordingBeatId(null);
   }, [activeSlug]);
 
   // `Ctrl+\` / `Cmd+\` Focus Cinema Stage shortcut (collapses/restores side inspectors)
@@ -417,6 +428,27 @@ export function StudioTab() {
                       />
                     </PropertyRow>
 
+                    <PropertyRow label={t.voiceActorLabel}>
+                      <Select
+                        compact
+                        ariaLabel="Actor neural voice"
+                        value={(selectedActor.voiceProfileId as string | undefined) ?? "bm_george"}
+                        onChange={(nextVoice) => {
+                          void patchScene([
+                            {
+                              path: `cast.${selectedActorIdx}.voiceProfileId`,
+                              value: nextVoice,
+                            },
+                          ]);
+                        }}
+                        options={KOKORO_VOICES.map((v) => ({
+                          value: v.id,
+                          label: locale === "id" ? v.labelId : v.labelEn,
+                        }))}
+                        testId="actor-voice-select"
+                      />
+                    </PropertyRow>
+
                     <PropertyRow label={t.buildLabel}>
                       <Segmented<"slim" | "regular" | "stocky">
                         ariaLabel={t.buildLabel}
@@ -719,7 +751,14 @@ export function StudioTab() {
                             gap: 6,
                           }}
                         >
-                          <span className="ms-badge is-primary ms-mono">{beat.id}</span>
+                          <div style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                            <span className="ms-badge is-primary ms-mono">{beat.id}</span>
+                            {beat.recordedAudioPath ? (
+                              <span className="ms-badge is-success">
+                                {t.beatVoiceReadyBadge}
+                              </span>
+                            ) : null}
+                          </div>
                           <span className="ms-mono ms-help">{beat.speaker}</span>
                         </div>
 
@@ -832,6 +871,63 @@ export function StudioTab() {
                             />
                           </PropertyRow>
                         ) : null}
+
+                        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                          <Button
+                            variant={recordingBeatId === beat.id ? "danger" : "secondary"}
+                            size="sm"
+                            onClick={async () => {
+                              if (recordingBeatId === beat.id && activeMicRef.current) {
+                                const sess = activeMicRef.current;
+                                activeMicRef.current = null;
+                                setRecordingBeatId(null);
+                                try {
+                                  const out = await sess.stopAndProcess();
+                                  await uploadRecordedBeatVoice(beat.id, out.wavBase64);
+                                } catch (err) {
+                                  showToast(err instanceof Error ? err.message : String(err));
+                                }
+                                return;
+                              }
+                              activeMicRef.current?.cancel();
+                              try {
+                                const sess = await startBeatMicRecording();
+                                activeMicRef.current = sess;
+                                setRecordingBeatId(beat.id);
+                              } catch (err) {
+                                showToast(err instanceof Error ? err.message : String(err));
+                              }
+                            }}
+                            data-testid={`record-beat-voice-btn-${beat.id}`}
+                          >
+                            {recordingBeatId === beat.id ? <Square size={12} /> : <Mic size={13} />}
+                            <span>
+                              {recordingBeatId === beat.id ? t.stopRecordBtn : t.recordMicBtn}
+                            </span>
+                          </Button>
+
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={voicingBeatId === beat.id}
+                            onClick={async () => {
+                              setVoicingBeatId(beat.id);
+                              try {
+                                await synthesizeNeuralVoice(beat.id);
+                              } finally {
+                                setVoicingBeatId(null);
+                              }
+                            }}
+                            data-testid={`synth-beat-voice-btn-${beat.id}`}
+                          >
+                            <AudioLines size={13} />
+                            <span>
+                              {voicingBeatId === beat.id
+                                ? t.synthesizingVoiceLabel
+                                : t.neuralVoiceBtn}
+                            </span>
+                          </Button>
+                        </div>
                       </div>
                     );
                   })}

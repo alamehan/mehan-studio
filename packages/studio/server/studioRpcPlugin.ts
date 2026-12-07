@@ -10,10 +10,13 @@ import {
   buildFlagshipShowcaseTemplates,
   buildInstantSceneFromPrompt,
   decodeWavToStereo,
+  type KokoroVoiceId,
   runAstGate,
   runMathSafeZoneLinter,
   runRetentionGate,
+  selectKokoroVoiceForBeat,
   synthesizeDeterministicDraftSpeech,
+  synthesizeKokoroNeuralNode,
 } from "@mehan-studio/pipeline";
 import {
   ActiveContextSchema,
@@ -35,7 +38,11 @@ import { probeAntigravityBridge, triggerAntigravityFilmBuild } from "./agyBridge
 
 const serverDir = path.dirname(fileURLToPath(import.meta.url));
 
-function resolveStudioAssetDirs(): { clientDistDir: string; stylePreviewsDir: string } {
+function resolveStudioAssetDirs(): {
+  clientDistDir: string;
+  stylePreviewsDir: string;
+  showcaseAudioDir: string;
+} {
   // 1. Standalone commercial bundle layout (`.mehan-studio/bin/mstudio.mjs` -> `../packages/...`)
   const bundledRoot = path.resolve(serverDir, "..");
   const bundledClient = path.join(bundledRoot, "packages", "studio", "dist", "client");
@@ -43,6 +50,7 @@ function resolveStudioAssetDirs(): { clientDistDir: string; stylePreviewsDir: st
     return {
       clientDistDir: bundledClient,
       stylePreviewsDir: path.join(bundledRoot, "packages", "styles", "previews"),
+      showcaseAudioDir: path.join(bundledRoot, "packages", "assets-core", "showcase-audio"),
     };
   }
   // 2. Monorepo / unbundled package layout (`server/*.ts` or `dist/server/*.js`)
@@ -54,6 +62,7 @@ function resolveStudioAssetDirs(): { clientDistDir: string; stylePreviewsDir: st
   return {
     clientDistDir: path.join(studioPkgRoot, "dist", "client"),
     stylePreviewsDir: path.join(monorepoRoot, "packages", "styles", "previews"),
+    showcaseAudioDir: path.join(monorepoRoot, "packages", "assets-core", "showcase-audio"),
   };
 }
 
@@ -193,14 +202,71 @@ function stepUndoRedo(epDir: string, direction: "undo" | "redo"): {
   };
 }
 
-function resolveBeatAudioForStudio(epDir: string, beat: SceneDocumentV1["beats"][number]) {
+function resolveBeatAudioForStudio(
+  epDir: string,
+  beat: SceneDocumentV1["beats"][number],
+  showcaseAudioDir?: string,
+  slug?: string,
+) {
   if (beat.recordedAudioPath) {
     const audioPath = path.resolve(epDir, beat.recordedAudioPath);
     if (audioPath.startsWith(epDir + path.sep) && existsSync(audioPath) && audioPath.endsWith(".wav")) {
       return decodeWavToStereo(readFileSync(audioPath));
     }
   }
+  const implicitPath = path.join(epDir, "audio", `${beat.id}.wav`);
+  if (existsSync(implicitPath)) {
+    return decodeWavToStereo(readFileSync(implicitPath));
+  }
+  if (showcaseAudioDir && slug) {
+    const fallbackShowcase = path.join(showcaseAudioDir, slug, `${beat.id}.wav`);
+    if (existsSync(fallbackShowcase)) {
+      return decodeWavToStereo(readFileSync(fallbackShowcase));
+    }
+  }
   return synthesizeDeterministicDraftSpeech({ rawScript: beat.rawScript });
+}
+
+async function synthesizeEpisodeHumanVoices(
+  epDir: string,
+  scene: SceneDocumentV1,
+  options?: {
+    onlyBeatIds?: ReadonlySet<string>;
+    voiceOverride?: KokoroVoiceId;
+  },
+): Promise<{ scene: SceneDocumentV1; engineUsed: "kokoro-82m-onnx" | "draft-fallback" }> {
+  const audioDir = path.join(epDir, "audio");
+  mkdirSync(audioDir, { recursive: true });
+  let lastEngine: "kokoro-82m-onnx" | "draft-fallback" = "kokoro-82m-onnx";
+
+  const nextBeats = [...scene.beats];
+  for (let i = 0; i < nextBeats.length; i += 1) {
+    const beat = nextBeats[i]!;
+    if (options?.onlyBeatIds && !options.onlyBeatIds.has(beat.id)) {
+      continue;
+    }
+    const voiceId = options?.voiceOverride ?? selectKokoroVoiceForBeat(scene, beat, i);
+    const synth = await synthesizeKokoroNeuralNode({
+      rawScript: beat.rawScript,
+      lang: scene.episodeLang,
+      voiceId,
+    });
+    lastEngine = synth.engineUsed;
+    const relWav = `audio/${beat.id}.wav`;
+    writeFileSync(path.join(epDir, relWav), synth.wavBytes);
+    nextBeats[i] = {
+      ...beat,
+      recordedAudioPath: relWav,
+    };
+  }
+
+  return {
+    scene: SceneDocumentV1Schema.parse({
+      ...scene,
+      beats: nextBeats,
+    }),
+    engineUsed: lastEngine,
+  };
 }
 
 function readValueAtSegments(root: unknown, segments: readonly string[]): unknown {
@@ -236,7 +302,7 @@ function readJsonBody(req: http.IncomingMessage): Promise<Record<string, unknown
     let total = 0;
     req.on("data", (c: Buffer) => {
       total += c.byteLength;
-      if (total > 4 * 1024 * 1024) {
+      if (total > 12 * 1024 * 1024) {
         reject(new Error("Payload too large"));
         req.destroy();
         return;
@@ -274,6 +340,8 @@ function contentTypeForExt(ext: string): string {
       return "image/png";
     case ".svg":
       return "image/svg+xml";
+    case ".wav":
+      return "audio/wav";
     default:
       return "application/octet-stream";
   }
@@ -328,10 +396,17 @@ function resolveEffectiveStudioWorkspace(rawWorkspaceDir: string): string {
     return devSandbox;
   }
 
+  const { showcaseAudioDir } = resolveStudioAssetDirs();
+  const hasPrebakedShowcase = existsSync(showcaseAudioDir);
   mkdirSync(directEpisodes, { recursive: true });
-  for (const tpl of buildFlagshipShowcaseTemplates({ includeRecordedWavPaths: false })) {
+  for (const tpl of buildFlagshipShowcaseTemplates({ includeRecordedWavPaths: hasPrebakedShowcase })) {
     const epDir = path.join(directEpisodes, tpl.slug);
     mkdirSync(epDir, { recursive: true });
+    if (hasPrebakedShowcase && existsSync(path.join(showcaseAudioDir, tpl.slug))) {
+      const dstAudio = path.join(epDir, "audio");
+      mkdirSync(dstAudio, { recursive: true });
+      cpSync(path.join(showcaseAudioDir, tpl.slug), dstAudio, { recursive: true });
+    }
     writeFileSync(path.join(epDir, "script.md"), tpl.scriptMd, "utf8");
     writeFileSync(path.join(epDir, "scene.json"), `${JSON.stringify(tpl.scene, null, 2)}\n`, "utf8");
   }
@@ -347,7 +422,7 @@ export async function startStudioServer(options: {
   const voiceboxBase = options.voiceboxUpstreamUrl ?? "http://127.0.0.1:8123";
   const csrfSecret = randomBytes(32).toString("hex");
   const csrfBuf = Buffer.from(csrfSecret, "utf8");
-  const { clientDistDir, stylePreviewsDir } = resolveStudioAssetDirs();
+  const { clientDistDir, stylePreviewsDir, showcaseAudioDir } = resolveStudioAssetDirs();
 
   const setCommonHeaders = (res: http.ServerResponse) => {
     res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
@@ -431,6 +506,36 @@ export async function startStudioServer(options: {
         if (req.method !== "GET") {
           const secErr = verifyMutatingSecurity(req);
           if (secErr) return sendJson(res, 403, { error: secErr });
+        }
+
+        if (req.method === "GET" && pathname === "/__studio/api/episode-audio") {
+          const slug = parsedUrl.searchParams.get("slug") ?? "";
+          const relFile = parsedUrl.searchParams.get("file") ?? "";
+          const epDir = safeEpisodeDir(workspaceDir, slug);
+          if (!epDir || !/^audio\/[a-z0-9-]+\.wav$/.test(relFile)) {
+            return sendJson(res, 403, { error: "Forbidden audio path." });
+          }
+          const absAudio = path.resolve(epDir, relFile);
+          if (!absAudio.startsWith(epDir + path.sep)) {
+            return sendJson(res, 403, { error: "Audio path traversal rejected." });
+          }
+          const beatFileName = path.basename(relFile);
+          const fallbackShowcase = path.join(showcaseAudioDir, slug, beatFileName);
+          const chosenPath = existsSync(absAudio)
+            ? absAudio
+            : existsSync(fallbackShowcase)
+              ? fallbackShowcase
+              : null;
+          if (!chosenPath) {
+            return sendJson(res, 404, { error: "Audio file not found." });
+          }
+          setCommonHeaders(res);
+          res.writeHead(200, {
+            "Content-Type": "audio/wav",
+            "Cache-Control": "no-store",
+          });
+          res.end(readFileSync(chosenPath));
+          return;
         }
 
         if (req.method === "GET" && pathname === "/__studio/api/state") {
@@ -532,11 +637,38 @@ export async function startStudioServer(options: {
             const touchesTiming = ops.some(
               (op) => op.path === "beats" || op.path.startsWith("beats.") || op.path === "durationMode",
             );
-            const historyMeta = pushUndoSnapshotAndWriteScene(epDir, patched.document);
-            const wordMap = ensureWordMapForEpisode(epDir, patched.document, touchesTiming);
+            const editedBeatIds = new Set<string>();
+            for (const op of ops) {
+              if (op.path === "beats") {
+                for (const b of patched.document.beats) {
+                  if (!b.recordedAudioPath || !existsSync(path.join(epDir, b.recordedAudioPath))) {
+                    editedBeatIds.add(b.id);
+                  }
+                }
+              } else {
+                const m = /^beats\.(\d+)\.rawScript$/.exec(op.path);
+                if (m) {
+                  const b = patched.document.beats[Number(m[1])];
+                  if (b) editedBeatIds.add(b.id);
+                }
+              }
+            }
+
+            const finalDoc =
+              editedBeatIds.size > 0
+                ? (await synthesizeEpisodeHumanVoices(epDir, patched.document, {
+                    onlyBeatIds: editedBeatIds,
+                  })).scene
+                : patched.document;
+            const historyMeta = pushUndoSnapshotAndWriteScene(epDir, finalDoc);
+            const wordMap = ensureWordMapForEpisode(
+              epDir,
+              finalDoc,
+              touchesTiming || editedBeatIds.size > 0,
+            );
             return sendJson(res, 200, {
-              scene: patched.document,
-              baseSha256: patched.nextSha256,
+              scene: finalDoc,
+              baseSha256: computeSceneSha256(finalDoc),
               historyMeta,
               wordMap,
             });
@@ -605,12 +737,27 @@ export async function startStudioServer(options: {
             }
           }
 
-          const historyMeta = pushUndoSnapshotAndWriteScene(epDir, nextDoc);
-          const wordMap = ensureWordMapForEpisode(epDir, nextDoc, true);
+          // Re-synthesize neural voice for any salvaged beat whose script changed
+          const changedBeatIds = new Set<string>();
+          for (const nb of nextDoc.beats) {
+            const prevBeat = current.beats.find((cb) => cb.id === nb.id);
+            if (!prevBeat || prevBeat.rawScript !== nb.rawScript || !nb.recordedAudioPath) {
+              changedBeatIds.add(nb.id);
+            }
+          }
+          const voicedNextDoc =
+            changedBeatIds.size > 0
+              ? (await synthesizeEpisodeHumanVoices(epDir, nextDoc, {
+                  onlyBeatIds: changedBeatIds,
+                })).scene
+              : nextDoc;
+
+          const historyMeta = pushUndoSnapshotAndWriteScene(epDir, voicedNextDoc);
+          const wordMap = ensureWordMapForEpisode(epDir, voicedNextDoc, true);
 
           return sendJson(res, 200, {
-            scene: nextDoc,
-            baseSha256: computeSceneSha256(nextDoc),
+            scene: voicedNextDoc,
+            baseSha256: computeSceneSha256(voicedNextDoc),
             historyMeta,
             wordMap,
           });
@@ -694,9 +841,10 @@ export async function startStudioServer(options: {
             prompt,
             preferredStyleId,
           });
-          const newScene = requestedFormat
+          const rawScene = requestedFormat
             ? { ...baseBuilt, canvasFormat: requestedFormat }
             : baseBuilt;
+          const { scene: newScene } = await synthesizeEpisodeHumanVoices(epDir, rawScene);
           atomicWriteUtf8Sync(path.join(epDir, "scene.json"), `${JSON.stringify(newScene, null, 2)}\n`);
           const histDir = path.join(epDir, ".history");
           mkdirSync(histDir, { recursive: true });
@@ -761,18 +909,96 @@ export async function startStudioServer(options: {
                 }
               }
             }
-            const historyMeta = pushUndoSnapshotAndWriteScene(epDir, nextDoc);
-            const wordMap = ensureWordMapForEpisode(epDir, nextDoc, true);
+            const { scene: voicedCrewDoc } = await synthesizeEpisodeHumanVoices(epDir, nextDoc);
+            const historyMeta = pushUndoSnapshotAndWriteScene(epDir, voicedCrewDoc);
+            const wordMap = ensureWordMapForEpisode(epDir, voicedCrewDoc, true);
             return sendJson(res, 200, {
               ...result,
-              scene: nextDoc,
-              baseSha256: computeSceneSha256(nextDoc),
+              scene: voicedCrewDoc,
+              baseSha256: computeSceneSha256(voicedCrewDoc),
               historyMeta,
               wordMap,
             });
           }
 
           return sendJson(res, 200, result);
+        }
+
+        if (req.method === "POST" && pathname === "/__studio/api/episode/record-voice") {
+          const body = await readJsonBody(req);
+          const slug = String(body.slug ?? "");
+          const beatId = String(body.beatId ?? "");
+          const wavBase64 = String(body.wavBase64 ?? "");
+          const epDir = safeEpisodeDir(workspaceDir, slug);
+          if (!epDir || !existsSync(path.join(epDir, "scene.json"))) {
+            return sendJson(res, 403, { error: "Invalid or forbidden episode slug." });
+          }
+          if (!/^b\d{2,3}$/.test(beatId) || !wavBase64) {
+            return sendJson(res, 400, { error: "Invalid beatId or missing wavBase64 payload." });
+          }
+
+          const wavBuf = Buffer.from(wavBase64, "base64");
+          // Validate RIFF/WAVE header before saving to disk
+          decodeWavToStereo(new Uint8Array(wavBuf));
+
+          const audioDir = path.join(epDir, "audio");
+          mkdirSync(audioDir, { recursive: true });
+          const relWav = `audio/${beatId}.wav`;
+          writeFileSync(path.join(epDir, relWav), wavBuf);
+
+          const current = SceneDocumentV1Schema.parse(
+            JSON.parse(readFileSync(path.join(epDir, "scene.json"), "utf8")),
+          );
+          const nextDoc = SceneDocumentV1Schema.parse({
+            ...current,
+            beats: current.beats.map((b) =>
+              b.id === beatId ? { ...b, recordedAudioPath: relWav } : b,
+            ),
+          });
+          const historyMeta = pushUndoSnapshotAndWriteScene(epDir, nextDoc);
+          const wordMap = ensureWordMapForEpisode(epDir, nextDoc, true);
+          return sendJson(res, 200, {
+            ok: true,
+            scene: nextDoc,
+            baseSha256: computeSceneSha256(nextDoc),
+            historyMeta,
+            wordMap,
+          });
+        }
+
+        if (req.method === "POST" && pathname === "/__studio/api/episode/synthesize-voice") {
+          const body = await readJsonBody(req);
+          const slug = String(body.slug ?? "");
+          const beatId = typeof body.beatId === "string" ? body.beatId : undefined;
+          const voiceOverride =
+            typeof body.voiceId === "string" &&
+            ["af_heart", "bf_emma", "am_adam", "am_michael", "am_fenrir", "bm_george"].includes(
+              body.voiceId,
+            )
+              ? (body.voiceId as KokoroVoiceId)
+              : undefined;
+
+          const epDir = safeEpisodeDir(workspaceDir, slug);
+          if (!epDir || !existsSync(path.join(epDir, "scene.json"))) {
+            return sendJson(res, 403, { error: "Invalid or forbidden episode slug." });
+          }
+          const current = SceneDocumentV1Schema.parse(
+            JSON.parse(readFileSync(path.join(epDir, "scene.json"), "utf8")),
+          );
+          const { scene: voicedDoc, engineUsed } = await synthesizeEpisodeHumanVoices(epDir, current, {
+            onlyBeatIds: beatId ? new Set([beatId]) : undefined,
+            voiceOverride,
+          });
+          const historyMeta = pushUndoSnapshotAndWriteScene(epDir, voicedDoc);
+          const wordMap = ensureWordMapForEpisode(epDir, voicedDoc, true);
+          return sendJson(res, 200, {
+            ok: true,
+            engineUsed,
+            scene: voicedDoc,
+            baseSha256: computeSceneSha256(voicedDoc),
+            historyMeta,
+            wordMap,
+          });
         }
 
         return sendJson(res, 404, { error: "Unknown Studio RPC endpoint." });

@@ -42,6 +42,13 @@ if (existsSync(previewsSrc)) {
   }
 }
 
+// Copy pre-baked human showcase `.wav` voices & aligned `word-map.json` to `dist-web/showcase-audio/` for static GitHub Pages mode
+const showcaseAudioSrc = path.join(repoRoot, "packages", "assets-core", "showcase-audio");
+const showcaseAudioDst = path.join(outDir, "showcase-audio");
+if (existsSync(showcaseAudioSrc)) {
+  cpSync(showcaseAudioSrc, showcaseAudioDst, { recursive: true });
+}
+
 // Prevent GitHub Pages Jekyll from ignoring underscore/dot assets
 writeFileSync(path.join(outDir, ".nojekyll"), "", "utf8");
 

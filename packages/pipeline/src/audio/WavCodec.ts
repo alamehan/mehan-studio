@@ -53,6 +53,50 @@ export function encodeWavStereo16(audio: StereoAudioBuffer): Uint8Array {
 }
 
 /**
+ * Encodes mono `Float32Array` PCM (`[-1, 1]`) into a compact 16-bit PCM RIFF/WAVE buffer
+ * (50% smaller than stereo for single-speaker voice takes; `decodeWavToStereo` upmixes seamlessly).
+ */
+export function encodeWavMono16(samples: Float32Array, sampleRate: number): Uint8Array {
+  const frameCount = samples.length;
+  const bytesPerSample = 2;
+  const byteRate = sampleRate * bytesPerSample;
+  const dataBytes = frameCount * bytesPerSample;
+
+  const buffer = new ArrayBuffer(44 + dataBytes);
+  const u8 = new Uint8Array(buffer);
+  const view = new DataView(buffer);
+
+  const writeAscii = (offset: number, str: string) => {
+    for (let i = 0; i < str.length; i += 1) {
+      u8[offset + i] = str.charCodeAt(i);
+    }
+  };
+
+  writeAscii(0, "RIFF");
+  view.setUint32(4, 36 + dataBytes, true);
+  writeAscii(8, "WAVE");
+  writeAscii(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); // PCM
+  view.setUint16(22, 1, true); // Mono
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, byteRate, true);
+  view.setUint16(32, bytesPerSample, true);
+  view.setUint16(34, 16, true);
+  writeAscii(36, "data");
+  view.setUint32(40, dataBytes, true);
+
+  let ptr = 44;
+  for (let i = 0; i < frameCount; i += 1) {
+    const s = Math.max(-1, Math.min(1, samples[i]!));
+    view.setInt16(ptr, s < 0 ? Math.round(s * 32768) : Math.round(s * 32767), true);
+    ptr += 2;
+  }
+
+  return u8;
+}
+
+/**
  * Decodes a 16-bit PCM or 32-bit IEEE float RIFF/WAVE file (mono or stereo) into `StereoAudioBuffer`.
  */
 export function decodeWavToStereo(u8: Uint8Array): StereoAudioBuffer {

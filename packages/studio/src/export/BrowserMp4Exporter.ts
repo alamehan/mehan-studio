@@ -2,7 +2,7 @@ import { getCanvasSafeZoneSpec, StageRuntime } from "@mehan-studio/engine";
 import type { EpisodeWordMap, SceneDocumentV1 } from "@mehan-studio/schema";
 import type { StyleQualityTier } from "@mehan-studio/styles";
 import * as MB from "mediabunny";
-import { buildEpisodeStereoPcm } from "../audio/StageAudioPlayer.js";
+import { buildEpisodeStereoPcmAsync } from "../audio/StageAudioPlayer.js";
 
 export interface BrowserMp4ExportOptions {
   scene: SceneDocumentV1;
@@ -71,7 +71,7 @@ export async function exportEpisodeMp4InBrowser(
 
     const totalFrames = Math.max(1, Math.round(wordMap.totalDurationSec * fps));
     const expectedSamples = Math.round((totalFrames / fps) * 48000);
-    const pcm = buildEpisodeStereoPcm(scene, wordMap);
+    const pcm = await buildEpisodeStereoPcmAsync(scene.episodeSlug, scene, wordMap);
     const offlineCtx = new OfflineAudioContext(2, expectedSamples, 48000);
 
     const feedAudio = async () => {

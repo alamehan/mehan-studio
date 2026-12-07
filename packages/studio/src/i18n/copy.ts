@@ -80,6 +80,7 @@ export interface StudioCopy {
     sceneEntities: string;
     castHeading: string;
     outfitLabel: string;
+    voiceActorLabel: string;
     buildLabel: string;
     builds: { slim: string; regular: string; stocky: string };
     propsHeading: string;
@@ -105,6 +106,11 @@ export interface StudioCopy {
       isometric: string;
     };
     actorActionLabel: string;
+    beatVoiceReadyBadge: string;
+    recordMicBtn: string;
+    stopRecordBtn: string;
+    neuralVoiceBtn: string;
+    synthesizingVoiceLabel: string;
     actorActions: {
       idle: string;
       point_camera: string;
@@ -306,6 +312,7 @@ export const STUDIO_COPY: Record<StudioLocale, StudioCopy> = {
       sceneEntities: "Stage Cast & Props",
       castHeading: "Actors",
       outfitLabel: "Outfit",
+      voiceActorLabel: "Voice",
       buildLabel: "Build",
       builds: { slim: "Slim", regular: "Regular", stocky: "Stocky" },
       propsHeading: "Stage Props",
@@ -331,6 +338,11 @@ export const STUDIO_COPY: Record<StudioLocale, StudioCopy> = {
         isometric: "Isometric",
       },
       actorActionLabel: "Acting",
+      beatVoiceReadyBadge: "Human Voice",
+      recordMicBtn: "Record Mic",
+      stopRecordBtn: "Stop & Save",
+      neuralVoiceBtn: "Neural Voice",
+      synthesizingVoiceLabel: "Voicing...",
       actorActions: {
         idle: "Calm Stance",
         point_camera: "Point & Explain",
@@ -548,6 +560,7 @@ export const STUDIO_COPY: Record<StudioLocale, StudioCopy> = {
       sceneEntities: "Aktor & Properti Panggung",
       castHeading: "Aktor",
       outfitLabel: "Kostum",
+      voiceActorLabel: "Suara",
       buildLabel: "Postur",
       builds: { slim: "Ramping", regular: "Sedang", stocky: "Tegap" },
       propsHeading: "Properti Panggung",
@@ -573,6 +586,11 @@ export const STUDIO_COPY: Record<StudioLocale, StudioCopy> = {
         isometric: "Isometrik",
       },
       actorActionLabel: "Akting",
+      beatVoiceReadyBadge: "Suara Manusia",
+      recordMicBtn: "Rekam Suara",
+      stopRecordBtn: "Selesai",
+      neuralVoiceBtn: "Suara Neural",
+      synthesizingVoiceLabel: "Meracik...",
       actorActions: {
         idle: "Berdiri Tenang",
         point_camera: "Menunjuk Jelas",

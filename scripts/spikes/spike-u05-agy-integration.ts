@@ -8,7 +8,7 @@ export async function runSpikeU05(): Promise<SpikeReceipt> {
   const t0 = performance.now();
   const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-  const skillStats = buildSkillPack(repoRoot);
+  const skillStats = await buildSkillPack(repoRoot);
   const mcpConfigPath = path.join(skillStats.starterWorkspaceDir, "mcp_config.json");
   const episodesAgentsPath = path.join(skillStats.starterWorkspaceDir, "episodes", "AGENTS.md");
   const mcpJson = JSON.parse(readFileSync(mcpConfigPath, "utf8")) as {

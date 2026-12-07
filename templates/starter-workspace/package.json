@@ -15,6 +15,7 @@
   "optionalDependencies": {
     "esbuild": "^0.27.4",
     "jolt-physics": "^1.0.0",
+    "onnxruntime-web": "^1.21.0",
     "playwright": "^1.59.1"
   }
 }

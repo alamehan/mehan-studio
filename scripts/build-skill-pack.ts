@@ -1,13 +1,15 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   alignEpisodeBeats,
+  auditVoiceClipPcm,
   buildFlagshipShowcaseTemplates,
-  encodeWavStereo16,
+  decodeWavToStereo,
   runMathSafeZoneLinter,
   runRetentionGate,
-  synthesizeDeterministicDraftSpeech,
+  selectKokoroVoiceForBeat,
+  synthesizeKokoroNeuralNode,
 } from "../packages/pipeline/dist/index.js";
 
 interface BrandConfig {
@@ -42,28 +44,55 @@ export function buildExpectedGeminiMirror(agentsMdContent: string): string {
   return `${GENERATED_MIRROR_HEADER}${normalized}\n`;
 }
 
-function buildFlagshipStarterEpisodes(starterDir: string): void {
+async function buildFlagshipStarterEpisodes(repoRoot: string, starterDir: string): Promise<void> {
   const templates = buildFlagshipShowcaseTemplates({ includeRecordedWavPaths: true });
+  const showcaseAudioRoot = path.join(repoRoot, "packages", "assets-core", "showcase-audio");
 
   for (const tpl of templates) {
     const epDir = path.join(starterDir, "episodes", tpl.slug);
     const audioDir = path.join(epDir, "audio");
+    const canonicalEpAudioDir = path.join(showcaseAudioRoot, tpl.slug);
     mkdirSync(audioDir, { recursive: true });
+    mkdirSync(canonicalEpAudioDir, { recursive: true });
 
     writeFileSync(path.join(epDir, "script.md"), tpl.scriptMd, "utf8");
     const scene = tpl.scene;
+    const beatAudios = new Map<string, ReturnType<typeof decodeWavToStereo>>();
 
-    const beatAudios = new Map(
-      scene.beats.map((b, idx) => {
-        const stereo = synthesizeDeterministicDraftSpeech({
-          rawScript: b.rawScript,
-          voicePitchHz: idx === 0 ? 138 : 152,
-          sampleRate: 24000,
-        });
-        writeFileSync(path.join(audioDir, `${b.id}.wav`), encodeWavStereo16(stereo));
-        return [b.id, stereo] as const;
-      }),
-    );
+    for (let idx = 0; idx < scene.beats.length; idx += 1) {
+      const b = scene.beats[idx]!;
+      const canonicalWavPath = path.join(canonicalEpAudioDir, `${b.id}.wav`);
+      const epWavPath = path.join(audioDir, `${b.id}.wav`);
+      const voiceId = selectKokoroVoiceForBeat(scene, b, idx);
+
+      // Synthesize via Kokoro-82M (`Apache-2.0`) with SHA-256 disk caching so script edits regenerate automatically
+      const synth = await synthesizeKokoroNeuralNode({
+        rawScript: b.rawScript,
+        lang: scene.episodeLang,
+        voiceId,
+      });
+
+      let wavBytes = synth.wavBytes;
+      let stereo = synth.audio;
+
+      // If air-gapped offline and pre-baked human showcase `.wav` is already committed in `packages/assets-core/showcase-audio/`, prefer it over draft fallback
+      if (synth.engineUsed === "draft-fallback" && existsSync(canonicalWavPath)) {
+        wavBytes = new Uint8Array(readFileSync(canonicalWavPath));
+        stereo = decodeWavToStereo(wavBytes);
+      } else {
+        writeFileSync(canonicalWavPath, wavBytes);
+      }
+
+      const audit = auditVoiceClipPcm(stereo);
+      if (!audit.ok) {
+        throw new Error(
+          `Showcase voice audit failed for ${tpl.slug}/${b.id} (${voiceId}): ${audit.issues.join(", ")}`,
+        );
+      }
+
+      writeFileSync(epWavPath, wavBytes);
+      beatAudios.set(b.id, stereo);
+    }
 
     const aligned = alignEpisodeBeats({ scene, beatAudios });
 
@@ -136,12 +165,12 @@ function buildFederationManifest(repoRoot: string, brand: BrandConfig): void {
   );
 }
 
-export function buildSkillPack(repoRoot: string): {
+export async function buildSkillPack(repoRoot: string): Promise<{
   geminiMirrorPath: string;
   starterWorkspaceDir: string;
   alwaysOnBytes: number;
   estimatedAlwaysOnTokens: number;
-} {
+}> {
   const brand = JSON.parse(
     readFileSync(path.join(repoRoot, "brand.config.json"), "utf8"),
   ) as BrandConfig;
@@ -208,6 +237,7 @@ Thumbs.db
     optionalDependencies: {
       esbuild: "^0.27.4",
       "jolt-physics": "^1.0.0",
+      "onnxruntime-web": "^1.21.0",
       playwright: "^1.59.1",
     },
   };
@@ -300,8 +330,8 @@ ${stepsList}
     );
   }
 
-  // 4. Pre-bake all 4 interactive 60fps Flagship Showcase Episodes (1 per StylePack) with audio + word-map
-  buildFlagshipStarterEpisodes(starterDir);
+  // 4. Pre-bake all 4 interactive 60fps Flagship Showcase Episodes (1 per StylePack) with real Kokoro-82M human voices + word-map
+  await buildFlagshipStarterEpisodes(repoRoot, starterDir);
 
   const estimatedAlwaysOnTokens = Math.ceil(alwaysOnBytes / 4);
   if (estimatedAlwaysOnTokens >= 1500) {
@@ -350,7 +380,7 @@ const isDirectCli =
 
 if (isDirectCli) {
   const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-  const out = buildSkillPack(repoRoot);
+  const out = await buildSkillPack(repoRoot);
   console.log(
     `[build:skills] Synced GEMINI.md, federation.manifest.json & starter-workspace (${out.alwaysOnBytes} idle bytes, ~${out.estimatedAlwaysOnTokens} tokens)`,
   );

@@ -41,12 +41,12 @@ export interface OfflineMixResult {
 }
 
 /**
- * Peaking EQ cut (`-4.5 dB @ 2,200 Hz, Q = 1.1`) applied to music stems so spoken consonants stay crisp.
+ * Peaking EQ cut (`-4.8 dB @ 2,200 Hz, Q = 1.05`) applied to music stems so spoken consonants stay crisp.
  */
 function computeVocalCarvePeakingEq(sampleRate: number): BiquadCoeffs {
   const f0 = 2200;
-  const gainDb = -4.5;
-  const Q = 1.1;
+  const gainDb = -4.8;
+  const Q = 1.05;
   const A = Math.pow(10, gainDb / 40);
   const w0 = (2 * Math.PI * f0) / sampleRate;
   const alpha = Math.sin(w0) / (2 * Q);
@@ -83,10 +83,80 @@ function resampleChannelLinear(src: Float32Array, srcRate: number, dstRate: numb
 }
 
 /**
- * Mixes multi-character voiceovers, 3-layer stems (`bed`, `pulse`, `climax`), and stereo-panned Foley SFX:
- * 1. Carves 2.2 kHz vocal presence pocket + sidechain ducks stems under active speech.
- * 2. Applies click-free `0.25s` Silence Drop (`<= -60 dBFS`, well under `-48 dBFS` gate) before `silenceDropBeforeWordIndex`.
- * 3. Normalizes master bus to `-14.0 ± 0.5 LUFS` and `<= -1.0 dBTP` EBU R128.
+ * 6-Line Stereo Schroeder / Moorer Studio Room Reverb:
+ * - 4 parallel low-pass-damped feedback comb filters (`29.7, 37.1, 41.1, 43.7 ms`, `+0.58 ms` R spread)
+ * - 2 series Schroeder allpass diffusers (`5.0 ms`, `1.7 ms`)
+ * Applied to the music bus *before* Silence-Drop gating so music breathes in a warm acoustic room
+ * while Silence Drops still cut cleanly below `-72 dBFS`.
+ */
+function applySchroederRoomReverbInPlace(
+  left: Float32Array,
+  right: Float32Array,
+  sampleRate: number,
+  wetMix = 0.25,
+): void {
+  const len = Math.min(left.length, right.length);
+  if (len === 0 || wetMix <= 0) return;
+
+  const combMs = [29.7, 37.1, 41.1, 43.7] as const;
+  const allpassMs = [5.0, 1.7] as const;
+  const feedback = 0.74;
+  const damp = 0.38;
+  const dampInv = 1 - damp;
+
+  const processChannel = (buf: Float32Array, stereoSpreadMs: number) => {
+    const combDelays = combMs.map((ms) => Math.max(16, Math.round(((ms + stereoSpreadMs) / 1000) * sampleRate)));
+    const combLines = combDelays.map((d) => new Float32Array(d));
+    const combPtrs = [0, 0, 0, 0];
+    const combLp = [0, 0, 0, 0];
+
+    const apDelays = allpassMs.map((ms) => Math.max(8, Math.round(((ms + stereoSpreadMs * 0.35) / 1000) * sampleRate)));
+    const apLines = apDelays.map((d) => new Float32Array(d));
+    const apPtrs = [0, 0];
+    const apGain = 0.5;
+    const dryMix = 1 - wetMix * 0.35;
+
+    for (let i = 0; i < len; i += 1) {
+      const x = buf[i]!;
+      const input = x * 0.25;
+      let combSum = 0;
+
+      for (let c = 0; c < 4; c += 1) {
+        const line = combLines[c]!;
+        const ptr = combPtrs[c]!;
+        const delayed = line[ptr]!;
+        const filtered = delayed * dampInv + combLp[c]! * damp;
+        combLp[c] = filtered;
+        line[ptr] = input + filtered * feedback;
+        combPtrs[c] = ptr + 1 >= line.length ? 0 : ptr + 1;
+        combSum += delayed;
+      }
+
+      let wet = combSum;
+      for (let a = 0; a < 2; a += 1) {
+        const line = apLines[a]!;
+        const ptr = apPtrs[a]!;
+        const bufOut = line[ptr]!;
+        const nextVal = wet + bufOut * apGain;
+        line[ptr] = nextVal;
+        apPtrs[a] = ptr + 1 >= line.length ? 0 : ptr + 1;
+        wet = bufOut - wet * apGain;
+      }
+
+      buf[i] = x * dryMix + wet * wetMix;
+    }
+  };
+
+  processChannel(left, 0);
+  processChannel(right, 0.58);
+}
+
+/**
+ * Mixes multi-character human voiceovers, 3-layer acoustic stems (`bed`, `pulse`, `climax`), and modal Foley SFX:
+ * 1. Warms music stems through a 6-line stereo Schroeder room reverb + 2.2 kHz vocal presence EQ carve.
+ * 2. Applies `700ms` word-bridge sidechain hold (eliminating inter-word volume pumping) + click-free `0.25s` Silence Drop (`<= -72 dBFS`).
+ * 3. Peak-aligns transition whooshes (`-160ms` lead offset) and adds subtle room air to Foley SFX.
+ * 4. Normalizes master bus to `-14.0 ± 0.5 LUFS` and `<= -1.0 dBTP` EBU R128.
  */
 export function renderOfflineMix(options: OfflineMixOptions): OfflineMixResult {
   const sampleRate = options.sampleRate ?? 48000;
@@ -141,14 +211,15 @@ export function renderOfflineMix(options: OfflineMixOptions): OfflineMixResult {
   for (let i = 0; i < totalFrames; i += 1) {
     const sec = i / sampleRate;
     const climaxEnv = sec >= climaxStartSec ? Math.min(1, (sec - climaxStartSec) / 0.8) : 0;
-    musicL[i] = bed.left[i]! * 0.85 + pulse.left[i]! * 0.55 + climax.left[i]! * climaxEnv * 0.75;
-    musicR[i] = bed.right[i]! * 0.85 + pulse.right[i]! * 0.55 + climax.right[i]! * climaxEnv * 0.75;
+    musicL[i] = bed.left[i]! * 0.82 + pulse.left[i]! * 0.56 + climax.left[i]! * climaxEnv * 0.72;
+    musicR[i] = bed.right[i]! * 0.82 + pulse.right[i]! * 0.56 + climax.right[i]! * climaxEnv * 0.72;
   }
 
-  // Apply 2.2 kHz vocal presence EQ carve onto music bus
+  // Apply 2.2 kHz vocal presence EQ carve + 6-line Schroeder Room Reverb BEFORE Silence Drop!
   const carveCoeffs = computeVocalCarvePeakingEq(sampleRate);
   musicL = applyBiquadFilter(musicL, carveCoeffs) as Float32Array<ArrayBuffer>;
   musicR = applyBiquadFilter(musicR, carveCoeffs) as Float32Array<ArrayBuffer>;
+  applySchroederRoomReverbInPlace(musicL, musicR, sampleRate, 0.26);
 
   // 3. Collect `0.25s` Silence Drop windows (`[wordStartSec - 0.25s, wordStartSec]`)
   const silenceDropWindowsSec: Array<[number, number]> = [];
@@ -161,16 +232,23 @@ export function renderOfflineMix(options: OfflineMixOptions): OfflineMixResult {
     }
   }
 
-  // Smooth sidechain vocal ducking + click-free raised-cosine `0.25s` Silence Drop (`<= -72 dBFS` inside drop!)
-  const duckAttack = Math.exp(-1 / (sampleRate * 0.025));
-  const duckRelease = Math.exp(-1 / (sampleRate * 0.16));
+  // Smooth sidechain vocal ducking with `700ms` word-bridge hold + click-free `0.25s` Silence Drop (`<= -72 dBFS`!)
+  const duckAttack = Math.exp(-1 / (sampleRate * 0.03));
+  const duckRelease = Math.exp(-1 / (sampleRate * 0.28));
+  const bridgeHoldFrames = Math.round(sampleRate * 0.7);
+  let holdCountdown = 0;
   let duckGain = 1.0;
-  const fadeRampSec = 0.012; // 12ms smooth cosine ramp BEFORE `[wStart, wEnd]` so entire `[wStart, wEnd]` is <= -48 dBFS!
+  const fadeRampSec = 0.014;
 
   for (let i = 0; i < totalFrames; i += 1) {
     const sec = i / sampleRate;
     const vAbs = Math.max(Math.abs(voiceL[i]!), Math.abs(voiceR[i]!));
-    const targetDuck = vAbs > 0.025 ? 0.42 : 1.0; // ~ -7.5 dB duck under active voice
+    if (vAbs > 0.018) {
+      holdCountdown = bridgeHoldFrames;
+    } else if (holdCountdown > 0) {
+      holdCountdown -= 1;
+    }
+    const targetDuck = holdCountdown > 0 ? 0.36 : 1.0; // ~ -8.8 dB steady tuck across full spoken sentences
     duckGain =
       targetDuck < duckGain
         ? duckAttack * duckGain + (1 - duckAttack) * targetDuck
@@ -179,7 +257,7 @@ export function renderOfflineMix(options: OfflineMixOptions): OfflineMixResult {
     let silenceDropGain = 1.0;
     for (const [wStart, wEnd] of silenceDropWindowsSec) {
       if (sec >= wStart && sec <= wEnd) {
-        silenceDropGain = 0.0001; // -80 dBFS across the entire 0.25s pre-word window!
+        silenceDropGain = 0.0001; // -80 dBFS across the entire 0.25s pre-word window
         break;
       }
       if (sec >= wStart - fadeRampSec && sec < wStart) {
@@ -202,14 +280,17 @@ export function renderOfflineMix(options: OfflineMixOptions): OfflineMixResult {
     musicR[i] = musicR[i]! * g;
   }
 
-  // 4. Synthesize & place Foley SFX cues with per-cue gainDb and stereo pan
+  // 4. Synthesize & place modal Foley SFX cues with peak-aligned whoosh lead offset + subtle room air
   const sfxL = new Float32Array(totalFrames);
   const sfxR = new Float32Array(totalFrames);
   let sfxCounter = 0;
 
   for (const beat of options.scene.beats) {
     for (const cue of beat.sfxCues) {
-      const cueSec = resolveTimeAnchor(cue.at, options.wordMap).sec;
+      const anchorSec = resolveTimeAnchor(cue.at, options.wordMap).sec;
+      const leadOffsetSec = cue.sfxId === "whoosh-fast" ? 0.16 : 0;
+      const cueSec = Math.max(0, anchorSec - leadOffsetSec);
+
       const panKey = `${beat.id}:${sfxCounter}`;
       const pan = options.sfxStereoPans?.get(panKey) ?? ((sfxCounter % 3) - 1) * 0.25;
       sfxCounter += 1;
@@ -229,8 +310,9 @@ export function renderOfflineMix(options: OfflineMixOptions): OfflineMixResult {
       }
     }
   }
+  applySchroederRoomReverbInPlace(sfxL, sfxR, sampleRate, 0.14);
 
-  // 5. Sum Voice + Carved/Ducked Music + SFX and normalize to -14.0 LUFS / <= -1.0 dBTP
+  // 5. Sum Human Voice + Acoustic Room Music + Modal Foley and normalize to -14.0 LUFS / <= -1.0 dBTP
   const rawMasterL = new Float32Array(totalFrames);
   const rawMasterR = new Float32Array(totalFrames);
   for (let i = 0; i < totalFrames; i += 1) {

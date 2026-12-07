@@ -7,6 +7,7 @@ import type {
 } from "@mehan-studio/schema";
 import type { StyleQualityTier } from "@mehan-studio/styles";
 import { create } from "zustand";
+import { invalidateEpisodeVoiceCache } from "../audio/BeatVoiceStore.js";
 import { stageAudioPlayer } from "../audio/StageAudioPlayer.js";
 import { exportEpisodeMp4InBrowser } from "../export/BrowserMp4Exporter.js";
 import { STUDIO_COPY, type StudioLocale } from "../i18n/copy.js";
@@ -138,6 +139,8 @@ export interface StudioStoreState {
   }) => Promise<void>;
   saveChannelBrand: (brand: ChannelBrand) => Promise<void>;
   triggerCrewBuild: () => Promise<void>;
+  uploadRecordedBeatVoice: (beatId: string, wavBase64: string) => Promise<boolean>;
+  synthesizeNeuralVoice: (beatId?: string, voiceId?: string) => Promise<boolean>;
 }
 
 export const useStudioStore = create<StudioStoreState>((set, get) => ({
@@ -222,7 +225,8 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
   setPlayheadSec: (playheadSec) => set({ playheadSec: Math.max(0, playheadSec) }),
 
   setIsPlaying: (isPlaying) => {
-    const { scene, wordMap, playheadSec, audioMuted, browserSpeechVoice } = get();
+    const { activeSlug, baseSha256, scene, wordMap, playheadSec, audioMuted, browserSpeechVoice } =
+      get();
     if (isPlaying && scene && wordMap) {
       const startAt =
         playheadSec >= wordMap.totalDurationSec - 0.12 ? 0 : Math.max(0, playheadSec);
@@ -230,6 +234,8 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
         set({ playheadSec: startAt });
       }
       stageAudioPlayer.start({
+        slug: activeSlug,
+        baseSha256,
         scene,
         wordMap,
         offsetSec: startAt,
@@ -246,9 +252,12 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
     if (audioMuted) {
       stageAudioPlayer.stop();
     } else {
-      const { isPlaying, scene, wordMap, playheadSec, browserSpeechVoice } = get();
+      const { activeSlug, baseSha256, isPlaying, scene, wordMap, playheadSec, browserSpeechVoice } =
+        get();
       if (isPlaying && scene && wordMap) {
         stageAudioPlayer.start({
+          slug: activeSlug,
+          baseSha256,
           scene,
           wordMap,
           offsetSec: playheadSec,
@@ -404,6 +413,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
         unlock: Boolean(options?.unlock),
         operations,
       });
+      invalidateEpisodeVoiceCache(activeSlug);
       set({
         scene: out.scene,
         baseSha256: out.baseSha256,
@@ -434,6 +444,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
         baseSha256,
         scene: nextScene,
       });
+      invalidateEpisodeVoiceCache(activeSlug);
       set({
         scene: out.scene,
         baseSha256: out.baseSha256,
@@ -566,6 +577,67 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
         crewActiveStep: 0,
         toastMessage: err instanceof Error ? err.message : String(err),
       });
+    }
+  },
+
+  uploadRecordedBeatVoice: async (beatId, wavBase64) => {
+    const { activeSlug, locale } = get();
+    if (!activeSlug) return false;
+    stageAudioPlayer.stop();
+    try {
+      const out = await studioPostJson<PatchOrUndoResponse>("/__studio/api/episode/record-voice", {
+        slug: activeSlug,
+        beatId,
+        wavBase64,
+      });
+      invalidateEpisodeVoiceCache(activeSlug);
+      set({
+        scene: out.scene,
+        baseSha256: out.baseSha256,
+        historyMeta: out.historyMeta,
+        wordMap: out.wordMap,
+        isPlaying: false,
+        toastMessage:
+          locale === "id"
+            ? `Rekaman suara ${beatId} tersimpan & diselaraskan ke teks.`
+            : `Saved mic voice take for ${beatId} & realigned captions.`,
+      });
+      return true;
+    } catch (err) {
+      set({ toastMessage: err instanceof Error ? err.message : String(err) });
+      return false;
+    }
+  },
+
+  synthesizeNeuralVoice: async (beatId, voiceId) => {
+    const { activeSlug, locale } = get();
+    if (!activeSlug) return false;
+    stageAudioPlayer.stop();
+    try {
+      const out = await studioPostJson<PatchOrUndoResponse & { engineUsed?: string }>(
+        "/__studio/api/episode/synthesize-voice",
+        {
+          slug: activeSlug,
+          beatId,
+          voiceId,
+        },
+      );
+      invalidateEpisodeVoiceCache(activeSlug);
+      set({
+        scene: out.scene,
+        baseSha256: out.baseSha256,
+        historyMeta: out.historyMeta,
+        wordMap: out.wordMap,
+        isPlaying: false,
+        toastMessage:
+          locale === "id"
+            ? `Suara manusia neural siap untuk ${beatId ?? "seluruh adegan"}.`
+            : `Synthesized human neural voice for ${beatId ?? "all beats"}.`,
+      });
+      return true;
+    } catch (err) {
+      set({ toastMessage: err instanceof Error ? err.message : String(err) });
+      return false;
     }
   },
 }));

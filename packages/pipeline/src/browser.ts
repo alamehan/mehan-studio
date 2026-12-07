@@ -22,7 +22,14 @@ export {
   synthesizeStemLayer,
 } from "./audio/RageAudioSynth.js";
 export {
+  auditVoiceClipPcm,
+  trimAndCushionSpeechMono,
+  type VoiceAudioAuditReport,
+  type VoiceAudioIssueCode,
+} from "./audio/VoiceAudioAudit.js";
+export {
   decodeWavToStereo,
+  encodeWavMono16,
   encodeWavStereo16,
   type StereoAudioBuffer,
 } from "./audio/WavCodec.js";
@@ -43,3 +50,14 @@ export {
   type ShowcaseEpisodeTemplate,
 } from "./showcase/flagshipEpisodes.js";
 export { synthesizeDeterministicDraftSpeech } from "./tts/DraftSpeechSynth.js";
+export { synthesizeKokoroNeuralInBrowser } from "./tts/KokoroBrowserTts.js";
+export {
+  expandRawScriptToSpokenText,
+  KOKORO_VOCAB,
+  KOKORO_VOICES,
+  type KokoroPhonemizedChunk,
+  type KokoroVoiceId,
+  phonemesToKokoroTokenIds,
+  phonemizeScriptForKokoro,
+  selectKokoroVoiceForBeat,
+} from "./tts/KokoroG2p.js";

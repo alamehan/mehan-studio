@@ -2,9 +2,14 @@ import {
   alignEpisodeBeats,
   buildFlagshipShowcaseTemplates,
   buildInstantSceneFromPrompt,
+  decodeWavToStereo,
+  type KokoroVoiceId,
   runMathSafeZoneLinter,
   runRetentionGate,
+  selectKokoroVoiceForBeat,
+  type StereoAudioBuffer,
   synthesizeDeterministicDraftSpeech,
+  synthesizeKokoroNeuralInBrowser,
 } from "@mehan-studio/pipeline/browser";
 import {
   type ChannelBrand,
@@ -18,6 +23,7 @@ import {
   type ScenePatchOperation,
 } from "@mehan-studio/schema";
 import { BUILTIN_STYLE_PACKS } from "@mehan-studio/styles";
+import { fetchAndDecodeBeatWav, setCustomBeatAudio } from "../audio/BeatVoiceStore.js";
 
 interface StoredEpisodeRecord {
   slug: string;
@@ -31,25 +37,32 @@ interface StaticWorkspaceDb {
   episodes: Record<string, StoredEpisodeRecord>;
 }
 
-const STORAGE_KEY = "mehan-studio-static-ws-v1";
+const STORAGE_KEY = "mehan-studio-static-ws-v2";
 
-function alignSceneInBrowser(scene: SceneDocumentV1): EpisodeWordMap {
-  const beatAudios = new Map(
-    scene.beats.map((b, idx) => [
+async function alignSceneInBrowserAsync(
+  slug: string,
+  scene: SceneDocumentV1,
+): Promise<EpisodeWordMap> {
+  const beatAudios = new Map<string, StereoAudioBuffer>();
+  for (let idx = 0; idx < scene.beats.length; idx += 1) {
+    const b = scene.beats[idx]!;
+    const realWav = await fetchAndDecodeBeatWav(slug, b);
+    beatAudios.set(
       b.id,
-      synthesizeDeterministicDraftSpeech({
-        rawScript: b.rawScript,
-        voicePitchHz: idx === 0 ? 138 : 152,
-        sampleRate: 24000,
-      }),
-    ]),
-  );
+      realWav ??
+        synthesizeDeterministicDraftSpeech({
+          rawScript: b.rawScript,
+          voicePitchHz: idx === 0 ? 138 : 152,
+          sampleRate: 24000,
+        }),
+    );
+  }
   return alignEpisodeBeats({ scene, beatAudios }).wordMap;
 }
 
 function createInitialStaticDb(): StaticWorkspaceDb {
   const episodes: Record<string, StoredEpisodeRecord> = {};
-  for (const tpl of buildFlagshipShowcaseTemplates({ includeRecordedWavPaths: false })) {
+  for (const tpl of buildFlagshipShowcaseTemplates({ includeRecordedWavPaths: true })) {
     episodes[tpl.slug] = {
       slug: tpl.slug,
       history: [tpl.scene],
@@ -127,6 +140,15 @@ function resolvePreviewUrl(styleId: string): string {
   return `./previews/${styleId}.webp`;
 }
 
+function base64ToUint8(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) {
+    out[i] = bin.charCodeAt(i);
+  }
+  return out;
+}
+
 export async function handleStaticStudioGet<T>(pathUrl: string): Promise<T> {
   const db = loadDb();
   const parsed = new URL(pathUrl, "https://static.mehan.local");
@@ -140,7 +162,7 @@ export async function handleStaticStudioGet<T>(pathUrl: string): Promise<T> {
     const requestedSlug = parsed.searchParams.get("slug") || slugs[0] || "";
     const rec = db.episodes[requestedSlug];
     const scene = rec ? SceneDocumentV1Schema.parse(rec.history[rec.cursor - 1]) : null;
-    const wordMap = scene ? alignSceneInBrowser(scene) : null;
+    const wordMap = scene ? await alignSceneInBrowserAsync(requestedSlug, scene) : null;
     let lintSummary = { ok: true, errorCount: 0, warnCount: 0 };
     if (scene && wordMap) {
       const sp = runMathSafeZoneLinter(scene, wordMap);
@@ -201,7 +223,7 @@ export async function handleStaticStudioPost<T>(
         scene: patched.document,
         baseSha256: patched.nextSha256,
         historyMeta: { cursor: rec.cursor, count: rec.history.length },
-        wordMap: alignSceneInBrowser(patched.document),
+        wordMap: await alignSceneInBrowserAsync(slug, patched.document),
       } as unknown as T;
     } catch (err) {
       throw new HttpErrorCtor(409, { error: err instanceof Error ? err.message : String(err) });
@@ -237,7 +259,7 @@ export async function handleStaticStudioPost<T>(
       scene: nextDoc,
       baseSha256: computeSceneSha256(nextDoc),
       historyMeta: { cursor: rec.cursor, count: rec.history.length },
-      wordMap: alignSceneInBrowser(nextDoc),
+      wordMap: await alignSceneInBrowserAsync(slug, nextDoc),
     } as unknown as T;
   }
 
@@ -258,7 +280,7 @@ export async function handleStaticStudioPost<T>(
       scene: doc,
       baseSha256: computeSceneSha256(doc),
       historyMeta: { cursor: rec.cursor, count: rec.history.length },
-      wordMap: alignSceneInBrowser(doc),
+      wordMap: await alignSceneInBrowserAsync(slug, doc),
     } as unknown as T;
   }
 
@@ -286,7 +308,7 @@ export async function handleStaticStudioPost<T>(
       scene: newScene,
       baseSha256: computeSceneSha256(newScene),
       historyMeta: { cursor: 1, count: 1 },
-      wordMap: alignSceneInBrowser(newScene),
+      wordMap: await alignSceneInBrowserAsync(slug, newScene),
     } as unknown as T;
   }
 
@@ -323,7 +345,75 @@ export async function handleStaticStudioPost<T>(
       scene: nextDoc,
       baseSha256: computeSceneSha256(nextDoc),
       historyMeta: { cursor: rec.cursor, count: rec.history.length },
-      wordMap: alignSceneInBrowser(nextDoc),
+      wordMap: await alignSceneInBrowserAsync(slug, nextDoc),
+    } as unknown as T;
+  }
+
+  if (pathUrl === "/__studio/api/episode/record-voice") {
+    const slug = String(body.slug ?? "");
+    const beatId = String(body.beatId ?? "");
+    const wavBase64 = String(body.wavBase64 ?? "");
+    const rec = db.episodes[slug];
+    if (!rec) throw new HttpErrorCtor(404, { error: "Episode not found." });
+    const decoded = decodeWavToStereo(base64ToUint8(wavBase64));
+    setCustomBeatAudio(slug, beatId, decoded);
+
+    const current = SceneDocumentV1Schema.parse(rec.history[rec.cursor - 1]);
+    const nextDoc = SceneDocumentV1Schema.parse({
+      ...current,
+      beats: current.beats.map((b) =>
+        b.id === beatId ? { ...b, recordedAudioPath: `audio/${beatId}.wav` } : b,
+      ),
+    });
+    pushHistory(rec, nextDoc);
+    saveDb(db);
+    return {
+      ok: true,
+      scene: nextDoc,
+      baseSha256: computeSceneSha256(nextDoc),
+      historyMeta: { cursor: rec.cursor, count: rec.history.length },
+      wordMap: await alignSceneInBrowserAsync(slug, nextDoc),
+    } as unknown as T;
+  }
+
+  if (pathUrl === "/__studio/api/episode/synthesize-voice") {
+    const slug = String(body.slug ?? "");
+    const beatId = typeof body.beatId === "string" ? body.beatId : undefined;
+    const voiceOverride = typeof body.voiceId === "string" ? (body.voiceId as KokoroVoiceId) : undefined;
+    const rec = db.episodes[slug];
+    if (!rec) throw new HttpErrorCtor(404, { error: "Episode not found." });
+
+    const current = SceneDocumentV1Schema.parse(rec.history[rec.cursor - 1]);
+    const nextBeats = [...current.beats];
+    let engineUsed: "kokoro-82m-onnx" | "draft-fallback" = "kokoro-82m-onnx";
+
+    for (let i = 0; i < nextBeats.length; i += 1) {
+      const b = nextBeats[i]!;
+      if (beatId && b.id !== beatId) continue;
+      const chosenVoice = voiceOverride ?? selectKokoroVoiceForBeat(current, b, i);
+      try {
+        const synth = await synthesizeKokoroNeuralInBrowser({
+          rawScript: b.rawScript,
+          lang: current.episodeLang,
+          voiceId: chosenVoice,
+        });
+        setCustomBeatAudio(slug, b.id, synth.audio);
+      } catch {
+        engineUsed = "draft-fallback";
+      }
+      nextBeats[i] = { ...b, recordedAudioPath: `audio/${b.id}.wav` };
+    }
+
+    const nextDoc = SceneDocumentV1Schema.parse({ ...current, beats: nextBeats });
+    pushHistory(rec, nextDoc);
+    saveDb(db);
+    return {
+      ok: true,
+      engineUsed,
+      scene: nextDoc,
+      baseSha256: computeSceneSha256(nextDoc),
+      historyMeta: { cursor: rec.cursor, count: rec.history.length },
+      wordMap: await alignSceneInBrowserAsync(slug, nextDoc),
     } as unknown as T;
   }
 

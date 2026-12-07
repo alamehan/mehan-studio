@@ -1,3 +1,3 @@
-# word-digest (style-3-archimedes-diorama | 10.23s)
-[b01 | actor:host | 0.00s..4.51s] 0:In@0.09 1:250 BC@0.33 2:one@1.71 3:overflowing@2.04 4:bath@2.49 5:exposed@2.75 6:a@3.13 7:royal@3.38 8:gold@3.77 9:fraud.@4.02
-[b02 | narrator | 4.69s..9.98s] 0:Pure@4.78 1:gold@5.10 2:packs@5.34 3:19.3 g/cm3@5.59 4:so@7.97 5:fake@8.22 6:silver@8.53 7:spilled@8.85 8:more@9.17 9:water.@9.49
+# word-digest (style-3-archimedes-diorama | 12.32s)
+[b01 | actor:host | 0.00s..5.69s] 0:In@0.03 1:250 BC@0.19 2:one@2.19 3:overflowing@2.56 4:bath@3.63 5:exposed@3.74 6:a@3.90 7:royal@4.22 8:gold@4.66 9:fraud.@5.15
+[b02 | narrator | 5.89s..12.07s] 0:Pure@5.93 1:gold@6.25 2:packs@6.50 3:19.3 g/cm3@6.80 4:so@9.79 5:fake@9.91 6:silver@10.16 7:spilled@10.34 8:more@11.03 9:water.@11.34

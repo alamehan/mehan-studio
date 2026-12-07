@@ -256,6 +256,12 @@ export function packReleaseBundle(options: PackReleaseOptions): PackReleaseResul
           data: readFileSync(catPath),
         });
       }
+      collectFilesRecursively(
+        path.join(pkgDir, "showcase-audio"),
+        "packages/assets-core/showcase-audio",
+        entries,
+        runtimeDistFilter,
+      );
     }
   }
 
@@ -272,7 +278,14 @@ export function packReleaseBundle(options: PackReleaseOptions): PackReleaseResul
     target: "node22",
     sourcemap: false,
     minifySyntax: true,
-    external: ["playwright", "esbuild", "jolt-physics", "jolt-physics/*"],
+    external: [
+      "playwright",
+      "esbuild",
+      "jolt-physics",
+      "jolt-physics/*",
+      "onnxruntime-web",
+      "onnxruntime-web/*",
+    ],
     write: false,
   });
   const rawBinText = bundledBin.outputFiles[0]!.text.replace(/^#!.*\r?\n/, "");

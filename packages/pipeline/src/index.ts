@@ -22,7 +22,14 @@ export {
   synthesizeStemLayer,
 } from "./audio/RageAudioSynth.js";
 export {
+  auditVoiceClipPcm,
+  trimAndCushionSpeechMono,
+  type VoiceAudioAuditReport,
+  type VoiceAudioIssueCode,
+} from "./audio/VoiceAudioAudit.js";
+export {
   decodeWavToStereo,
+  encodeWavMono16,
   encodeWavStereo16,
   type StereoAudioBuffer,
 } from "./audio/WavCodec.js";
@@ -46,6 +53,25 @@ export {
 } from "./lint/RetentionGate.js";
 export { bakeJoltPhysicsSpec } from "./physics/JoltBaker.js";
 export {
+  buildFlagshipShowcaseTemplates,
+  buildInstantSceneFromPrompt,
+  type ShowcaseEpisodeTemplate,
+} from "./showcase/flagshipEpisodes.js";
+export {
+  expandRawScriptToSpokenText,
+  KOKORO_VOCAB,
+  KOKORO_VOICES,
+  type KokoroPhonemizedChunk,
+  type KokoroVoiceId,
+  phonemesToKokoroTokenIds,
+  phonemizeScriptForKokoro,
+  selectKokoroVoiceForBeat,
+} from "./tts/KokoroG2p.js";
+export {
+  type SynthesizeKokoroNodeOptions,
+  synthesizeKokoroNeuralNode,
+} from "./tts/KokoroNodeTts.js";
+export {
   COMMERCIAL_SAFE_VOICES,
   type LocalVoiceProfile,
   resolveCommercialVoiceProfile,
@@ -54,11 +80,6 @@ export {
   synthesizeDeterministicDraftSpeech,
   synthesizeOsDraftTts,
 } from "./tts/OsDraftTts.js";
-export {
-  buildFlagshipShowcaseTemplates,
-  buildInstantSceneFromPrompt,
-  type ShowcaseEpisodeTemplate,
-} from "./showcase/flagshipEpisodes.js";
 export {
   assertVoiceboxModelCommercialSafe,
   COMMERCIAL_VOICEBOX_MODELS,

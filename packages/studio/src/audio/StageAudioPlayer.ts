@@ -1,48 +1,35 @@
-import {
-  type BeatVoiceClip,
-  renderOfflineMix,
-  synthesizeDeterministicDraftSpeech,
-} from "@mehan-studio/pipeline/browser";
+import { renderOfflineMix } from "@mehan-studio/pipeline/browser";
 import {
   computeSceneSha256,
   type EpisodeWordMap,
-  parseDualTokenScript,
   type SceneDocumentV1,
 } from "@mehan-studio/schema";
+import { getVoiceCacheRevision, resolveEpisodeVoiceClipsAsync } from "./BeatVoiceStore.js";
 
-const cachedMixByHash = new Map<string, { left: Float32Array; right: Float32Array; sampleRate: number }>();
+const cachedMixByHash = new Map<
+  string,
+  { left: Float32Array; right: Float32Array; sampleRate: number }
+>();
 
 /**
- * Synthesizes & caches the full `-14.0 LUFS` stereo soundtrack (3-layer music score + Silence Drop +
- * Foley SFX cues + formant guide voice) directly in the browser for instant `Play` & `.mp4` export.
+ * Asynchronously resolves real human `.wav` beat voices (Kokoro-82M neural TTS or creator mic recordings),
+ * mixes them with the 3-layer Schroeder-reverb acoustic score + modal Foley SFX at `-14.0 LUFS`,
+ * and caches the stereo PCM master for instant `Play` & in-browser `Export MP4`.
  */
-export function buildEpisodeStereoPcm(
+export async function buildEpisodeStereoPcmAsync(
+  slug: string,
   scene: SceneDocumentV1,
   wordMap: EpisodeWordMap,
-): { left: Float32Array; right: Float32Array; sampleRate: number } {
-  const key = `${computeSceneSha256(scene)}:${wordMap.totalDurationSec.toFixed(3)}`;
+  baseSha256 = "",
+): Promise<{ left: Float32Array; right: Float32Array; sampleRate: number }> {
+  const rev = getVoiceCacheRevision();
+  const sha = baseSha256 || computeSceneSha256(scene);
+  const key = `${slug}:${sha}:${wordMap.totalDurationSec.toFixed(3)}:r${rev}`;
   const hit = cachedMixByHash.get(key);
   if (hit) return hit;
 
   const sampleRate = 48000;
-  const voiceClips: BeatVoiceClip[] = [];
-
-  for (let i = 0; i < scene.beats.length; i += 1) {
-    const beat = scene.beats[i]!;
-    const mapped = wordMap.beats.find((b) => b.beatId === beat.id);
-    if (!mapped) continue;
-    const isNarrator = beat.speaker === "narrator";
-    const clipAudio = synthesizeDeterministicDraftSpeech({
-      rawScript: beat.rawScript,
-      voicePitchHz: isNarrator ? 156 : 136 + (i % 2) * 8,
-      sampleRate,
-    });
-    voiceClips.push({
-      beatId: beat.id,
-      startSec: mapped.startSec,
-      audio: clipAudio,
-    });
-  }
+  const voiceClips = await resolveEpisodeVoiceClipsAsync(slug, scene, wordMap, `${sha.slice(0, 8)}-${rev}`);
 
   const mix = renderOfflineMix({
     scene,
@@ -70,6 +57,7 @@ class LiveStageAudioController {
   private ctx: AudioContext | null = null;
   private activeSource: AudioBufferSourceNode | null = null;
   private gainNode: GainNode | null = null;
+  private playGen = 0;
 
   private ensureContext(): AudioContext | null {
     if (typeof window === "undefined") return null;
@@ -80,7 +68,7 @@ class LiveStageAudioController {
     if (!this.ctx) {
       this.ctx = new AudioCtx({ sampleRate: 48000 });
       this.gainNode = this.ctx.createGain();
-      this.gainNode.gain.value = 0.88;
+      this.gainNode.gain.value = 0.9;
       this.gainNode.connect(this.ctx.destination);
     }
     if (this.ctx.state === "suspended") {
@@ -90,6 +78,8 @@ class LiveStageAudioController {
   }
 
   start(options: {
+    slug?: string;
+    baseSha256?: string;
     scene: SceneDocumentV1;
     wordMap: EpisodeWordMap;
     offsetSec: number;
@@ -102,48 +92,36 @@ class LiveStageAudioController {
     const ctx = this.ensureContext();
     if (!ctx || !this.gainNode) return;
 
-    const pcm = buildEpisodeStereoPcm(options.scene, options.wordMap);
-    const audioBuf = ctx.createBuffer(2, pcm.left.length, pcm.sampleRate);
-    audioBuf.getChannelData(0).set(pcm.left);
-    audioBuf.getChannelData(1).set(pcm.right);
+    const myGen = ++this.playGen;
+    const slug = options.slug || options.scene.episodeSlug;
+    const startedAtWallMs = performance.now();
 
-    const src = ctx.createBufferSource();
-    src.buffer = audioBuf;
-    src.connect(this.gainNode);
+    void buildEpisodeStereoPcmAsync(slug, options.scene, options.wordMap, options.baseSha256)
+      .then((pcm) => {
+        if (myGen !== this.playGen || !this.gainNode || !this.ctx) return;
+        const elapsedWhileLoadingSec = Math.max(0, (performance.now() - startedAtWallMs) / 1000);
+        const audioBuf = this.ctx.createBuffer(2, pcm.left.length, pcm.sampleRate);
+        audioBuf.getChannelData(0).set(pcm.left);
+        audioBuf.getChannelData(1).set(pcm.right);
 
-    const safeOffset = Math.max(0, Math.min(options.offsetSec, audioBuf.duration - 0.02));
-    src.start(0, safeOffset);
-    this.activeSource = src;
+        const src = this.ctx.createBufferSource();
+        src.buffer = audioBuf;
+        src.connect(this.gainNode);
 
-    // Optional natural OS browser voiceover via Web Speech API alongside musical score
-    if (
-      options.useBrowserSpeechVoice &&
-      typeof window !== "undefined" &&
-      "speechSynthesis" in window
-    ) {
-      try {
-        window.speechSynthesis.cancel();
-        const remainingBeats = options.wordMap.beats.filter((b) => b.endSec > safeOffset + 0.15);
-        for (const b of remainingBeats) {
-          const beatDoc = options.scene.beats.find((sb) => sb.id === b.beatId);
-          if (!beatDoc) continue;
-          const spoken = parseDualTokenScript(beatDoc.rawScript)
-            .map((seg) => seg.spoken)
-            .join(" ")
-            .trim();
-          if (!spoken) continue;
-          const utter = new SpeechSynthesisUtterance(spoken);
-          utter.lang = options.scene.episodeLang === "id" ? "id-ID" : "en-US";
-          utter.rate = 1.04;
-          window.speechSynthesis.speak(utter);
-        }
-      } catch {
-        // Ignore Web Speech API unavailability in headless environments
-      }
-    }
+        const safeOffset = Math.max(
+          0,
+          Math.min(options.offsetSec + elapsedWhileLoadingSec, audioBuf.duration - 0.02),
+        );
+        src.start(0, safeOffset);
+        this.activeSource = src;
+      })
+      .catch(() => {
+        // Non-fatal in headless test browsers without WebAudio sink
+      });
   }
 
   stop(): void {
+    this.playGen += 1;
     if (this.activeSource) {
       try {
         this.activeSource.stop();
@@ -152,13 +130,6 @@ class LiveStageAudioController {
         // Already stopped
       }
       this.activeSource = null;
-    }
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {
-        // Ignore
-      }
     }
   }
 }

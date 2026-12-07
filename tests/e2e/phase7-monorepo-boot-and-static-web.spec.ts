@@ -23,6 +23,8 @@ function mimeForExt(ext: string): string {
       return "image/webp";
     case ".svg":
       return "image/svg+xml";
+    case ".wav":
+      return "audio/wav";
     default:
       return "application/octet-stream";
   }
@@ -56,6 +58,23 @@ test("Overhaul Gate: Monorepo-root zero-blank boot (4 Showcase Films) + Pure Sta
       path: path.join(qaShotsDir, "01-root-studio-cinema3d-light.png"),
       fullPage: false,
     });
+
+    // Verify `/__studio/api/episode-audio` serves real pre-baked human Kokoro-82M `.wav` audio
+    const audioRes = await fetch(
+      `${running.url}/__studio/api/episode-audio?slug=starter-nobel-jar&file=audio/b01.wav`,
+    );
+    expect(audioRes.status).toBe(200);
+    expect(audioRes.headers.get("content-type")).toContain("audio/wav");
+    const audioBytes = await audioRes.arrayBuffer();
+    expect(audioBytes.byteLength).toBeGreaterThan(40_000);
+
+    // Export full Wave 2 voiced `starter-nobel-jar` MP4 so the Owner can play and compare directly!
+    const nobelDownloadPromise = page.waitForEvent("download", { timeout: 120_000 });
+    await page.getByTestId("export-mp4-btn").click();
+    const nobelDownload = await nobelDownloadPromise;
+    const nobelMp4Path = path.join(qaShotsDir, "starter-nobel-jar-wave2-human-voice.mp4");
+    await nobelDownload.saveAs(nobelMp4Path);
+    expect(statSync(nobelMp4Path).size).toBeGreaterThan(50_000);
 
     // Click through the other 3 Flagship Showcase Films & capture visual proof of each upgraded world/style
     await page.getByTestId("quick-episode-style-2-galileo-storybook").click();
@@ -96,6 +115,9 @@ test("Overhaul Gate: Monorepo-root zero-blank boot (4 Showcase Films) + Pure Sta
   expect(existsSync(path.join(distWebDir, "index.html"))).toBe(true);
   expect(existsSync(path.join(distWebDir, ".nojekyll"))).toBe(true);
   expect(existsSync(path.join(distWebDir, "previews", "cinema-3d.webp"))).toBe(true);
+  expect(
+    existsSync(path.join(distWebDir, "showcase-audio", "starter-nobel-jar", "b01.wav")),
+  ).toBe(true);
 
   const staticServer = http.createServer((req, res) => {
     const parsed = new URL(req.url ?? "/", "http://127.0.0.1");

@@ -1,181 +1,181 @@
 {
   "schemaVersion": 1,
   "episodeSlug": "style-3-archimedes-diorama",
-  "totalDurationSec": 10.232,
+  "totalDurationSec": 12.3208,
   "beats": [
     {
       "beatId": "b01",
       "speaker": "actor:host",
       "startSec": 0,
-      "endSec": 4.51,
+      "endSec": 5.6881,
       "words": [
         {
           "index": 0,
           "display": "In",
           "spoken": "In",
           "spokenWordCount": 1,
-          "startSec": 0.09,
-          "endSec": 0.26
+          "startSec": 0.03,
+          "endSec": 0.1857
         },
         {
           "index": 1,
           "display": "250 BC",
           "spoken": "two hundred fifty B C",
           "spokenWordCount": 5,
-          "startSec": 0.33,
-          "endSec": 1.64
+          "startSec": 0.1937,
+          "endSec": 1.63
         },
         {
           "index": 2,
           "display": "one",
           "spoken": "one",
           "spokenWordCount": 1,
-          "startSec": 1.71,
-          "endSec": 1.95
+          "startSec": 2.19,
+          "endSec": 2.47
         },
         {
           "index": 3,
           "display": "overflowing",
           "spoken": "overflowing",
           "spokenWordCount": 1,
-          "startSec": 2.04,
-          "endSec": 2.4
+          "startSec": 2.56,
+          "endSec": 3.53
         },
         {
           "index": 4,
           "display": "bath",
           "spoken": "bath",
           "spokenWordCount": 1,
-          "startSec": 2.49,
-          "endSec": 2.67
+          "startSec": 3.63,
+          "endSec": 3.68
         },
         {
           "index": 5,
           "display": "exposed",
           "spoken": "exposed",
           "spokenWordCount": 1,
-          "startSec": 2.75,
-          "endSec": 3.04
+          "startSec": 3.74,
+          "endSec": 3.82
         },
         {
           "index": 6,
           "display": "a",
           "spoken": "a",
           "spokenWordCount": 1,
-          "startSec": 3.13,
-          "endSec": 3.31
+          "startSec": 3.9,
+          "endSec": 4.216
         },
         {
           "index": 7,
           "display": "royal",
           "spoken": "royal",
           "spokenWordCount": 1,
-          "startSec": 3.38,
-          "endSec": 3.68
+          "startSec": 4.224,
+          "endSec": 4.6522
         },
         {
           "index": 8,
           "display": "gold",
           "spoken": "gold",
           "spokenWordCount": 1,
-          "startSec": 3.77,
-          "endSec": 3.95
+          "startSec": 4.6602,
+          "endSec": 5.09
         },
         {
           "index": 9,
           "display": "fraud.",
           "spoken": "fraud",
           "spokenWordCount": 1,
-          "startSec": 4.02,
-          "endSec": 4.25
+          "startSec": 5.15,
+          "endSec": 5.46
         }
       ]
     },
     {
       "beatId": "b02",
       "speaker": "narrator",
-      "startSec": 4.69,
-      "endSec": 9.982,
+      "startSec": 5.8881,
+      "endSec": 12.0708,
       "words": [
         {
           "index": 0,
           "display": "Pure",
           "spoken": "Pure",
           "spokenWordCount": 1,
-          "startSec": 4.78,
-          "endSec": 5.02
+          "startSec": 5.9281,
+          "endSec": 6.2437
         },
         {
           "index": 1,
           "display": "gold",
           "spoken": "gold",
           "spokenWordCount": 1,
-          "startSec": 5.1,
-          "endSec": 5.27
+          "startSec": 6.2517,
+          "endSec": 6.4081
         },
         {
           "index": 2,
           "display": "packs",
           "spoken": "packs",
           "spokenWordCount": 1,
-          "startSec": 5.34,
-          "endSec": 5.52
+          "startSec": 6.4981,
+          "endSec": 6.7926
         },
         {
           "index": 3,
           "display": "19.3 g/cm3",
           "spoken": "nineteen point three grams per cubic centimeter",
           "spokenWordCount": 7,
-          "startSec": 5.59,
-          "endSec": 7.87
+          "startSec": 6.8006,
+          "endSec": 9.3981
         },
         {
           "index": 4,
           "display": "so",
           "spoken": "so",
           "spokenWordCount": 1,
-          "startSec": 7.97,
-          "endSec": 8.14
+          "startSec": 9.7881,
+          "endSec": 9.9019
         },
         {
           "index": 5,
           "display": "fake",
           "spoken": "fake",
           "spokenWordCount": 1,
-          "startSec": 8.22,
-          "endSec": 8.45
+          "startSec": 9.9099,
+          "endSec": 10.0881
         },
         {
           "index": 6,
           "display": "silver",
           "spoken": "silver",
           "spokenWordCount": 1,
-          "startSec": 8.53,
-          "endSec": 8.77
+          "startSec": 10.1581,
+          "endSec": 10.2781
         },
         {
           "index": 7,
           "display": "spilled",
           "spoken": "spilled",
           "spokenWordCount": 1,
-          "startSec": 8.85,
-          "endSec": 9.09
+          "startSec": 10.3381,
+          "endSec": 10.9481
         },
         {
           "index": 8,
           "display": "more",
           "spoken": "more",
           "spokenWordCount": 1,
-          "startSec": 9.17,
-          "endSec": 9.41
+          "startSec": 11.0281,
+          "endSec": 11.3327
         },
         {
           "index": 9,
           "display": "water.",
           "spoken": "water",
           "spokenWordCount": 1,
-          "startSec": 9.49,
-          "endSec": 9.73
+          "startSec": 11.3407,
+          "endSec": 11.7981
         }
       ]
     }

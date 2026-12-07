@@ -19,10 +19,12 @@ import {
   Download,
   Film,
   Info,
+  Moon,
   Palette,
   Plus,
   SlidersHorizontal,
   Sparkles,
+  Sun,
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { ByoaiDrawer } from "./handoff/ByoaiDrawer.js";
@@ -179,8 +181,8 @@ export function App() {
             onChange={setTheme}
             testIdPrefix="theme"
             options={[
-              { value: "light", label: t.topbar.light },
-              { value: "dark", label: t.topbar.dark },
+              { value: "light", label: <Sun size={14} />, ariaLabel: t.topbar.light },
+              { value: "dark", label: <Moon size={14} />, ariaLabel: t.topbar.dark },
             ]}
           />
 

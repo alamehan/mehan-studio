@@ -15,7 +15,9 @@ import {
   measureEbuR128,
   renderOfflineMix,
   runAstGate,
+  selectKokoroVoiceForBeat,
   synthesizeDeterministicDraftSpeech,
+  synthesizeKokoroNeuralNode,
 } from "@mehan-studio/pipeline";
 import type { EpisodeWordMap, SceneDocumentV1 } from "@mehan-studio/schema";
 import { BUILTIN_STYLE_PACKS, type StyleQualityTier } from "@mehan-studio/styles";
@@ -103,6 +105,11 @@ export function ensureEpisodeAudioAndAlignment(
         );
       }
       beatAudios.set(beat.id, decodeWavToStereo(readFileSync(customPath)));
+      continue;
+    }
+    const implicitWavPath = path.join(audioDir, `${beat.id}.wav`);
+    if (existsSync(implicitWavPath)) {
+      beatAudios.set(beat.id, decodeWavToStereo(readFileSync(implicitWavPath)));
       continue;
     }
     const pitch = beat.speaker === "narrator" ? 132 : 154;
@@ -319,6 +326,43 @@ export interface RenderEpisodeResult {
   probe: Mp4ProbeResult;
 }
 
+async function ensureNeuralVoicesOnDiskForRender(
+  episodeDir: string,
+  scene: SceneDocumentV1,
+): Promise<void> {
+  const audioDir = path.join(episodeDir, "audio");
+  const masterWavPath = path.join(audioDir, "master-mix.wav");
+  if (loadEpisodeWordMapIfPresent(episodeDir) && existsSync(masterWavPath)) {
+    return;
+  }
+  mkdirSync(audioDir, { recursive: true });
+  let synthesizedAny = false;
+
+  for (let i = 0; i < scene.beats.length; i += 1) {
+    const beat = scene.beats[i]!;
+    const explicitPath = beat.recordedAudioPath
+      ? path.resolve(episodeDir, beat.recordedAudioPath)
+      : null;
+    if (explicitPath && existsSync(explicitPath)) continue;
+
+    const implicitWavPath = path.join(audioDir, `${beat.id}.wav`);
+    if (existsSync(implicitWavPath)) continue;
+
+    const voiceId = selectKokoroVoiceForBeat(scene, beat, i);
+    const synth = await synthesizeKokoroNeuralNode({
+      rawScript: beat.rawScript,
+      lang: scene.episodeLang,
+      voiceId,
+    });
+    writeFileSync(implicitWavPath, synth.wavBytes);
+    synthesizedAny = true;
+  }
+
+  if (synthesizedAny) {
+    ensureEpisodeAudioAndAlignment(episodeDir, scene, { forceRealign: true });
+  }
+}
+
 /**
  * Streams a `60fps` episode render via WebCodecs + Mediabunny `StreamTarget` (`X-Write-Offset` random-access sink),
  * runs 6-check `Mp4Probe`, and promotes `publish-pack/` (`short.mp4`, `thumbnail-01..03.png`, `description.md`, `sources.json`).
@@ -330,6 +374,7 @@ export async function renderEpisodeToPublishPack(
   const quality = options.quality ?? "ultra";
   const episodeDir = path.resolve(options.workspaceDir, "episodes", options.episodeSlug);
   const scene = loadEpisodeScene(episodeDir);
+  await ensureNeuralVoicesOnDiskForRender(episodeDir, scene);
   const { wordMap, masterWavPath } = ensureEpisodeAudioAndAlignment(episodeDir, scene);
 
   const masterAudio = decodeWavToStereo(readFileSync(masterWavPath));

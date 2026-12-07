@@ -13,20 +13,44 @@ export interface LocalVoiceProfile {
  */
 export const COMMERCIAL_SAFE_VOICES: readonly LocalVoiceProfile[] = [
   {
-    id: "phonon-en-default",
-    engine: "phonon-webgpu",
-    upstreamCheckpoint: "gradium/phonon-31m-en",
-    lang: "en",
-    license: "Apache-2.0",
-    basePitchHz: 142,
-  },
-  {
     id: "kokoro-af-heart",
     engine: "kokoro-onnx",
     upstreamCheckpoint: "hexgrad/Kokoro-82M",
-    lang: "en",
+    lang: "multi",
     license: "Apache-2.0",
     basePitchHz: 188,
+  },
+  {
+    id: "kokoro-bf-emma",
+    engine: "kokoro-onnx",
+    upstreamCheckpoint: "hexgrad/Kokoro-82M",
+    lang: "multi",
+    license: "Apache-2.0",
+    basePitchHz: 194,
+  },
+  {
+    id: "kokoro-bm-george",
+    engine: "kokoro-onnx",
+    upstreamCheckpoint: "hexgrad/Kokoro-82M",
+    lang: "multi",
+    license: "Apache-2.0",
+    basePitchHz: 124,
+  },
+  {
+    id: "kokoro-am-michael",
+    engine: "kokoro-onnx",
+    upstreamCheckpoint: "hexgrad/Kokoro-82M",
+    lang: "multi",
+    license: "Apache-2.0",
+    basePitchHz: 132,
+  },
+  {
+    id: "kokoro-am-fenrir",
+    engine: "kokoro-onnx",
+    upstreamCheckpoint: "hexgrad/Kokoro-82M",
+    lang: "multi",
+    license: "Apache-2.0",
+    basePitchHz: 118,
   },
   {
     id: "kokoro-am-adam",
@@ -35,6 +59,14 @@ export const COMMERCIAL_SAFE_VOICES: readonly LocalVoiceProfile[] = [
     lang: "en",
     license: "Apache-2.0",
     basePitchHz: 122,
+  },
+  {
+    id: "phonon-en-default",
+    engine: "phonon-webgpu",
+    upstreamCheckpoint: "gradium/phonon-31m-en",
+    lang: "en",
+    license: "Apache-2.0",
+    basePitchHz: 142,
   },
   {
     id: "os-draft-id",
@@ -63,7 +95,7 @@ export function resolveCommercialVoiceProfile(voiceId?: string, lang = "en"): Lo
   if (exact) return exact;
 
   if (lang.startsWith("id")) {
-    return COMMERCIAL_SAFE_VOICES.find((v) => v.lang === "id")!;
+    return COMMERCIAL_SAFE_VOICES.find((v) => v.lang === "multi" || v.lang === "id")!;
   }
   return COMMERCIAL_SAFE_VOICES[0]!;
 }

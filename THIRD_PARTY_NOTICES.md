@@ -35,8 +35,10 @@
 - **Vitest (`vitest`)** — Copyright (c) Anthony Fu, Matias Capeletto, and contributors. Licensed under the MIT License.
 
 ## 4. Optional Local Voice, Forced Alignment & Public-Domain Assets
+- **ONNX Runtime Web (`onnxruntime-web`)** — Copyright (c) Microsoft Corporation. Licensed under the MIT License.
+- **CMU Pronouncing Dictionary (`cmu-pronouncing-dictionary`)** — Copyright (c) Carnegie Mellon University & Titus Wormer (`words/cmu-pronouncing-dictionary`). Licensed under the ISC / BSD-style permissive license.
+- **Kokoro Neural TTS (`hexgrad/Kokoro-82M` / `onnx-community/Kokoro-82M-v1.0-ONNX`)** — Licensed under the Apache License 2.0 (`Apache-2.0`; zero `espeak-ng` GPL or `sharp` LGPL dependencies).
 - **Phonon (`@blixt/phonon` / `gradium/phonon-31m-en`)** — Licensed under the Apache License 2.0 (`Apache-2.0`). *(Note: `phonon-40m-*` CC-BY-NC checkpoints are strictly excluded).*
-- **Kokoro (`kokoro-js` / `Kokoro-82M`)** — Licensed under the Apache License 2.0 (`Apache-2.0`).
 - **Pronunciation Scoring (`pronunciation-scoring`)** — Copyright (c) James Belanger. Licensed under the MIT License.
 - **Sherpa-ONNX (`sherpa-onnx` WASM)** — Copyright (c) Next-gen Kaldi (`k2-fsa`) contributors. Licensed under the Apache License 2.0 (`Apache-2.0`).
 - **Curated Public-Domain Audio & 3D Packs** — Sourced exclusively from verified `CC0-1.0` collections (`Poly Haven`, `Quaternius`, `Kenney`, `KayKit`, `BigSoundBank`).
