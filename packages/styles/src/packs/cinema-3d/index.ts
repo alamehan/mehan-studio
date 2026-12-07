@@ -97,7 +97,7 @@ export const cinema3dStylePack = defineStylePack({
     root.name = "lighting-cinema-3d";
 
     // Motivated cool sky zenith + warm floor bounce (`template_3d.html:145` parity)
-    const hemi = new THREE.HemisphereLight(pal.fill, new THREE.Color(0x524034), 1.38);
+    const hemi = new THREE.HemisphereLight(pal.fill, new THREE.Color(0x6b5545), 1.52);
     root.add(hemi);
 
     const azimuth = (timeOfDay01 - 0.35) * Math.PI * 0.85;

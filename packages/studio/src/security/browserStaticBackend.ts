@@ -324,7 +324,20 @@ export async function handleStaticStudioPost<T>(
       body.canvasFormat === "9:16" || body.canvasFormat === "16:9" || body.canvasFormat === "1:1"
         ? body.canvasFormat
         : undefined;
-    const baseBuilt = buildInstantSceneFromPrompt({ episodeSlug: slug, prompt, preferredStyleId });
+    const durationTarget: "test8s" | "short15s" | "standard" | "full60s" | undefined =
+      body.durationTarget === "test8s" ||
+      body.durationTarget === "short15s" ||
+      body.durationTarget === "standard" ||
+      body.durationTarget === "full60s"
+        ? body.durationTarget
+        : undefined;
+    const baseBuilt = buildInstantSceneFromPrompt({
+      episodeSlug: slug,
+      prompt,
+      preferredStyleId,
+      durationTarget,
+      multiScene: typeof body.multiScene === "boolean" ? body.multiScene : undefined,
+    });
     const newScene = requestedFormat ? { ...baseBuilt, canvasFormat: requestedFormat } : baseBuilt;
     db.episodes[slug] = { slug, history: [newScene], cursor: 1 };
     saveDb(db);
@@ -344,9 +357,18 @@ export async function handleStaticStudioPost<T>(
     if (!rec) throw new HttpErrorCtor(404, { error: "Episode not found." });
     const current = SceneDocumentV1Schema.parse(rec.history[rec.cursor - 1]);
     const promptText = String(body.prompt ?? "").trim() || "A surprising physics breakthrough.";
+    const durationTarget: "test8s" | "short15s" | "standard" | "full60s" | undefined =
+      body.durationTarget === "test8s" ||
+      body.durationTarget === "short15s" ||
+      body.durationTarget === "standard" ||
+      body.durationTarget === "full60s"
+        ? body.durationTarget
+        : undefined;
     let nextDoc = buildInstantSceneFromPrompt({
       episodeSlug: slug,
       prompt: promptText,
+      durationTarget,
+      multiScene: typeof body.multiScene === "boolean" ? body.multiScene : undefined,
       baseScene: current,
     });
     for (const locked of current.userLockedPaths) {

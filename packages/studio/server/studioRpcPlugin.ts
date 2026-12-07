@@ -72,7 +72,7 @@ function resolveStudioAssetDirs(): {
 }
 
 const SLUG_RX = /^[a-z0-9-]+$/;
-export const STUDIO_SERVER_BUILD_STAMP = "wave5-v1.0";
+export const STUDIO_SERVER_BUILD_STAMP = "iteration-v2.0";
 
 function resolveSand3dCacheDir(workspaceDir: string): string {
   const dir = path.join(workspaceDir, "custom-library", "sand3d");
@@ -110,7 +110,8 @@ async function prehydrateSceneSand3dPropsOnDisk(
   scene: SceneDocumentV1,
 ): Promise<void> {
   const cacheDir = resolveSand3dCacheDir(workspaceDir);
-  for (const prop of scene.props) {
+  const allProps = [...scene.props, ...scene.scenes.flatMap((s) => s.props)];
+  for (const prop of allProps) {
     if (prop.source.type !== "sand3d") continue;
     const runtimeId = computeSand3dRuntimeAssetId(prop.source);
     const glbPath = path.join(cacheDir, `${runtimeId}.glb`);
@@ -806,7 +807,13 @@ export async function startStudioServer(options: {
             for (const op of ops) {
               if (op.path === "beats") {
                 for (const b of patched.document.beats) {
-                  if (!b.recordedAudioPath || !existsSync(path.join(epDir, b.recordedAudioPath))) {
+                  const prevBeat = current.beats.find((cb) => cb.id === b.id);
+                  const hasDiskAudio =
+                    (Boolean(b.recordedAudioPath) &&
+                      existsSync(path.join(epDir, b.recordedAudioPath!))) ||
+                    existsSync(path.join(epDir, "audio", `${b.id}.wav`)) ||
+                    existsSync(path.join(showcaseAudioDir, rawSlug, `${b.id}.wav`));
+                  if (!prevBeat || prevBeat.rawScript !== b.rawScript || !hasDiskAudio) {
                     editedBeatIds.add(b.id);
                   }
                 }
@@ -903,10 +910,16 @@ export async function startStudioServer(options: {
           }
 
           // Re-synthesize neural voice for any salvaged beat whose script changed
+          const rawReplaceSlug = String(body.slug ?? "");
           const changedBeatIds = new Set<string>();
           for (const nb of nextDoc.beats) {
             const prevBeat = current.beats.find((cb) => cb.id === nb.id);
-            if (!prevBeat || prevBeat.rawScript !== nb.rawScript || !nb.recordedAudioPath) {
+            const hasDiskAudio =
+              (Boolean(nb.recordedAudioPath) &&
+                existsSync(path.join(epDir, nb.recordedAudioPath!))) ||
+              existsSync(path.join(epDir, "audio", `${nb.id}.wav`)) ||
+              existsSync(path.join(showcaseAudioDir, rawReplaceSlug, `${nb.id}.wav`));
+            if (!prevBeat || prevBeat.rawScript !== nb.rawScript || !hasDiskAudio) {
               changedBeatIds.add(nb.id);
             }
           }
@@ -1001,11 +1014,20 @@ export async function startStudioServer(options: {
             body.canvasFormat === "9:16" || body.canvasFormat === "16:9" || body.canvasFormat === "1:1"
               ? body.canvasFormat
               : undefined;
+          const durationTarget: "test8s" | "short15s" | "standard" | "full60s" | undefined =
+            body.durationTarget === "test8s" ||
+            body.durationTarget === "short15s" ||
+            body.durationTarget === "standard" ||
+            body.durationTarget === "full60s"
+              ? body.durationTarget
+              : undefined;
 
           const baseBuilt = buildInstantSceneFromPrompt({
             episodeSlug: slug,
             prompt,
             preferredStyleId,
+            durationTarget,
+            multiScene: typeof body.multiScene === "boolean" ? body.multiScene : undefined,
           });
           const rawScene = requestedFormat
             ? { ...baseBuilt, canvasFormat: requestedFormat }
@@ -1056,9 +1078,18 @@ export async function startStudioServer(options: {
             const current = SceneDocumentV1Schema.parse(
               JSON.parse(readFileSync(path.join(epDir, "scene.json"), "utf8")),
             );
+            const durationTarget: "test8s" | "short15s" | "standard" | "full60s" | undefined =
+              body.durationTarget === "test8s" ||
+              body.durationTarget === "short15s" ||
+              body.durationTarget === "standard" ||
+              body.durationTarget === "full60s"
+                ? body.durationTarget
+                : undefined;
             let nextDoc = buildInstantSceneFromPrompt({
               episodeSlug: slug,
               prompt: promptText,
+              durationTarget,
+              multiScene: typeof body.multiScene === "boolean" ? body.multiScene : undefined,
               baseScene: current,
             });
             for (const locked of current.userLockedPaths) {

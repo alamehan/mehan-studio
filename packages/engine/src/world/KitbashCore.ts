@@ -113,10 +113,10 @@ export function buildEnvironmentWorld(options: {
         stylePack.createMaterial("wood", { tintHex: 0x9c673b }, styleParams),
       );
       const wallMat = pool.track(
-        stylePack.createMaterial("stone", { tintHex: 0xd9cfc1 }, styleParams),
+        stylePack.createMaterial("stone", { tintHex: 0xebe3d5 }, styleParams),
       );
       const wainscotMat = pool.track(
-        stylePack.createMaterial("wood", { tintHex: 0x4c3627 }, styleParams),
+        stylePack.createMaterial("wood", { tintHex: 0x7c5a3e }, styleParams),
       );
       const frameMat = pool.track(
         stylePack.createMaterial("metal", { tintHex: 0x1e293b }, styleParams),
@@ -274,7 +274,7 @@ export function buildEnvironmentWorld(options: {
       root.add(boardFrame);
 
       const slateMat = pool.track(
-        stylePack.createMaterial("stone", { tintHex: 0x1e293b }, styleParams),
+        stylePack.createMaterial("stone", { tintHex: 0x2c4257 }, styleParams),
       );
       const chalkMat = pool.track(
         stylePack.createMaterial("paper", { tintHex: 0xe2e8f0 }, styleParams),

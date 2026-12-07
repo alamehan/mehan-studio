@@ -1,10 +1,10 @@
+import { resolveEffectiveSceneActs } from "@mehan-studio/schema";
 import {
   AspectRatioGlyph,
   Button,
   ChoiceTiles,
   IconButton,
   Kbd,
-  Segmented,
   Slider,
 } from "@mehan-studio/ui";
 import { Pause, Play, RotateCcw, RotateCw, Volume2, VolumeX } from "lucide-react";
@@ -33,7 +33,6 @@ export function BeatTimeline() {
   const canUndo = historyMeta.cursor > 1;
   const canRedo = historyMeta.cursor < historyMeta.count;
 
-  // Spacebar Play/Pause shortcut — safely ignores inputs, buttons, custom comboboxes, sliders & radios
   useEffect(() => {
     const onKeyDown = (ev: KeyboardEvent) => {
       if (ev.code !== "Space") return;
@@ -52,6 +51,14 @@ export function BeatTimeline() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
+
+  const resolvedActs = scene ? resolveEffectiveSceneActs(scene, wordMap ?? undefined) : [];
+  const beatToActIndex = new Map<string, number>();
+  for (const act of resolvedActs) {
+    for (const bid of act.beatIds) {
+      beatToActIndex.set(bid, act.index + 1);
+    }
+  }
 
   return (
     <div
@@ -113,38 +120,25 @@ export function BeatTimeline() {
         </div>
 
         {scene ? (
-          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-            <Segmented
-              ariaLabel="Duration Mode"
-              value={scene.durationMode}
-              testIdPrefix="duration"
-              onChange={(mode) => void patchScene([{ path: "durationMode", value: mode }])}
-              options={[
-                { value: "test8s", label: t.duration8s },
-                { value: "short15s", label: t.duration15s },
-                { value: "standard", label: t.durationStd },
-              ]}
-            />
-            <ChoiceTiles<"9:16" | "16:9" | "1:1">
-              ariaLabel="Canvas Format"
-              columns={3}
-              inline
-              value={scene.canvasFormat}
-              testIdPrefix="format"
-              onChange={(fmt) => void patchScene([{ path: "canvasFormat", value: fmt }])}
-              items={[
-                { value: "9:16", label: "9:16", glyph: <AspectRatioGlyph ratio="9:16" /> },
-                { value: "16:9", label: "16:9", glyph: <AspectRatioGlyph ratio="16:9" /> },
-                { value: "1:1", label: "1:1", glyph: <AspectRatioGlyph ratio="1:1" /> },
-              ]}
-            />
-          </div>
+          <ChoiceTiles<"9:16" | "16:9" | "1:1">
+            ariaLabel="Canvas Format"
+            columns={3}
+            inline
+            value={scene.canvasFormat}
+            testIdPrefix="format"
+            onChange={(fmt) => void patchScene([{ path: "canvasFormat", value: fmt }])}
+            items={[
+              { value: "9:16", label: "9:16", glyph: <AspectRatioGlyph ratio="9:16" /> },
+              { value: "16:9", label: "16:9", glyph: <AspectRatioGlyph ratio="16:9" /> },
+              { value: "1:1", label: "1:1", glyph: <AspectRatioGlyph ratio="1:1" /> },
+            ]}
+          />
         ) : null}
       </div>
 
       {/* Tactile Porcelain Recessed-Well + 3D Ceramic Dome Scrubber */}
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-        <span className="ms-mono" style={{ fontSize: 12, color: "var(--mds-ink-2)", minWidth: 86 }}>
+        <span className="ms-mono" style={{ fontSize: 12, color: "var(--mds-ink-2)", minWidth: 88 }}>
           {playheadSec.toFixed(2)}s / {totalSec.toFixed(2)}s
         </span>
         <div style={{ flex: "1 1 140px", minWidth: 0 }}>
@@ -164,12 +158,13 @@ export function BeatTimeline() {
         <Kbd className="ms-hide-mobile">Space</Kbd>
       </div>
 
-      {/* Beat Segment Track */}
+      {/* Scene-Aware Beat Segment Track */}
       {wordMap && wordMap.beats.length > 0 ? (
         <div style={{ display: "flex", gap: 4, width: "100%", overflow: "hidden" }}>
           {wordMap.beats.map((b) => {
             const dur = Math.max(0.2, b.endSec - b.startSec);
             const active = playheadSec >= b.startSec && playheadSec <= b.endSec;
+            const actNum = resolvedActs.length > 1 ? beatToActIndex.get(b.beatId) : undefined;
             return (
               <button
                 key={b.beatId}
@@ -198,9 +193,11 @@ export function BeatTimeline() {
                     ? "inset 0 0 0 1.5px var(--mds-primary-line)"
                     : "var(--mds-shadow-well)",
                 }}
+                title={`${actNum ? `Scene ${actNum} · ` : ""}${b.beatId}`}
                 data-testid={`beat-pill-${b.beatId}`}
               >
-                {b.beatId} · {b.words.length}w
+                {actNum ? `S${actNum}·` : ""}
+                {b.beatId}
               </button>
             );
           })}

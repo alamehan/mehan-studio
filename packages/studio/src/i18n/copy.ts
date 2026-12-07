@@ -5,6 +5,7 @@ export interface QuickBriefStarter {
   label: string;
   slug: string;
   styleId: string;
+  durationTarget?: "short15s" | "standard" | "full60s";
   prompt: string;
 }
 
@@ -113,10 +114,19 @@ export interface StudioCopy {
     synthesizingVoiceLabel: string;
     actorActions: {
       idle: string;
+      walk: string;
+      sit: string;
+      sit_work: string;
+      explain: string;
       point_camera: string;
+      point_prop: string;
+      think: string;
+      nod: string;
+      wave: string;
+      celebrate: string;
+      react_shock: string;
       hold_inspect: string;
       anxious_glance: string;
-      walk: string;
       dramatic_turn: string;
     };
     lightMoodLabel: string;
@@ -229,12 +239,12 @@ export const STUDIO_COPY: Record<StudioLocale, StudioCopy> = {
       title: "Stage New 3D Short Film",
       quickBriefLabel: "Quick Story Blueprints",
       slugLabel: "Episode Title / Slug",
-      slugPlaceholder: "e.g. newton-apple-drop",
+      slugPlaceholder: "e.g. morning-to-harbor",
       styleLabel: "Visual Style Pack",
       formatLabel: "Canvas Aspect Ratio",
-      promptLabel: "Story Brief (1–2 sentences)",
+      promptLabel: "Story Idea or Multi-Scene Script",
       promptPlaceholder:
-        "Example: Why did Galileo drop two spheres of unequal mass? Gravity accelerates both at 9.8 meters per second squared.",
+        "Example: Waking up in a cozy bedroom, cycling down the city street, pausing on a quiet park bench with a guitar, and reaching a sunset lighthouse.",
       cancelBtn: "Cancel",
       submitBtn: "Stage 3D Film",
       starters: [
@@ -274,17 +284,17 @@ export const STUDIO_COPY: Record<StudioLocale, StudioCopy> = {
     },
     crew: {
       autopilot: "Autopilot",
-      buildFilm: "Build my film",
-      byoaiTooltip: "Open Free Web AI (BYOAI) Handoff Drawer",
+      buildFilm: "Build Film",
+      byoaiTooltip: "Open Free Web AI (BYOAI) Drawer",
       byoaiShort: "BYOAI",
-      promptPlaceholder: "Describe your story idea or scene direction in plain words...",
-      lintReady: "Safe-zone & pacing clear",
+      promptPlaceholder: "Describe any story idea or multi-scene script...",
+      lintReady: "Stage clear",
       lintIssues: (e, w) => `${e} errors · ${w} warnings`,
       steps: ["Story", "Stage", "Voice", "Timing", "Camera", "Check"],
       quickRevisions: [
-        { label: "Tighter 2-sec hook", prompt: "Sharpen beat 1 into an immediate visual hook with close-up camera framing." },
-        { label: "Dramatic golden hour", prompt: "Shift lighting to warm golden hour and add a macro reveal on the key prop." },
-        { label: "Isometric diorama cut", prompt: "Frame the scene as a crisp isometric telephoto diorama with clear physical contrast." },
+        { label: "Full 1-minute story", prompt: "Create a complete 1-minute multi-scene story starting in a cozy morning bedroom, cycling down the city street, pausing on a quiet park bench with a guitar, and arriving at a coastal lighthouse at sunset." },
+        { label: "Two-friend cafe chat", prompt: "Two friends meet at a corner cafe table with laptops and coffee, then step outside to sketch their big idea on a whiteboard." },
+        { label: "Golden hour adventure", prompt: "At golden dawn, a stone lighthouse guides a wooden sailboat across the sea before arriving at a peaceful island cottage." },
       ],
     },
     stage: {
@@ -345,10 +355,19 @@ export const STUDIO_COPY: Record<StudioLocale, StudioCopy> = {
       synthesizingVoiceLabel: "Voicing...",
       actorActions: {
         idle: "Calm Stance",
-        point_camera: "Point & Explain",
-        hold_inspect: "Inspect Close",
-        anxious_glance: "Tense Glance",
         walk: "Walk Forward",
+        sit: "Sit Relaxed",
+        sit_work: "Sit & Type",
+        explain: "Talk & Gesture",
+        point_camera: "Point to Viewer",
+        point_prop: "Point to Prop",
+        think: "Hand on Chin",
+        nod: "Agree & Nod",
+        wave: "Friendly Wave",
+        celebrate: "Celebrate!",
+        react_shock: "Surprised Recoil",
+        hold_inspect: "Inspect Close",
+        anxious_glance: "Look Around",
         dramatic_turn: "Reveal Turn",
       },
       lightMoodLabel: "Light",
@@ -477,12 +496,12 @@ export const STUDIO_COPY: Record<StudioLocale, StudioCopy> = {
       title: "Rakit Film Pendek 3D Baru",
       quickBriefLabel: "Ide Cerita Siap Pakai",
       slugLabel: "Judul / Slug Episode",
-      slugPlaceholder: "mis. uji-gravitasi-newton",
+      slugPlaceholder: "mis. pagi-menuju-pelabuhan",
       styleLabel: "Paket Gaya Visual",
       formatLabel: "Rasio Layar Video",
-      promptLabel: "Ringkasan Cerita (1–2 kalimat)",
+      promptLabel: "Ide Cerita atau Naskah Multi-Adegan",
       promptPlaceholder:
-        "Contoh: Mengapa mobil miring tajam saat menikung cepat? Suspensi memindahkan beban ke roda luar.",
+        "Contoh: Bangun di kamar pagi yang hangat, bersepeda menyusuri jalan kota, singgah di bangku taman sambil memetik gitar, lalu tiba di mercusuar pantai saat senja.",
       cancelBtn: "Batal",
       submitBtn: "Rakit Panggung 3D",
       starters: [
@@ -522,17 +541,17 @@ export const STUDIO_COPY: Record<StudioLocale, StudioCopy> = {
     },
     crew: {
       autopilot: "Otomatis",
-      buildFilm: "Buat filmku",
-      byoaiTooltip: "Buka Panel Web AI Gratis (BYOAI)",
+      buildFilm: "Susun Film",
+      byoaiTooltip: "Buka Panel Chat AI Gratis (BYOAI)",
       byoaiShort: "BYOAI",
-      promptPlaceholder: "Tulis ide cerita atau arahan revisi adegan...",
-      lintReady: "Zona aman & tempo rapi",
+      promptPlaceholder: "Tulis ide cerita apa saja atau naskah beberapa adegan...",
+      lintReady: "Panggung rapi",
       lintIssues: (e, w) => `${e} galat · ${w} peringatan`,
       steps: ["Cerita", "Panggung", "Suara", "Tempo", "Kamera", "Cek"],
       quickRevisions: [
-        { label: "Hook 2 detik tajam", prompt: "Pertajam adegan pertama dengan sorotan kamera dekat yang langsung memancing rasa penasaran." },
-        { label: "Cahaya senja dramatis", prompt: "Ubah pencahayaan ke senja keemasan hangat dengan sorotan makro pada properti utama." },
-        { label: "Sudut diorama isometrik", prompt: "Bingkai panggung dengan lensa telefoto isometrik ala miniatur meja yang rapi." },
+        { label: "Cerita utuh 1 menit", prompt: "Cerita utuh 1 menit tentang Raka yang bangun pagi di kamar, bersepeda melewati jalan kota, duduk bermain gitar di bangku taman, lalu tiba di mercusuar pantai saat senja." },
+        { label: "Obrolan 2 sahabat", prompt: "Dua sahabat bertemu di meja kafe membahas ide baru, lalu menyusun rencana bersama di papan tulis ruang kerja." },
+        { label: "Petualangan pantai", prompt: "Saat fajar keemasan, mercusuar batu menuntun perahu layar kayu melintasi ombak menuju pondok tepi pantai." },
       ],
     },
     stage: {
@@ -593,10 +612,19 @@ export const STUDIO_COPY: Record<StudioLocale, StudioCopy> = {
       synthesizingVoiceLabel: "Meracik...",
       actorActions: {
         idle: "Berdiri Tenang",
-        point_camera: "Menunjuk Jelas",
+        walk: "Melangkah Jalan",
+        sit: "Duduk Santai",
+        sit_work: "Duduk Mengetik",
+        explain: "Menjelaskan",
+        point_camera: "Menunjuk Kamera",
+        point_prop: "Menunjuk Objek",
+        think: "Berpikir",
+        nod: "Mengangguk",
+        wave: "Melambai",
+        celebrate: "Selebrasi!",
+        react_shock: "Terkejut",
         hold_inspect: "Amati Dekat",
-        anxious_glance: "Lirik Tegang",
-        walk: "Melangkah",
+        anxious_glance: "Melirik Sekitar",
         dramatic_turn: "Berbalik",
       },
       lightMoodLabel: "Cahaya",

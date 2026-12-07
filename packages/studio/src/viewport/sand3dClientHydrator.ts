@@ -77,7 +77,8 @@ export async function hydrateSingleSand3dSource(source: {
 export async function ensureSceneSand3dAssetsHydrated(
   scene: SceneDocumentV1,
 ): Promise<boolean> {
-  const pendingSources = scene.props
+  const allProps = [...scene.props, ...scene.scenes.flatMap((s) => s.props)];
+  const pendingSources = allProps
     .map((p) => p.source)
     .filter((s): s is Extract<typeof s, { type: "sand3d" }> => s.type === "sand3d")
     .filter((s) => {

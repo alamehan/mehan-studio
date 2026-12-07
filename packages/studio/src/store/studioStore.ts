@@ -18,7 +18,8 @@ import {
   studioPostJson,
 } from "../security/studioRpcClient.js";
 
-export const CLIENT_STUDIO_BUILD_STAMP = "wave5-v1.0";
+export const CLIENT_STUDIO_BUILD_STAMP = "iteration-v2.0";
+export type PromptDurationTarget = "short15s" | "standard" | "full60s";
 
 export type StudioTabId = "studio" | "films" | "styles-brand" | "guides" | "settings";
 export type StudioTheme = "light" | "dark";
@@ -100,6 +101,7 @@ export interface StudioStoreState {
 
   autopilot: boolean;
   crewPrompt: string;
+  crewDurationTarget: PromptDurationTarget;
   crewActiveStep: number;
   byoaiOpen: boolean;
   newFilmOpen: boolean;
@@ -123,6 +125,7 @@ export interface StudioStoreState {
   setAnnotationMode: (active: boolean) => void;
   setAutopilot: (on: boolean) => void;
   setCrewPrompt: (text: string) => void;
+  setCrewDurationTarget: (target: PromptDurationTarget) => void;
   setByoaiOpen: (open: boolean) => void;
   setNewFilmOpen: (open: boolean) => void;
   openSand3dLibrary: (targetPropId?: string | null) => void;
@@ -136,6 +139,7 @@ export interface StudioStoreState {
     prompt: string;
     styleId?: string;
     canvasFormat?: "9:16" | "16:9" | "1:1";
+    durationTarget?: PromptDurationTarget;
   }) => Promise<void>;
   exportMp4InBrowser: () => Promise<void>;
   selectEntity: (entityId: string | null) => Promise<void>;
@@ -191,6 +195,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
 
   autopilot: true,
   crewPrompt: "",
+  crewDurationTarget: "standard",
   crewActiveStep: 0,
   byoaiOpen: false,
   newFilmOpen: false,
@@ -294,6 +299,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
   setAnnotationMode: (annotationMode) => set({ annotationMode }),
   setAutopilot: (autopilot) => set({ autopilot }),
   setCrewPrompt: (crewPrompt) => set({ crewPrompt }),
+  setCrewDurationTarget: (crewDurationTarget) => set({ crewDurationTarget }),
   setByoaiOpen: (byoaiOpen) => set({ byoaiOpen }),
   setNewFilmOpen: (newFilmOpen) => set({ newFilmOpen }),
   openSand3dLibrary: (targetPropId = null) =>
@@ -339,7 +345,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
     }
   },
 
-  createNewEpisode: async ({ slug, prompt, styleId, canvasFormat }) => {
+  createNewEpisode: async ({ slug, prompt, styleId, canvasFormat, durationTarget }) => {
     stageAudioPlayer.stop();
     try {
       const res = await studioPostJson<{
@@ -349,7 +355,13 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
         baseSha256: string;
         historyMeta: UndoMetaState;
         wordMap: EpisodeWordMap;
-      }>("/__studio/api/episode/create", { slug, prompt, styleId, canvasFormat });
+      }>("/__studio/api/episode/create", {
+        slug,
+        prompt,
+        styleId,
+        canvasFormat,
+        ...(durationTarget ? { durationTarget } : {}),
+      });
 
       const nextEpisodes = Array.from(new Set([...get().episodes, res.slug]));
       const restingPlayhead =
@@ -559,7 +571,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
   },
 
   triggerCrewBuild: async () => {
-    const { activeSlug, crewPrompt, autopilot, locale } = get();
+    const { activeSlug, crewPrompt, crewDurationTarget, autopilot, locale } = get();
     if (!activeSlug) return;
     stageAudioPlayer.stop();
     set({ crewActiveStep: 1, isPlaying: false });
@@ -574,6 +586,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
       }>("/__studio/api/crew/build", {
         slug: activeSlug,
         prompt: crewPrompt.trim() || "Polish visual pacing and camera framing",
+        durationTarget: crewDurationTarget,
         autopilot,
       });
 

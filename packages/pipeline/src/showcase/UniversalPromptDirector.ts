@@ -369,7 +369,7 @@ function classifyWorldAndMood(prompt: string, styleId: string): WorldClassificat
     );
 
   if (
-    /\b(sea|ocean|harbor|coast|beach|lighthouse|sailboat|boat|ship|island|wave|laut|pantai|pelabuhan|mercusuar|perahu|kapal|dermaga)\b/.test(
+    /\b(sea|ocean|harbor|coast|beach|lighthouse|beacon|sailboat|sail|sailing|pier|dock|mast|anchor|reef|boat|ship|island|wave|laut|pantai|pelabuhan|mercusuar|perahu|layar|ombak|kapal|dermaga|jangkar|karang)\b/.test(
       low,
     )
   ) {
@@ -1033,12 +1033,22 @@ function planChaptersFromPrompt(
 
   // Multi-sentence prompt (`2..16` sentences): preserve ALL sentences (no `.slice(0, 4)` cap!)
   const sentenceWorlds = sentences.map((s) => classifyWorldAndMood(s, styleId));
+  const secondSentenceExplicitlyRequestsOpenHorizon =
+    sentences.length === 2 &&
+    /\b(horizon|field|meadow|valley|mountain|hill|countryside|cottage|cakrawala|lembah|gunung|padang|bukit)\b/i.test(
+      sentences[1]!,
+    );
+  const secondSentenceContinuesFirstScene =
+    sentences.length === 2 &&
+    (sentenceWorlds[0]!.builder === sentenceWorlds[1]!.builder ||
+      (sentenceWorlds[1]!.builder === "open_horizon" &&
+        !secondSentenceExplicitlyRequestsOpenHorizon));
   if (
     sentences.length === 2 &&
     !forceMultiScene &&
     durationTarget !== "standard" &&
     durationTarget !== "full60s" &&
-    sentenceWorlds[0]!.builder === sentenceWorlds[1]!.builder
+    secondSentenceContinuesFirstScene
   ) {
     const w0 = sentenceWorlds[0]!;
     return [

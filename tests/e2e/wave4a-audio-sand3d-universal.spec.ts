@@ -78,8 +78,12 @@ test("Wave 4A Gate: De-biased universal prompt staging, automatic Kokoro-82M hum
         expect(audioResp.headers.get("content-type")).toContain("audio/wav");
       }
 
-      // 2. Verify Auto + Manual Sound Design (`sound_kit`) interactive controls
+      // 2. Verify Auto + Manual Sound Design (`sound_kit`) interactive controls via Progressive Disclosure
+      await page.getByTestId("sound-mic-collapsible-trigger").click();
       await expect(page.getByTestId("sound-director-card")).toBeVisible();
+
+      await page.getByTestId("beat-audio-toggle-b01").click();
+      await expect(page.getByTestId("beat-audio-panel-b01")).toBeVisible();
       await page.getByTestId("add-sfx-b01-splash").click();
       await expect(page.getByTestId("remove-sfx-b01-0")).toBeVisible();
 

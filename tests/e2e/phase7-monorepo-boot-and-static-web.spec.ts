@@ -44,7 +44,10 @@ test("Overhaul Gate: Monorepo-root zero-blank boot (4 Showcase Films) + Pure Sta
     await expect(page.getByTestId("panel-studio")).toBeVisible();
     await expect(page.getByTestId("panel-studio-empty")).toHaveCount(0);
 
-    // Confirm all 5 Flagship Showcase Films are present in the quick-switch bar
+    // Confirm all 5 Flagship Showcase Films are present in the clean Project Switcher combobox
+    const switcher = page.getByTestId("project-switcher-select");
+    await expect(switcher).toBeVisible();
+    await switcher.click();
     for (const slug of [
       "starter-nobel-jar",
       "style-5-harbor-dawn",
@@ -52,8 +55,9 @@ test("Overhaul Gate: Monorepo-root zero-blank boot (4 Showcase Films) + Pure Sta
       "style-3-archimedes-diorama",
       "style-4-rage-whitebox",
     ]) {
-      await expect(page.getByTestId(`quick-episode-${slug}`)).toBeVisible();
+      await expect(page.getByTestId(`project-switcher-select-opt-${slug}`)).toBeVisible();
     }
+    await page.keyboard.press("Escape");
 
     // Seek past `clay_drop` intro (to beat b02) so all sculpted `.glb` props sit settled on stage
     await page.getByTestId("beat-pill-b02").click();
@@ -83,29 +87,34 @@ test("Overhaul Gate: Monorepo-root zero-blank boot (4 Showcase Films) + Pure Sta
     expect(statSync(nobelMp4Path).size).toBeGreaterThan(50_000);
     await page.getByTestId("quality-ultra").click();
 
-    // Click through the other 4 Flagship Showcase Films & capture visual proof of each upgraded world/style
-    await page.getByTestId("quick-episode-style-5-harbor-dawn").click();
+    // Switch across the other 4 Flagship Showcase Films via `project-switcher-select` & capture visual proof of each world/style
+    const switchProject = async (slug: string) => {
+      await switcher.click();
+      await page.getByTestId(`project-switcher-select-opt-${slug}`).click();
+    };
+
+    await switchProject("style-5-harbor-dawn");
     await page.waitForTimeout(350);
     await page.screenshot({
       path: path.join(qaShotsDir, "01b-showcase-harbor-dawn-illustrated2d.png"),
       fullPage: false,
     });
 
-    await page.getByTestId("quick-episode-style-2-galileo-storybook").click();
+    await switchProject("style-2-galileo-storybook");
     await page.waitForTimeout(350);
     await page.screenshot({
       path: path.join(qaShotsDir, "02-showcase-galileo-storybook.png"),
       fullPage: false,
     });
 
-    await page.getByTestId("quick-episode-style-3-archimedes-diorama").click();
+    await switchProject("style-3-archimedes-diorama");
     await page.waitForTimeout(350);
     await page.screenshot({
       path: path.join(qaShotsDir, "03-showcase-archimedes-diorama.png"),
       fullPage: false,
     });
 
-    await page.getByTestId("quick-episode-style-4-rage-whitebox").click();
+    await switchProject("style-4-rage-whitebox");
     await page.waitForTimeout(350);
     await page.screenshot({
       path: path.join(qaShotsDir, "04-showcase-rage-whitebox.png"),
@@ -160,11 +169,16 @@ test("Overhaul Gate: Monorepo-root zero-blank boot (4 Showcase Films) + Pure Sta
   try {
     await page.goto(`http://127.0.0.1:${staticPort}/mehan-studio/`);
     await expect(page.getByTestId("panel-studio")).toBeVisible();
-    await expect(page.getByTestId("quick-episode-starter-nobel-jar")).toBeVisible();
+    const staticSwitcher = page.getByTestId("project-switcher-select");
+    await expect(staticSwitcher).toBeVisible();
+    await staticSwitcher.click();
+    await expect(page.getByTestId("project-switcher-select-opt-starter-nobel-jar")).toBeVisible();
+    await page.keyboard.press("Escape");
 
-    // Exercise Wave 3 live `.glb` X-Ray Cutaway + Exploded View + Macro Prop camera on `aqua-regia-jar`
+    // Exercise Wave 3 live `.glb` X-Ray Cutaway + Exploded View + Macro Prop camera on `aqua-regia-jar` via Progressive Disclosure
     await page.getByTestId("beat-pill-b02").click();
     await page.getByTestId("entity-prop-jar").click();
+    await page.getByTestId("prop-advanced-collapsible-trigger").click();
     await expect(page.getByTestId("prop-socket-select")).toBeVisible();
     await page.getByTestId("camera-shot-macro_prop").click();
     await page.getByTestId("prop-cutaway-switch").click();
@@ -183,11 +197,13 @@ test("Overhaul Gate: Monorepo-root zero-blank boot (4 Showcase Films) + Pure Sta
       .getByTestId("new-film-prompt-input")
       .fill("One drop proved gravity accelerates lead and wood equally.");
     await page.getByTestId("new-film-create-submit").click();
-    await expect(page.getByTestId("quick-episode-web-quick-test")).toBeVisible();
+    await expect(staticSwitcher).toContainText("One drop");
+    await staticSwitcher.click();
+    await expect(page.getByTestId("project-switcher-select-opt-web-quick-test")).toBeVisible();
+    await page.keyboard.press("Escape");
 
     // Switch to fast Draft 60fps & click 1-Click In-Browser `Export MP4` -> verify real `.mp4` download!
     await page.getByTestId("quality-draft").click();
-    await page.getByTestId("duration-test8s").click();
     const downloadPromise = page.waitForEvent("download", { timeout: 120_000 });
     await page.getByTestId("export-mp4-btn").click();
     const download = await downloadPromise;

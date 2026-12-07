@@ -1,12 +1,27 @@
-import { UPSTREAM_COSTUMES, UPSTREAM_PROPS, UPSTREAM_STEM_PACKS } from "@mehan-studio/assets-core";
+import {
+  UPSTREAM_COSTUMES,
+  UPSTREAM_PROPS,
+  UPSTREAM_STEM_PACKS,
+} from "@mehan-studio/assets-core";
 import { KOKORO_VOICES } from "@mehan-studio/pipeline/browser";
-import { resolveTimeAnchor } from "@mehan-studio/schema";
+import {
+  type CastAccessory,
+  type CastRigStyle,
+  resolveActiveSceneActAtTime,
+  resolveEffectiveSceneActs,
+  resolveTimeAnchor,
+  type ScenePatchOperation,
+  type StorySceneAct,
+} from "@mehan-studio/schema";
 import {
   Button,
   CameraShotGlyph,
   ChoiceTiles,
+  Collapsible,
   EmptyState,
+  IconButton,
   PanelToggleButton,
+  Popover,
   PropertyRow,
   Segmented,
   Select,
@@ -17,12 +32,18 @@ import {
 import {
   AudioLines,
   Box,
+  ChevronDown,
+  Layers,
   Library,
+  MapPin,
   Mic,
+  Palette,
   Plus,
   RefreshCw,
+  Sliders,
   Sparkles,
   Square,
+  Trash2,
   Unlock,
   User,
   Volume2,
@@ -42,6 +63,12 @@ export const FRIENDLY_EPISODE_LABELS: Record<
   string,
   { en: string; id: string; tag: string; styleId: string }
 > = {
+  "story-morning-to-horizon": {
+    en: "One Day to the Horizon (1m Story)",
+    id: "Sehari Menuju Cakrawala (Cerita 1m)",
+    tag: "5 Scenes",
+    styleId: "cinema-3d",
+  },
   "starter-nobel-jar": {
     en: "1940 Nobel Gold in Acid",
     id: "Emas Nobel di Larutan Asam",
@@ -74,6 +101,17 @@ export const FRIENDLY_EPISODE_LABELS: Record<
   },
 };
 
+function formatHumanEpisodeName(slug: string, locale: "en" | "id", customTitle?: string): string {
+  const known = FRIENDLY_EPISODE_LABELS[slug];
+  if (known) return locale === "id" ? known.id : known.en;
+  if (customTitle && customTitle.trim().length > 0) return customTitle.trim();
+  return slug
+    .split("-")
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(" ");
+}
+
 type CameraPresetShot =
   | "establishing_wide"
   | "medium_two_shot"
@@ -94,13 +132,117 @@ const LIGHT_MOOD_OPTIONS = [
   { value: "ember", en: "Warm Ember", id: "Bara Hangat" },
 ] as const;
 
+const ENVIRONMENT_BUILDER_OPTIONS = [
+  { value: "interior_room", en: "Indoor Room / Studio", id: "Kamar / Ruangan" },
+  { value: "exterior_road", en: "City Street", id: "Jalan Kota" },
+  { value: "forest_clearing", en: "Park & Forest", id: "Taman & Hutan" },
+  { value: "coastal_water", en: "Coast & Harbor", id: "Pantai & Pelabuhan" },
+  { value: "open_horizon", en: "Open Horizon", id: "Bentang Cakrawala" },
+  { value: "editorial_cyclorama", en: "Explain Stage", id: "Panggung Penjelasan" },
+  { value: "planet_surface", en: "Planet Surface", id: "Permukaan Planet" },
+  { value: "diorama_island", en: "Diorama Island", id: "Pulau Diorama" },
+  { value: "whitebox_arena", en: "Whitebox Arena", id: "Arena Whitebox" },
+  { value: "exterior_trench", en: "Canyon Trench", id: "Ngarai Tebing" },
+] as const;
+
+const ACCESSORY_OPTIONS: ReadonlyArray<{ value: CastAccessory; en: string; id: string }> = [
+  { value: "none", en: "None", id: "Tanpa" },
+  { value: "glasses", en: "Glasses", id: "Kacamata" },
+  { value: "cap", en: "Cap", id: "Topi" },
+  { value: "tie", en: "Necktie", id: "Dasi" },
+  { value: "headband", en: "Headband", id: "Ikat Kepala" },
+  { value: "hardhat", en: "Hardhat", id: "Helm Kerja" },
+];
+
+const NEXT_SCENE_PRESETS: ReadonlyArray<{
+  builder: StorySceneAct["environment"]["builder"];
+  lightMood: StorySceneAct["environment"]["lightMood"];
+  timeOfDay01: number;
+  titleEn: string;
+  titleId: string;
+  props: Array<{ assetId: string; x: number; z: number; yawDeg: number }>;
+  scriptEn: string;
+  scriptId: string;
+}> = [
+  {
+    builder: "exterior_road",
+    lightMood: "daylight",
+    timeOfDay01: 0.42,
+    titleEn: "City Street",
+    titleId: "Jalan Kota",
+    props: [
+      { assetId: "bus-stop-shelter", x: 1.05, z: -1.65, yawDeg: -12 },
+      { assetId: "vintage-bicycle", x: -1.45, z: -1.75, yawDeg: 18 },
+      { assetId: "street-lamp", x: 2.05, z: -2.15, yawDeg: 0 },
+    ],
+    scriptEn: "Stepping out onto the street, a fresh direction opens up right ahead.",
+    scriptId: "Melangkah keluar ke jalan kota, arah cerita baru mulai terlihat jelas.",
+  },
+  {
+    builder: "forest_clearing",
+    lightMood: "daylight",
+    timeOfDay01: 0.45,
+    titleEn: "Quiet Park",
+    titleId: "Taman Teduh",
+    props: [
+      { assetId: "park-bench", x: 0.65, z: -1.35, yawDeg: -10 },
+      { assetId: "sand3d-pond", x: -1.65, z: -2.1, yawDeg: 0 },
+      { assetId: "acoustic-guitar", x: 1.65, z: -1.5, yawDeg: -18 },
+    ],
+    scriptEn: "Pausing in the quiet park brings the key idea cleanly into focus.",
+    scriptId: "Berhenti sejenak di taman yang teduh membuat ide utama makin jernih.",
+  },
+  {
+    builder: "open_horizon",
+    lightMood: "golden_hour",
+    timeOfDay01: 0.28,
+    titleEn: "Dusk Horizon",
+    titleId: "Senja Cakrawala",
+    props: [
+      { assetId: "wooden-signpost", x: 0.85, z: -1.45, yawDeg: -16 },
+      { assetId: "house-cottage", x: -1.85, z: -2.45, yawDeg: 14 },
+    ],
+    scriptEn: "Across the golden horizon, every small step builds real momentum.",
+    scriptId: "Melintasi cakrawala senja, setiap langkah kecil membangun keyakinan baru.",
+  },
+  {
+    builder: "coastal_water",
+    lightMood: "golden_hour",
+    timeOfDay01: 0.24,
+    titleEn: "Harbor Sunset",
+    titleId: "Pantai Senja",
+    props: [
+      { assetId: "coastal-lighthouse", x: 1.35, z: -1.95, yawDeg: -18 },
+      { assetId: "wooden-sailboat", x: -1.35, z: -2.05, yawDeg: 16 },
+    ],
+    scriptEn: "By the water's edge, the journey reaches a clear and memorable finale.",
+    scriptId: "Di tepi pantai, perjalanan ini tiba pada akhir yang hangat dan utuh.",
+  },
+  {
+    builder: "interior_room",
+    lightMood: "practical_night",
+    timeOfDay01: 0.84,
+    titleEn: "Night Studio",
+    titleId: "Ruang Malam",
+    props: [
+      { assetId: "studio-desk", x: 0.72, z: -1.28, yawDeg: -14 },
+      { assetId: "sand3d-chair", x: -1.28, z: -1.38, yawDeg: 18 },
+    ],
+    scriptEn: "Back inside the warm room, the finished idea is ready to share.",
+    scriptId: "Kembali di ruang hangat, karya yang dirintis kini siap dibagikan.",
+  },
+];
+
 export function StudioTab() {
   const locale = useStudioStore((s) => s.locale);
   const episodes = useStudioStore((s) => s.episodes);
   const activeSlug = useStudioStore((s) => s.activeSlug);
   const scene = useStudioStore((s) => s.scene);
   const wordMap = useStudioStore((s) => s.wordMap);
+  const stylePacks = useStudioStore((s) => s.stylePacks);
   const playheadSec = useStudioStore((s) => s.playheadSec);
+  const setPlayheadSec = useStudioStore((s) => s.setPlayheadSec);
+  const setIsPlaying = useStudioStore((s) => s.setIsPlaying);
   const loadState = useStudioStore((s) => s.loadState);
   const setNewFilmOpen = useStudioStore((s) => s.setNewFilmOpen);
   const selectedEntityId = useStudioStore((s) => s.selectedEntityId);
@@ -114,21 +256,24 @@ export function StudioTab() {
   const [micMetrics, setMicMetrics] = useState<MicDspMetrics | null>(null);
   const [editingBeatId, setEditingBeatId] = useState<string | null>(null);
   const [beatDraftText, setBeatDraftText] = useState("");
-  const [addPropAssetId, setAddPropAssetId] = useState("gold-medal");
+  const [openAudioBeatId, setOpenAudioBeatId] = useState<string | null>(null);
+  const [beatSceneFilter, setBeatSceneFilter] = useState<"all" | "active">("all");
+  const [addPropAssetId, setAddPropAssetId] = useState("sand3d-chair");
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [rightCollapsed, setRightCollapsed] = useState(false);
   const [recordingBeatId, setRecordingBeatId] = useState<string | null>(null);
   const [voicingBeatId, setVoicingBeatId] = useState<string | null>(null);
+  const [addingSceneAct, setAddingSceneAct] = useState(false);
   const activeMicRef = useRef<ActiveMicRecordingSession | null>(null);
 
   useEffect(() => {
     setEditingBeatId(null);
+    setOpenAudioBeatId(null);
     activeMicRef.current?.cancel();
     activeMicRef.current = null;
     setRecordingBeatId(null);
   }, [activeSlug]);
 
-  // `Ctrl+\` / `Cmd+\` Focus Cinema Stage shortcut (collapses/restores side inspectors)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === "\\") {
@@ -143,6 +288,7 @@ export function StudioTab() {
   }, [leftCollapsed, rightCollapsed]);
 
   const t = STUDIO_COPY[locale].inspector;
+  const isId = locale === "id";
 
   const handleTestMic = async () => {
     const metrics = await runMicChainSelfTest();
@@ -156,24 +302,24 @@ export function StudioTab() {
           hero
           testId="panel-studio-empty"
           title={
-            locale === "id"
+            isId
               ? "Panggung 3D siap untuk cerita pertamamu"
               : "Your 3D stage is ready for its first story"
           }
           description={
-            locale === "id"
-              ? "Mulai film pendek 3D baru dari satu kalimat ide atau muat 4 sampel film bawaan."
-              : "Start a new 3D short from one plain sentence or load the 4 built-in showcase films."
+            isId
+              ? "Tulis satu ide cerita apa saja atau muat contoh film multi-adegan bawaan."
+              : "Start any animated story from one plain sentence or load the built-in sample films."
           }
           action={
             <>
               <Button variant="primary" onClick={() => setNewFilmOpen(true)}>
                 <Plus size={15} />
-                <span>{locale === "id" ? "Buat Film Baru" : "Create New Film"}</span>
+                <span>{isId ? "Buat Film Baru" : "Create New Film"}</span>
               </Button>
               <Button variant="secondary" onClick={() => void loadState()}>
                 <Sparkles size={15} />
-                <span>{locale === "id" ? "Muat Sampel Bawaan" : "Load Sample Films"}</span>
+                <span>{isId ? "Muat Koleksi Awal" : "Load Starter Films"}</span>
               </Button>
             </>
           }
@@ -182,15 +328,30 @@ export function StudioTab() {
     );
   }
 
+  // Resolve Multi-Scene Acts (`scenes[]` or unified Act 0)
+  const isMultiSceneDoc = scene.scenes.length > 0;
+  const resolvedActs = resolveEffectiveSceneActs(scene, wordMap ?? undefined);
+  const activeAct = wordMap
+    ? resolveActiveSceneActAtTime(scene, wordMap, playheadSec).activeAct
+    : resolvedActs[0]!;
+  const activeActIdx = activeAct.index;
+  const activePropsList = isMultiSceneDoc
+    ? (scene.scenes[activeActIdx]?.props ?? [])
+    : scene.props;
+  const propsPathPrefix = isMultiSceneDoc ? `scenes.${activeActIdx}.props` : "props";
+  const envPathPrefix = isMultiSceneDoc
+    ? `scenes.${activeActIdx}.environment`
+    : "environment";
+
   const selectedActorIdx = Math.max(
     0,
     scene.cast.findIndex((a) => a.id === selectedEntityId),
   );
   const selectedActor = scene.cast[selectedActorIdx] ?? scene.cast[0];
 
-  const selectedPropIdx = scene.props.findIndex((p) => p.id === selectedEntityId);
+  const selectedPropIdx = activePropsList.findIndex((p) => p.id === selectedEntityId);
   const selectedProp =
-    selectedPropIdx >= 0 ? scene.props[selectedPropIdx] : scene.props[0];
+    selectedPropIdx >= 0 ? activePropsList[selectedPropIdx] : activePropsList[0];
   const effectivePropIdx = selectedPropIdx >= 0 ? selectedPropIdx : 0;
 
   const activeCamIdx = (() => {
@@ -209,17 +370,16 @@ export function StudioTab() {
 
   const currentCamFraming = scene.cameraTrack[activeCamIdx]?.framing;
   const activeCameraShot: CameraPresetShot | "" =
-    currentCamFraming?.kind === "preset" &&
-    currentCamFraming.shot !== "top_down"
+    currentCamFraming?.kind === "preset" && currentCamFraming.shot !== "top_down"
       ? currentCamFraming.shot
       : "";
 
   const handleSelectCameraShot = (shot: CameraPresetShot) => {
     const subjectId =
       shot === "macro_prop"
-        ? (selectedProp?.id ?? scene.props[0]?.id ?? scene.cast[0]?.id ?? "subject")
-        : (selectedActor?.id ?? scene.cast[0]?.id ?? scene.props[0]?.id ?? "subject");
-    const fovDeg = shot === "isometric_telephoto" ? 14 : shot === "macro_prop" ? 28 : 38;
+        ? (selectedProp?.id ?? activePropsList[0]?.id ?? scene.cast[0]?.id ?? "subject")
+        : (selectedActor?.id ?? scene.cast[0]?.id ?? activePropsList[0]?.id ?? "subject");
+    const fovDeg = shot === "isometric_telephoto" ? 14 : shot === "macro_prop" ? 28 : 35;
     void patchScene(
       [
         {
@@ -238,25 +398,203 @@ export function StudioTab() {
     );
   };
 
+  const handleAddSceneAct = async () => {
+    if (addingSceneAct) return;
+    setAddingSceneAct(true);
+    try {
+      const usedBuilders = new Set(resolvedActs.map((a) => a.environment.builder));
+      const preset =
+        NEXT_SCENE_PRESETS.find((p) => !usedBuilders.has(p.builder)) ??
+        NEXT_SCENE_PRESETS[resolvedActs.length % NEXT_SCENE_PRESETS.length]!;
+
+      const nextActNum = resolvedActs.length + 1;
+      const nextActId = `s${String(nextActNum).padStart(2, "0")}`;
+      const nextBeatNum = scene.beats.length + 1;
+      const nextBeatId = `b${String(nextBeatNum).padStart(2, "0")}`;
+      const nextCamNum = scene.cameraTrack.length + 1;
+      const nextCamId = `cam-${String(nextCamNum).padStart(2, "0")}`;
+      const leadId = scene.cast[0]?.id ?? "lead";
+
+      // When upgrading a single-scene doc into multi-scene, materialize Act 0 into `scenes[0]` first!
+      const existingScenes: StorySceneAct[] = isMultiSceneDoc
+        ? [...scene.scenes]
+        : [
+            {
+              id: "s01",
+              title: isId ? "Adegan 1 · Pembuka" : "Scene 1 · Opening",
+              transition: "cut",
+              environment: structuredClone(scene.environment),
+              castPlacements: scene.cast.map((c) => ({
+                actorId: c.id,
+                placement: structuredClone(c.initialPlacement),
+                visible: true,
+              })),
+              props: structuredClone(scene.props),
+            },
+          ];
+
+      const newActProps: StorySceneAct["props"] = preset.props.map((p, idx) => ({
+        id: `${nextActId}p-${idx + 1}-${p.assetId.split("-")[0]}`,
+        source: { type: "catalog" as const, assetId: p.assetId },
+        placement: { mode: "ground" as const, x: p.x, z: p.z, yawDeg: p.yawDeg },
+        scale: 1,
+        explode01: 0,
+      }));
+
+      const appendedAct: StorySceneAct = {
+        id: nextActId,
+        title: `${isId ? `Adegan ${nextActNum}` : `Scene ${nextActNum}`} · ${isId ? preset.titleId : preset.titleEn}`,
+        transition: nextActNum % 2 === 0 ? "whip_pan" : "crossfade",
+        environment: {
+          builder: preset.builder,
+          params: {},
+          lightMood: preset.lightMood,
+          timeOfDay01: preset.timeOfDay01,
+        },
+        castPlacements: scene.cast.map((c, idx) => ({
+          actorId: c.id,
+          placement: {
+            mode: "ground" as const,
+            x: idx === 0 ? -0.76 : 0.82,
+            z: -0.24,
+            yawDeg: idx === 0 ? 20 : -22,
+          },
+          visible: true,
+        })),
+        props: newActProps,
+      };
+
+      const existingBeatsTagged = scene.beats.map((b) => ({
+        ...b,
+        sceneId: b.sceneId ?? "s01",
+      }));
+
+      const nextBeats = [
+        ...existingBeatsTagged,
+        {
+          id: nextBeatId,
+          sceneId: nextActId,
+          speaker: scene.cast[0] ? `actor:${leadId}` : "narrator",
+          rawScript: isId ? preset.scriptId : preset.scriptEn,
+          actions: [
+            {
+              at: { kind: "word" as const, beatId: nextBeatId, wordIndex: 0, offsetSec: 0 },
+              actorId: leadId,
+              clip: "explain",
+              ...(newActProps[0] ? { lookAtId: newActProps[0].id } : {}),
+            },
+          ],
+          hudOverlays: [],
+          propActions: [],
+          sfxCues: [],
+        },
+      ];
+
+      const nextCameraTrack = [
+        ...scene.cameraTrack,
+        {
+          id: nextCamId,
+          at: { kind: "word" as const, beatId: nextBeatId, wordIndex: 0, offsetSec: 0 },
+          framing: {
+            kind: "preset" as const,
+            shot: "establishing_wide" as const,
+            subjectId: leadId,
+            orbitDeg: nextActNum % 2 === 0 ? -8 : 8,
+            fovDeg: 35,
+          },
+          shakePreset: "handheld_subtle" as const,
+        },
+      ];
+
+      const ops: ScenePatchOperation[] = [
+        { path: "scenes", value: [...existingScenes, appendedAct] },
+        { path: "props", value: [] },
+        { path: "beats", value: nextBeats },
+        { path: "cameraTrack", value: nextCameraTrack },
+        { path: "durationMode", value: "standard" },
+        { path: "maxDurationSec", value: Math.max(90, scene.maxDurationSec) },
+      ];
+
+      const ok = await patchScene(ops, { unlock: true });
+      if (ok) {
+        const updatedScene = useStudioStore.getState().scene;
+        const updatedWm = useStudioStore.getState().wordMap;
+        if (updatedScene && updatedWm) {
+          const nextResolved = resolveEffectiveSceneActs(updatedScene, updatedWm);
+          const target = nextResolved.find((a) => a.id === nextActId);
+          if (target) {
+            setIsPlaying(false);
+            setPlayheadSec(target.startSec + 0.05);
+          }
+        }
+      }
+    } finally {
+      setAddingSceneAct(false);
+    }
+  };
+
+  const handleRemoveActiveSceneAct = async () => {
+    if (!isMultiSceneDoc || scene.scenes.length <= 1) return;
+    const removeId = activeAct.id;
+    const remainingScenes = scene.scenes.filter((s) => s.id !== removeId);
+    const fallbackSceneId = remainingScenes[Math.max(0, activeActIdx - 1)]!.id;
+    const remainingBeats = scene.beats.filter((b) => b.sceneId !== removeId);
+    const safeBeats =
+      remainingBeats.length > 0
+        ? remainingBeats
+        : scene.beats.slice(0, 1).map((b) => ({ ...b, sceneId: fallbackSceneId }));
+    const keptBeatIds = new Set(safeBeats.map((b) => b.id));
+    const safeCameras = scene.cameraTrack.filter((kf) =>
+      kf.at.kind === "word" ? keptBeatIds.has(kf.at.beatId) : true,
+    );
+
+    const ok = await patchScene(
+      [
+        { path: "scenes", value: remainingScenes },
+        { path: "beats", value: safeBeats },
+        {
+          path: "cameraTrack",
+          value: safeCameras.length > 0 ? safeCameras : [scene.cameraTrack[0]!],
+        },
+      ],
+      { unlock: true },
+    );
+    if (ok) {
+      setIsPlaying(false);
+      setPlayheadSec(0);
+    }
+  };
+
   const handleAddCatalogProp = async () => {
-    const count = scene.props.length + 1;
-    const newId = `prop-${count}`;
+    const count = activePropsList.length + 1;
+    const prefix = isMultiSceneDoc ? `${activeAct.id}p` : "prop";
+    const newId = `${prefix}-${count}-${addPropAssetId.split("-")[0]}`;
     const nextProps = [
-      ...scene.props,
+      ...activePropsList,
       {
         id: newId,
         source: { type: "catalog" as const, assetId: addPropAssetId },
         placement: {
           mode: "ground" as const,
-          x: Number((((count % 3) - 1) * 0.85).toFixed(2)),
-          z: -1.35,
+          x: Number((((count % 3) - 1) * 1.05).toFixed(2)),
+          z: Number((-1.35 - Math.floor(count / 3) * 0.65).toFixed(2)),
           yawDeg: 12,
         },
         scale: 1,
         explode01: 0,
       },
     ];
-    await patchScene([{ path: "props", value: nextProps }]);
+    const ok = await patchScene([{ path: propsPathPrefix, value: nextProps }]);
+    if (ok) {
+      await selectEntity(newId);
+    }
+  };
+
+  const handleRemoveSelectedProp = async () => {
+    if (!selectedProp) return;
+    const nextProps = activePropsList.filter((p) => p.id !== selectedProp.id);
+    await patchScene([{ path: propsPathPrefix, value: nextProps }], { unlock: true });
+    await selectEntity(nextProps[0]?.id ?? scene.cast[0]?.id ?? null);
   };
 
   const handleAddBeat = async () => {
@@ -267,11 +605,11 @@ export function StudioTab() {
       ...scene.beats,
       {
         id: nextId,
+        ...(isMultiSceneDoc ? { sceneId: activeAct.id } : {}),
         speaker: defaultSpeaker,
-        rawScript:
-          locale === "id"
-            ? "Satu fakta kunci mengubah seluruh eksperimen dalam hitungan detik."
-            : "One decisive physical measurement changes the entire experiment in seconds.",
+        rawScript: isId
+          ? "Satu langkah baru membawa cerita ini semakin dekat ke tujuannya."
+          : "One clear step forward carries the story closer to its turning point.",
         actions: [],
         hudOverlays: [],
         propActions: [],
@@ -290,13 +628,47 @@ export function StudioTab() {
           ? "is-right-collapsed"
           : "";
 
-  const surfaceCarrier = scene.props.find((p) => p.id !== selectedProp?.id);
+  const surfaceCarrier = activePropsList.find((p) => p.id !== selectedProp?.id);
+  const availableStyles =
+    stylePacks.length > 0
+      ? stylePacks
+      : [
+          { id: "cinema-3d", titleEn: "Tactical 3D Cinema", titleId: "Sinema 3D Taktis" },
+          { id: "illustrated-2d", titleEn: "Illustrated 2.5D", titleId: "Ilustrasi 2.5D" },
+          { id: "ink-storybook", titleEn: "Ink Storybook", titleId: "Buku Cerita Tinta" },
+          { id: "pixel-diorama", titleEn: "Pixel-3D Diorama", titleId: "Diorama Piksel-3D" },
+          { id: "whitebox-lab", titleEn: "Whitebox Telemetry", titleId: "Whitebox Telemetri" },
+        ];
+
+  const speakerOptions = [
+    { value: "narrator", label: isId ? "Narator" : "Narrator" },
+    ...scene.cast.map((c) => ({
+      value: `actor:${c.id}`,
+      label: c.displayName ? `${c.displayName} (${c.id})` : c.id,
+    })),
+  ];
+
+  const visibleBeats = scene.beats
+    .map((beat, bIdx) => ({ beat, bIdx }))
+    .filter(({ beat }) =>
+      !isMultiSceneDoc || beatSceneFilter === "all"
+        ? true
+        : (beat.sceneId ?? resolvedActs[0]!.id) === activeAct.id,
+    );
 
   return (
     <div className="ms-studio-shell" data-testid="panel-studio">
-      {/* Slim Studio Director Bar: Panel Toggles + 1-Click Film Strip + Light & Score Co-Director */}
-      <div className="ms-studio-toolbar" data-testid="showcase-episode-strip">
-        <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0, flex: "1 1 auto" }}>
+      {/* Calm Universal Director Bar: Panel Toggle + Project Switcher + Multi-Scene Strip + Look & Mood Popover */}
+      <div className="ms-studio-toolbar" data-testid="studio-director-bar">
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            minWidth: 0,
+            flex: "1 1 auto",
+          }}
+        >
           <PanelToggleButton
             side="left"
             collapsed={leftCollapsed}
@@ -305,93 +677,139 @@ export function StudioTab() {
             testId="toggle-left-panel-btn"
           />
 
-          <span className="ms-eyebrow ms-hide-mobile" style={{ flexShrink: 0 }}>
-            {STUDIO_COPY[locale].topbar.showcaseLabel}
-          </span>
+          {episodes.length > 0 ? (
+            <div style={{ width: 192, flexShrink: 0 }} className="ms-hide-mobile">
+              <Select
+                compact
+                ariaLabel={isId ? "Pilih Proyek Film" : "Switch Film Project"}
+                value={activeSlug}
+                onChange={(slug) => {
+                  if (slug !== activeSlug) void loadState(slug);
+                }}
+                options={episodes.map((slug) => ({
+                  value: slug,
+                  label: formatHumanEpisodeName(
+                    slug,
+                    locale,
+                    slug === activeSlug ? scene.title : undefined,
+                  ),
+                }))}
+                testId="project-switcher-select"
+              />
+            </div>
+          ) : null}
 
-          <div className="ms-film-strip">
-            {episodes.map((slug) => {
-              const active = slug === activeSlug;
-              const meta = FRIENDLY_EPISODE_LABELS[slug];
-              const label = meta ? (locale === "id" ? meta.id : meta.en) : slug;
+          {/* Visual Multi-Scene Strip (`Adegan 1 -> Adegan 2 -> ...` + `+ Adegan`) */}
+          <div className="ms-scene-strip" data-testid="multi-scene-strip">
+            {resolvedActs.map((act) => {
+              const isCurrent = act.id === activeAct.id;
+              const envMeta = ENVIRONMENT_BUILDER_OPTIONS.find(
+                (o) => o.value === act.environment.builder,
+              );
+              const shortLoc = envMeta ? (isId ? envMeta.id : envMeta.en) : act.title;
               return (
                 <button
-                  key={slug}
+                  key={act.id}
                   type="button"
-                  className={`ms-btn ms-btn-sm ${active ? "ms-btn-secondary" : "ms-btn-ghost"}`}
-                  style={{
-                    height: 28,
-                    padding: "0 8px",
-                    fontSize: 12,
-                    gap: 5,
-                    ...(active
-                      ? {
-                          background: "var(--mds-primary-soft)",
-                          color: "var(--mds-primary-text)",
-                          boxShadow: "inset 0 0 0 1.5px var(--mds-primary-line)",
-                        }
-                      : {}),
-                  }}
+                  className={`ms-scene-pill ${isCurrent ? "is-active" : ""}`}
                   onClick={() => {
-                    if (!active) void loadState(slug);
+                    setIsPlaying(false);
+                    const act0Rest =
+                      scene.introTransition === "clay_drop" && act.endSec > 1.1 ? 0.95 : 0;
+                    setPlayheadSec(act.index === 0 ? act0Rest : act.startSec + 0.04);
                   }}
-                  data-testid={`quick-episode-${slug}`}
+                  title={`${act.title} (${act.startSec.toFixed(1)}s–${act.endSec.toFixed(1)}s)`}
+                  data-testid={`scene-act-pill-${act.id}`}
                 >
-                  <span>{label}</span>
-                  {meta ? (
-                    <span
-                      className={`ms-badge ${active ? "is-primary" : ""}`}
-                      style={{ fontSize: 10, padding: "0 6px", minHeight: 18 }}
-                    >
-                      {meta.tag}
-                    </span>
-                  ) : null}
+                  <span className="ms-scene-num">{act.index + 1}</span>
+                  <span>{shortLoc}</span>
                 </button>
               );
             })}
+
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={addingSceneAct}
+              onClick={() => void handleAddSceneAct()}
+              title={
+                isId
+                  ? "Tambah adegan baru di lokasi berikutnya"
+                  : "Add next scene in a new location"
+              }
+              data-testid="add-scene-act-btn"
+            >
+              <Plus size={13} />
+              <span>
+                {addingSceneAct
+                  ? isId
+                    ? "Menyusun..."
+                    : "Adding..."
+                  : isId
+                    ? "Adegan"
+                    : "Scene"}
+              </span>
+            </Button>
           </div>
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
-          <div
-            className="ms-hide-mobile"
-            style={{ display: "flex", alignItems: "center", gap: 5, width: 142 }}
+        <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+          <Popover
+            variant="secondary"
+            align="end"
+            triggerIcon={<Palette size={13} />}
+            triggerLabel={isId ? "Gaya & Suasana" : "Look & Mood"}
+            ariaLabel={isId ? "Gaya Visual, Cahaya & Musik" : "Visual Style, Light & Music"}
+            testId="mood-score-popover"
           >
-            <span className="ms-eyebrow">{t.lightMoodLabel}</span>
-            <Select
-              compact
-              ariaLabel={t.lightMoodLabel}
-              value={scene.environment.lightMood}
-              onChange={(mood) =>
-                void patchScene([{ path: "environment.lightMood", value: mood }])
-              }
-              options={LIGHT_MOOD_OPTIONS.map((m) => ({
-                value: m.value,
-                label: locale === "id" ? m.id : m.en,
-              }))}
-              testId="studio-light-mood-select"
-            />
-          </div>
+            <PropertyRow label={isId ? "Visual" : "Style"}>
+              <Select
+                compact
+                ariaLabel={isId ? "Gaya Visual" : "Visual Style"}
+                value={scene.styleId}
+                onChange={(nextStyle) =>
+                  void patchScene([{ path: "styleId", value: nextStyle }])
+                }
+                options={availableStyles.map((sp) => ({
+                  value: sp.id,
+                  label: isId ? sp.titleId : sp.titleEn,
+                }))}
+                testId="studio-style-select"
+              />
+            </PropertyRow>
 
-          <div
-            className="ms-hide-mobile"
-            style={{ display: "flex", alignItems: "center", gap: 5, width: 160 }}
-          >
-            <span className="ms-eyebrow">{t.musicScoreLabel}</span>
-            <Select
-              compact
-              ariaLabel={t.musicScoreLabel}
-              value={scene.music.stemPackId}
-              onChange={(stemId) =>
-                void patchScene([{ path: "music.stemPackId", value: stemId }])
-              }
-              options={UPSTREAM_STEM_PACKS.map((sp) => ({
-                value: sp.id,
-                label: locale === "id" ? sp.titleId : sp.titleEn,
-              }))}
-              testId="studio-music-stem-select"
-            />
-          </div>
+            <PropertyRow label={t.lightMoodLabel}>
+              <Select
+                compact
+                ariaLabel={t.lightMoodLabel}
+                value={activeAct.environment.lightMood}
+                onChange={(mood) =>
+                  void patchScene([{ path: `${envPathPrefix}.lightMood`, value: mood }])
+                }
+                options={LIGHT_MOOD_OPTIONS.map((m) => ({
+                  value: m.value,
+                  label: isId ? m.id : m.en,
+                }))}
+                testId="studio-light-mood-select"
+              />
+            </PropertyRow>
+
+            <PropertyRow label={t.musicScoreLabel}>
+              <Select
+                compact
+                ariaLabel={t.musicScoreLabel}
+                value={scene.music.stemPackId}
+                onChange={(stemId) =>
+                  void patchScene([{ path: "music.stemPackId", value: stemId }])
+                }
+                options={UPSTREAM_STEM_PACKS.map((sp) => ({
+                  value: sp.id,
+                  label: isId ? sp.titleId : sp.titleEn,
+                }))}
+                testId="studio-music-stem-select"
+              />
+            </PropertyRow>
+          </Popover>
 
           <PanelToggleButton
             side="right"
@@ -405,23 +823,71 @@ export function StudioTab() {
 
       {/* 3-Pane 100dvh Workspace Grid */}
       <div className={`ms-studio-grid ${gridStateClass}`.trim()}>
-        {/* Left Pane: Cast, Active Prop Co-Director & Studio Mic */}
+        {/* Left Pane: Active Scene Location, 3D Stickman Cast, Asset-First Props & Tier-3 Sound/Mic */}
         {!leftCollapsed ? (
           <aside className="ms-panel">
             <div className="ms-panel-head">
-              <span className="ms-panel-title">{t.sceneEntities}</span>
+              <span className="ms-panel-title">
+                {isId ? `Panggung · Adegan ${activeActIdx + 1}` : `Stage · Scene ${activeActIdx + 1}`}
+              </span>
               <span className="ms-badge ms-mono">
-                {scene.cast.length + scene.props.length}
+                {scene.cast.length + activePropsList.length}
               </span>
             </div>
 
             <div className="ms-scroll-body">
-              {/* Cast Section */}
+              {/* Group 1: Active Scene Location (<= 2 items) */}
+              <div className="ms-field">
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 6,
+                  }}
+                >
+                  <span
+                    className="ms-eyebrow"
+                    style={{ display: "inline-flex", alignItems: "center", gap: 4 }}
+                  >
+                    <MapPin size={11} />
+                    <span>{isId ? "Lokasi Adegan" : "Scene Location"}</span>
+                  </span>
+                  {isMultiSceneDoc && scene.scenes.length > 1 ? (
+                    <IconButton
+                      ariaLabel={isId ? "Hapus adegan ini" : "Remove this scene"}
+                      onClick={() => void handleRemoveActiveSceneAct()}
+                      data-testid="remove-scene-act-btn"
+                    >
+                      <Trash2 size={13} />
+                    </IconButton>
+                  ) : null}
+                </div>
+
+                <Select
+                  compact
+                  ariaLabel={isId ? "Lokasi panggung 3D" : "3D Stage Location"}
+                  value={activeAct.environment.builder}
+                  onChange={(nextBuilder) =>
+                    void patchScene([{ path: `${envPathPrefix}.builder`, value: nextBuilder }])
+                  }
+                  options={ENVIRONMENT_BUILDER_OPTIONS.map((opt) => ({
+                    value: opt.value,
+                    label: isId ? opt.id : opt.en,
+                  }))}
+                  testId="scene-env-builder-select"
+                />
+              </div>
+
+              <div className="ms-section-divider" />
+
+              {/* Group 2: Cast (3D Stickman Default on Surface, Voice/Costume inside Tier-3 Collapsible) */}
               <div className="ms-field">
                 <span className="ms-eyebrow">{t.castHeading}</span>
                 <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                   {scene.cast.map((actor) => {
                     const active = selectedEntityId === actor.id;
+                    const rigKind = actor.rigStyle ?? "stickman";
                     return (
                       <button
                         key={actor.id}
@@ -432,10 +898,10 @@ export function StudioTab() {
                       >
                         <User size={13} />
                         <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
-                          {actor.id}
+                          {actor.displayName ? `${actor.displayName} (${actor.id})` : actor.id}
                         </span>
                         <span className="ms-badge" style={{ marginLeft: "auto" }}>
-                          {actor.costumeId}
+                          {rigKind === "stickman" ? "Stickman 3D" : "Mannequin"}
                         </span>
                       </button>
                     );
@@ -443,93 +909,152 @@ export function StudioTab() {
                 </div>
 
                 {selectedActor ? (
-                  <div className="ms-tray-group" style={{ marginTop: 4 }}>
-                    <PropertyRow label={t.outfitLabel}>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 4 }}>
+                    <Segmented<CastRigStyle>
+                      ariaLabel={isId ? "Gaya Karakter" : "Character Style"}
+                      value={selectedActor.rigStyle ?? "stickman"}
+                      onChange={(nextRig) =>
+                        void patchScene([
+                          { path: `cast.${selectedActorIdx}.rigStyle`, value: nextRig },
+                        ])
+                      }
+                      testIdPrefix="actor-rig-style"
+                      options={[
+                        { value: "stickman", label: "Stickman 3D" },
+                        { value: "mannequin", label: isId ? "Manekin" : "Mannequin" },
+                      ]}
+                    />
+
+                    <PropertyRow label={isId ? "Aksen" : "Detail"}>
                       <Select
                         compact
-                        ariaLabel="Actor outfit"
-                        value={selectedActor.costumeId}
-                        onChange={(nextCostume) => {
+                        ariaLabel={isId ? "Aksesoris Karakter" : "Character Accessory"}
+                        value={selectedActor.accessory ?? "none"}
+                        onChange={(acc) =>
                           void patchScene([
                             {
-                              path: `cast.${selectedActorIdx}.costumeId`,
-                              value: nextCostume,
+                              path: `cast.${selectedActorIdx}.accessory`,
+                              value: acc as CastAccessory,
                             },
-                          ]);
-                        }}
-                        options={UPSTREAM_COSTUMES.map((c) => ({
-                          value: c.id,
-                          label: locale === "id" ? c.titleId : c.titleEn,
+                          ])
+                        }
+                        options={ACCESSORY_OPTIONS.map((a) => ({
+                          value: a.value,
+                          label: isId ? a.id : a.en,
                         }))}
-                        testId="actor-costume-select"
+                        testId="actor-accessory-select"
                       />
                     </PropertyRow>
 
-                    <PropertyRow label={t.voiceActorLabel}>
-                      <Select
-                        compact
-                        ariaLabel="Actor neural voice"
-                        value={(selectedActor.voiceProfileId as string | undefined) ?? "bm_george"}
-                        onChange={(nextVoice) => {
-                          void patchScene([
-                            {
-                              path: `cast.${selectedActorIdx}.voiceProfileId`,
-                              value: nextVoice,
-                            },
-                          ]);
-                        }}
-                        options={KOKORO_VOICES.map((v) => ({
-                          value: v.id,
-                          label: locale === "id" ? v.labelId : v.labelEn,
-                        }))}
-                        testId="actor-voice-select"
-                      />
-                    </PropertyRow>
+                    <Collapsible
+                      title={isId ? "Suara & Kostum Karakter" : "Voice & Outfit Details"}
+                      testId="actor-details-collapsible"
+                    >
+                      <PropertyRow label={t.voiceActorLabel}>
+                        <Select
+                          compact
+                          ariaLabel="Actor neural voice"
+                          value={
+                            (selectedActor.voiceProfileId as string | undefined) ?? "bm_george"
+                          }
+                          onChange={(nextVoice) =>
+                            void patchScene([
+                              {
+                                path: `cast.${selectedActorIdx}.voiceProfileId`,
+                                value: nextVoice,
+                              },
+                            ])
+                          }
+                          options={KOKORO_VOICES.map((v) => ({
+                            value: v.id,
+                            label: isId ? v.labelId : v.labelEn,
+                          }))}
+                          testId="actor-voice-select"
+                        />
+                      </PropertyRow>
 
-                    <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                      <span className="ms-label">{t.buildLabel}</span>
+                      <PropertyRow label={t.outfitLabel}>
+                        <Select
+                          compact
+                          ariaLabel="Actor outfit"
+                          value={selectedActor.costumeId}
+                          onChange={(nextCostume) =>
+                            void patchScene([
+                              {
+                                path: `cast.${selectedActorIdx}.costumeId`,
+                                value: nextCostume,
+                              },
+                            ])
+                          }
+                          options={UPSTREAM_COSTUMES.map((c) => ({
+                            value: c.id,
+                            label: isId ? c.titleId : c.titleEn,
+                          }))}
+                          testId="actor-costume-select"
+                        />
+                      </PropertyRow>
+
                       <Segmented<"slim" | "regular" | "stocky">
                         ariaLabel={t.buildLabel}
                         value={selectedActor.bodyBuild ?? "regular"}
-                        onChange={(nextBuild) => {
+                        onChange={(nextBuild) =>
                           void patchScene([
                             {
                               path: `cast.${selectedActorIdx}.bodyBuild`,
                               value: nextBuild,
                             },
-                          ]);
-                        }}
+                          ])
+                        }
                         options={[
                           { value: "slim", label: t.builds.slim },
                           { value: "regular", label: t.builds.regular },
                           { value: "stocky", label: t.builds.stocky },
                         ]}
                       />
-                    </div>
+                    </Collapsible>
                   </div>
                 ) : null}
               </div>
 
               <div className="ms-section-divider" />
 
-              {/* Stage Props & Prop Co-Director */}
+              {/* Group 3: Asset-First 3D Props (50 Local Sand3D/Everyday + 100K Sand3D Hub Drawer) */}
               <div className="ms-field">
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 6,
+                  }}
+                >
                   <span className="ms-eyebrow">{t.propsHeading}</span>
                   <Button
-                    variant="ghost"
+                    variant="secondary"
                     size="sm"
                     onClick={() => openSand3dLibrary(null)}
                     data-testid="open-sand3d-library-btn"
                   >
                     <Library size={12} />
-                    <span>{locale === "id" ? "100K 3D" : "100K 3D"}</span>
+                    <span>100K Sand3D</span>
                   </Button>
                 </div>
+
                 <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                  {scene.props.map((prop) => {
+                  {activePropsList.map((prop) => {
                     const active = selectedEntityId === prop.id;
-                    const isSand3d = prop.source.type === "sand3d";
+                    const isSand3d =
+                      prop.source.type === "sand3d" ||
+                      (prop.source.type === "catalog" &&
+                        prop.source.assetId.startsWith("sand3d-"));
+                    const friendlyName =
+                      prop.source.type === "catalog"
+                        ? (UPSTREAM_PROPS.find((u) => u.id === prop.source.assetId)?.[
+                            isId ? "titleId" : "titleEn"
+                          ] ?? prop.id)
+                        : prop.source.type === "sand3d"
+                          ? prop.source.query
+                          : prop.id;
                     return (
                       <button
                         key={prop.id}
@@ -540,17 +1065,13 @@ export function StudioTab() {
                       >
                         <Box size={13} />
                         <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
-                          {prop.id}
+                          {friendlyName}
                         </span>
                         {isSand3d ? (
                           <span className="ms-badge is-primary" style={{ marginLeft: "auto" }}>
                             Sand3D
                           </span>
-                        ) : (
-                          <span className="ms-badge" style={{ marginLeft: "auto" }}>
-                            {prop.placement.mode}
-                          </span>
-                        )}
+                        ) : null}
                       </button>
                     );
                   })}
@@ -565,7 +1086,7 @@ export function StudioTab() {
                       onChange={setAddPropAssetId}
                       options={UPSTREAM_PROPS.map((p) => ({
                         value: p.id,
-                        label: locale === "id" ? p.titleId : p.titleEn,
+                        label: isId ? p.titleId : p.titleEn,
                       }))}
                       testId="add-prop-select"
                     />
@@ -582,15 +1103,15 @@ export function StudioTab() {
                 </div>
 
                 {selectedProp ? (
-                  <div className="ms-tray-group" style={{ marginTop: 4 }}>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-                      <span className="ms-mono ms-help" style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
-                        {selectedProp.source.type === "sand3d"
-                          ? `Sand3D: ${selectedProp.source.query}`
-                          : selectedProp.source.type === "catalog"
-                            ? selectedProp.source.assetId
-                            : selectedProp.source.modulePath}
-                      </span>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 4 }}>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 6,
+                      }}
+                    >
                       <Button
                         variant="ghost"
                         size="sm"
@@ -598,89 +1119,17 @@ export function StudioTab() {
                         data-testid="swap-prop-sand3d-btn"
                       >
                         <RefreshCw size={12} />
-                        <span>{locale === "id" ? "Ganti (100K)" : "Swap (100K)"}</span>
+                        <span>{isId ? "Ganti (100K)" : "Swap (100K)"}</span>
                       </Button>
-                    </div>
-                    {surfaceCarrier &&
-                    (selectedProp.placement.mode === "ground" ||
-                      selectedProp.placement.mode === "surface") ? (
-                      <PropertyRow label={t.placementLabel}>
-                        <Segmented<"ground" | "surface">
-                          ariaLabel={t.placementLabel}
-                          value={selectedProp.placement.mode}
-                          onChange={(nextMode) => {
-                            if (nextMode === "surface") {
-                              void patchScene([
-                                {
-                                  path: `props.${effectivePropIdx}.placement`,
-                                  value: {
-                                    mode: "surface",
-                                    targetId: surfaceCarrier.id,
-                                    socket: "top_surface",
-                                    align: "center",
-                                    offsetXZ: [0, 0],
-                                  },
-                                },
-                              ]);
-                            } else {
-                              void patchScene([
-                                {
-                                  path: `props.${effectivePropIdx}.placement`,
-                                  value: {
-                                    mode: "ground",
-                                    x: 0,
-                                    z: -1.2,
-                                    yawDeg: 0,
-                                  },
-                                },
-                              ]);
-                            }
-                          }}
-                          options={[
-                            { value: "ground", label: t.placementGround },
-                            { value: "surface", label: t.placementSurface },
-                          ]}
-                        />
-                      </PropertyRow>
-                    ) : null}
 
-                    {selectedProp.placement.mode === "surface" ? (() => {
-                      const carrierId = selectedProp.placement.targetId;
-                      const carrierProp = scene.props.find((p) => p.id === carrierId);
-                      const carrierSource = carrierProp?.source;
-                      const carrierCat =
-                        carrierSource?.type === "catalog"
-                          ? UPSTREAM_PROPS.find((c) => c.id === carrierSource.assetId)
-                          : undefined;
-                      const socketNames = Object.keys(carrierCat?.sockets ?? {});
-                      if (socketNames.length < 2) return null;
-                      const activeSocket = selectedProp.placement.socket ?? "top_surface";
-                      return (
-                        <PropertyRow label={locale === "id" ? "Soket" : "Socket"}>
-                          <Select
-                            compact
-                            ariaLabel="Surface Socket"
-                            value={socketNames.includes(activeSocket) ? activeSocket : socketNames[0]!}
-                            onChange={(nextSocket) =>
-                              void patchScene([
-                                {
-                                  path: `props.${effectivePropIdx}.placement`,
-                                  value: {
-                                    ...selectedProp.placement,
-                                    socket: nextSocket,
-                                  },
-                                },
-                              ])
-                            }
-                            options={socketNames.map((sn) => ({
-                              value: sn,
-                              label: sn.replace(/_/g, " "),
-                            }))}
-                            testId="prop-socket-select"
-                          />
-                        </PropertyRow>
-                      );
-                    })() : null}
+                      <IconButton
+                        ariaLabel={isId ? "Hapus aset dari adegan" : "Remove prop from scene"}
+                        onClick={() => void handleRemoveSelectedProp()}
+                        data-testid="remove-prop-btn"
+                      >
+                        <Trash2 size={13} />
+                      </IconButton>
+                    </div>
 
                     <Slider
                       label={t.scaleLabel}
@@ -692,142 +1141,257 @@ export function StudioTab() {
                       value={selectedProp.scale ?? 1}
                       onChange={() => {}}
                       onCommit={(val) =>
-                        void patchScene([{ path: `props.${effectivePropIdx}.scale`, value: val }])
+                        void patchScene([
+                          { path: `${propsPathPrefix}.${effectivePropIdx}.scale`, value: val },
+                        ])
                       }
                       testId="prop-scale-slider"
                     />
 
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                      <span className="ms-label">{t.cutawayLabel}</span>
-                      <Switch
-                        checked={Boolean(selectedProp.cutaway?.enabled)}
-                        ariaLabel={t.cutawayLabel}
-                        testId="prop-cutaway-switch"
-                        onChange={(enabled) =>
+                    <Collapsible
+                      title={isId ? "Tata Letak & Bedah 3D" : "Placement & 3D Cutaway"}
+                      icon={<Sliders size={13} />}
+                      testId="prop-advanced-collapsible"
+                    >
+                      {surfaceCarrier &&
+                      (selectedProp.placement.mode === "ground" ||
+                        selectedProp.placement.mode === "surface") ? (
+                        <PropertyRow label={t.placementLabel}>
+                          <Segmented<"ground" | "surface">
+                            ariaLabel={t.placementLabel}
+                            value={selectedProp.placement.mode}
+                            onChange={(nextMode) => {
+                              if (nextMode === "surface") {
+                                void patchScene([
+                                  {
+                                    path: `${propsPathPrefix}.${effectivePropIdx}.placement`,
+                                    value: {
+                                      mode: "surface",
+                                      targetId: surfaceCarrier.id,
+                                      socket: "top_surface",
+                                      align: "center",
+                                      offsetXZ: [0, 0],
+                                    },
+                                  },
+                                ]);
+                              } else {
+                                void patchScene([
+                                  {
+                                    path: `${propsPathPrefix}.${effectivePropIdx}.placement`,
+                                    value: {
+                                      mode: "ground",
+                                      x: 0,
+                                      z: -1.25,
+                                      yawDeg: 0,
+                                    },
+                                  },
+                                ]);
+                              }
+                            }}
+                            options={[
+                              { value: "ground", label: t.placementGround },
+                              { value: "surface", label: t.placementSurface },
+                            ]}
+                          />
+                        </PropertyRow>
+                      ) : null}
+
+                      {selectedProp.placement.mode === "surface"
+                        ? (() => {
+                            const carrierId = selectedProp.placement.targetId;
+                            const carrierProp = activePropsList.find((p) => p.id === carrierId);
+                            const carrierSource = carrierProp?.source;
+                            const carrierCat =
+                              carrierSource?.type === "catalog"
+                                ? UPSTREAM_PROPS.find((c) => c.id === carrierSource.assetId)
+                                : undefined;
+                            const socketNames = Object.keys(carrierCat?.sockets ?? {});
+                            if (socketNames.length < 2) return null;
+                            const activeSocket =
+                              selectedProp.placement.socket ?? "top_surface";
+                            return (
+                              <PropertyRow label={isId ? "Soket" : "Socket"}>
+                                <Select
+                                  compact
+                                  ariaLabel="Surface Socket"
+                                  value={
+                                    socketNames.includes(activeSocket)
+                                      ? activeSocket
+                                      : socketNames[0]!
+                                  }
+                                  onChange={(nextSocket) =>
+                                    void patchScene([
+                                      {
+                                        path: `${propsPathPrefix}.${effectivePropIdx}.placement`,
+                                        value: {
+                                          ...selectedProp.placement,
+                                          socket: nextSocket,
+                                        },
+                                      },
+                                    ])
+                                  }
+                                  options={socketNames.map((sn) => ({
+                                    value: sn,
+                                    label: sn.replace(/_/g, " "),
+                                  }))}
+                                  testId="prop-socket-select"
+                                />
+                              </PropertyRow>
+                            );
+                          })()
+                        : null}
+
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                        }}
+                      >
+                        <span className="ms-label">{t.cutawayLabel}</span>
+                        <Switch
+                          checked={Boolean(selectedProp.cutaway?.enabled)}
+                          ariaLabel={t.cutawayLabel}
+                          testId="prop-cutaway-switch"
+                          onChange={(enabled) =>
+                            void patchScene([
+                              {
+                                path: `${propsPathPrefix}.${effectivePropIdx}.cutaway`,
+                                value: {
+                                  enabled,
+                                  axis: selectedProp.cutaway?.axis ?? "z",
+                                  offset: selectedProp.cutaway?.offset ?? 0,
+                                },
+                              },
+                            ])
+                          }
+                        />
+                      </div>
+
+                      <Slider
+                        label={t.explodeLabel}
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        defaultValue={0}
+                        value={selectedProp.explode01 ?? 0}
+                        onChange={() => {}}
+                        onCommit={(val) =>
                           void patchScene([
                             {
-                              path: `props.${effectivePropIdx}.cutaway`,
-                              value: {
-                                enabled,
-                                axis: selectedProp.cutaway?.axis ?? "z",
-                                offset: selectedProp.cutaway?.offset ?? 0,
-                              },
+                              path: `${propsPathPrefix}.${effectivePropIdx}.explode01`,
+                              value: val,
                             },
                           ])
                         }
+                        testId="prop-explode-slider"
                       />
-                    </div>
-
-                    <Slider
-                      label={t.explodeLabel}
-                      min={0}
-                      max={1}
-                      step={0.05}
-                      defaultValue={0}
-                      value={selectedProp.explode01 ?? 0}
-                      onChange={() => {}}
-                      onCommit={(val) =>
-                        void patchScene([
-                          { path: `props.${effectivePropIdx}.explode01`, value: val },
-                        ])
-                      }
-                      testId="prop-explode-slider"
-                    />
+                    </Collapsible>
                   </div>
                 ) : null}
               </div>
 
               <div className="ms-section-divider" />
 
-              {/* Auto + Manual Sound Design (sound_kit) */}
-              <div className="ms-tray-group" data-testid="sound-director-card">
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-                  <strong style={{ fontSize: 12.5, display: "inline-flex", alignItems: "center", gap: 5 }}>
-                    <Volume2 size={13} />
-                    <span>{locale === "id" ? "Efek Suara & Ruang" : "Sound Effects & Room"}</span>
-                  </strong>
+              {/* Group 4: Tier-3 Collapsible for Auto/Manual Sound Design & Studio Mic Check */}
+              <Collapsible
+                title={isId ? "Efek Suara & Mikrofon" : "Sound Effects & Mic"}
+                icon={<Volume2 size={13} />}
+                badge={
                   <span className="ms-badge is-primary">
                     {scene.music.autoSfx !== false
-                      ? locale === "id"
-                        ? "Otomatis + Manual"
-                        : "Auto + Manual"
-                      : locale === "id"
-                        ? "Manual"
-                        : "Manual"}
+                      ? isId
+                        ? "Otomatis"
+                        : "Auto"
+                      : "Manual"}
                   </span>
-                </div>
-
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                  <span className="ms-label">
-                    {locale === "id" ? "SFX Otomatis (Aksi & Kamera)" : "Auto Hit-Point SFX"}
-                  </span>
-                  <Switch
-                    checked={scene.music.autoSfx !== false}
-                    ariaLabel="Auto Hit-Point SFX"
-                    onChange={(enabled) =>
-                      void patchScene([{ path: "music.autoSfx", value: enabled }])
-                    }
-                    testId="auto-sfx-switch"
-                  />
-                </div>
-
-                <PropertyRow label={locale === "id" ? "Atmosfer" : "Ambience"}>
-                  <Select
-                    compact
-                    ariaLabel="Ambient Place Tone"
-                    value={scene.music.ambientTone ?? "auto"}
-                    onChange={(toneVal) =>
-                      void patchScene([{ path: "music.ambientTone", value: toneVal }])
-                    }
-                    options={[
-                      { value: "auto", label: locale === "id" ? "Otomatis (Sesuai Dunia)" : "Auto (Match World)" },
-                      { value: "room", label: locale === "id" ? "Ruang Studio" : "Quiet Room" },
-                      { value: "wind", label: locale === "id" ? "Angin Udara Terbuka" : "Open Breeze" },
-                      { value: "night", label: locale === "id" ? "Malam Tenang" : "Night Air" },
-                      { value: "none", label: locale === "id" ? "Mati" : "Off" },
-                    ]}
-                    testId="ambient-tone-select"
-                  />
-                </PropertyRow>
-              </div>
-
-              <div className="ms-section-divider" />
-
-              {/* Studio Mic Filter */}
-              <div className="ms-tray-group">
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-                  <strong style={{ fontSize: 12.5 }}>{t.voiceMicHeading}</strong>
-                  <span className="ms-badge is-success">{t.micCleanBadge}</span>
-                </div>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => void handleTestMic()}
-                  data-testid="test-mic-dsp-btn"
+                }
+                testId="sound-mic-collapsible"
+              >
+                <div
+                  style={{ display: "flex", flexDirection: "column", gap: 8 }}
+                  data-testid="sound-director-card"
                 >
-                  <Mic size={14} />
-                  <span>{t.testMicDsp}</span>
-                </Button>
-                {micMetrics ? (
                   <div
-                    style={{ display: "flex", flexDirection: "column", gap: 3 }}
-                    data-testid="mic-dsp-result"
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                    }}
                   >
-                    <span style={{ fontSize: 11.5, fontWeight: 600, color: "var(--mds-success)" }}>
-                      {t.micReadyMsg}
+                    <span className="ms-label">
+                      {isId ? "SFX Otomatis (Aksi & Kamera)" : "Auto Hit-Point SFX"}
                     </span>
-                    <span className="ms-mono ms-help">
-                      Out {micMetrics.outputRmsDb.toFixed(1)} dB · Peak{" "}
-                      {micMetrics.peakDb.toFixed(1)} dB
-                    </span>
+                    <Switch
+                      checked={scene.music.autoSfx !== false}
+                      ariaLabel="Auto Hit-Point SFX"
+                      onChange={(enabled) =>
+                        void patchScene([{ path: "music.autoSfx", value: enabled }])
+                      }
+                      testId="auto-sfx-switch"
+                    />
                   </div>
-                ) : null}
-              </div>
+
+                  <PropertyRow label={isId ? "Atmosfer" : "Ambience"}>
+                    <Select
+                      compact
+                      ariaLabel="Ambient Place Tone"
+                      value={scene.music.ambientTone ?? "auto"}
+                      onChange={(toneVal) =>
+                        void patchScene([{ path: "music.ambientTone", value: toneVal }])
+                      }
+                      options={[
+                        {
+                          value: "auto",
+                          label: isId ? "Otomatis (Sesuai Lokasi)" : "Auto (Match World)",
+                        },
+                        { value: "room", label: isId ? "Ruang Dalam" : "Quiet Room" },
+                        { value: "wind", label: isId ? "Angin Terbuka" : "Open Breeze" },
+                        { value: "night", label: isId ? "Malam Tenang" : "Night Air" },
+                        { value: "none", label: isId ? "Mati" : "Off" },
+                      ]}
+                      testId="ambient-tone-select"
+                    />
+                  </PropertyRow>
+
+                  <div className="ms-section-divider" />
+
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void handleTestMic()}
+                    data-testid="test-mic-dsp-btn"
+                  >
+                    <Mic size={14} />
+                    <span>{t.testMicDsp}</span>
+                  </Button>
+                  {micMetrics ? (
+                    <div
+                      style={{ display: "flex", flexDirection: "column", gap: 3 }}
+                      data-testid="mic-dsp-result"
+                    >
+                      <span
+                        style={{
+                          fontSize: 11.5,
+                          fontWeight: 600,
+                          color: "var(--mds-success)",
+                        }}
+                      >
+                        {t.micReadyMsg}
+                      </span>
+                      <span className="ms-mono ms-help">
+                        Out {micMetrics.outputRmsDb.toFixed(1)} dB · Peak{" "}
+                        {micMetrics.peakDb.toFixed(1)} dB
+                      </span>
+                    </div>
+                  ) : null}
+                </div>
+              </Collapsible>
             </div>
           </aside>
         ) : null}
 
-        {/* Center Main Stage: Crew Rail + Elevated Stage Card (3D Canvas + Timeline) */}
+        {/* Center Main Stage: Calm Story Bar + Elevated Stage Card (3D Canvas + Timeline) */}
         <main className="ms-stage-col">
           <CrewProgressRail />
           <div className="ms-stage-card">
@@ -836,11 +1400,13 @@ export function StudioTab() {
           </div>
         </main>
 
-        {/* Right Pane: Active Visual Co-Director (Camera Framing, Script & Acting Beats, Grid) */}
+        {/* Right Pane: Camera Framing + Anti-Card-Wall Divided Story Beats + Tier-3 Advanced */}
         {!rightCollapsed ? (
           <aside className="ms-panel">
             <div className="ms-panel-head">
-              <span className="ms-panel-title">{t.coDirectorHeading}</span>
+              <span className="ms-panel-title">
+                {isId ? "Cerita & Kamera" : "Story & Camera"}
+              </span>
               <Button
                 variant="ghost"
                 size="sm"
@@ -848,12 +1414,12 @@ export function StudioTab() {
                 data-testid="add-beat-btn"
               >
                 <Plus size={13} />
-                <span>Beat</span>
+                <span>{isId ? "Dialog" : "Beat"}</span>
               </Button>
             </div>
 
             <div className="ms-scroll-body">
-              {/* 1-Click Visual Camera Shot Selector */}
+              {/* Group 1: Visual Camera Shot Selector */}
               <div className="ms-field">
                 <span className="ms-eyebrow">{t.cameraHeading}</span>
                 <ChoiceTiles<CameraPresetShot>
@@ -899,19 +1465,50 @@ export function StudioTab() {
 
               <div className="ms-section-divider" />
 
-              {/* Editable Story Beats & Per-Beat Actor Action Picker */}
+              {/* Group 2: Anti-Card-Wall Divided Story Beats (3 calm controls visible, Audio/SFX on demand) */}
               <div className="ms-field">
-                <span className="ms-eyebrow">{t.scriptBeatsHeading}</span>
-                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                  {scene.beats.map((beat, bIdx) => {
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 6,
+                  }}
+                >
+                  <span className="ms-eyebrow">{t.scriptBeatsHeading}</span>
+                  {isMultiSceneDoc ? (
+                    <Segmented<"all" | "active">
+                      ariaLabel="Beat Scene Filter"
+                      value={beatSceneFilter}
+                      onChange={setBeatSceneFilter}
+                      options={[
+                        { value: "all", label: isId ? "Semua" : "All" },
+                        {
+                          value: "active",
+                          label: isId
+                            ? `Adegan ${activeActIdx + 1}`
+                            : `Scene ${activeActIdx + 1}`,
+                        },
+                      ]}
+                    />
+                  ) : null}
+                </div>
+
+                <div className="ms-divided-list">
+                  {visibleBeats.map(({ beat, bIdx }) => {
                     const isEditing = editingBeatId === beat.id;
+                    const isAudioOpen = openAudioBeatId === beat.id;
                     const primaryActorId = beat.speaker.startsWith("actor:")
                       ? beat.speaker.slice("actor:".length)
                       : scene.cast[0]?.id;
                     const currentClip = beat.actions[0]?.clip ?? "idle";
+                    const beatActIdx = resolvedActs.findIndex((a) =>
+                      a.beatIds.includes(beat.id),
+                    );
+                    const timing = wordMap?.beats.find((wm) => wm.beatId === beat.id);
 
                     return (
-                      <div key={beat.id} className="ms-tray-group">
+                      <div key={beat.id} className="ms-beat-row">
                         <div
                           style={{
                             display: "flex",
@@ -921,14 +1518,48 @@ export function StudioTab() {
                           }}
                         >
                           <div style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                            <span className="ms-badge is-primary ms-mono">{beat.id}</span>
+                            <button
+                              type="button"
+                              className="ms-badge is-primary ms-mono"
+                              style={{ border: 0, cursor: "pointer" }}
+                              onClick={() => {
+                                if (timing) {
+                                  setIsPlaying(false);
+                                  setPlayheadSec(timing.startSec + 0.02);
+                                }
+                              }}
+                              title={isId ? "Lompat ke dialog ini" : "Jump to this beat"}
+                            >
+                              {beat.id}
+                            </button>
+                            {isMultiSceneDoc && beatActIdx >= 0 ? (
+                              <span className="ms-badge">
+                                {isId ? `Adegan ${beatActIdx + 1}` : `Scene ${beatActIdx + 1}`}
+                              </span>
+                            ) : null}
                             {beat.recordedAudioPath ? (
-                              <span className="ms-badge is-success">
-                                {t.beatVoiceReadyBadge}
+                              <span
+                                className="ms-badge is-success"
+                                title={t.beatVoiceReadyBadge}
+                              >
+                                ✓ {isId ? "Suara" : "Voice"}
                               </span>
                             ) : null}
                           </div>
-                          <span className="ms-mono ms-help">{beat.speaker}</span>
+
+                          <div style={{ width: 112 }}>
+                            <Select
+                              compact
+                              ariaLabel={`Speaker ${beat.id}`}
+                              value={beat.speaker}
+                              onChange={(nextSpeaker) =>
+                                void patchScene([
+                                  { path: `beats.${bIdx}.speaker`, value: nextSpeaker },
+                                ])
+                              }
+                              options={speakerOptions}
+                            />
+                          </div>
                         </div>
 
                         {isEditing ? (
@@ -952,7 +1583,7 @@ export function StudioTab() {
                                 size="sm"
                                 onClick={() => setEditingBeatId(null)}
                               >
-                                {locale === "id" ? "Batal" : "Cancel"}
+                                {isId ? "Batal" : "Cancel"}
                               </Button>
                               <Button
                                 variant="secondary"
@@ -970,7 +1601,7 @@ export function StudioTab() {
                                 }}
                                 data-testid={`save-beat-btn-${beat.id}`}
                               >
-                                {locale === "id" ? "Simpan" : "Apply"}
+                                {isId ? "Simpan" : "Apply"}
                               </Button>
                             </div>
                           </div>
@@ -983,9 +1614,9 @@ export function StudioTab() {
                               setBeatDraftText(beat.rawScript);
                             }}
                             title={
-                              locale === "id"
-                                ? "Klik untuk mengedit naskah & teks layar"
-                                : "Click to edit script & dual-token captions"
+                              isId
+                                ? "Klik untuk mengedit dialog & teks"
+                                : "Click to edit dialogue & captions"
                             }
                             data-testid={`beat-script-trigger-${beat.id}`}
                           >
@@ -993,166 +1624,201 @@ export function StudioTab() {
                           </button>
                         )}
 
-                        {primaryActorId ? (
-                          <PropertyRow label={t.actorActionLabel}>
-                            <Select
-                              compact
-                              ariaLabel={`${t.actorActionLabel} ${beat.id}`}
-                              value={currentClip}
-                              onChange={(nextClip) => {
-                                const nextActions =
-                                  nextClip === "idle"
-                                    ? []
-                                    : [
-                                        {
-                                          at: {
-                                            kind: "word" as const,
-                                            beatId: beat.id,
-                                            wordIndex: 0,
-                                            offsetSec: 0,
+                        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                          {primaryActorId ? (
+                            <div style={{ flex: "1 1 0", minWidth: 0 }}>
+                              <Select
+                                compact
+                                ariaLabel={`${t.actorActionLabel} ${beat.id}`}
+                                value={currentClip}
+                                onChange={(nextClip) => {
+                                  const nextActions =
+                                    nextClip === "idle"
+                                      ? []
+                                      : [
+                                          {
+                                            at: {
+                                              kind: "word" as const,
+                                              beatId: beat.id,
+                                              wordIndex: 0,
+                                              offsetSec: 0,
+                                            },
+                                            actorId: primaryActorId,
+                                            clip: nextClip,
                                           },
-                                          actorId: primaryActorId,
-                                          clip: nextClip,
-                                        },
-                                      ];
-                                void patchScene([
-                                  { path: `beats.${bIdx}.actions`, value: nextActions },
-                                ]);
-                              }}
-                              options={[
-                                { value: "idle", label: t.actorActions.idle },
-                                { value: "point_camera", label: t.actorActions.point_camera },
-                                { value: "hold_inspect", label: t.actorActions.hold_inspect },
-                                { value: "anxious_glance", label: t.actorActions.anxious_glance },
-                                { value: "walk", label: t.actorActions.walk },
-                                { value: "dramatic_turn", label: t.actorActions.dramatic_turn },
-                              ]}
-                            />
-                          </PropertyRow>
-                        ) : null}
-
-                        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                          <Button
-                            variant={recordingBeatId === beat.id ? "danger" : "secondary"}
-                            size="sm"
-                            onClick={async () => {
-                              if (recordingBeatId === beat.id && activeMicRef.current) {
-                                const sess = activeMicRef.current;
-                                activeMicRef.current = null;
-                                setRecordingBeatId(null);
-                                try {
-                                  const out = await sess.stopAndProcess();
-                                  await uploadRecordedBeatVoice(beat.id, out.wavBase64);
-                                } catch (err) {
-                                  showToast(err instanceof Error ? err.message : String(err));
-                                }
-                                return;
-                              }
-                              activeMicRef.current?.cancel();
-                              try {
-                                const sess = await startBeatMicRecording();
-                                activeMicRef.current = sess;
-                                setRecordingBeatId(beat.id);
-                              } catch (err) {
-                                showToast(err instanceof Error ? err.message : String(err));
-                              }
-                            }}
-                            data-testid={`record-beat-voice-btn-${beat.id}`}
-                          >
-                            {recordingBeatId === beat.id ? <Square size={12} /> : <Mic size={13} />}
-                            <span>
-                              {recordingBeatId === beat.id ? t.stopRecordBtn : t.recordMicBtn}
-                            </span>
-                          </Button>
-
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            disabled={voicingBeatId === beat.id}
-                            onClick={async () => {
-                              setVoicingBeatId(beat.id);
-                              try {
-                                await synthesizeNeuralVoice(beat.id);
-                              } finally {
-                                setVoicingBeatId(null);
-                              }
-                            }}
-                            data-testid={`synth-beat-voice-btn-${beat.id}`}
-                          >
-                            <AudioLines size={13} />
-                            <span>
-                              {voicingBeatId === beat.id
-                                ? t.synthesizingVoiceLabel
-                                : t.neuralVoiceBtn}
-                            </span>
-                          </Button>
-                        </div>
-
-                        {/* Per-Beat Sound Effect Controls: Auto/Manual/Mute + 1-Click Manual Cues */}
-                        <div
-                          style={{
-                            display: "flex",
-                            flexDirection: "column",
-                            gap: 5,
-                            paddingTop: 4,
-                            borderTop: "1px solid var(--mds-line-soft, rgba(148,163,184,0.18))",
-                          }}
-                        >
-                          <PropertyRow label="SFX">
-                            <Select
-                              compact
-                              ariaLabel={`SFX mode ${beat.id}`}
-                              value={beat.sfxMode ?? "auto"}
-                              onChange={(modeVal) =>
-                                void patchScene([
-                                  { path: `beats.${bIdx}.sfxMode`, value: modeVal },
-                                ])
-                              }
-                              options={[
-                                {
-                                  value: "auto",
-                                  label: locale === "id" ? "Otomatis + Manual" : "Auto + Manual",
-                                },
-                                {
-                                  value: "manual",
-                                  label: locale === "id" ? "Hanya Manual" : "Manual Only",
-                                },
-                                {
-                                  value: "muted",
-                                  label: locale === "id" ? "Bisukan SFX" : "Mute Beat SFX",
-                                },
-                              ]}
-                              testId={`beat-sfx-mode-${beat.id}`}
-                            />
-                          </PropertyRow>
-
-                          {beat.sfxCues.length > 0 ? (
-                            <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-                              {beat.sfxCues.map((cue, cIdx) => (
-                                <button
-                                  key={`${cue.sfxId}-${cIdx}`}
-                                  type="button"
-                                  className="ms-badge ms-mono"
-                                  style={{ cursor: "pointer", border: 0, gap: 4 }}
-                                  title={locale === "id" ? "Hapus SFX manual" : "Remove manual SFX"}
-                                  onClick={() => {
-                                    const nextCues = beat.sfxCues.filter((_, i) => i !== cIdx);
-                                    void patchScene([
-                                      { path: `beats.${bIdx}.sfxCues`, value: nextCues },
-                                    ]);
-                                  }}
-                                  data-testid={`remove-sfx-${beat.id}-${cIdx}`}
-                                >
-                                  <span>{cue.sfxId}</span>
-                                  <X size={10} />
-                                </button>
-                              ))}
+                                        ];
+                                  void patchScene([
+                                    { path: `beats.${bIdx}.actions`, value: nextActions },
+                                  ]);
+                                }}
+                                options={Object.entries(t.actorActions).map(([val, label]) => ({
+                                  value: val,
+                                  label,
+                                }))}
+                              />
                             </div>
                           ) : null}
 
-                          <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-                            {(["whoosh", "impact", "riser", "shimmer", "splash", "tick"] as const).map(
-                              (cueId) => (
+                          <Button
+                            variant={isAudioOpen ? "secondary" : "ghost"}
+                            size="sm"
+                            aria-expanded={isAudioOpen}
+                            onClick={() =>
+                              setOpenAudioBeatId((cur) => (cur === beat.id ? null : beat.id))
+                            }
+                            data-testid={`beat-audio-toggle-${beat.id}`}
+                          >
+                            <Volume2 size={12} />
+                            <span>{isId ? "Suara & SFX" : "Voice & SFX"}</span>
+                            <ChevronDown size={12} />
+                          </Button>
+                        </div>
+
+                        {isAudioOpen ? (
+                          <div
+                            className="ms-tray-group"
+                            style={{ marginTop: 2 }}
+                            data-testid={`beat-audio-panel-${beat.id}`}
+                          >
+                            <div
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: 6,
+                                flexWrap: "wrap",
+                              }}
+                            >
+                              <Button
+                                variant={recordingBeatId === beat.id ? "danger" : "secondary"}
+                                size="sm"
+                                onClick={async () => {
+                                  if (recordingBeatId === beat.id && activeMicRef.current) {
+                                    const sess = activeMicRef.current;
+                                    activeMicRef.current = null;
+                                    setRecordingBeatId(null);
+                                    try {
+                                      const out = await sess.stopAndProcess();
+                                      await uploadRecordedBeatVoice(beat.id, out.wavBase64);
+                                    } catch (err) {
+                                      showToast(
+                                        err instanceof Error ? err.message : String(err),
+                                      );
+                                    }
+                                    return;
+                                  }
+                                  activeMicRef.current?.cancel();
+                                  try {
+                                    const sess = await startBeatMicRecording();
+                                    activeMicRef.current = sess;
+                                    setRecordingBeatId(beat.id);
+                                  } catch (err) {
+                                    showToast(
+                                      err instanceof Error ? err.message : String(err),
+                                    );
+                                  }
+                                }}
+                                data-testid={`record-beat-voice-btn-${beat.id}`}
+                              >
+                                {recordingBeatId === beat.id ? (
+                                  <Square size={12} />
+                                ) : (
+                                  <Mic size={13} />
+                                )}
+                                <span>
+                                  {recordingBeatId === beat.id
+                                    ? t.stopRecordBtn
+                                    : t.recordMicBtn}
+                                </span>
+                              </Button>
+
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                disabled={voicingBeatId === beat.id}
+                                onClick={async () => {
+                                  setVoicingBeatId(beat.id);
+                                  try {
+                                    await synthesizeNeuralVoice(beat.id);
+                                  } finally {
+                                    setVoicingBeatId(null);
+                                  }
+                                }}
+                                data-testid={`synth-beat-voice-btn-${beat.id}`}
+                              >
+                                <AudioLines size={13} />
+                                <span>
+                                  {voicingBeatId === beat.id
+                                    ? t.synthesizingVoiceLabel
+                                    : t.neuralVoiceBtn}
+                                </span>
+                              </Button>
+                            </div>
+
+                            <PropertyRow label="SFX">
+                              <Select
+                                compact
+                                ariaLabel={`SFX mode ${beat.id}`}
+                                value={beat.sfxMode ?? "auto"}
+                                onChange={(modeVal) =>
+                                  void patchScene([
+                                    { path: `beats.${bIdx}.sfxMode`, value: modeVal },
+                                  ])
+                                }
+                                options={[
+                                  {
+                                    value: "auto",
+                                    label: isId ? "Otomatis + Manual" : "Auto + Manual",
+                                  },
+                                  {
+                                    value: "manual",
+                                    label: isId ? "Hanya Manual" : "Manual Only",
+                                  },
+                                  {
+                                    value: "muted",
+                                    label: isId ? "Bisukan SFX" : "Mute Beat SFX",
+                                  },
+                                ]}
+                                testId={`beat-sfx-mode-${beat.id}`}
+                              />
+                            </PropertyRow>
+
+                            {beat.sfxCues.length > 0 ? (
+                              <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+                                {beat.sfxCues.map((cue, cIdx) => (
+                                  <button
+                                    key={`${cue.sfxId}-${cIdx}`}
+                                    type="button"
+                                    className="ms-badge ms-mono"
+                                    style={{ cursor: "pointer", border: 0, gap: 4 }}
+                                    title={isId ? "Hapus SFX manual" : "Remove manual SFX"}
+                                    onClick={() => {
+                                      const nextCues = beat.sfxCues.filter(
+                                        (_, i) => i !== cIdx,
+                                      );
+                                      void patchScene([
+                                        { path: `beats.${bIdx}.sfxCues`, value: nextCues },
+                                      ]);
+                                    }}
+                                    data-testid={`remove-sfx-${beat.id}-${cIdx}`}
+                                  >
+                                    <span>{cue.sfxId}</span>
+                                    <X size={10} />
+                                  </button>
+                                ))}
+                              </div>
+                            ) : null}
+
+                            <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+                              {(
+                                [
+                                  "whoosh",
+                                  "impact",
+                                  "riser",
+                                  "shimmer",
+                                  "splash",
+                                  "tick",
+                                ] as const
+                              ).map((cueId) => (
                                 <button
                                   key={cueId}
                                   type="button"
@@ -1180,10 +1846,10 @@ export function StudioTab() {
                                 >
                                   +{cueId}
                                 </button>
-                              ),
-                            )}
+                              ))}
+                            </div>
                           </div>
-                        </div>
+                        ) : null}
                       </div>
                     );
                   })}
@@ -1192,16 +1858,35 @@ export function StudioTab() {
 
               <div className="ms-section-divider" />
 
-              {/* Protected Edits */}
-              <div className="ms-field">
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+              {/* Group 3: Tier-3 Collapsible for Advanced Locks & Channel Preview Grid */}
+              <Collapsible
+                title={isId ? "Kunci Editan & Kisi Pratinjau" : "Protected Edits & Shot Grid"}
+                icon={<Layers size={13} />}
+                badge={
+                  scene.userLockedPaths.length > 0 ? (
+                    <span className="ms-badge is-primary ms-mono">
+                      {scene.userLockedPaths.length}
+                    </span>
+                  ) : undefined
+                }
+                testId="advanced-director-collapsible"
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                  }}
+                >
                   <span className="ms-eyebrow">{t.lockedPathsHeading}</span>
                   {scene.userLockedPaths.length > 0 ? (
                     <Button
                       variant="ghost"
                       size="sm"
                       onClick={() =>
-                        void patchScene([{ path: "userLockedPaths", value: [] }], { unlock: true })
+                        void patchScene([{ path: "userLockedPaths", value: [] }], {
+                          unlock: true,
+                        })
                       }
                     >
                       <Unlock size={12} />
@@ -1221,10 +1906,10 @@ export function StudioTab() {
                     ))}
                   </div>
                 )}
-              </div>
 
-              <div className="ms-section-divider" />
-              <ProfileGrid scene={scene} />
+                <div className="ms-section-divider" />
+                <ProfileGrid scene={scene} />
+              </Collapsible>
             </div>
           </aside>
         ) : null}

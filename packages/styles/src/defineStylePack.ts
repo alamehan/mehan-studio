@@ -130,12 +130,12 @@ export function resolveMoodPalette(mood: LightMood): {
       };
     case "tense_lab":
       return {
-        bg: oklchToThreeColor(0.46, 0.06, 232),
+        bg: oklchToThreeColor(0.5, 0.06, 232),
         key: oklchToThreeColor(0.97, 0.1, 74),
-        fill: oklchToThreeColor(0.79, 0.07, 230),
+        fill: oklchToThreeColor(0.82, 0.07, 230),
         rim: oklchToThreeColor(0.96, 0.14, 205),
-        keyIntensity: 3.45,
-        fogDensity: 0.009,
+        keyIntensity: 3.68,
+        fogDensity: 0.008,
       };
     case "practical_night":
       return {

@@ -263,9 +263,17 @@ test("Phase 5 Gate B: Bilingual 5-tab & BYOAI live salvage matrix (Desktop 1366x
         "true",
       );
 
-      // 2. Exercise Mic DSP Self-Test on Studio Tab
+      // 2. Exercise Progressive Disclosure (`sound-mic-collapsible`) + Multi-Scene `+ Scene` button on Studio Tab
+      await page.getByTestId("sound-mic-collapsible-trigger").click();
       await page.getByTestId("test-mic-dsp-btn").click();
       await expect(page.getByTestId("mic-dsp-result")).toBeVisible();
+      await page.getByTestId("sound-mic-collapsible-trigger").click();
+
+      if (projectTag === "desktop") {
+        await page.getByTestId("add-scene-act-btn").click();
+        await expect(page.getByTestId("scene-act-pill-s02")).toBeVisible({ timeout: 30_000 });
+        await page.getByTestId("scene-act-pill-s01").click();
+      }
       await page.evaluate(() => window.scrollTo(0, 0));
 
       // 3. Screenshot EN Light Studio + New Film Dialog + Light Styles & Films

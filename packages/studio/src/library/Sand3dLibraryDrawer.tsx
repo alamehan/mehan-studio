@@ -1,6 +1,6 @@
 import { matchUniversalCatalogArchetype } from "@mehan-studio/assets-core";
 import type { Sand3dSearchHit } from "@mehan-studio/pipeline/browser";
-import type { ScenePatchOperation } from "@mehan-studio/schema";
+import { resolveActiveSceneActAtTime, type ScenePatchOperation } from "@mehan-studio/schema";
 import { Button, Drawer, EmptyState, PropertyRow, Select, Switch, TextField } from "@mehan-studio/ui";
 import { Box, Check, Plus, RefreshCw, Search, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -25,6 +25,8 @@ export function Sand3dLibraryDrawer() {
   const closeSand3dLibrary = useStudioStore((s) => s.closeSand3dLibrary);
   const locale = useStudioStore((s) => s.locale);
   const scene = useStudioStore((s) => s.scene);
+  const wordMap = useStudioStore((s) => s.wordMap);
+  const playheadSec = useStudioStore((s) => s.playheadSec);
   const patchScene = useStudioStore((s) => s.patchScene);
   const selectEntity = useStudioStore((s) => s.selectEntity);
   const showToast = useStudioStore((s) => s.showToast);
@@ -94,14 +96,24 @@ export function Sand3dLibraryDrawer() {
       };
 
       const ops: ScenePatchOperation[] = [];
+      const isMultiScene = scene.scenes.length > 0;
+      const activeActIndex =
+        isMultiScene && wordMap
+          ? resolveActiveSceneActAtTime(scene, wordMap, playheadSec).activeAct.index
+          : 0;
+      const activePropsList = isMultiScene
+        ? (scene.scenes[activeActIndex]?.props ?? [])
+        : scene.props;
+      const propsPathPrefix = isMultiScene ? `scenes.${activeActIndex}.props` : "props";
+
       const replaceIdx = targetPropId
-        ? scene.props.findIndex((p) => p.id === targetPropId)
+        ? activePropsList.findIndex((p) => p.id === targetPropId)
         : -1;
 
       let focusPropId = targetPropId;
       if (replaceIdx >= 0) {
         ops.push({
-          path: `props.${replaceIdx}.source`,
+          path: `${propsPathPrefix}.${replaceIdx}.source`,
           value: newSource,
         });
       } else {
@@ -111,13 +123,13 @@ export function Sand3dLibraryDrawer() {
             .replace(/[^a-z0-9]+/g, "-")
             .replace(/^-+|-+$/g, "")
             .slice(0, 16) || "object";
-        const newId = `${cleanSlug}-${scene.props.length + 1}`;
+        const newId = `${cleanSlug}-${activePropsList.length + 1}`;
         focusPropId = newId;
-        const spreadX = ((scene.props.length % 3) - 1) * 0.85;
+        const spreadX = ((activePropsList.length % 3) - 1) * 0.85;
         ops.push({
-          path: "props",
+          path: propsPathPrefix,
           value: [
-            ...scene.props,
+            ...activePropsList,
             {
               id: newId,
               source: newSource,

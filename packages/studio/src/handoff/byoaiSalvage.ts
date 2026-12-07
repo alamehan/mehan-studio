@@ -1,3 +1,4 @@
+import { findCatalogProp, matchUniversalCatalogArchetype, UPSTREAM_PROPS } from "@mehan-studio/assets-core";
 import {
   BeatSchema,
   normalizeScenePath,
@@ -434,9 +435,90 @@ export function buildLineNumberedRepairPrompt(
   ].join("\n");
 }
 
-/**
- * Complete 6-Layer BYOAI JSON Salvage & Repair Engine.
- */
+function autoHealUnknownCatalogAssets(doc: Record<string, unknown>): boolean {
+  const MODIFIER_WORDS = new Set([
+    "wooden",
+    "wood",
+    "brass",
+    "glass",
+    "stone",
+    "iron",
+    "steel",
+    "gold",
+    "golden",
+    "silver",
+    "ceramic",
+    "modern",
+    "vintage",
+    "cozy",
+    "small",
+    "large",
+    "big",
+    "old",
+    "new",
+  ]);
+  let healed = false;
+  const healPropList = (list: unknown): void => {
+    if (!Array.isArray(list)) return;
+    for (const item of list) {
+      if (!item || typeof item !== "object") continue;
+      const src = (item as { source?: Record<string, unknown> }).source;
+      if (!src || typeof src !== "object" || src.type !== "catalog") continue;
+      const rawAssetId = typeof src.assetId === "string" ? src.assetId.trim().toLowerCase() : "";
+      if (!rawAssetId || findCatalogProp(rawAssetId)) continue;
+
+      const tokens = rawAssetId.split(/[^a-z0-9]+/).filter((t) => t.length >= 2);
+      const headTokens = tokens.filter((t) => !MODIFIER_WORDS.has(t));
+      let bestEntry: (typeof UPSTREAM_PROPS)[number] | undefined;
+      let bestScore = 0;
+
+      for (const p of UPSTREAM_PROPS) {
+        const idParts = p.id.split("-");
+        let score = 0;
+        for (const tok of headTokens) {
+          const singular = tok.endsWith("s") && tok.length > 3 ? tok.slice(0, -1) : tok;
+          if (idParts.includes(tok) || idParts.includes(singular)) score += 5;
+          else if (p.tags.includes(tok) || p.tags.includes(singular)) score += 4;
+        }
+        if (score > 0) {
+          for (const mod of tokens) {
+            if (MODIFIER_WORDS.has(mod) && (idParts.includes(mod) || p.tags.includes(mod))) {
+              score += 1;
+            }
+          }
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          bestEntry = p;
+        }
+      }
+
+      if (bestEntry && bestScore >= 4) {
+        src.assetId = bestEntry.id;
+        healed = true;
+      } else {
+        const query = rawAssetId.replace(/[-_]+/g, " ").trim() || "stone";
+        const fallback = matchUniversalCatalogArchetype(query);
+        (item as { source: Record<string, unknown> }).source = {
+          type: "sand3d",
+          query,
+          fallbackAssetId: fallback.id,
+        };
+        healed = true;
+      }
+    }
+  };
+
+  healPropList(doc.props);
+  if (Array.isArray(doc.scenes)) {
+    for (const s of doc.scenes) {
+      if (s && typeof s === "object") {
+        healPropList((s as { props?: unknown }).props);
+      }
+    }
+  }
+  return healed;
+}
 export function salvageByoaiResponse(
   rawPaste: string,
   baseScene: SceneDocumentV1,
@@ -482,6 +564,9 @@ export function salvageByoaiResponse(
     schemaVersion: 1,
     episodeSlug: baseScene.episodeSlug,
   };
+  if (autoHealUnknownCatalogAssets(mergedCandidate)) {
+    appliedLayers.push("L3.5:auto-heal-catalog-assets");
+  }
 
   const fullAttempt = SceneDocumentV1Schema.safeParse(mergedCandidate);
   let validatedDoc: SceneDocumentV1 | null = fullAttempt.success ? fullAttempt.data : null;
@@ -628,17 +713,17 @@ export function buildByoaiEpisodePrompt(
       : "All scene paths are unlocked and open for creative refinement.";
 
   return [
-    "You are directing a procedural 3D Short in Mehan Studio (`SceneDocumentV1`, schemaVersion: 1).",
+    "You are directing a 60fps 3D animated film in Mehan Studio (`SceneDocumentV1`, schemaVersion: 1).",
     `Goal: ${goalLine}`,
     lockedNote,
-    "Rules & Zero-Token 100K 3D Asset Vocabulary:",
-    "- Keep beat IDs matching /^b\\d{2,3}$/ (e.g. b01, b02) and speaker as 'narrator' or 'actor:<castId>'.",
-    "- Environments (`environment.builder`): 'open_horizon', 'coastal_water', 'planet_surface', 'forest_clearing', 'editorial_cyclorama', 'interior_room', 'diorama_island', 'exterior_road', 'exterior_trench', 'whitebox_arena'.",
-    "- Costumes (`cast[].costumeId`): 'casual-hoodie', 'scholar-suit', 'maritime-parka', 'astronaut-eva', 'lab-coat-1940', 'tactical-jacket', 'street-driver', 'crash-test-suit'.",
-    "- Props (`props[].source`): Either use built-in catalog `{ \"type\": \"catalog\", \"assetId\": \"<id>\" }` (e.g. 'studio-desk', 'modern-laptop', 'smartphone-stand', 'ergonomic-chair', 'hardcover-books', 'ceramic-mug', 'potted-monstera', 'coastal-lighthouse', 'wooden-sailboat', 'space-rocket', 'brass-telescope', 'vintage-lantern', 'treasure-chest', 'world-globe', 'pendulum-clock', 'boulder-formation', 'oak-tree', 'wooden-workbench', 'microscope', 'aqua-regia-jar', 'gold-medal', 'glass-display-case', 'rage-sedan', 'street-barrier', 'explosive-barrel') OR pull ANY real 3D object from the 100,000+ open-source Sand3D library (`CC-BY-4.0`) with zero geometry code via `{ \"type\": \"sand3d\", \"query\": \"<english physical noun, e.g. grand piano / bicycle / camera / windmill>\" }`.",
-    "- Voice & Sound Design: Human neural voice (`Kokoro-82M`) and frame-accurate `sound_kit` SFX + stereo ambient room tone run AUTOMATICALLY (`music.autoSfx: true`, `music.ambientTone: 'auto' | 'room' | 'wind' | 'night' | 'none'`). You may optionally add manual `beat.sfxCues` (`sfxId`: 'whoosh', 'impact', 'riser', 'shimmer', 'splash', 'tick').",
-    "- Use [[Display|Spoken]] dual-token syntax whenever visual math/dates differ from spoken words.",
-    "- If storyGenre is 'factual', include >= 2 verified entries in `sources`.",
+    "Asset-First Multi-Scene & 3D Stickman Rules:",
+    "- Multi-Scene Stories (`scenes[]` + `beats[].sceneId`): For full stories (30-90s across multiple places), define `scenes: [{ \"id\": \"s01\", \"title\": \"Scene 1\", \"transition\": \"cut\" | \"crossfade\" | \"whip_pan\" | \"flash_cut\", \"environment\": { \"builder\": ..., \"lightMood\": ..., \"timeOfDay01\": 0.35 }, \"castPlacements\": [{ \"actorId\": \"lead\", \"placement\": { \"mode\": \"ground\", \"x\": -0.75, \"z\": -0.25, \"yawDeg\": 20 }, \"walkTo\": { \"x\": -0.4, \"z\": -0.15, \"durationSec\": 2.2 } }], \"props\": [...] }]` and link each beat via `\"sceneId\": \"s01\"`.",
+    "- Cast (`cast[]`): Default `\"rigStyle\": \"stickman\"` (~3.7 head-heights stylized 3D stickman; optional `\"mannequin\"`), with `\"displayName\"`, `\"accentColor\"` ('#2563eb', '#ea580c', '#16a34a'), and `\"accessory\"` ('none', 'glasses', 'cap', 'tie', 'headband', 'hardhat').",
+    "- Acting Clips (`beats[].actions[].clip`): 'idle', 'walk', 'sit', 'sit_work', 'point_camera', 'point_prop', 'explain', 'hold_inspect', 'carry', 'anxious_glance', 'react_shock', 'think', 'nod', 'wave', 'celebrate', 'dramatic_turn'. Place an actor on a chair/bench via `{ \"mode\": \"surface\", \"targetId\": \"<chairPropId>\", \"socket\": \"seat\" }`.",
+    "- Environments (`environment.builder`): 'interior_room', 'exterior_road', 'forest_clearing', 'coastal_water', 'open_horizon', 'editorial_cyclorama', 'planet_surface', 'diorama_island', 'exterior_trench', 'whitebox_arena'.",
+    "- Asset-First 3D Props (`props[].source`): ALWAYS prioritize existing bundled Sand3D & everyday `.glb` assets `{ \"type\": \"catalog\", \"assetId\": \"<id>\" }`: 'sand3d-chair', 'sand3d-lamp', 'sand3d-gate', 'sand3d-rack', 'sand3d-pond', 'sand3d-boulder', 'sand3d-crystals', 'sand3d-campfire', 'sand3d-moss-mound', 'cozy-bed', 'wooden-door', 'washing-machine', 'cafe-round-table', 'park-bench', 'playground-swing', 'street-lamp', 'suspension-bridge', 'vintage-bicycle', 'wooden-signpost', 'standing-whiteboard', 'camera-tripod', 'acoustic-guitar', 'house-cottage', 'bus-stop-shelter', 'studio-desk', 'modern-laptop', 'smartphone-stand', 'ergonomic-chair', 'hardcover-books', 'ceramic-mug', 'potted-monstera', 'coastal-lighthouse', 'wooden-sailboat', 'space-rocket', 'brass-telescope', 'vintage-lantern', 'treasure-chest', 'world-globe', 'pendulum-clock', 'oak-tree', 'wooden-workbench', 'microscope', 'gold-medal', 'rage-sedan'. If an object is not in that list, pull from the 100,000+ Sand3D Hub via `{ \"type\": \"sand3d\", \"query\": \"<english noun, e.g. grand piano / umbrella / violin>\" }`.",
+    "- Voice & Sound Design: Human neural voice (`Kokoro-82M`) and frame-accurate `sound_kit` SFX + ambient room tone run AUTOMATICALLY (`music.autoSfx: true`, `music.ambientTone: 'auto'`). Optional manual `beat.sfxCues` (`sfxId`: 'whoosh', 'impact', 'riser', 'shimmer', 'splash', 'tick').",
+    "- Keep beat IDs matching /^b\\d{2,3}$/ and speaker as 'narrator' or 'actor:<castId>'. Use [[Display|Spoken]] dual-token syntax when written text differs from pronunciation.",
     "- Reply with the updated `SceneDocumentV1` JSON.",
     "",
     "Current scene.json:",

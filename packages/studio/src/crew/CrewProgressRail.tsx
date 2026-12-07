@@ -1,7 +1,7 @@
-import { SplitButton, Switch, TextField } from "@mehan-studio/ui";
-import { Sparkles } from "lucide-react";
+import { Popover, Select, SplitButton, Switch, TextField } from "@mehan-studio/ui";
+import { Sparkles, Wand2 } from "lucide-react";
 import { STUDIO_COPY } from "../i18n/copy.js";
-import { useStudioStore } from "../store/studioStore.js";
+import { type PromptDurationTarget, useStudioStore } from "../store/studioStore.js";
 
 export function CrewProgressRail() {
   const locale = useStudioStore((s) => s.locale);
@@ -9,17 +9,20 @@ export function CrewProgressRail() {
   const setAutopilot = useStudioStore((s) => s.setAutopilot);
   const crewPrompt = useStudioStore((s) => s.crewPrompt);
   const setCrewPrompt = useStudioStore((s) => s.setCrewPrompt);
+  const crewDurationTarget = useStudioStore((s) => s.crewDurationTarget);
+  const setCrewDurationTarget = useStudioStore((s) => s.setCrewDurationTarget);
   const crewActiveStep = useStudioStore((s) => s.crewActiveStep);
   const triggerCrewBuild = useStudioStore((s) => s.triggerCrewBuild);
   const setByoaiOpen = useStudioStore((s) => s.setByoaiOpen);
   const lintSummary = useStudioStore((s) => s.lintSummary);
 
   const t = STUDIO_COPY[locale].crew;
+  const isActivelyBuilding = crewActiveStep > 0 && crewActiveStep < 6;
 
   return (
     <div className="ms-crew-rail" data-testid="crew-progress-rail">
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", width: "100%" }}>
-        <div style={{ flex: "1 1 200px", minWidth: 0 }}>
+        <div style={{ flex: "1 1 220px", minWidth: 0 }}>
           <TextField
             compact
             value={crewPrompt}
@@ -29,26 +32,29 @@ export function CrewProgressRail() {
           />
         </div>
 
-        <label
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 6,
-            fontSize: 12,
-            fontWeight: 600,
-            color: "var(--mds-ink-2)",
-            cursor: "pointer",
-            flexShrink: 0,
-          }}
-        >
-          <Switch
-            checked={autopilot}
-            onChange={setAutopilot}
-            ariaLabel={t.autopilot}
-            testId="autopilot-switch"
+        <div className="ms-hide-mobile" style={{ width: 138, flexShrink: 0 }}>
+          <Select
+            compact
+            ariaLabel={locale === "id" ? "Skala cerita" : "Story length"}
+            value={crewDurationTarget}
+            onChange={(val) => setCrewDurationTarget(val as PromptDurationTarget)}
+            options={[
+              {
+                value: "short15s",
+                label: locale === "id" ? "Singkat (~15d)" : "Short (~15s)",
+              },
+              {
+                value: "standard",
+                label: locale === "id" ? "Multi-Adegan" : "Multi-Scene",
+              },
+              {
+                value: "full60s",
+                label: locale === "id" ? "Cerita ~1 Menit" : "Full ~1 Min",
+              },
+            ]}
+            testId="prompt-duration-select"
           />
-          <span>{t.autopilot}</span>
-        </label>
+        </div>
 
         <SplitButton
           primaryLabel={t.buildFilm}
@@ -59,59 +65,93 @@ export function CrewProgressRail() {
           primaryTestId="build-film-btn"
           secondaryTestId="open-byoai-btn"
         />
-      </div>
 
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 8,
-          flexWrap: "wrap",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", minWidth: 0 }}>
-          <ol className="ms-crew-steps">
-            {t.steps.map((stepLabel, idx) => {
-              const stepNum = idx + 1;
-              const cls =
-                crewActiveStep > stepNum || crewActiveStep === 6
-                  ? "ms-crew-step is-done"
-                  : crewActiveStep === stepNum
-                    ? "ms-crew-step is-active"
-                    : "ms-crew-step";
-              return (
-                <li key={stepLabel} className={cls} data-step={stepNum}>
-                  <span>{stepLabel}</span>
-                </li>
-              );
-            })}
-          </ol>
+        <div className="ms-hide-mobile">
+          <Popover
+            variant="ghost"
+            align="end"
+            triggerIcon={<Wand2 size={13} />}
+            triggerLabel={locale === "id" ? "Ide" : "Ideas"}
+            ariaLabel={locale === "id" ? "Ide Cerita & Pengaturan AI" : "Story Ideas & AI Options"}
+            testId="crew-options-popover"
+          >
+            <span className="ms-eyebrow">
+              {locale === "id" ? "Contoh Cerita Universal" : "Universal Story Starters"}
+            </span>
+            <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+              {t.quickRevisions.map((qr) => (
+                <button
+                  key={qr.label}
+                  type="button"
+                  className="ms-entity-row"
+                  onClick={() => {
+                    setCrewPrompt(qr.prompt);
+                    if (/1[-\s]?(?:minute|menit)/i.test(qr.prompt)) {
+                      setCrewDurationTarget("full60s");
+                    } else {
+                      setCrewDurationTarget("standard");
+                    }
+                  }}
+                >
+                  <Sparkles size={12} />
+                  <span>{qr.label}</span>
+                </button>
+              ))}
+            </div>
 
-          <div className="ms-quick-chips ms-hide-mobile">
-            {t.quickRevisions.map((qr) => (
-              <button
-                key={qr.label}
-                type="button"
-                className="ms-chip"
-                onClick={() => setCrewPrompt(qr.prompt)}
+            <div className="ms-section-divider" />
+
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+              <span className="ms-label">{t.autopilot}</span>
+              <Switch
+                checked={autopilot}
+                onChange={setAutopilot}
+                ariaLabel={t.autopilot}
+                testId="autopilot-switch"
+              />
+            </div>
+
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+              <span className="ms-label">
+                {locale === "id" ? "Pemeriksa Panggung" : "Stage Check"}
+              </span>
+              <span
+                className={`ms-badge ${lintSummary.ok ? "is-success" : "is-warning"}`}
+                data-testid="lint-status-badge"
               >
-                <Sparkles size={10} />
-                <span>{qr.label}</span>
-              </button>
-            ))}
-          </div>
+                {lintSummary.ok
+                  ? t.lintReady
+                  : t.lintIssues(lintSummary.errorCount, lintSummary.warnCount)}
+              </span>
+            </div>
+          </Popover>
         </div>
 
-        <span
-          className={`ms-badge ${lintSummary.ok ? "is-success" : "is-warning"}`}
-          data-testid="lint-status-badge"
-        >
-          {lintSummary.ok
-            ? t.lintReady
-            : t.lintIssues(lintSummary.errorCount, lintSummary.warnCount)}
-        </span>
+        {!lintSummary.ok ? (
+          <span className="ms-badge is-warning" data-testid="lint-warning-inline">
+            {t.lintIssues(lintSummary.errorCount, lintSummary.warnCount)}
+          </span>
+        ) : null}
       </div>
+
+      {isActivelyBuilding ? (
+        <ol className="ms-crew-steps">
+          {t.steps.map((stepLabel, idx) => {
+            const stepNum = idx + 1;
+            const cls =
+              crewActiveStep > stepNum
+                ? "ms-crew-step is-done"
+                : crewActiveStep === stepNum
+                  ? "ms-crew-step is-active"
+                  : "ms-crew-step";
+            return (
+              <li key={stepLabel} className={cls} data-step={stepNum}>
+                <span>{stepLabel}</span>
+              </li>
+            );
+          })}
+        </ol>
+      ) : null}
     </div>
   );
 }

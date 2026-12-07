@@ -1,4 +1,5 @@
 import { getCanvasSafeZoneSpec, StageRuntime } from "@mehan-studio/engine";
+import { resolveTimeAnchor } from "@mehan-studio/schema";
 import { Button, Segmented } from "@mehan-studio/ui";
 import { Orbit, PenTool, ShieldCheck, Unlock } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -158,8 +159,23 @@ export function StageCanvas() {
 
   const format = scene?.canvasFormat ?? "9:16";
   const safeSpec = getCanvasSafeZoneSpec(format);
-  const camera0Locked = Boolean(
-    scene?.userLockedPaths.some((p) => p.startsWith("cameraTrack.0.framing")),
+
+  const activeCamIdx = (() => {
+    if (!scene || !wordMap || scene.cameraTrack.length <= 1) return 0;
+    let bestIdx = 0;
+    let bestSec = -Infinity;
+    for (let i = 0; i < scene.cameraTrack.length; i += 1) {
+      const kfSec = resolveTimeAnchor(scene.cameraTrack[i]!.at, wordMap).sec;
+      if (kfSec <= playheadSec + 0.05 && kfSec >= bestSec) {
+        bestSec = kfSec;
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  })();
+
+  const activeCamLocked = Boolean(
+    scene?.userLockedPaths.some((p) => p.startsWith(`cameraTrack.${activeCamIdx}.framing`)),
   );
 
   // 5. Interactive 3D Camera Orbit Gizmo Pad: 60fps `updateCameraTrackOnly()` fast-path -> atomic lock commit
@@ -170,10 +186,11 @@ export function StageCanvas() {
     const currentWordMap = useStudioStore.getState().wordMap;
     if (!runtime || !currentScene || !currentWordMap) return;
 
+    const targetCamIdx = activeCamIdx;
     const startX = startEv.clientX;
     const startY = startEv.clientY;
 
-    const existingCam = currentScene.cameraTrack[0]!;
+    const existingCam = currentScene.cameraTrack[targetCamIdx] ?? currentScene.cameraTrack[0]!;
     const baseTarget: [number, number, number] =
       existingCam.framing.kind === "manual"
         ? [...existingCam.framing.target]
@@ -217,7 +234,7 @@ export function StageCanvas() {
       latestManualPos = computeOrbitedPos(dx, dy);
 
       const previewCameraTrack = currentScene.cameraTrack.map((kf, idx) =>
-        idx === 0
+        idx === targetCamIdx
           ? {
               ...kf,
               framing: {
@@ -241,7 +258,7 @@ export function StageCanvas() {
       if (maxDragPx >= 2) {
         void patchScene([
           {
-            path: "cameraTrack.0.framing",
+            path: `cameraTrack.${targetCamIdx}.framing`,
             value: {
               kind: "manual",
               position: latestManualPos,
@@ -264,7 +281,7 @@ export function StageCanvas() {
     void patchScene(
       [
         {
-          path: "cameraTrack.0.framing",
+          path: `cameraTrack.${activeCamIdx}.framing`,
           value: {
             kind: "preset",
             shot: "establishing_wide",
@@ -331,7 +348,7 @@ export function StageCanvas() {
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          {camera0Locked ? (
+          {activeCamLocked ? (
             <>
               <span className="ms-badge is-primary" data-testid="camera-locked-badge">
                 {tStage.cameraLocked}

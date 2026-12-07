@@ -109,8 +109,13 @@ export function FilmsTab() {
                 {isCurrent && scene ? (
                   <>
                     <span className="ms-badge ms-mono">{scene.canvasFormat}</span>
+                    {scene.scenes.length > 0 ? (
+                      <span className="ms-badge">
+                        {scene.scenes.length} {locale === "id" ? "adegan" : "scenes"}
+                      </span>
+                    ) : null}
                     <span className="ms-badge">
-                      {scene.beats.length} {locale === "id" ? "adegan" : "beats"}
+                      {scene.beats.length} {locale === "id" ? "dialog" : "beats"}
                     </span>
                   </>
                 ) : (

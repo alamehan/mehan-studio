@@ -296,6 +296,55 @@ describe("Phase 5 — 6-Layer BYOAI JSON Salvage Engine & Mic DSP", () => {
     });
   });
 
+  it("auto-heals hallucinated catalog assetIds across multi-scene scenes[] into real bundled .glb or 100K Sand3D queries (Layer 3.5)", () => {
+    const base = makeBaseScene();
+    const multiScenePaste = JSON.stringify({
+      scenes: [
+        {
+          id: "s01",
+          title: "Scene 1 · Bedroom",
+          transition: "cut",
+          environment: { builder: "interior_room", lightMood: "golden_hour", timeOfDay01: 0.25 },
+          props: [
+            {
+              id: "bed-1",
+              source: { type: "catalog", assetId: "wooden-bedroom-bed" },
+              placement: { mode: "ground", x: -1.1, z: -1.6, yawDeg: 0 },
+            },
+          ],
+        },
+        {
+          id: "s02",
+          title: "Scene 2 · Concert Stage",
+          transition: "crossfade",
+          environment: { builder: "open_horizon", lightMood: "dusk", timeOfDay01: 0.72 },
+          props: [
+            {
+              id: "harp-1",
+              source: { type: "catalog", assetId: "golden-concert-harp" },
+              placement: { mode: "ground", x: 0.8, z: -1.5, yawDeg: -14 },
+            },
+          ],
+        },
+      ],
+      props: [],
+      beats: [
+        { id: "b01", sceneId: "s01", speaker: "actor:hevesy", rawScript: "Waking up early." },
+        { id: "b02", sceneId: "s02", speaker: "narrator", rawScript: "Music fills the evening." },
+      ],
+    });
+
+    const report = salvageByoaiResponse(multiScenePaste, base);
+    expect(report.ok).toBe(true);
+    expect(report.appliedLayers).toContain("L3.5:auto-heal-catalog-assets");
+    expect(report.salvagedScene!.scenes).toHaveLength(2);
+    expect(report.salvagedScene!.scenes[0]!.props[0]!.source).toEqual({
+      type: "catalog",
+      assetId: "cozy-bed",
+    });
+    expect(report.salvagedScene!.scenes[1]!.props[0]!.source.type).toBe("sand3d");
+  });
+
   it("attenuates laptop-fan noise floor and runs MicDspProcessor self-test cleanly", async () => {
     const sr = 24000;
     const quietNoise = new Float32Array(2400).fill(0.001); // ~ -60 dBFS floor

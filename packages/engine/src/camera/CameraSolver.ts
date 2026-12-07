@@ -238,12 +238,22 @@ export function evaluateCameraAt(options: {
 
   const target = poseA.target.clone().lerp(poseB.target, alpha);
   let position = poseA.position.clone().lerp(poseB.position, alpha);
-  const fovDeg = poseA.fovDeg + (poseB.fovDeg - poseA.fovDeg) * alpha;
+  let fovDeg = poseA.fovDeg + (poseB.fovDeg - poseA.fovDeg) * alpha;
 
   // Automatic wall pull-in applies to preset shots; manual keyframes preserve explicit coordinates
   // so MathSafeZoneLinter can catch manual cameras deliberately placed behind walls!
+  // When pulling a telephoto/isometric preset camera inside an enclosed room, widen FOV proportionally
+  // so the framed vertical stage height remains constant instead of zooming into the floor.
   if (entryA.kf.framing.kind === "preset" && autoPullIn) {
+    const origDist = position.distanceTo(target);
     position = pullInCameraAgainstWalls(target, position, wallBoxes, true);
+    const pulledDist = position.distanceTo(target);
+    if (origDist > 0.5 && pulledDist < origDist * 0.85 && pulledDist > 0.25) {
+      const halfFovRad = (fovDeg * Math.PI) / 360;
+      const compensatedDeg =
+        (2 * Math.atan(Math.tan(halfFovRad) * (origDist / pulledDist)) * 180) / Math.PI;
+      fovDeg = Math.min(45, Math.max(fovDeg, compensatedDeg));
+    }
   }
 
   // Subtle `clay_drop` landing camera reaction bump at t = 0.26..0.65s (`cueMotion` weight)

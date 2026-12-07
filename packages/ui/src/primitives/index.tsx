@@ -1,4 +1,12 @@
-import { PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, RotateCcw, X } from "lucide-react";
+import {
+  ChevronDown,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
+  RotateCcw,
+  X,
+} from "lucide-react";
 import {
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
@@ -769,6 +777,144 @@ export function Dialog({
         </div>
         <div className="ms-overlay-body">{children}</div>
       </div>
+    </div>
+  );
+}
+
+export interface CollapsibleProps {
+  title: ReactNode;
+  icon?: ReactNode;
+  badge?: ReactNode;
+  defaultOpen?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  children: ReactNode;
+  testId?: string;
+}
+
+/**
+ * Tier-3 Progressive Disclosure Accordion (`mehan-design-system` v1.1 Ch.02:
+ * `>= 40px` trigger touch target, calm surface well, zero double-nested card clutter).
+ */
+export function Collapsible({
+  title,
+  icon,
+  badge,
+  defaultOpen = false,
+  open: controlledOpen,
+  onOpenChange,
+  children,
+  testId,
+}: CollapsibleProps) {
+  ensureStudioCraftCss();
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen);
+  const isOpen = controlledOpen ?? uncontrolledOpen;
+
+  const toggle = () => {
+    const next = !isOpen;
+    if (controlledOpen === undefined) {
+      setUncontrolledOpen(next);
+    }
+    onOpenChange?.(next);
+  };
+
+  return (
+    <div className={`ms-collapsible ${isOpen ? "is-open" : ""}`} data-testid={testId}>
+      <button
+        type="button"
+        className="ms-collapsible-trigger"
+        aria-expanded={isOpen}
+        onClick={toggle}
+        data-testid={testId ? `${testId}-trigger` : undefined}
+      >
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+          {icon ?? null}
+          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {title}
+          </span>
+        </span>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+          {badge ?? null}
+          <ChevronDown size={14} className="ms-collapsible-chevron" />
+        </span>
+      </button>
+      {isOpen ? <div className="ms-collapsible-body">{children}</div> : null}
+    </div>
+  );
+}
+
+export interface PopoverProps {
+  triggerLabel: ReactNode;
+  triggerIcon?: ReactNode;
+  ariaLabel: string;
+  align?: "start" | "end";
+  variant?: "secondary" | "ghost";
+  children: ReactNode;
+  testId?: string;
+}
+
+/**
+ * Tier-2 Progressive Disclosure Popover (`mehan-design-system` v1.1 Ch.02:
+ * compact secondary trigger opening focused contextual options, auto-dismissing on Escape / outside click).
+ */
+export function Popover({
+  triggerLabel,
+  triggerIcon,
+  ariaLabel,
+  align = "end",
+  variant = "secondary",
+  children,
+  testId,
+}: PopoverProps) {
+  ensureStudioCraftCss();
+  const [open, setOpen] = useState(false);
+  const anchorRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open || typeof document === "undefined") return undefined;
+    const onPointerDown = (ev: MouseEvent) => {
+      if (anchorRef.current && !anchorRef.current.contains(ev.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={anchorRef} className="ms-popover-anchor">
+      <Button
+        variant={variant}
+        size="sm"
+        aria-label={ariaLabel}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        onClick={() => setOpen((v) => !v)}
+        data-testid={testId ? `${testId}-trigger` : undefined}
+      >
+        {triggerIcon ?? null}
+        <span>{triggerLabel}</span>
+        <ChevronDown size={13} />
+      </Button>
+      {open ? (
+        <div
+          role="dialog"
+          aria-label={ariaLabel}
+          className={`ms-popover-panel ${align === "start" ? "is-align-start" : "is-align-end"}`}
+          data-testid={testId ? `${testId}-panel` : undefined}
+        >
+          {children}
+        </div>
+      ) : null}
     </div>
   );
 }

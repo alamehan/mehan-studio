@@ -30,7 +30,11 @@ import { type ReactNode, useEffect, useState } from "react";
 import { ByoaiDrawer } from "./handoff/ByoaiDrawer.js";
 import { STUDIO_COPY } from "./i18n/copy.js";
 import { Sand3dLibraryDrawer } from "./library/Sand3dLibraryDrawer.js";
-import { type StudioTabId, useStudioStore } from "./store/studioStore.js";
+import {
+  type PromptDurationTarget,
+  type StudioTabId,
+  useStudioStore,
+} from "./store/studioStore.js";
 import { FilmsTab } from "./tabs/FilmsTab.js";
 import { GuidesTab } from "./tabs/GuidesTab.js";
 import { SettingsTab } from "./tabs/SettingsTab.js";
@@ -64,6 +68,7 @@ export function App() {
   const [newPrompt, setNewPrompt] = useState("");
   const [newStyleId, setNewStyleId] = useState("cinema-3d");
   const [newFormat, setNewFormat] = useState<"9:16" | "16:9" | "1:1">("9:16");
+  const [newDurationTarget, setNewDurationTarget] = useState<PromptDurationTarget>("short15s");
   const [infoOpen, setInfoOpen] = useState(false);
 
   useEffect(() => {
@@ -105,6 +110,7 @@ export function App() {
       ? stylePacks
       : [
           { id: "cinema-3d", titleEn: "Tactical 3D Cinema", titleId: "Sinema 3D Taktis" },
+          { id: "illustrated-2d", titleEn: "Illustrated 2.5D", titleId: "Ilustrasi 2.5D" },
           { id: "ink-storybook", titleEn: "Ink & Painted Storybook", titleId: "Buku Cerita Tinta" },
           { id: "pixel-diorama", titleEn: "Crisp Pixel-3D Diorama", titleId: "Diorama Piksel-3D" },
           { id: "whitebox-lab", titleEn: "Crash-Test Whitebox", titleId: "Whitebox Uji Tabrak" },
@@ -262,6 +268,7 @@ export function App() {
                   setNewSlug(st.slug);
                   setNewStyleId(st.styleId);
                   setNewPrompt(st.prompt);
+                  setNewDurationTarget(st.durationTarget ?? "short15s");
                 }}
               >
                 <Sparkles size={11} />
@@ -312,6 +319,32 @@ export function App() {
           />
         </div>
 
+        <div className="ms-field">
+          <span className="ms-label">
+            {locale === "id" ? "Skala Cerita & Adegan" : "Story Scope & Scenes"}
+          </span>
+          <Segmented<PromptDurationTarget>
+            ariaLabel="Story Scope"
+            value={newDurationTarget}
+            onChange={setNewDurationTarget}
+            testIdPrefix="new-film-duration"
+            options={[
+              {
+                value: "short15s",
+                label: locale === "id" ? "Singkat (~15d)" : "Short (~15s)",
+              },
+              {
+                value: "standard",
+                label: locale === "id" ? "3 Adegan (~35d)" : "3 Scenes (~35s)",
+              },
+              {
+                value: "full60s",
+                label: locale === "id" ? "Cerita Utuh (~1m)" : "Full Story (~1m)",
+              },
+            ]}
+          />
+        </div>
+
         <Textarea
           label={t.newFilmModal.promptLabel}
           rows={3}
@@ -332,9 +365,12 @@ export function App() {
                 slug: newSlug,
                 prompt:
                   newPrompt.trim() ||
-                  "In [[1687|sixteen eighty seven]] one falling apple unified earthly gravity and planetary orbits.",
+                  (locale === "id"
+                    ? "Pagi hari di kamar, Raka membuka pintu kayu lalu melangkah memulai perjalanan baru."
+                    : "In a quiet morning room, Milo opens the wooden door and steps out toward a new horizon."),
                 styleId: newStyleId,
                 canvasFormat: newFormat,
+                durationTarget: newDurationTarget,
               });
               setNewSlug("");
               setNewPrompt("");

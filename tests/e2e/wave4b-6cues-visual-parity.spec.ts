@@ -21,7 +21,8 @@ test("Wave 4B Gate: Full-res 1080x1920 4x-MSAA default, 6-Cues visual metrics (c
   try {
     await page.goto(running.url);
     await expect(page.getByTestId("panel-studio")).toBeVisible();
-    await page.getByTestId("quick-episode-starter-nobel-jar").click();
+    await page.getByTestId("project-switcher-select").click();
+    await page.getByTestId("project-switcher-select-opt-starter-nobel-jar").click();
     await page.waitForTimeout(250);
 
     // 1. Assert Studio defaults to razor-sharp full-resolution Ultra (`1080x1920`) instead of blurry 540x960 Draft
@@ -90,7 +91,8 @@ test("Wave 4B Gate: Full-res 1080x1920 4x-MSAA default, 6-Cues visual metrics (c
     });
 
     // 3. Switch to 5th Flagship Showcase `style-5-harbor-dawn` (`illustrated-2d`, `coastal_water`, `golden_hour`)
-    await page.getByTestId("quick-episode-style-5-harbor-dawn").click();
+    await page.getByTestId("project-switcher-select").click();
+    await page.getByTestId("project-switcher-select-opt-style-5-harbor-dawn").click();
     await page.waitForTimeout(350);
 
     const harborMetrics = await page.getByTestId("stage-webgl-canvas").evaluate((el) => {

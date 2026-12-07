@@ -1560,6 +1560,154 @@ body.ms-modal-open svg * {
 }
 
 /* =========================================================================
+   5b. Progressive Disclosure (Mehan DS v1.1 Ch.01 & Ch.02):
+       Tier 2 Popover, Tier 3 Collapsible (>= 40px trigger), & Multi-Scene Strip
+   ========================================================================= */
+.ms-popover-anchor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+.ms-popover-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  z-index: 65;
+  min-width: 248px;
+  max-width: min(340px, calc(100vw - 24px));
+  padding: 12px;
+  border-radius: var(--mds-r-lg);
+  background: var(--mds-surface-float);
+  box-shadow: var(--mds-shadow-overlay);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  animation: ms-pop-in 130ms ease-out;
+}
+.ms-popover-panel.is-align-end {
+  right: 0;
+}
+.ms-popover-panel.is-align-start {
+  left: 0;
+}
+
+.ms-collapsible {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--mds-r-md);
+  background: var(--mds-surface-subtle);
+  box-shadow: var(--mds-shadow-tray);
+}
+.ms-collapsible-trigger {
+  min-height: 40px;
+  width: 100%;
+  border: 0;
+  border-radius: var(--mds-r-md);
+  background: transparent;
+  color: var(--mds-ink);
+  padding: 6px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  font: 650 12.5px/1.25 var(--mds-font-ui);
+  text-align: left;
+}
+.ms-collapsible-trigger:hover {
+  background: var(--mds-hover);
+}
+.ms-collapsible-trigger:focus-visible {
+  outline: none;
+  box-shadow: var(--mds-focus-ring);
+}
+.ms-collapsible-chevron {
+  flex-shrink: 0;
+  color: var(--mds-ink-3);
+  transition: transform 150ms ease;
+}
+.ms-collapsible.is-open .ms-collapsible-chevron {
+  transform: rotate(180deg);
+}
+.ms-collapsible-body {
+  padding: 4px 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Anti-Card-Wall Divided Beat List (Mehan DS v1.1 Ch.01) */
+.ms-divided-list {
+  display: flex;
+  flex-direction: column;
+}
+.ms-beat-row {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 2px;
+}
+.ms-beat-row + .ms-beat-row {
+  box-shadow: inset 0 1px 0 var(--mds-line);
+}
+
+/* Multi-Scene Act Strip (Adegan 1 -> Adegan 2 -> ...) */
+.ms-scene-strip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px;
+}
+.ms-scene-strip::-webkit-scrollbar {
+  display: none;
+}
+.ms-scene-pill {
+  height: 30px;
+  border: 0;
+  border-radius: var(--mds-r-sm);
+  padding: 0 10px;
+  background: var(--mds-well);
+  color: var(--mds-ink-2);
+  box-shadow: var(--mds-shadow-well);
+  font: 650 12px/1 var(--mds-font-ui);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.ms-scene-pill:hover {
+  background: var(--mds-well-hover);
+  color: var(--mds-ink);
+}
+.ms-scene-pill.is-active {
+  background: var(--mds-primary-soft);
+  color: var(--mds-primary-text);
+  box-shadow: inset 0 0 0 1.5px var(--mds-primary-line);
+}
+.ms-scene-pill:focus-visible {
+  outline: none;
+  box-shadow: var(--mds-focus-ring);
+}
+.ms-scene-num {
+  display: inline-grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 999px;
+  font: 700 10.5px/1 var(--mds-font-mono);
+  background: color-mix(in srgb, var(--mds-ink) 9%, transparent);
+}
+.ms-scene-pill.is-active .ms-scene-num {
+  background: var(--mds-primary-line);
+  color: var(--mds-on-primary);
+}
+
+/* =========================================================================
    6. tficon: 2 Hover-Only Emblem & tfscene: 1 2.5D Kinetic Empty State
    ========================================================================= */
 .ms-mark-tile {
