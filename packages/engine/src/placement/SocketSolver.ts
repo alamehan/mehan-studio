@@ -1,6 +1,10 @@
-import { findCatalogProp } from "@mehan-studio/assets-core";
+import { findCatalogProp, matchUniversalCatalogArchetype } from "@mehan-studio/assets-core";
 import type { SceneDocumentV1, SemanticPlacement } from "@mehan-studio/schema";
 import * as THREE from "three";
+import {
+  getOrParseCatalogGlbTemplate,
+  resolveSand3dRuntimeAssetId,
+} from "../world/ArticulatedGlb.js";
 
 export interface NamedSocketSpec {
   position: [number, number, number];
@@ -190,10 +194,54 @@ export function solveScenePlacements(
     };
   };
 
+  const resolvePropMeta = (
+    prop: SceneDocumentV1["props"][number],
+  ): {
+    dims: [number, number, number];
+    sockets: Record<string, NamedSocketSpec> | undefined;
+  } => {
+    if (prop.source.type === "catalog") {
+      const cat = findCatalogProp(prop.source.assetId);
+      return {
+        dims: cat?.dimensions ?? customPropDimensions.get(prop.id) ?? [0.35, 0.35, 0.35],
+        sockets: cat?.sockets ?? customPropSockets.get(prop.id),
+      };
+    }
+    if (prop.source.type === "sand3d") {
+      const runtimeId = resolveSand3dRuntimeAssetId(prop.source);
+      const hydrated = getOrParseCatalogGlbTemplate(runtimeId);
+      if (hydrated) {
+        const w = Math.max(0.05, hydrated.boundsMax[0] - hydrated.boundsMin[0]);
+        const h = Math.max(0.05, hydrated.boundsMax[1] - hydrated.boundsMin[1]);
+        const d = Math.max(0.05, hydrated.boundsMax[2] - hydrated.boundsMin[2]);
+        const topY = Math.max(0.05, hydrated.boundsMax[1]);
+        return {
+          dims: [w, h, d],
+          sockets: {
+            top_surface: { position: [0, topY, 0], rotationDeg: [0, 0, 0] },
+            center: { position: [0, topY, 0], rotationDeg: [0, 0, 0] },
+            left: { position: [-w * 0.28, topY, 0], rotationDeg: [0, 0, 0] },
+            right: { position: [w * 0.28, topY, 0], rotationDeg: [0, 0, 0] },
+          },
+        };
+      }
+      const fallbackCat =
+        (prop.source.fallbackAssetId ? findCatalogProp(prop.source.fallbackAssetId) : undefined) ??
+        matchUniversalCatalogArchetype(prop.source.query);
+      return {
+        dims: fallbackCat.dimensions,
+        sockets: fallbackCat.sockets,
+      };
+    }
+    return {
+      dims: customPropDimensions.get(prop.id) ?? [0.35, 0.35, 0.35],
+      sockets: customPropSockets.get(prop.id),
+    };
+  };
+
   // 1. Pre-register prop sockets
   for (const prop of scene.props) {
-    const cat = prop.source.type === "catalog" ? findCatalogProp(prop.source.assetId) : undefined;
-    const sockets = cat?.sockets ?? customPropSockets.get(prop.id);
+    const { sockets } = resolvePropMeta(prop);
     if (sockets) {
       entitySockets.set(prop.id, sockets);
     }
@@ -223,10 +271,7 @@ export function solveScenePlacements(
         nextPending.push(prop);
         continue;
       }
-      const cat =
-        prop.source.type === "catalog" ? findCatalogProp(prop.source.assetId) : undefined;
-      const dims: [number, number, number] =
-        cat?.dimensions ?? customPropDimensions.get(prop.id) ?? [0.35, 0.35, 0.35];
+      const { dims } = resolvePropMeta(prop);
       const propScale = prop.scale ?? 1;
       entities.set(prop.id, resolvePlacement(prop.id, "prop", prop.placement, dims, propScale));
       progressed = true;
@@ -236,10 +281,7 @@ export function solveScenePlacements(
     if (!progressed && pendingProps.length > 0) {
       // Force fallback resolution on cyclic/missing targets in final sweep
       for (const prop of pendingProps) {
-        const cat =
-          prop.source.type === "catalog" ? findCatalogProp(prop.source.assetId) : undefined;
-        const dims: [number, number, number] =
-          cat?.dimensions ?? customPropDimensions.get(prop.id) ?? [0.35, 0.35, 0.35];
+        const { dims } = resolvePropMeta(prop);
         entities.set(
           prop.id,
           resolvePlacement(prop.id, "prop", prop.placement, dims, prop.scale ?? 1),

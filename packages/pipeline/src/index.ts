@@ -3,6 +3,12 @@ export {
   alignEpisodeBeats,
 } from "./align/ViterbiAligner.js";
 export {
+  deriveEffectiveSoundPlan,
+  type EffectiveSoundPlan,
+  type PlannedSoundCue,
+  resolveEffectiveAmbientTone,
+} from "./audio/AutoSoundDirector.js";
+export {
   applyBiquadFilter,
   type BiquadCoeffs,
   type EbuR128Report,
@@ -21,6 +27,16 @@ export {
   synthesizeSfxCue,
   synthesizeStemLayer,
 } from "./audio/RageAudioSynth.js";
+export {
+  type AmbientToneKind,
+  pickSoundKitKind,
+  shapedNoiseMono,
+  type SoundKitCueKind,
+  sweptNoiseMono,
+  type SynthesizedSoundKitHit,
+  synthesizeAmbientToneStereo,
+  synthesizeSoundKitHit,
+} from "./audio/SoundKitSynth.js";
 export {
   auditVoiceClipPcm,
   trimAndCushionSpeechMono,
@@ -53,10 +69,32 @@ export {
 } from "./lint/RetentionGate.js";
 export { bakeJoltPhysicsSpec } from "./physics/JoltBaker.js";
 export {
+  type CompiledSand3dAssetBundle,
+  computeSand3dRuntimeAssetId,
+  DEFAULT_MAX_USDA_BYTES,
+  resolveAndCompileSand3dAsset,
+  SAND3D_DATASETS,
+  type Sand3dAttributionRecord,
+  type Sand3dDatasetShortId,
+  type Sand3dSearchHit,
+  type SearchSand3dOptions,
+  searchSand3dHub,
+} from "./sand3d/Sand3dHubClient.js";
+export {
+  type ConvertedSand3dJointInfo,
+  convertSand3dUsdaToGlb,
+  type UsdaToGlbConversionResult,
+  type UsdaToGlbConvertOptions,
+} from "./sand3d/UsdaToGlbConverter.js";
+export {
   buildFlagshipShowcaseTemplates,
   buildInstantSceneFromPrompt,
   type ShowcaseEpisodeTemplate,
 } from "./showcase/flagshipEpisodes.js";
+export {
+  type BuildUniversalSceneOptions,
+  buildUniversalSceneFromPrompt,
+} from "./showcase/UniversalPromptDirector.js";
 export {
   expandRawScriptToSpokenText,
   KOKORO_VOCAB,

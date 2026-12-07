@@ -9,11 +9,16 @@ import {
   assertVoiceboxModelCommercialSafe,
   buildFlagshipShowcaseTemplates,
   buildInstantSceneFromPrompt,
+  computeSand3dRuntimeAssetId,
   decodeWavToStereo,
   type KokoroVoiceId,
+  resolveAndCompileSand3dAsset,
   runAstGate,
   runMathSafeZoneLinter,
   runRetentionGate,
+  type Sand3dAttributionRecord,
+  type Sand3dDatasetShortId,
+  searchSand3dHub,
   selectKokoroVoiceForBeat,
   synthesizeDeterministicDraftSpeech,
   synthesizeKokoroNeuralNode,
@@ -67,6 +72,68 @@ function resolveStudioAssetDirs(): {
 }
 
 const SLUG_RX = /^[a-z0-9-]+$/;
+export const STUDIO_SERVER_BUILD_STAMP = "wave4a-20261207";
+
+function resolveSand3dCacheDir(workspaceDir: string): string {
+  const dir = path.join(workspaceDir, "custom-library", "sand3d");
+  mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+function recordSand3dAttribution(
+  workspaceDir: string,
+  record: Sand3dAttributionRecord,
+): void {
+  const dir = resolveSand3dCacheDir(workspaceDir);
+  const attrPath = path.join(dir, "attribution.json");
+  let existing: Sand3dAttributionRecord[] = [];
+  if (existsSync(attrPath)) {
+    try {
+      const parsed = JSON.parse(readFileSync(attrPath, "utf8")) as {
+        items?: Sand3dAttributionRecord[];
+      };
+      if (Array.isArray(parsed.items)) existing = parsed.items;
+    } catch {
+      existing = [];
+    }
+  }
+  const filtered = existing.filter((x) => x.runtimeAssetId !== record.runtimeAssetId);
+  filtered.push(record);
+  atomicWriteUtf8Sync(
+    attrPath,
+    `${JSON.stringify({ schemaVersion: 1, license: "CC-BY-4.0", items: filtered }, null, 2)}\n`,
+  );
+}
+
+async function prehydrateSceneSand3dPropsOnDisk(
+  workspaceDir: string,
+  scene: SceneDocumentV1,
+): Promise<void> {
+  const cacheDir = resolveSand3dCacheDir(workspaceDir);
+  for (const prop of scene.props) {
+    if (prop.source.type !== "sand3d") continue;
+    const runtimeId = computeSand3dRuntimeAssetId(prop.source);
+    const glbPath = path.join(cacheDir, `${runtimeId}.glb`);
+    if (existsSync(glbPath)) continue;
+    try {
+      const compiled = await resolveAndCompileSand3dAsset({
+        query: prop.source.query,
+        dataset: prop.source.dataset as Sand3dDatasetShortId | undefined,
+        entryId: prop.source.entryId,
+        timeoutMs: 6500,
+      });
+      if (compiled) {
+        writeFileSync(path.join(cacheDir, `${compiled.runtimeAssetId}.glb`), compiled.conversion.glbBytes);
+        if (compiled.runtimeAssetId !== runtimeId) {
+          writeFileSync(glbPath, compiled.conversion.glbBytes);
+        }
+        recordSand3dAttribution(workspaceDir, compiled.attribution);
+      }
+    } catch {
+      // Offline resilient: engine renders `fallbackAssetId` cleanroom archetype seamlessly
+    }
+  }
+}
 
 export interface UndoMeta {
   cursor: number;
@@ -388,9 +455,57 @@ function resolveEffectiveStudioWorkspace(rawWorkspaceDir: string): string {
       withFileTypes: true,
     })) {
       if (!epEntry.isDirectory()) continue;
+      const srcEp = path.join(monorepoStarter, "episodes", epEntry.name);
       const dstEp = path.join(devSandbox, "episodes", epEntry.name);
       if (!existsSync(dstEp)) {
-        cpSync(path.join(monorepoStarter, "episodes", epEntry.name), dstEp, { recursive: true });
+        cpSync(srcEp, dstEp, { recursive: true });
+      } else {
+        // Sync missing pre-baked showcase `.wav` files & backfill `recordedAudioPath` on existing dev sandboxes
+        const srcAudioDir = path.join(srcEp, "audio");
+        const dstAudioDir = path.join(dstEp, "audio");
+        if (existsSync(srcAudioDir)) {
+          mkdirSync(dstAudioDir, { recursive: true });
+          for (const af of readdirSync(srcAudioDir)) {
+            if (!existsSync(path.join(dstAudioDir, af))) {
+              cpSync(path.join(srcAudioDir, af), path.join(dstAudioDir, af));
+            }
+          }
+        }
+        const dstScenePath = path.join(dstEp, "scene.json");
+        const srcScenePath = path.join(srcEp, "scene.json");
+        if (existsSync(dstScenePath) && existsSync(srcScenePath)) {
+          try {
+            const dstScene = SceneDocumentV1Schema.parse(
+              JSON.parse(readFileSync(dstScenePath, "utf8")),
+            );
+            const hist = readHistoryMeta(dstEp);
+            if (hist.count <= 1 && dstScene.userLockedPaths.length === 0) {
+              cpSync(srcScenePath, dstScenePath);
+              for (const extra of ["word-map.json", "word-digest.txt"]) {
+                if (existsSync(path.join(srcEp, extra))) {
+                  cpSync(path.join(srcEp, extra), path.join(dstEp, extra));
+                }
+              }
+            } else {
+              let patchedMissingWavRef = false;
+              const nextBeats = dstScene.beats.map((b) => {
+                if (!b.recordedAudioPath && existsSync(path.join(dstAudioDir, `${b.id}.wav`))) {
+                  patchedMissingWavRef = true;
+                  return { ...b, recordedAudioPath: `audio/${b.id}.wav` };
+                }
+                return b;
+              });
+              if (patchedMissingWavRef) {
+                atomicWriteUtf8Sync(
+                  dstScenePath,
+                  `${JSON.stringify({ ...dstScene, beats: nextBeats }, null, 2)}\n`,
+                );
+              }
+            }
+          } catch {
+            // Leave custom edited scene intact if schema parse differed
+          }
+        }
       }
     }
     return devSandbox;
@@ -563,6 +678,51 @@ export async function startStudioServer(options: {
             activeScene = SceneDocumentV1Schema.parse(
               JSON.parse(readFileSync(path.join(epDir, "scene.json"), "utf8")),
             );
+
+            // Auto-heal any beat missing real `.wav` voice on disk (copy showcase WAV or synthesize Kokoro-82M)
+            const missingSynthBeatIds = new Set<string>();
+            let backfilledFromShowcase = false;
+            const healedBeats = activeScene.beats.map((b) => {
+              if (!b.rawScript.trim()) return b;
+              const rel = b.recordedAudioPath || `audio/${b.id}.wav`;
+              const abs = path.resolve(epDir, rel);
+              if (abs.startsWith(epDir + path.sep) && existsSync(abs)) {
+                if (!b.recordedAudioPath) {
+                  backfilledFromShowcase = true;
+                  return { ...b, recordedAudioPath: rel };
+                }
+                return b;
+              }
+              const showcaseWav = path.join(showcaseAudioDir, requestedSlug, `${b.id}.wav`);
+              if (existsSync(showcaseWav)) {
+                mkdirSync(path.join(epDir, "audio"), { recursive: true });
+                cpSync(showcaseWav, path.join(epDir, "audio", `${b.id}.wav`));
+                backfilledFromShowcase = true;
+                return { ...b, recordedAudioPath: `audio/${b.id}.wav` };
+              }
+              missingSynthBeatIds.add(b.id);
+              return b;
+            });
+
+            if (backfilledFromShowcase) {
+              activeScene = SceneDocumentV1Schema.parse({ ...activeScene, beats: healedBeats });
+              atomicWriteUtf8Sync(
+                path.join(epDir, "scene.json"),
+                `${JSON.stringify(activeScene, null, 2)}\n`,
+              );
+            }
+            if (missingSynthBeatIds.size > 0) {
+              activeScene = (
+                await synthesizeEpisodeHumanVoices(epDir, activeScene, {
+                  onlyBeatIds: missingSynthBeatIds,
+                })
+              ).scene;
+              atomicWriteUtf8Sync(
+                path.join(epDir, "scene.json"),
+                `${JSON.stringify(activeScene, null, 2)}\n`,
+              );
+            }
+
             // Seed initial history slot 01 on first load if missing
             if (readHistoryMeta(epDir).count === 0) {
               const historyDir = path.join(epDir, ".history");
@@ -579,7 +739,11 @@ export async function startStudioServer(options: {
               );
             }
             activeSha256 = computeSceneSha256(activeScene);
-            wordMap = ensureWordMapForEpisode(epDir, activeScene);
+            wordMap = ensureWordMapForEpisode(
+              epDir,
+              activeScene,
+              backfilledFromShowcase || missingSynthBeatIds.size > 0,
+            );
             historyMeta = readHistoryMeta(epDir);
 
             const sp = runMathSafeZoneLinter(activeScene, wordMap);
@@ -600,6 +764,7 @@ export async function startStudioServer(options: {
           const agyStatus = await probeAntigravityBridge(workspaceDir);
 
           return sendJson(res, 200, {
+            serverBuildStamp: STUDIO_SERVER_BUILD_STAMP,
             episodes: slugs,
             activeSlug: requestedSlug,
             scene: activeScene,
@@ -751,6 +916,7 @@ export async function startStudioServer(options: {
                   onlyBeatIds: changedBeatIds,
                 })).scene
               : nextDoc;
+          await prehydrateSceneSand3dPropsOnDisk(workspaceDir, voicedNextDoc);
 
           const historyMeta = pushUndoSnapshotAndWriteScene(epDir, voicedNextDoc);
           const wordMap = ensureWordMapForEpisode(epDir, voicedNextDoc, true);
@@ -845,6 +1011,7 @@ export async function startStudioServer(options: {
             ? { ...baseBuilt, canvasFormat: requestedFormat }
             : baseBuilt;
           const { scene: newScene } = await synthesizeEpisodeHumanVoices(epDir, rawScene);
+          await prehydrateSceneSand3dPropsOnDisk(workspaceDir, newScene);
           atomicWriteUtf8Sync(path.join(epDir, "scene.json"), `${JSON.stringify(newScene, null, 2)}\n`);
           const histDir = path.join(epDir, ".history");
           mkdirSync(histDir, { recursive: true });
@@ -910,6 +1077,7 @@ export async function startStudioServer(options: {
               }
             }
             const { scene: voicedCrewDoc } = await synthesizeEpisodeHumanVoices(epDir, nextDoc);
+            await prehydrateSceneSand3dPropsOnDisk(workspaceDir, voicedCrewDoc);
             const historyMeta = pushUndoSnapshotAndWriteScene(epDir, voicedCrewDoc);
             const wordMap = ensureWordMapForEpisode(epDir, voicedCrewDoc, true);
             return sendJson(res, 200, {
@@ -1001,7 +1169,163 @@ export async function startStudioServer(options: {
           });
         }
 
+        if (req.method === "GET" && pathname === "/__studio/api/sand3d/search") {
+          const query = (parsedUrl.searchParams.get("q") ?? "").trim();
+          const datasetParam = parsedUrl.searchParams.get("dataset") ?? "";
+          const articulated = parsedUrl.searchParams.get("articulated") === "1";
+          const validDatasets = [
+            "sand3d-articraft",
+            "sand3d-objaverse",
+            "sand3d-nature",
+            "sand3d-simready",
+            "sand3d-cad",
+            "sand3d-automate",
+          ] as const;
+          const dsFilter = validDatasets.includes(datasetParam as Sand3dDatasetShortId)
+            ? [datasetParam as Sand3dDatasetShortId]
+            : undefined;
+          const hits = await searchSand3dHub({
+            query,
+            datasets: dsFilter,
+            preferArticulated: articulated,
+            limit: 18,
+          });
+          return sendJson(res, 200, { ok: true, hits });
+        }
+
+        if (req.method === "GET" && pathname === "/__studio/api/sand3d/thumb") {
+          const rawThumb = (parsedUrl.searchParams.get("url") ?? "").trim();
+          if (
+            !/^https:\/\/datasets-server\.huggingface\.co\/(?:cached-)?assets\/Sandflow\//.test(
+              rawThumb,
+            )
+          ) {
+            return sendJson(res, 403, { error: "Forbidden thumbnail origin." });
+          }
+          try {
+            const upstream = await fetch(rawThumb);
+            if (!upstream.ok) {
+              res.writeHead(404);
+              res.end();
+              return;
+            }
+            const imgBuf = Buffer.from(await upstream.arrayBuffer());
+            setCommonHeaders(res);
+            res.writeHead(200, {
+              "Content-Type": upstream.headers.get("content-type") ?? "image/png",
+              "Cache-Control": "public, max-age=86400",
+            });
+            res.end(imgBuf);
+            return;
+          } catch {
+            res.writeHead(502);
+            res.end();
+            return;
+          }
+        }
+
+        if (req.method === "GET" && pathname === "/__studio/api/sand3d/glb") {
+          const id = (parsedUrl.searchParams.get("id") ?? "").trim();
+          if (!/^[a-z0-9-]+$/.test(id)) {
+            return sendJson(res, 403, { error: "Invalid sand3d runtimeAssetId." });
+          }
+          const cacheDir = resolveSand3dCacheDir(workspaceDir);
+          const glbFile = path.join(cacheDir, `${id}.glb`);
+          if (!existsSync(glbFile)) {
+            return sendJson(res, 404, { error: "Cached sand3d GLB not found." });
+          }
+          setCommonHeaders(res);
+          res.writeHead(200, {
+            "Content-Type": "model/gltf-binary",
+            "Cache-Control": "public, max-age=86400",
+          });
+          res.end(readFileSync(glbFile));
+          return;
+        }
+
+        if (req.method === "POST" && pathname === "/__studio/api/sand3d/resolve") {
+          const body = await readJsonBody(req);
+          const query = String(body.query ?? "").trim();
+          const dataset =
+            typeof body.dataset === "string" && body.dataset.length > 0
+              ? (body.dataset as Sand3dDatasetShortId)
+              : undefined;
+          const entryId =
+            typeof body.entryId === "string" && body.entryId.length > 0 ? body.entryId : undefined;
+          const usdaPath =
+            typeof body.usdaPath === "string" && body.usdaPath.length > 0
+              ? body.usdaPath
+              : undefined;
+          if (!query) {
+            return sendJson(res, 400, { error: "Missing sand3d query." });
+          }
+
+          const cacheDir = resolveSand3dCacheDir(workspaceDir);
+          const requestedRuntimeId = computeSand3dRuntimeAssetId({ query, dataset, entryId });
+          const cachedGlbPath = path.join(cacheDir, `${requestedRuntimeId}.glb`);
+          if (existsSync(cachedGlbPath)) {
+            const glbBuf = readFileSync(cachedGlbPath);
+            return sendJson(res, 200, {
+              ok: true,
+              cached: true,
+              runtimeAssetId: requestedRuntimeId,
+              glbBase64: glbBuf.toString("base64"),
+            });
+          }
+
+          const compiled = await resolveAndCompileSand3dAsset({
+            query,
+            dataset,
+            entryId,
+            usdaPath,
+          });
+          if (!compiled) {
+            return sendJson(res, 404, {
+              ok: false,
+              error: "No matching Sand3D asset available (offline or query unmatched).",
+            });
+          }
+
+          writeFileSync(
+            path.join(cacheDir, `${compiled.runtimeAssetId}.glb`),
+            compiled.conversion.glbBytes,
+          );
+          if (compiled.runtimeAssetId !== requestedRuntimeId) {
+            writeFileSync(cachedGlbPath, compiled.conversion.glbBytes);
+          }
+          recordSand3dAttribution(workspaceDir, compiled.attribution);
+
+          return sendJson(res, 200, {
+            ok: true,
+            cached: false,
+            runtimeAssetId: compiled.runtimeAssetId,
+            requestedRuntimeId,
+            glbBase64: Buffer.from(compiled.conversion.glbBytes).toString("base64"),
+            dimensions: compiled.conversion.dimensions,
+            triangleCount: compiled.conversion.triangleCount,
+            joints: compiled.conversion.joints,
+            attribution: compiled.attribution,
+          });
+        }
+
         return sendJson(res, 404, { error: "Unknown Studio RPC endpoint." });
+      }
+
+      // 2b. Pre-baked Showcase Voice WAV Static Fallback (`/showcase-audio/<slug>/<beat>.wav`)
+      if (pathname.startsWith("/showcase-audio/")) {
+        const parts = pathname.slice("/showcase-audio/".length).split("/");
+        if (parts.length === 2 && SLUG_RX.test(parts[0]!) && /^[a-z0-9-]+\.wav$/.test(parts[1]!)) {
+          const targetWav = path.join(showcaseAudioDir, parts[0]!, parts[1]!);
+          if (existsSync(targetWav)) {
+            setCommonHeaders(res);
+            res.writeHead(200, { "Content-Type": "audio/wav" });
+            res.end(readFileSync(targetWav));
+            return;
+          }
+        }
+        res.writeHead(404);
+        res.end();
+        return;
       }
 
       // 3. StylePack Preview Cards (`/__studio/previews/<id>.webp`)

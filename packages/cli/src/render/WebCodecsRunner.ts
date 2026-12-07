@@ -10,11 +10,14 @@ import { getCanvasSafeZoneSpec } from "@mehan-studio/engine";
 import {
   alignEpisodeBeats,
   type BeatVoiceClip,
+  computeSand3dRuntimeAssetId,
   decodeWavToStereo,
   encodeWavStereo16,
   measureEbuR128,
   renderOfflineMix,
+  resolveAndCompileSand3dAsset,
   runAstGate,
+  type Sand3dDatasetShortId,
   selectKokoroVoiceForBeat,
   synthesizeDeterministicDraftSpeech,
   synthesizeKokoroNeuralNode,
@@ -381,6 +384,45 @@ async function ensureNeuralVoicesOnDiskForRender(
   }
 }
 
+async function resolveSand3dGlbBase64ForRender(
+  workspaceDir: string,
+  scene: SceneDocumentV1,
+): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  const cacheDir = path.join(workspaceDir, "custom-library", "sand3d");
+  mkdirSync(cacheDir, { recursive: true });
+
+  for (const prop of scene.props) {
+    if (prop.source.type !== "sand3d") continue;
+    const runtimeId = computeSand3dRuntimeAssetId(prop.source);
+    if (out[runtimeId]) continue;
+
+    const cachedFile = path.join(cacheDir, `${runtimeId}.glb`);
+    if (existsSync(cachedFile)) {
+      out[runtimeId] = readFileSync(cachedFile).toString("base64");
+      continue;
+    }
+
+    const compiled = await resolveAndCompileSand3dAsset({
+      query: prop.source.query,
+      dataset: prop.source.dataset as Sand3dDatasetShortId | undefined,
+      entryId: prop.source.entryId,
+      timeoutMs: 8000,
+    });
+    if (compiled) {
+      writeFileSync(path.join(cacheDir, `${compiled.runtimeAssetId}.glb`), compiled.conversion.glbBytes);
+      if (compiled.runtimeAssetId !== runtimeId) {
+        writeFileSync(cachedFile, compiled.conversion.glbBytes);
+      }
+      const b64 = Buffer.from(compiled.conversion.glbBytes).toString("base64");
+      out[runtimeId] = b64;
+      out[compiled.runtimeAssetId] = b64;
+    }
+  }
+
+  return out;
+}
+
 /**
  * Streams a `60fps` episode render via WebCodecs + Mediabunny `StreamTarget` (`X-Write-Offset` random-access sink),
  * runs 6-check `Mp4Probe`, and promotes `publish-pack/` (`short.mp4`, `thumbnail-01..03.png`, `description.md`, `sources.json`).
@@ -393,6 +435,7 @@ export async function renderEpisodeToPublishPack(
   const episodeDir = path.resolve(options.workspaceDir, "episodes", options.episodeSlug);
   const scene = loadEpisodeScene(episodeDir);
   await ensureNeuralVoicesOnDiskForRender(episodeDir, scene);
+  const sand3dGlbMap = await resolveSand3dGlbBase64ForRender(options.workspaceDir, scene);
   const { wordMap, masterWavPath } = ensureEpisodeAudioAndAlignment(episodeDir, scene);
 
   const masterAudio = decodeWavToStereo(readFileSync(masterWavPath));
@@ -493,7 +536,15 @@ export async function renderEpisodeToPublishPack(
           window as unknown as { __MS_HARNESS: Record<string, any> }
         ).__MS_HARNESS;
 
-        const { sceneData, wordMapData, fpsVal, qualityVal, renderIdVal } = payload;
+        const { sceneData, wordMapData, fpsVal, qualityVal, renderIdVal, sand3dGlbBase64Map } = payload;
+        if (sand3dGlbBase64Map && typeof Engine.registerExternalGlbBytes === "function") {
+          for (const [id, b64] of Object.entries(sand3dGlbBase64Map as Record<string, string>)) {
+            const bin = atob(b64);
+            const bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+            Engine.registerExternalGlbBytes(id, bytes);
+          }
+        }
         const canvas = document.getElementById("stage") as HTMLCanvasElement;
         const stage = new Engine.StageRuntime({ canvas, quality: qualityVal });
 
@@ -656,6 +707,7 @@ export async function renderEpisodeToPublishPack(
         fpsVal: fps,
         qualityVal: quality,
         renderIdVal: renderId,
+        sand3dGlbBase64Map: sand3dGlbMap,
       },
     );
 

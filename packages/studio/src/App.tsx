@@ -29,6 +29,7 @@ import {
 import { type ReactNode, useEffect, useState } from "react";
 import { ByoaiDrawer } from "./handoff/ByoaiDrawer.js";
 import { STUDIO_COPY } from "./i18n/copy.js";
+import { Sand3dLibraryDrawer } from "./library/Sand3dLibraryDrawer.js";
 import { type StudioTabId, useStudioStore } from "./store/studioStore.js";
 import { FilmsTab } from "./tabs/FilmsTab.js";
 import { GuidesTab } from "./tabs/GuidesTab.js";
@@ -57,6 +58,7 @@ export function App() {
   const channelBrand = useStudioStore((s) => s.channelBrand);
   const toastMessage = useStudioStore((s) => s.toastMessage);
   const showToast = useStudioStore((s) => s.showToast);
+  const serverBuildMismatch = useStudioStore((s) => s.serverBuildMismatch);
 
   const [newSlug, setNewSlug] = useState("");
   const [newPrompt, setNewPrompt] = useState("");
@@ -197,6 +199,24 @@ export function App() {
         </div>
       </header>
 
+      {serverBuildMismatch ? (
+        <div
+          style={{
+            padding: "6px 14px",
+            background: "var(--mds-warning-soft, #fef3c7)",
+            color: "var(--mds-warning-text, #92400e)",
+            fontSize: 12,
+            fontWeight: 600,
+            textAlign: "center",
+          }}
+          data-testid="server-build-mismatch-banner"
+        >
+          {locale === "id"
+            ? "Server lokal diperbarui di disk — jalankan ulang pnpm mstudio dev di terminal agar jalur audio & pustaka 100K aset terbaru aktif penuh (mode cadangan browser aktif)."
+            : "Local Studio server was updated on disk — restart pnpm mstudio dev in your terminal to activate the latest audio & 100K asset server routes (browser fallback active)."}
+        </div>
+      ) : null}
+
       {isExportingMp4 ? (
         <div className="ms-progress-bar">
           <div
@@ -221,6 +241,7 @@ export function App() {
       )}
 
       <ByoaiDrawer />
+      <Sand3dLibraryDrawer />
 
       <Dialog
         open={newFilmOpen}

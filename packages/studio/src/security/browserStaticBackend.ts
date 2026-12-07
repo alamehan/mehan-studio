@@ -4,8 +4,11 @@ import {
   buildInstantSceneFromPrompt,
   decodeWavToStereo,
   type KokoroVoiceId,
+  resolveAndCompileSand3dAsset,
   runMathSafeZoneLinter,
   runRetentionGate,
+  type Sand3dDatasetShortId,
+  searchSand3dHub,
   selectKokoroVoiceForBeat,
   type StereoAudioBuffer,
   synthesizeDeterministicDraftSpeech,
@@ -149,9 +152,31 @@ function base64ToUint8(b64: string): Uint8Array {
   return out;
 }
 
+function uint8ToBase64(bytes: Uint8Array): string {
+  let bin = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
+
 export async function handleStaticStudioGet<T>(pathUrl: string): Promise<T> {
   const db = loadDb();
   const parsed = new URL(pathUrl, "https://static.mehan.local");
+
+  if (parsed.pathname === "/__studio/api/sand3d/search") {
+    const query = (parsed.searchParams.get("q") ?? "").trim();
+    const dsParam = parsed.searchParams.get("dataset") ?? "";
+    const articulated = parsed.searchParams.get("articulated") === "1";
+    const hits = await searchSand3dHub({
+      query,
+      datasets: dsParam ? [dsParam as Sand3dDatasetShortId] : undefined,
+      preferArticulated: articulated,
+      limit: 18,
+    });
+    return { ok: true, hits } as unknown as T;
+  }
 
   if (parsed.pathname === "/__studio/api/state") {
     const slugs = Object.keys(db.episodes).sort((a, b) => {
@@ -176,6 +201,7 @@ export async function handleStaticStudioGet<T>(pathUrl: string): Promise<T> {
     }
 
     return {
+      serverBuildStamp: "wave4a-20261207",
       episodes: slugs,
       activeSlug: requestedSlug,
       scene,
@@ -422,6 +448,37 @@ export async function handleStaticStudioPost<T>(
     db.channelBrand = validated;
     saveDb(db);
     return { ok: true, channelBrand: validated } as unknown as T;
+  }
+
+  if (pathUrl === "/__studio/api/sand3d/resolve") {
+    const query = String(body.query ?? "").trim();
+    const dataset =
+      typeof body.dataset === "string" && body.dataset.length > 0
+        ? (body.dataset as Sand3dDatasetShortId)
+        : undefined;
+    const entryId =
+      typeof body.entryId === "string" && body.entryId.length > 0 ? body.entryId : undefined;
+    const usdaPath =
+      typeof body.usdaPath === "string" && body.usdaPath.length > 0 ? body.usdaPath : undefined;
+    const compiled = await resolveAndCompileSand3dAsset({
+      query,
+      dataset,
+      entryId,
+      usdaPath,
+    });
+    if (!compiled) {
+      throw new HttpErrorCtor(404, { ok: false, error: "No matching Sand3D asset found." });
+    }
+    return {
+      ok: true,
+      cached: false,
+      runtimeAssetId: compiled.runtimeAssetId,
+      glbBase64: uint8ToBase64(compiled.conversion.glbBytes),
+      dimensions: compiled.conversion.dimensions,
+      triangleCount: compiled.conversion.triangleCount,
+      joints: compiled.conversion.joints,
+      attribution: compiled.attribution,
+    } as unknown as T;
   }
 
   if (pathUrl === "/__studio/api/selection" || pathUrl === "/__studio/api/active-context") {

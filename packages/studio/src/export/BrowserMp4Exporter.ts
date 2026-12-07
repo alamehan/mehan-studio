@@ -3,6 +3,7 @@ import type { EpisodeWordMap, SceneDocumentV1 } from "@mehan-studio/schema";
 import type { StyleQualityTier } from "@mehan-studio/styles";
 import * as MB from "mediabunny";
 import { buildEpisodeStereoPcmAsync } from "../audio/StageAudioPlayer.js";
+import { ensureSceneSand3dAssetsHydrated } from "../viewport/sand3dClientHydrator.js";
 
 export interface BrowserMp4ExportOptions {
   scene: SceneDocumentV1;
@@ -41,6 +42,7 @@ export async function exportEpisodeMp4InBrowser(
 
   const stage = new StageRuntime({ canvas: exportCanvas, quality });
   try {
+    await ensureSceneSand3dAssetsHydrated(scene);
     stage.loadEpisode({ scene, wordMap });
     stage.resize(width, height);
 

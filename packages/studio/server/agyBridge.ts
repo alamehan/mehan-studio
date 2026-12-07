@@ -74,7 +74,14 @@ export async function triggerAntigravityFilmBuild(
 
   if (lsAddress) {
     try {
-      const promptBody = `[Mehan Studio — ${input.autopilot ? "Autopilot" : "Co-Director"}]\nEpisode: episodes/${input.episodeSlug}/\nBrief: ${input.prompt}\nFollow skill 'mstudio-router' and respect userLockedPaths.`;
+      const promptBody = [
+        `[Mehan Studio — ${input.autopilot ? "Autopilot" : "Co-Director"}]`,
+        `Episode: episodes/${input.episodeSlug}/`,
+        `Brief: ${input.prompt}`,
+        "Follow skill 'mstudio-router' and respect userLockedPaths.",
+        "Use universal environments ('open_horizon', 'coastal_water', 'planet_surface', 'forest_clearing', 'editorial_cyclorama', 'interior_room') without lab/car bias.",
+        "For 3D props beyond the 26 built-in catalog archetypes, emit `source: { type: 'sand3d', query: '<physical object>' }` to resolve directly from the 100K Sand3D (CC-BY-4.0) library instead of building geometry from scratch.",
+      ].join("\n");
       const resp = await fetch(
         `http://${lsAddress}/product.v1.ConversationService/CreateConversation`,
         {

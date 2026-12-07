@@ -48,6 +48,7 @@ export {
   type PropCutawayConfig,
   parseGlbToTemplateSync,
   registerExternalGlbBytes,
+  resolveSand3dRuntimeAssetId,
 } from "./world/ArticulatedGlb.js";
 export {
   type BuiltCatalogProp,

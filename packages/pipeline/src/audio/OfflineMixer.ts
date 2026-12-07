@@ -3,6 +3,7 @@ import {
   resolveTimeAnchor,
   type SceneDocumentV1,
 } from "@mehan-studio/schema";
+import { deriveEffectiveSoundPlan } from "./AutoSoundDirector.js";
 import {
   applyBiquadFilter,
   type BiquadCoeffs,
@@ -10,6 +11,7 @@ import {
   normalizeToEbuR128,
 } from "./EbuR128Loudness.js";
 import { synthesizeSfxCue, synthesizeStemLayer } from "./RageAudioSynth.js";
+import { synthesizeAmbientToneStereo, synthesizeSoundKitHit } from "./SoundKitSynth.js";
 import type { StereoAudioBuffer } from "./WavCodec.js";
 
 export interface BeatVoiceClip {
@@ -215,11 +217,23 @@ export function renderOfflineMix(options: OfflineMixOptions): OfflineMixResult {
     musicR[i] = bed.right[i]! * 0.82 + pulse.right[i]! * 0.56 + climax.right[i]! * climaxEnv * 0.72;
   }
 
-  // Apply 2.2 kHz vocal presence EQ carve + 6-line Schroeder Room Reverb BEFORE Silence Drop!
+  // Apply 2.2 kHz vocal presence EQ carve + 6-line Schroeder Room Reverb + quiet stereo place tone BEFORE Silence Drop!
+  const soundPlan = deriveEffectiveSoundPlan(options.scene, options.wordMap);
+  const ambientTone = synthesizeAmbientToneStereo({
+    kind: soundPlan.ambientTone,
+    durationSec: totalSec,
+    seed: options.scene.seed,
+    sampleRate,
+  });
+
   const carveCoeffs = computeVocalCarvePeakingEq(sampleRate);
   musicL = applyBiquadFilter(musicL, carveCoeffs) as Float32Array<ArrayBuffer>;
   musicR = applyBiquadFilter(musicR, carveCoeffs) as Float32Array<ArrayBuffer>;
   applySchroederRoomReverbInPlace(musicL, musicR, sampleRate, 0.26);
+  for (let i = 0; i < totalFrames; i += 1) {
+    musicL[i] = musicL[i]! + (ambientTone.left[i] ?? 0);
+    musicR[i] = musicR[i]! + (ambientTone.right[i] ?? 0);
+  }
 
   // 3. Collect `0.25s` Silence Drop windows (`[wordStartSec - 0.25s, wordStartSec]`)
   const silenceDropWindowsSec: Array<[number, number]> = [];
@@ -280,34 +294,49 @@ export function renderOfflineMix(options: OfflineMixOptions): OfflineMixResult {
     musicR[i] = musicR[i]! * g;
   }
 
-  // 4. Synthesize & place modal Foley SFX cues with peak-aligned whoosh lead offset + subtle room air
+  // 4. Synthesize & place `sound_kit` + specialized Foley SFX cues with exact frame-accurate lead alignment
   const sfxL = new Float32Array(totalFrames);
   const sfxR = new Float32Array(totalFrames);
   let sfxCounter = 0;
 
-  for (const beat of options.scene.beats) {
-    for (const cue of beat.sfxCues) {
-      const anchorSec = resolveTimeAnchor(cue.at, options.wordMap).sec;
-      const leadOffsetSec = cue.sfxId === "whoosh-fast" ? 0.16 : 0;
-      const cueSec = Math.max(0, anchorSec - leadOffsetSec);
+  for (const cue of soundPlan.cues) {
+    const panKey = `${cue.beatId}:${sfxCounter}`;
+    const pan = options.sfxStereoPans?.get(panKey) ?? ((sfxCounter % 3) - 1) * 0.22;
+    sfxCounter += 1;
 
-      const panKey = `${beat.id}:${sfxCounter}`;
-      const pan = options.sfxStereoPans?.get(panKey) ?? ((sfxCounter % 3) - 1) * 0.25;
-      sfxCounter += 1;
-
-      const sfxAudio = synthesizeSfxCue({
+    let sfxAudio: StereoAudioBuffer;
+    let leadSec = 0;
+    if (cue.sfxId === "tire-screech" || cue.sfxId === "glass-shatter") {
+      sfxAudio = synthesizeSfxCue({
         sfxId: cue.sfxId,
         seed: options.scene.seed + sfxCounter * 17,
         pan,
         sampleRate,
       });
-      const linearGain = Math.pow(10, cue.gainDb / 20);
-      const startFrame = Math.max(0, Math.round(cueSec * sampleRate));
-      const copyLen = Math.min(sfxAudio.left.length, totalFrames - startFrame);
-      for (let i = 0; i < copyLen; i += 1) {
-        sfxL[startFrame + i] = sfxL[startFrame + i]! + sfxAudio.left[i]! * linearGain;
-        sfxR[startFrame + i] = sfxR[startFrame + i]! + sfxAudio.right[i]! * linearGain;
-      }
+    } else {
+      const hit = synthesizeSoundKitHit({
+        kindOrName: cue.sfxId,
+        seed: options.scene.seed + Math.round(cue.atSec * 60) * 31 + sfxCounter * 13,
+        pan,
+        sampleRate,
+      });
+      sfxAudio = hit.audio;
+      leadSec = hit.leadSec;
+    }
+
+    const linearGain = Math.pow(10, cue.gainDb / 20);
+    const rawStartFrame = Math.round((cue.atSec - leadSec) * sampleRate);
+    const srcOffset = rawStartFrame < 0 ? -rawStartFrame : 0;
+    const dstOffset = Math.max(0, rawStartFrame);
+    if (srcOffset >= sfxAudio.left.length || dstOffset >= totalFrames) continue;
+
+    const copyLen = Math.min(sfxAudio.left.length - srcOffset, totalFrames - dstOffset);
+    const microFadeFrames = rawStartFrame < 0 ? Math.min(copyLen, Math.round(0.005 * sampleRate)) : 0;
+    for (let i = 0; i < copyLen; i += 1) {
+      const edgeRamp = microFadeFrames > 1 && i < microFadeFrames ? i / (microFadeFrames - 1) : 1;
+      const g = linearGain * edgeRamp;
+      sfxL[dstOffset + i] = sfxL[dstOffset + i]! + sfxAudio.left[srcOffset + i]! * g;
+      sfxR[dstOffset + i] = sfxR[dstOffset + i]! + sfxAudio.right[srcOffset + i]! * g;
     }
   }
   applySchroederRoomReverbInPlace(sfxL, sfxR, sampleRate, 0.14);

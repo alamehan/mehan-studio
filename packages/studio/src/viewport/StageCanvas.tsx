@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { STUDIO_COPY } from "../i18n/copy.js";
 import { useStudioStore } from "../store/studioStore.js";
 import { AnnotationPad } from "./AnnotationPad.js";
+import { ensureSceneSand3dAssetsHydrated } from "./sand3dClientHydrator.js";
 
 function draftResolutionFor(format: "9:16" | "16:9" | "1:1"): [number, number] {
   if (format === "16:9") return [960, 540];
@@ -39,6 +40,7 @@ export function StageCanvas() {
   const annotationMode = useStudioStore((s) => s.annotationMode);
   const setAnnotationMode = useStudioStore((s) => s.setAnnotationMode);
   const patchScene = useStudioStore((s) => s.patchScene);
+  const sand3dHydrationTick = useStudioStore((s) => s.sand3dHydrationTick);
 
   const wellRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -105,7 +107,23 @@ export function StageCanvas() {
     }
     runtime.renderAt(useStudioStore.getState().playheadSec);
     setFirstFrameMs((prev) => prev ?? Math.round(performance.now()));
-  }, [scene, wordMap, quality]);
+
+    let cancelled = false;
+    void ensureSceneSand3dAssetsHydrated(scene).then((didHydrate) => {
+      if (!cancelled && didHydrate && stageRef.current) {
+        stageRef.current.refreshHydratedAssets();
+        if (useStudioStore.getState().quality === "draft") {
+          const [dw, dh] = draftResolutionFor(scene.canvasFormat);
+          stageRef.current.resize(dw, dh);
+        }
+        stageRef.current.renderAt(useStudioStore.getState().playheadSec);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [scene, wordMap, quality, sand3dHydrationTick]);
 
   // 3. Deterministic seek on playhead updates
   useEffect(() => {

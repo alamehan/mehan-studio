@@ -117,6 +117,34 @@ export function hasRegisteredGlbAsset(assetId: string): boolean {
   );
 }
 
+function sanitizeSand3dSegment(raw: string): string {
+  return (
+    raw
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 48) || "item"
+  );
+}
+
+/**
+ * Computes the canonical runtime asset key for a `prop.source` of `{ type: "sand3d" }`,
+ * matching `@mehan-studio/pipeline`'s `computeSand3dRuntimeAssetId` 1:1.
+ */
+export function resolveSand3dRuntimeAssetId(source: {
+  query: string;
+  dataset?: string;
+  entryId?: string;
+}): string {
+  if (source.dataset && source.entryId) {
+    const ds = sanitizeSand3dSegment(source.dataset.replace(/^Sandflow\//i, ""));
+    const eid = sanitizeSand3dSegment(source.entryId);
+    return `sand3d--${ds}--${eid}`;
+  }
+  return `sand3d--q--${sanitizeSand3dSegment(source.query)}`;
+}
+
 export function getOrParseCatalogGlbTemplate(assetId: string): ParsedGlbTemplate | undefined {
   const cached = parsedTemplateCache.get(assetId);
   if (cached) return cached;

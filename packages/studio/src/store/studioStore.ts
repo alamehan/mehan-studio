@@ -8,10 +8,17 @@ import type {
 import type { StyleQualityTier } from "@mehan-studio/styles";
 import { create } from "zustand";
 import { invalidateEpisodeVoiceCache } from "../audio/BeatVoiceStore.js";
-import { stageAudioPlayer } from "../audio/StageAudioPlayer.js";
+import { stageAudioPlayer, warmEpisodeMasterAudio } from "../audio/StageAudioPlayer.js";
 import { exportEpisodeMp4InBrowser } from "../export/BrowserMp4Exporter.js";
 import { STUDIO_COPY, type StudioLocale } from "../i18n/copy.js";
-import { StudioRpcHttpError, studioGetJson, studioPostJson } from "../security/studioRpcClient.js";
+import {
+  isStaticWebStudioMode,
+  StudioRpcHttpError,
+  studioGetJson,
+  studioPostJson,
+} from "../security/studioRpcClient.js";
+
+export const CLIENT_STUDIO_BUILD_STAMP = "wave4a-20261207";
 
 export type StudioTabId = "studio" | "films" | "styles-brand" | "guides" | "settings";
 export type StudioTheme = "light" | "dark";
@@ -40,6 +47,7 @@ export interface AgyBridgeStatus {
 }
 
 interface StudioApiStatePayload {
+  serverBuildStamp?: string;
   episodes: string[];
   activeSlug: string;
   scene: SceneDocumentV1 | null;
@@ -95,6 +103,10 @@ export interface StudioStoreState {
   crewActiveStep: number;
   byoaiOpen: boolean;
   newFilmOpen: boolean;
+  sand3dOpen: boolean;
+  sand3dTargetPropId: string | null;
+  sand3dHydrationTick: number;
+  serverBuildMismatch: boolean;
   toastMessage: string | null;
 
   setLocale: (locale: StudioLocale) => void;
@@ -113,6 +125,9 @@ export interface StudioStoreState {
   setCrewPrompt: (text: string) => void;
   setByoaiOpen: (open: boolean) => void;
   setNewFilmOpen: (open: boolean) => void;
+  openSand3dLibrary: (targetPropId?: string | null) => void;
+  closeSand3dLibrary: () => void;
+  bumpSand3dHydrationTick: () => void;
   showToast: (msg: string | null) => void;
 
   loadState: (slug?: string) => Promise<void>;
@@ -179,6 +194,10 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
   crewActiveStep: 0,
   byoaiOpen: false,
   newFilmOpen: false,
+  sand3dOpen: false,
+  sand3dTargetPropId: null,
+  sand3dHydrationTick: 0,
+  serverBuildMismatch: false,
   toastMessage: null,
 
   setLocale: (locale) => {
@@ -277,6 +296,10 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
   setCrewPrompt: (crewPrompt) => set({ crewPrompt }),
   setByoaiOpen: (byoaiOpen) => set({ byoaiOpen }),
   setNewFilmOpen: (newFilmOpen) => set({ newFilmOpen }),
+  openSand3dLibrary: (targetPropId = null) =>
+    set({ sand3dOpen: true, sand3dTargetPropId: targetPropId ?? null }),
+  closeSand3dLibrary: () => set({ sand3dOpen: false, sand3dTargetPropId: null }),
+  bumpSand3dHydrationTick: () => set((s) => ({ sand3dHydrationTick: s.sand3dHydrationTick + 1 })),
   showToast: (toastMessage) => set({ toastMessage }),
 
   loadState: async (slug?: string) => {
@@ -288,6 +311,8 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
       const totalDur = payload.wordMap?.totalDurationSec ?? 0;
       const restingPlayhead =
         payload.scene?.introTransition === "clay_drop" && totalDur > 1.1 ? 0.95 : 0;
+      const serverBuildMismatch =
+        !isStaticWebStudioMode && payload.serverBuildStamp !== CLIENT_STUDIO_BUILD_STAMP;
 
       set({
         loading: false,
@@ -301,9 +326,11 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
         channelBrand: payload.channelBrand,
         stylePacks: payload.stylePacks,
         agyStatus: payload.agyStatus,
+        serverBuildMismatch,
         playheadSec: restingPlayhead,
         isPlaying: false,
       });
+      warmEpisodeMasterAudio(payload.activeSlug, payload.scene, payload.wordMap, payload.baseSha256);
     } catch (err) {
       set({
         loading: false,
@@ -345,6 +372,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
             ? `Episode baru '${res.slug}' siap di panggung 3D.`
             : `New episode '${res.slug}' staged at 60fps.`,
       });
+      warmEpisodeMasterAudio(res.slug, res.scene, res.wordMap, res.baseSha256);
     } catch (err) {
       set({ toastMessage: err instanceof Error ? err.message : String(err) });
     }
@@ -421,6 +449,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
         wordMap: out.wordMap,
         isPlaying: false,
       });
+      warmEpisodeMasterAudio(activeSlug, out.scene, out.wordMap, out.baseSha256);
       return true;
     } catch (err) {
       const msg =
@@ -453,6 +482,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
         isPlaying: false,
         toastMessage: STUDIO_COPY[get().locale].toasts.sceneUpdated,
       });
+      warmEpisodeMasterAudio(activeSlug, out.scene, out.wordMap, out.baseSha256);
       return true;
     } catch (err) {
       set({ toastMessage: err instanceof Error ? err.message : String(err) });

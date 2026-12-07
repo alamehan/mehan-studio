@@ -49,8 +49,25 @@ export async function buildEpisodeStereoPcmAsync(
     const oldest = cachedMixByHash.keys().next().value;
     if (oldest) cachedMixByHash.delete(oldest);
   }
+  const postRev = getVoiceCacheRevision();
+  const postKey = `${slug}:${sha}:${wordMap.totalDurationSec.toFixed(3)}:r${postRev}`;
   cachedMixByHash.set(key, entry);
+  cachedMixByHash.set(postKey, entry);
   return entry;
+}
+
+/**
+ * Pre-warms the episode's `-14.0 LUFS` mastered stereo PCM buffer in the background
+ * on load/edit so pressing `Play` starts at `0 ms` latency with real human voice + `sound_kit` SFX.
+ */
+export function warmEpisodeMasterAudio(
+  slug: string,
+  scene: SceneDocumentV1 | null,
+  wordMap: EpisodeWordMap | null,
+  baseSha256 = "",
+): void {
+  if (!slug || !scene || !wordMap || typeof window === "undefined") return;
+  void buildEpisodeStereoPcmAsync(slug, scene, wordMap, baseSha256).catch(() => {});
 }
 
 class LiveStageAudioController {

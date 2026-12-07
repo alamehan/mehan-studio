@@ -1645,6 +1645,1201 @@ function buildRageSedanSpec(): FoundryAssetSpec {
   };
 }
 
+function buildCoastalLighthouseSpec(): FoundryAssetSpec {
+  const baseGeo = new THREE.CylinderGeometry(0.6, 0.65, 0.42, 18);
+  const band1Geo = new THREE.CylinderGeometry(0.5, 0.58, 0.82, 18);
+  const band2Geo = new THREE.CylinderGeometry(0.42, 0.5, 0.82, 18);
+  const band3Geo = new THREE.CylinderGeometry(0.35, 0.42, 0.78, 18);
+  const galleryDeckGeo = new THREE.CylinderGeometry(0.48, 0.44, 0.08, 18);
+  const railRingGeo = new THREE.TorusGeometry(0.46, 0.016, 8, 22);
+  railRingGeo.rotateX(Math.PI * 0.5);
+  const lanternGlassGeo = new THREE.CylinderGeometry(0.31, 0.31, 0.44, 16);
+  const beaconCoreGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.24, 12);
+  const lensFrameGeo = new RoundedBoxGeometry(0.3, 0.22, 0.08, 1, 0.01);
+  const domeGeo = new THREE.SphereGeometry(0.34, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5);
+  const finialGeo = new THREE.ConeGeometry(0.05, 0.18, 10);
+
+  return {
+    assetId: "coastal-lighthouse",
+    rootNodes: [
+      {
+        name: "granite_foundation",
+        translation: [0, 0.21, 0],
+        geometry: baseGeo,
+        material: { role: "stone", tintHex: 0x475569 },
+        castShadow: true,
+        receiveShadow: true,
+        explodeVec: [0, -0.18, 0],
+      },
+      {
+        name: "tower_white_lower",
+        translation: [0, 0.83, 0],
+        geometry: band1Geo,
+        material: { role: "stone", tintHex: 0xf8fafc },
+        castShadow: true,
+        receiveShadow: true,
+      },
+      {
+        name: "tower_crimson_mid",
+        translation: [0, 1.65, 0],
+        geometry: band2Geo,
+        material: { role: "stone", tintHex: 0xdc2626 },
+        castShadow: true,
+        receiveShadow: true,
+        explodeVec: [0.16, 0, 0],
+      },
+      {
+        name: "tower_white_upper",
+        translation: [0, 2.45, 0],
+        geometry: band3Geo,
+        material: { role: "stone", tintHex: 0xf8fafc },
+        castShadow: true,
+        receiveShadow: true,
+      },
+      {
+        name: "watch_gallery",
+        translation: [0, 2.88, 0],
+        explodeVec: [0, 0.15, 0],
+        children: [
+          {
+            name: "gallery_walkway",
+            geometry: galleryDeckGeo,
+            material: { role: "metal", tintHex: 0x1e293b },
+            castShadow: true,
+          },
+          {
+            name: "gallery_handrail",
+            translation: [0, 0.14, 0],
+            geometry: railRingGeo,
+            material: { role: "metal", tintHex: 0x1e293b },
+          },
+        ],
+      },
+      {
+        name: "lantern_house_glass",
+        translation: [0, 3.14, 0],
+        geometry: lanternGlassGeo,
+        material: { role: "glass", tintHex: 0xe0f2fe, opacity: 0.34 },
+        explodeVec: [0, 0.26, 0],
+      },
+      {
+        name: "fresnel_beacon_rotor",
+        translation: [0, 3.14, 0],
+        joint: {
+          id: "beacon_spin",
+          type: "revolute",
+          axis: [0, 1, 0],
+          min: -6.28,
+          max: 6.28,
+          initial: 0,
+        },
+        children: [
+          {
+            name: "beacon_lamp_core",
+            geometry: beaconCoreGeo,
+            material: { role: "emissive", tintHex: 0xfbbf24, emissiveIntensity: 2.4 },
+          },
+          {
+            name: "fresnel_brass_carriage",
+            geometry: lensFrameGeo,
+            material: { role: "metal", tintHex: 0xd97706 },
+          },
+        ],
+      },
+      {
+        name: "copper_cupola",
+        translation: [0, 3.36, 0],
+        explodeVec: [0, 0.38, 0],
+        children: [
+          {
+            name: "cupola_dome",
+            geometry: domeGeo,
+            material: { role: "metal", tintHex: 0x0f766e },
+            castShadow: true,
+          },
+          {
+            name: "lightning_finial",
+            translation: [0, 0.35, 0],
+            geometry: finialGeo,
+            material: { role: "metal", tintHex: 0xd97706 },
+          },
+        ],
+      },
+    ],
+  };
+}
+
+function buildWoodenSailboatSpec(): FoundryAssetSpec {
+  const keelGeo = new RoundedBoxGeometry(0.08, 0.12, 1.72, 1, 0.018);
+  const hullLowerGeo = new RoundedBoxGeometry(0.76, 0.24, 1.98, 3, 0.08);
+  const gunwaleGeo = new RoundedBoxGeometry(0.92, 0.12, 2.16, 3, 0.045);
+  const benchGeo = new RoundedBoxGeometry(0.74, 0.04, 0.24, 1, 0.008);
+  const mastGeo = new THREE.CylinderGeometry(0.022, 0.034, 1.48, 12);
+  const boomGeo = new THREE.CylinderGeometry(0.018, 0.022, 1.12, 10);
+  boomGeo.rotateX(Math.PI * 0.5);
+
+  const sailShape = new THREE.Shape();
+  sailShape.moveTo(0, 0);
+  sailShape.lineTo(0, 1.18);
+  sailShape.quadraticCurveTo(0.45, 0.82, 0.98, 0.04);
+  sailShape.closePath();
+  const sailGeo = makeCenteredExtrude(sailShape, 0.018, {
+    bevelThickness: 0.004,
+    bevelSize: 0.004,
+  });
+  sailGeo.rotateY(Math.PI * 0.5);
+
+  return {
+    assetId: "wooden-sailboat",
+    rootNodes: [
+      {
+        name: "timber_keel",
+        translation: [0, 0.06, 0],
+        geometry: keelGeo,
+        material: { role: "wood", tintHex: 0x451a03 },
+        castShadow: true,
+        explodeVec: [0, -0.14, 0],
+      },
+      {
+        name: "clinker_hull",
+        translation: [0, 0.22, 0],
+        geometry: hullLowerGeo,
+        material: { role: "wood", tintHex: 0x8b4513 },
+        castShadow: true,
+        receiveShadow: true,
+      },
+      {
+        name: "gunwale_deck_rim",
+        translation: [0, 0.38, 0.02],
+        geometry: gunwaleGeo,
+        material: { role: "wood", tintHex: 0xa16207 },
+        castShadow: true,
+        receiveShadow: true,
+      },
+      {
+        name: "thwart_seat",
+        translation: [0, 0.4, -0.12],
+        geometry: benchGeo,
+        material: { role: "wood", tintHex: 0x78350f },
+      },
+      {
+        name: "spruce_mast",
+        translation: [0, 1.1, 0.22],
+        geometry: mastGeo,
+        material: { role: "wood", tintHex: 0xb45309 },
+        castShadow: true,
+        explodeVec: [0, 0.24, 0],
+      },
+      {
+        name: "mainsail_rig",
+        translation: [0, 0.54, 0.22],
+        joint: {
+          id: "sail_trim",
+          type: "revolute",
+          axis: [0, 1, 0],
+          min: -0.95,
+          max: 0.95,
+          initial: 0.18,
+        },
+        explodeVec: [0.22, 0.16, -0.14],
+        children: [
+          {
+            name: "boom_spar",
+            translation: [0, 0, -0.56],
+            geometry: boomGeo,
+            material: { role: "wood", tintHex: 0x92400e },
+          },
+          {
+            name: "canvas_mainsail",
+            translation: [0, 0.03, -0.04],
+            rotationEuler: [0, Math.PI, 0],
+            geometry: sailGeo,
+            material: { role: "paper", tintHex: 0xfef3c7 },
+            castShadow: true,
+          },
+        ],
+      },
+    ],
+  };
+}
+
+function buildSpaceRocketSpec(): FoundryAssetSpec {
+  const finGeo = new RoundedBoxGeometry(0.06, 0.66, 0.36, 2, 0.014);
+  const bellGeo = new THREE.CylinderGeometry(0.18, 0.28, 0.34, 18);
+  const flameCoreGeo = new THREE.CylinderGeometry(0.16, 0.08, 0.12, 14);
+  const lowerBodyGeo = new THREE.CylinderGeometry(0.36, 0.38, 1.25, 22);
+  const accentBandGeo = new THREE.CylinderGeometry(0.366, 0.366, 0.24, 22);
+  const upperBodyGeo = new THREE.CylinderGeometry(0.28, 0.36, 0.68, 22);
+  const noseGeo = new THREE.ConeGeometry(0.28, 0.72, 22);
+  const bezelGeo = new THREE.TorusGeometry(0.12, 0.02, 10, 20);
+  const windowGeo = new THREE.SphereGeometry(0.11, 14, 12);
+
+  const finNodes: FoundryNodeSpec[] = [];
+  for (let i = 0; i < 4; i += 1) {
+    const ang = (i * Math.PI) / 2;
+    finNodes.push({
+      name: `landing_fin_${i}`,
+      translation: [Math.sin(ang) * 0.42, 0.33, Math.cos(ang) * 0.42],
+      rotationEuler: [0, ang, 0],
+      geometry: finGeo,
+      material: { role: "metal", tintHex: 0xdc2626 },
+      castShadow: true,
+      explodeVec: [Math.sin(ang) * 0.24, -0.08, Math.cos(ang) * 0.24],
+    });
+  }
+
+  return {
+    assetId: "space-rocket",
+    rootNodes: [
+      ...finNodes,
+      {
+        name: "thruster_nozzle",
+        translation: [0, 0.24, 0],
+        geometry: bellGeo,
+        material: { role: "metal", tintHex: 0x334155 },
+        castShadow: true,
+        explodeVec: [0, -0.2, 0],
+        children: [
+          {
+            name: "plasma_core",
+            translation: [0, -0.1, 0],
+            geometry: flameCoreGeo,
+            material: { role: "emissive", tintHex: 0xf97316, emissiveIntensity: 2.3 },
+          },
+        ],
+      },
+      {
+        name: "booster_stage",
+        translation: [0, 1.02, 0],
+        geometry: lowerBodyGeo,
+        material: { role: "metal", tintHex: 0xf1f5f9 },
+        castShadow: true,
+        receiveShadow: true,
+      },
+      {
+        name: "telemetry_stripe",
+        translation: [0, 1.56, 0],
+        geometry: accentBandGeo,
+        material: { role: "metal", tintHex: 0x1d4ed8 },
+      },
+      {
+        name: "crew_capsule_stage",
+        translation: [0, 1.98, 0],
+        geometry: upperBodyGeo,
+        material: { role: "metal", tintHex: 0xf8fafc },
+        castShadow: true,
+        children: [
+          {
+            name: "porthole_bezel",
+            translation: [0, 0.04, 0.32],
+            geometry: bezelGeo,
+            material: { role: "metal", tintHex: 0xd97706 },
+          },
+          {
+            name: "porthole_glass",
+            translation: [0, 0.04, 0.3],
+            geometry: windowGeo,
+            material: { role: "glass", tintHex: 0x38bdf8, opacity: 0.64 },
+          },
+        ],
+      },
+      {
+        name: "nose_fairing",
+        translation: [0, 2.68, 0],
+        geometry: noseGeo,
+        material: { role: "metal", tintHex: 0xdc2626 },
+        castShadow: true,
+        explodeVec: [0, 0.32, 0],
+      },
+    ],
+  };
+}
+
+function buildBrassTelescopeSpec(): FoundryAssetSpec {
+  const footGeo = new THREE.CylinderGeometry(0.026, 0.03, 0.028, 10);
+  const legGeo = new THREE.CylinderGeometry(0.018, 0.024, 1.04, 10);
+  const hubGeo = new THREE.CylinderGeometry(0.08, 0.09, 0.1, 16);
+  const yokeGeo = new RoundedBoxGeometry(0.16, 0.16, 0.08, 1, 0.015);
+  const mainTubeGeo = new THREE.CylinderGeometry(0.068, 0.058, 0.74, 18);
+  mainTubeGeo.rotateX(Math.PI * 0.5);
+  const dewShieldGeo = new THREE.CylinderGeometry(0.076, 0.072, 0.18, 18);
+  dewShieldGeo.rotateX(Math.PI * 0.5);
+  const lensGeo = new THREE.CylinderGeometry(0.066, 0.066, 0.016, 18);
+  lensGeo.rotateX(Math.PI * 0.5);
+  const eyepieceGeo = new THREE.CylinderGeometry(0.024, 0.03, 0.14, 12);
+  eyepieceGeo.rotateX(Math.PI * 0.5);
+
+  const legNodes: FoundryNodeSpec[] = [];
+  for (let i = 0; i < 3; i += 1) {
+    const ang = (i * Math.PI * 2) / 3;
+    const fx = Math.sin(ang) * 0.31;
+    const fz = Math.cos(ang) * 0.31;
+    legNodes.push({
+      name: `tripod_leg_${i}`,
+      explodeVec: [Math.sin(ang) * 0.18, -0.08, Math.cos(ang) * 0.18],
+      children: [
+        {
+          name: "brass_ferrule",
+          translation: [fx, 0.014, fz],
+          geometry: footGeo,
+          material: { role: "metal", tintHex: 0xd97706 },
+        },
+        {
+          name: "mahogany_strut",
+          translation: [fx * 0.52, 0.52, fz * 0.52],
+          rotationEuler: [Math.cos(ang) * -0.29, 0, Math.sin(ang) * 0.29],
+          geometry: legGeo,
+          material: { role: "wood", tintHex: 0x5c371e },
+          castShadow: true,
+        },
+      ],
+    });
+  }
+
+  return {
+    assetId: "brass-telescope",
+    rootNodes: [
+      ...legNodes,
+      {
+        name: "azimuth_column",
+        translation: [0, 1.04, 0],
+        geometry: hubGeo,
+        material: { role: "metal", tintHex: 0x334155 },
+      },
+      {
+        name: "altitude_yoke",
+        translation: [0, 1.15, 0],
+        geometry: yokeGeo,
+        material: { role: "metal", tintHex: 0xb45309 },
+        children: [
+          {
+            name: "optical_assembly",
+            translation: [0, 0.04, 0],
+            joint: {
+              id: "tube_pitch",
+              type: "revolute",
+              axis: [1, 0, 0],
+              min: -0.75,
+              max: 0.75,
+              initial: -0.28,
+            },
+            explodeVec: [0, 0.22, 0.14],
+            children: [
+              {
+                name: "brass_ota_barrel",
+                geometry: mainTubeGeo,
+                material: { role: "metal", tintHex: 0xd97706 },
+                castShadow: true,
+              },
+              {
+                name: "dew_hood",
+                translation: [0, 0, 0.42],
+                geometry: dewShieldGeo,
+                material: { role: "metal", tintHex: 0xf59e0b },
+              },
+              {
+                name: "objective_doublet",
+                translation: [0, 0, 0.49],
+                geometry: lensGeo,
+                material: { role: "glass", tintHex: 0x38bdf8, opacity: 0.55 },
+              },
+              {
+                name: "focuser_eyepiece",
+                translation: [0, 0, -0.42],
+                geometry: eyepieceGeo,
+                material: { role: "metal", tintHex: 0x1e293b },
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+}
+
+function buildModernLaptopSpec(): FoundryAssetSpec {
+  const footGeo = new THREE.CylinderGeometry(0.012, 0.012, 0.006, 10);
+  const baseGeo = new RoundedBoxGeometry(0.35, 0.014, 0.24, 2, 0.005);
+  const keybedGeo = new RoundedBoxGeometry(0.3, 0.004, 0.11, 1, 0.002);
+  const trackpadGeo = new RoundedBoxGeometry(0.11, 0.003, 0.068, 1, 0.002);
+  const lidShellGeo = new RoundedBoxGeometry(0.35, 0.23, 0.009, 2, 0.004);
+  const screenGlowGeo = new RoundedBoxGeometry(0.326, 0.204, 0.003, 1, 0.002);
+
+  const feet: FoundryNodeSpec[] = [];
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      feet.push({
+        name: `foot_${sx < 0 ? "l" : "r"}_${sz < 0 ? "b" : "f"}`,
+        translation: [sx * 0.14, 0.003, sz * 0.09],
+        geometry: footGeo,
+        material: { role: "stone", tintHex: 0x1e293b },
+      });
+    }
+  }
+
+  return {
+    assetId: "modern-laptop",
+    rootNodes: [
+      ...feet,
+      {
+        name: "unibody_chassis",
+        translation: [0, 0.013, 0],
+        geometry: baseGeo,
+        material: { role: "metal", tintHex: 0x94a3b8 },
+        castShadow: true,
+        receiveShadow: true,
+        children: [
+          {
+            name: "keyboard_matrix",
+            translation: [0, 0.008, -0.028],
+            geometry: keybedGeo,
+            material: { role: "stone", tintHex: 0x1e293b },
+          },
+          {
+            name: "haptic_trackpad",
+            translation: [0, 0.0075, 0.068],
+            geometry: trackpadGeo,
+            material: { role: "metal", tintHex: 0x64748b },
+          },
+        ],
+      },
+      {
+        name: "display_clam_hinge",
+        translation: [0, 0.02, -0.114],
+        rotationEuler: [-0.24, 0, 0],
+        joint: {
+          id: "lid_open",
+          type: "revolute",
+          axis: [1, 0, 0],
+          min: -1.35,
+          max: 1.55,
+          initial: 0,
+        },
+        explodeVec: [0, 0.14, -0.08],
+        children: [
+          {
+            name: "display_housing",
+            translation: [0, 0.115, 0],
+            geometry: lidShellGeo,
+            material: { role: "metal", tintHex: 0x94a3b8 },
+            castShadow: true,
+          },
+          {
+            name: "retina_panel",
+            translation: [0, 0.116, 0.005],
+            geometry: screenGlowGeo,
+            material: { role: "emissive", tintHex: 0x38bdf8, emissiveIntensity: 1.45 },
+          },
+        ],
+      },
+    ],
+  };
+}
+
+function buildSmartphoneStandSpec(): FoundryAssetSpec {
+  const dockBaseGeo = new RoundedBoxGeometry(0.11, 0.014, 0.12, 2, 0.004);
+  const dockSpineGeo = new RoundedBoxGeometry(0.056, 0.12, 0.014, 1, 0.004);
+  const phoneBodyGeo = new RoundedBoxGeometry(0.082, 0.168, 0.01, 2, 0.005);
+  const displayGeo = new RoundedBoxGeometry(0.074, 0.156, 0.003, 1, 0.003);
+
+  return {
+    assetId: "smartphone-stand",
+    rootNodes: [
+      {
+        name: "aluminum_dock_foot",
+        translation: [0, 0.007, 0],
+        geometry: dockBaseGeo,
+        material: { role: "metal", tintHex: 0x64748b },
+        castShadow: true,
+        explodeVec: [0, -0.08, 0],
+      },
+      {
+        name: "dock_backrest",
+        translation: [0, 0.068, -0.018],
+        rotationEuler: [-0.26, 0, 0],
+        geometry: dockSpineGeo,
+        material: { role: "metal", tintHex: 0x475569 },
+      },
+      {
+        name: "handset_chassis",
+        translation: [0, 0.132, 0.002],
+        rotationEuler: [-0.26, 0, 0],
+        geometry: phoneBodyGeo,
+        material: { role: "metal", tintHex: 0x0f172a },
+        castShadow: true,
+        explodeVec: [0, 0.12, 0.06],
+        children: [
+          {
+            name: "oled_viewport",
+            translation: [0, 0, 0.0055],
+            geometry: displayGeo,
+            material: { role: "emissive", tintHex: 0x60a5fa, emissiveIntensity: 1.55 },
+          },
+        ],
+      },
+    ],
+  };
+}
+
+function buildStudioDeskSpec(): FoundryAssetSpec {
+  const w = 1.6;
+  const h = 0.76;
+  const d = 0.78;
+  const footGeo = new THREE.CylinderGeometry(0.022, 0.026, 0.022, 12);
+  const legH = h - 0.048 - 0.022;
+  const legGeo = new THREE.CylinderGeometry(0.032, 0.022, legH, 14);
+  const railGeo = new RoundedBoxGeometry(w - 0.24, 0.044, 0.044, 1, 0.008);
+  const topGeo = new RoundedBoxGeometry(w, 0.048, d, 3, 0.014);
+  const trayGeo = new RoundedBoxGeometry(0.62, 0.05, 0.14, 1, 0.008);
+
+  const legs: FoundryNodeSpec[] = [];
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const lx = sx * (w * 0.5 - 0.11);
+      const lz = sz * (d * 0.5 - 0.1);
+      legs.push({
+        name: `desk_leg_${sx < 0 ? "l" : "r"}_${sz < 0 ? "b" : "f"}`,
+        explodeVec: [sx * 0.18, -0.1, sz * 0.14],
+        children: [
+          {
+            name: "brass_glide",
+            translation: [lx, 0.011, lz],
+            geometry: footGeo,
+            material: { role: "metal", tintHex: 0xd97706 },
+          },
+          {
+            name: "walnut_taper_leg",
+            translation: [lx, 0.022 + legH * 0.5, lz],
+            geometry: legGeo,
+            material: { role: "wood", tintHex: 0x5c371e },
+            castShadow: true,
+          },
+        ],
+      });
+    }
+  }
+
+  return {
+    assetId: "studio-desk",
+    rootNodes: [
+      ...legs,
+      {
+        name: "steel_underframe",
+        translation: [0, h - 0.07, 0],
+        geometry: railGeo,
+        material: { role: "metal", tintHex: 0x1e293b },
+      },
+      {
+        name: "cable_management_channel",
+        translation: [0, h - 0.085, -d * 0.3],
+        geometry: trayGeo,
+        material: { role: "metal", tintHex: 0x334155 },
+      },
+      {
+        name: "walnut_slab_desktop",
+        translation: [0, h - 0.024, 0],
+        geometry: topGeo,
+        material: { role: "wood", tintHex: 0x6b4423 },
+        castShadow: true,
+        receiveShadow: true,
+        explodeVec: [0, 0.24, 0],
+      },
+    ],
+  };
+}
+
+function buildErgonomicChairSpec(): FoundryAssetSpec {
+  const casterGeo = new THREE.CylinderGeometry(0.026, 0.026, 0.022, 12);
+  casterGeo.rotateZ(Math.PI * 0.5);
+  const spokeGeo = new RoundedBoxGeometry(0.044, 0.026, 0.29, 1, 0.008);
+  const pistonGeo = new THREE.CylinderGeometry(0.028, 0.032, 0.34, 14);
+  const seatGeo = new RoundedBoxGeometry(0.48, 0.068, 0.46, 3, 0.022);
+  const spineGeo = new RoundedBoxGeometry(0.07, 0.42, 0.04, 1, 0.01);
+  const backGeo = new RoundedBoxGeometry(0.44, 0.44, 0.048, 3, 0.018);
+  const armGeo = new RoundedBoxGeometry(0.056, 0.024, 0.24, 1, 0.008);
+
+  const spokes: FoundryNodeSpec[] = [];
+  for (let i = 0; i < 5; i += 1) {
+    const ang = (i * Math.PI * 2) / 5;
+    spokes.push({
+      name: `star_spoke_${i}`,
+      rotationEuler: [0, ang, 0],
+      children: [
+        {
+          name: "caster_wheel",
+          translation: [0, 0.026, 0.27],
+          geometry: casterGeo,
+          material: { role: "stone", tintHex: 0x0f172a },
+        },
+        {
+          name: "aluminum_arm",
+          translation: [0, 0.064, 0.14],
+          geometry: spokeGeo,
+          material: { role: "metal", tintHex: 0x64748b },
+          castShadow: true,
+        },
+      ],
+    });
+  }
+
+  return {
+    assetId: "ergonomic-chair",
+    rootNodes: [
+      ...spokes,
+      {
+        name: "pneumatic_column",
+        translation: [0, 0.24, 0],
+        geometry: pistonGeo,
+        material: { role: "metal", tintHex: 0x334155 },
+      },
+      {
+        name: "swivel_upper_carriage",
+        translation: [0, 0.44, 0],
+        joint: {
+          id: "seat_swivel",
+          type: "revolute",
+          axis: [0, 1, 0],
+          min: -3.14,
+          max: 3.14,
+          initial: 0,
+        },
+        explodeVec: [0, 0.22, 0],
+        children: [
+          {
+            name: "upholstered_seat",
+            translation: [0, 0.01, 0.02],
+            geometry: seatGeo,
+            material: { role: "fabric", tintHex: 0x334155 },
+            castShadow: true,
+            receiveShadow: true,
+          },
+          {
+            name: "lumbar_spine",
+            translation: [0, 0.22, -0.22],
+            rotationEuler: [-0.1, 0, 0],
+            geometry: spineGeo,
+            material: { role: "metal", tintHex: 0x1e293b },
+          },
+          {
+            name: "contoured_backrest",
+            translation: [0, 0.32, -0.2],
+            rotationEuler: [-0.08, 0, 0],
+            geometry: backGeo,
+            material: { role: "fabric", tintHex: 0x1e293b },
+            castShadow: true,
+          },
+          {
+            name: "left_armrest",
+            translation: [-0.26, 0.19, 0.02],
+            geometry: armGeo,
+            material: { role: "stone", tintHex: 0x0f172a },
+          },
+          {
+            name: "right_armrest",
+            translation: [0.26, 0.19, 0.02],
+            geometry: armGeo,
+            material: { role: "stone", tintHex: 0x0f172a },
+          },
+        ],
+      },
+    ],
+  };
+}
+
+function buildHardcoverBooksSpec(): FoundryAssetSpec {
+  const coverGeo = new RoundedBoxGeometry(0.3, 0.072, 0.22, 2, 0.008);
+  const pagesGeo = new RoundedBoxGeometry(0.284, 0.056, 0.206, 1, 0.004);
+  const ribbonGeo = new RoundedBoxGeometry(0.022, 0.004, 0.06, 1, 0.001);
+
+  const configs: Array<{ name: string; y: number; yaw: number; tint: number }> = [
+    { name: "tome_crimson", y: 0.036, yaw: 0, tint: 0x991b1b },
+    { name: "tome_cobalt", y: 0.109, yaw: 0.11, tint: 0x1e3a8a },
+    { name: "tome_emerald", y: 0.182, yaw: -0.07, tint: 0x14532d },
+  ];
+
+  return {
+    assetId: "hardcover-books",
+    rootNodes: configs.map((cfg, idx) => ({
+      name: cfg.name,
+      translation: [0, cfg.y, 0],
+      rotationEuler: [0, cfg.yaw, 0],
+      explodeVec: [(idx - 1) * 0.06, idx * 0.1, 0],
+      children: [
+        {
+          name: "cloth_casing",
+          geometry: coverGeo,
+          material: { role: "fabric", tintHex: cfg.tint },
+          castShadow: true,
+          receiveShadow: true,
+        },
+        {
+          name: "vellum_page_block",
+          translation: [0.006, 0, 0],
+          geometry: pagesGeo,
+          material: { role: "paper", tintHex: 0xfef3c7 },
+        },
+        ...(idx === 2
+          ? [
+              {
+                name: "gilt_bookmark",
+                translation: [0.04, -0.02, 0.12] as [number, number, number],
+                geometry: ribbonGeo,
+                material: { role: "metal" as const, tintHex: 0xf59e0b },
+              },
+            ]
+          : []),
+      ],
+    })),
+  };
+}
+
+function buildVintageLanternSpec(): FoundryAssetSpec {
+  const fontGeo = new THREE.CylinderGeometry(0.095, 0.11, 0.074, 16);
+  const glassGlobeGeo = new THREE.CylinderGeometry(0.082, 0.068, 0.2, 16);
+  const flameGeo = new THREE.ConeGeometry(0.028, 0.085, 10);
+  const hoodGeo = new THREE.ConeGeometry(0.105, 0.08, 16);
+  const ringGeo = new THREE.TorusGeometry(0.042, 0.008, 8, 16);
+  const wireGeo = new THREE.CylinderGeometry(0.006, 0.006, 0.23, 8);
+
+  return {
+    assetId: "vintage-lantern",
+    rootNodes: [
+      {
+        name: "oil_reservoir_base",
+        translation: [0, 0.037, 0],
+        geometry: fontGeo,
+        material: { role: "metal", tintHex: 0xb45309 },
+        castShadow: true,
+        explodeVec: [0, -0.1, 0],
+      },
+      {
+        name: "hurricane_chimney",
+        translation: [0, 0.174, 0],
+        geometry: glassGlobeGeo,
+        material: { role: "glass", tintHex: 0xfef3c7, opacity: 0.34 },
+      },
+      {
+        name: "wick_flame_core",
+        translation: [0, 0.145, 0],
+        geometry: flameGeo,
+        material: { role: "emissive", tintHex: 0xfbbf24, emissiveIntensity: 2.3 },
+      },
+      {
+        name: "guard_strut_l",
+        translation: [-0.096, 0.18, 0],
+        geometry: wireGeo,
+        material: { role: "metal", tintHex: 0x92400e },
+      },
+      {
+        name: "guard_strut_r",
+        translation: [0.096, 0.18, 0],
+        geometry: wireGeo,
+        material: { role: "metal", tintHex: 0x92400e },
+      },
+      {
+        name: "chimney_cap",
+        translation: [0, 0.31, 0],
+        geometry: hoodGeo,
+        material: { role: "metal", tintHex: 0xb45309 },
+        castShadow: true,
+        explodeVec: [0, 0.14, 0],
+        children: [
+          {
+            name: "bail_ring",
+            translation: [0, 0.068, 0],
+            geometry: ringGeo,
+            material: { role: "metal", tintHex: 0xd97706 },
+          },
+        ],
+      },
+    ],
+  };
+}
+
+function buildTreasureChestSpec(): FoundryAssetSpec {
+  const boxGeo = new RoundedBoxGeometry(0.76, 0.34, 0.5, 2, 0.014);
+  const strapGeo = new RoundedBoxGeometry(0.056, 0.35, 0.52, 1, 0.006);
+  const lockGeo = new RoundedBoxGeometry(0.09, 0.11, 0.026, 1, 0.006);
+  const treasureGeo = new RoundedBoxGeometry(0.64, 0.08, 0.38, 2, 0.02);
+  const lidVaultGeo = new THREE.CylinderGeometry(0.25, 0.25, 0.76, 16, 1, false, 0, Math.PI);
+  lidVaultGeo.rotateZ(Math.PI * 0.5);
+
+  return {
+    assetId: "treasure-chest",
+    rootNodes: [
+      {
+        name: "oak_coffer_body",
+        translation: [0, 0.17, 0],
+        geometry: boxGeo,
+        material: { role: "wood", tintHex: 0x78350f },
+        castShadow: true,
+        receiveShadow: true,
+        children: [
+          {
+            name: "iron_band_left",
+            translation: [-0.24, 0, 0],
+            geometry: strapGeo,
+            material: { role: "metal", tintHex: 0x1e293b },
+          },
+          {
+            name: "iron_band_right",
+            translation: [0.24, 0, 0],
+            geometry: strapGeo,
+            material: { role: "metal", tintHex: 0x1e293b },
+          },
+          {
+            name: "brass_escutcheon",
+            translation: [0, 0.09, 0.255],
+            geometry: lockGeo,
+            material: { role: "metal", tintHex: 0xd97706 },
+          },
+          {
+            name: "gold_bullion_bed",
+            translation: [0, 0.14, 0],
+            geometry: treasureGeo,
+            material: { role: "emissive", tintHex: 0xfbbf24, emissiveIntensity: 1.35 },
+          },
+        ],
+      },
+      {
+        name: "arched_chest_lid",
+        translation: [0, 0.34, -0.24],
+        joint: {
+          id: "lid_hinge",
+          type: "revolute",
+          axis: [1, 0, 0],
+          min: -1.35,
+          max: 0,
+          initial: -0.24,
+        },
+        explodeVec: [0, 0.24, -0.12],
+        children: [
+          {
+            name: "barrel_vault_shell",
+            translation: [0, 0, 0.24],
+            geometry: lidVaultGeo,
+            material: { role: "wood", tintHex: 0x92400e },
+            castShadow: true,
+          },
+        ],
+      },
+    ],
+  };
+}
+
+function buildWorldGlobeSpec(): FoundryAssetSpec {
+  const baseGeo = new THREE.CylinderGeometry(0.095, 0.12, 0.056, 18);
+  const stemGeo = new THREE.CylinderGeometry(0.022, 0.032, 0.09, 14);
+  const meridianGeo = new THREE.TorusGeometry(0.162, 0.011, 10, 26, Math.PI * 1.25);
+  const sphereGeo = new THREE.SphereGeometry(0.14, 22, 16);
+  const landBandGeo = new THREE.SphereGeometry(0.143, 14, 10, 0.4, 1.9, 0.5, 1.4);
+
+  return {
+    assetId: "world-globe",
+    rootNodes: [
+      {
+        name: "walnut_plinth",
+        translation: [0, 0.028, 0],
+        geometry: baseGeo,
+        material: { role: "wood", tintHex: 0x451a03 },
+        castShadow: true,
+      },
+      {
+        name: "turned_pedestal",
+        translation: [0, 0.095, 0],
+        geometry: stemGeo,
+        material: { role: "metal", tintHex: 0xd97706 },
+      },
+      {
+        name: "brass_meridian_arc",
+        translation: [0, 0.28, 0],
+        rotationEuler: [0, 0, -1.1],
+        geometry: meridianGeo,
+        material: { role: "metal", tintHex: 0xd97706 },
+        castShadow: true,
+      },
+      {
+        name: "axial_globe_mount",
+        translation: [0, 0.28, 0],
+        rotationEuler: [0, 0, 0.41],
+        children: [
+          {
+            name: "terrestrial_sphere",
+            joint: {
+              id: "globe_spin",
+              type: "revolute",
+              axis: [0, 1, 0],
+              min: -6.28,
+              max: 6.28,
+              initial: 0,
+            },
+            explodeVec: [0.14, 0.16, 0],
+            geometry: sphereGeo,
+            material: { role: "paper", tintHex: 0x0284c7 },
+            castShadow: true,
+            children: [
+              {
+                name: "continent_relief",
+                geometry: landBandGeo,
+                material: { role: "paper", tintHex: 0x16a34a },
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+}
+
+function buildPendulumClockSpec(): FoundryAssetSpec {
+  const plinthGeo = new RoundedBoxGeometry(0.44, 0.18, 0.28, 2, 0.01);
+  const trunkGeo = new RoundedBoxGeometry(0.36, 0.94, 0.24, 2, 0.01);
+  const glassDoorGeo = new RoundedBoxGeometry(0.24, 0.66, 0.014, 1, 0.004);
+  const hoodGeo = new RoundedBoxGeometry(0.42, 0.43, 0.27, 2, 0.012);
+  const dialGeo = new THREE.CylinderGeometry(0.135, 0.135, 0.016, 20);
+  dialGeo.rotateX(Math.PI * 0.5);
+  const handGeo = new RoundedBoxGeometry(0.014, 0.095, 0.008, 1, 0.002);
+  const rodGeo = new THREE.CylinderGeometry(0.006, 0.006, 0.46, 8);
+  const bobGeo = new THREE.CylinderGeometry(0.058, 0.058, 0.022, 18);
+  bobGeo.rotateX(Math.PI * 0.5);
+
+  return {
+    assetId: "pendulum-clock",
+    rootNodes: [
+      {
+        name: "clock_base_plinth",
+        translation: [0, 0.09, 0],
+        geometry: plinthGeo,
+        material: { role: "wood", tintHex: 0x3b1d0a },
+        castShadow: true,
+      },
+      {
+        name: "waist_cabinet",
+        translation: [0, 0.65, 0],
+        geometry: trunkGeo,
+        material: { role: "wood", tintHex: 0x451a03 },
+        castShadow: true,
+        receiveShadow: true,
+        children: [
+          {
+            name: "beveled_door_glass",
+            translation: [0, 0, 0.122],
+            geometry: glassDoorGeo,
+            material: { role: "glass", tintHex: 0xe0f2fe, opacity: 0.3 },
+          },
+          {
+            name: "pendulum_escapement",
+            translation: [0, 0.3, 0.04],
+            joint: {
+              id: "pendulum_swing",
+              type: "revolute",
+              axis: [0, 0, 1],
+              min: -0.32,
+              max: 0.32,
+              initial: 0.14,
+            },
+            children: [
+              {
+                name: "pendulum_rod",
+                translation: [0, -0.23, 0],
+                geometry: rodGeo,
+                material: { role: "metal", tintHex: 0xd97706 },
+              },
+              {
+                name: "brass_bob",
+                translation: [0, -0.46, 0],
+                geometry: bobGeo,
+                material: { role: "metal", tintHex: 0xf59e0b },
+              },
+            ],
+          },
+        ],
+      },
+      {
+        name: "clock_hood_crown",
+        translation: [0, 1.335, 0],
+        geometry: hoodGeo,
+        material: { role: "wood", tintHex: 0x3b1d0a },
+        castShadow: true,
+        explodeVec: [0, 0.22, 0],
+        children: [
+          {
+            name: "enamel_dial",
+            translation: [0, 0, 0.138],
+            geometry: dialGeo,
+            material: { role: "paper", tintHex: 0xfef3c7 },
+          },
+          {
+            name: "minute_hand",
+            translation: [0, 0.036, 0.148],
+            geometry: handGeo,
+            material: { role: "metal", tintHex: 0x0f172a },
+          },
+        ],
+      },
+    ],
+  };
+}
+
+function buildCeramicMugSpec(): FoundryAssetSpec {
+  const mugCupGeo = new THREE.CylinderGeometry(0.048, 0.042, 0.12, 18);
+  const handleGeo = new THREE.TorusGeometry(0.03, 0.008, 8, 16, Math.PI * 1.15);
+  handleGeo.rotateZ(-Math.PI * 0.58);
+  const coffeeGeo = new THREE.CylinderGeometry(0.042, 0.042, 0.012, 16);
+
+  return {
+    assetId: "ceramic-mug",
+    rootNodes: [
+      {
+        name: "stoneware_vessel",
+        translation: [0, 0.06, 0],
+        geometry: mugCupGeo,
+        material: { role: "stone", tintHex: 0xf1f5f9 },
+        castShadow: true,
+        receiveShadow: true,
+        children: [
+          {
+            name: "ear_handle",
+            translation: [0.048, 0, 0],
+            geometry: handleGeo,
+            material: { role: "stone", tintHex: 0xe2e8f0 },
+          },
+          {
+            name: "espresso_surface",
+            translation: [0, 0.046, 0],
+            geometry: coffeeGeo,
+            material: { role: "liquid", tintHex: 0x451a03 },
+          },
+        ],
+      },
+    ],
+  };
+}
+
+function buildPottedMonsteraSpec(): FoundryAssetSpec {
+  const saucerGeo = new THREE.CylinderGeometry(0.17, 0.155, 0.032, 18);
+  const potGeo = new THREE.CylinderGeometry(0.16, 0.12, 0.27, 18);
+  const soilGeo = new THREE.CylinderGeometry(0.148, 0.148, 0.024, 16);
+  const leafGeo = new RoundedBoxGeometry(0.22, 0.014, 0.26, 2, 0.006);
+
+  const stems: FoundryNodeSpec[] = [];
+  for (let i = 0; i < 5; i += 1) {
+    const ang = (i * Math.PI * 2) / 5 + 0.25;
+    const reach = 0.16 + (i % 2) * 0.06;
+    const topY = 0.62 + (i % 3) * 0.12;
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0.28, 0),
+      new THREE.Vector3(Math.sin(ang) * reach * 0.45, (0.28 + topY) * 0.52, Math.cos(ang) * reach * 0.45),
+      new THREE.Vector3(Math.sin(ang) * reach, topY, Math.cos(ang) * reach),
+    ]);
+    const petioleGeo = new THREE.TubeGeometry(curve, 12, 0.012, 8, false);
+    stems.push({
+      name: `botanical_frond_${i}`,
+      explodeVec: [Math.sin(ang) * 0.14, 0.12, Math.cos(ang) * 0.14],
+      children: [
+        {
+          name: "petiole_stem",
+          geometry: petioleGeo,
+          material: { role: "fabric", tintHex: 0x166534 },
+          castShadow: true,
+        },
+        {
+          name: "monstera_blade",
+          translation: [Math.sin(ang) * (reach + 0.06), topY + 0.01, Math.cos(ang) * (reach + 0.06)],
+          rotationEuler: [Math.cos(ang) * 0.35, ang, Math.sin(ang) * -0.25],
+          geometry: leafGeo,
+          material: { role: "fabric", tintHex: i % 2 === 0 ? 0x15803d : 0x22c55e },
+          castShadow: true,
+        },
+      ],
+    });
+  }
+
+  return {
+    assetId: "potted-monstera",
+    rootNodes: [
+      {
+        name: "terracotta_saucer",
+        translation: [0, 0.016, 0],
+        geometry: saucerGeo,
+        material: { role: "stone", tintHex: 0x9a3412 },
+      },
+      {
+        name: "terracotta_planter",
+        translation: [0, 0.16, 0],
+        geometry: potGeo,
+        material: { role: "stone", tintHex: 0xc2410c },
+        castShadow: true,
+        receiveShadow: true,
+        children: [
+          {
+            name: "potting_loam",
+            translation: [0, 0.12, 0],
+            geometry: soilGeo,
+            material: { role: "wood", tintHex: 0x292524 },
+          },
+        ],
+      },
+      ...stems,
+    ],
+  };
+}
+
+function buildBoulderFormationSpec(): FoundryAssetSpec {
+  const plinthGeo = new THREE.CylinderGeometry(0.74, 0.8, 0.18, 9);
+  const mainRockGeo = new THREE.DodecahedronGeometry(0.52, 0);
+  const sideRockAGeo = new THREE.DodecahedronGeometry(0.36, 0);
+  const sideRockBGeo = new THREE.DodecahedronGeometry(0.3, 0);
+  const mossCapGeo = new THREE.CylinderGeometry(0.28, 0.34, 0.08, 8);
+
+  return {
+    assetId: "boulder-formation",
+    rootNodes: [
+      {
+        name: "basalt_shelf_plinth",
+        translation: [0, 0.09, 0],
+        geometry: plinthGeo,
+        material: { role: "stone", tintHex: 0x334155, flatShading: true },
+        castShadow: true,
+        receiveShadow: true,
+      },
+      {
+        name: "primary_crag",
+        translation: [-0.08, 0.6, -0.04],
+        rotationEuler: [0.18, 0.4, -0.12],
+        geometry: mainRockGeo,
+        material: { role: "stone", tintHex: 0x475569, flatShading: true },
+        castShadow: true,
+        receiveShadow: true,
+        explodeVec: [-0.12, 0.2, 0],
+      },
+      {
+        name: "east_outcrop",
+        translation: [0.42, 0.44, 0.14],
+        rotationEuler: [-0.22, 0.8, 0.15],
+        geometry: sideRockAGeo,
+        material: { role: "stone", tintHex: 0x64748b, flatShading: true },
+        castShadow: true,
+        explodeVec: [0.22, 0.1, 0.1],
+      },
+      {
+        name: "west_talus",
+        translation: [-0.46, 0.38, 0.22],
+        rotationEuler: [0.3, -0.5, 0.2],
+        geometry: sideRockBGeo,
+        material: { role: "stone", tintHex: 0x475569, flatShading: true },
+        castShadow: true,
+      },
+      {
+        name: "alpine_moss_cap",
+        translation: [-0.08, 1.04, -0.04],
+        geometry: mossCapGeo,
+        material: { role: "fabric", tintHex: 0x166534, flatShading: true },
+      },
+    ],
+  };
+}
+
 const FOUNDRY_BUILDERS: ReadonlyArray<() => FoundryAssetSpec> = [
   buildWoodenWorkbenchSpec,
   buildLabShelfSpec,
@@ -1656,6 +2851,22 @@ const FOUNDRY_BUILDERS: ReadonlyArray<() => FoundryAssetSpec> = [
   buildExplosiveBarrelSpec,
   buildOakTreeSpec,
   buildRageSedanSpec,
+  buildCoastalLighthouseSpec,
+  buildWoodenSailboatSpec,
+  buildSpaceRocketSpec,
+  buildBrassTelescopeSpec,
+  buildModernLaptopSpec,
+  buildSmartphoneStandSpec,
+  buildStudioDeskSpec,
+  buildErgonomicChairSpec,
+  buildHardcoverBooksSpec,
+  buildVintageLanternSpec,
+  buildTreasureChestSpec,
+  buildWorldGlobeSpec,
+  buildPendulumClockSpec,
+  buildCeramicMugSpec,
+  buildPottedMonsteraSpec,
+  buildBoulderFormationSpec,
 ];
 
 function assertCleanGlbBytes(assetId: string, bytes: Uint8Array): void {

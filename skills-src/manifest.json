@@ -38,16 +38,16 @@
       "description": "Synthesize `$0` local multi-character voiceovers and generate `word-map.json` + compact `<400`-token `word-digest.txt`.",
       "steps": [
         "Assign `speaker` per beat strictly as `narrator` or `actor:<castId>` so `MehanRig` Life-Rig lip motion animates only the active speaker.",
-        "Run `mstudio align <slug>` (or MCP `align_episode`) to synthesize local commercial-safe audio (`audio/*.wav` / `.opus`) and emit `word-map.json` + `word-digest.txt`.",
-        "Read `word-digest.txt` via MCP `read_word_digest` (never raw float arrays) to pick exact `wordIndex` integers for camera cuts, actor clips, SFX cues, and `silenceDropBeforeWordIndex`."
+        "Run `mstudio align <slug>` (or MCP `align_episode`); local `Kokoro-82M` (`Apache-2.0`) neural voices (`audio/*.wav`) and `sound_kit` hit-point SFX + stereo ambient room tone (`music.autoSfx: true`, `music.ambientTone: 'auto'`) synthesize automatically while staying manually overridable.",
+        "Read `word-digest.txt` via MCP `read_word_digest` (never raw float arrays) to pick exact `wordIndex` integers for camera cuts, actor clips, manual `sfxCues` (`whoosh`, `impact`, `riser`, `shimmer`, `splash`, `tick`), and `silenceDropBeforeWordIndex`."
       ]
     },
     {
       "id": "mstudio-stage",
       "description": "Assemble `90%` declarative `scene.json` worlds, cast placements, camera splines, and deterministic `takes/*.f32.bin` Jolt bakes.",
       "steps": [
-        "Query available rigs, props, acoustic stems, and Foley SFX via `mstudio catalog --query <tag>` (or MCP `query_catalog`).",
-        "Compose `environment`, `cast`, `props`, `cameraTrack`, and `music` in `episodes/<slug>/scene.json` using semantic placements (`ground`, `surface`, `hold`) and `<2.5s` shot spacing.",
+        "Query built-in rigs, 26 sculpted cleanroom `.glb` props, acoustic stems, and Foley SFX via `mstudio catalog --query <tag>` (or MCP `query_catalog`), or reference ANY physical 3D object from the 100,000+ open-source Sand3D (`CC-BY-4.0`) library directly via `source: { \"type\": \"sand3d\", \"query\": \"<english physical noun>\" }` without building geometry from scratch.",
+        "Compose `environment` (`open_horizon`, `coastal_water`, `planet_surface`, `forest_clearing`, `editorial_cyclorama`, `interior_room`, `diorama_island`, `exterior_road`, `whitebox_arena`), `cast`, `props`, `cameraTrack`, and `music` in `episodes/<slug>/scene.json` using semantic placements (`ground`, `surface`, `hold`) and `<2.5s` shot spacing.",
         "When rigid-body impacts or glass shatters are needed, write `episodes/<slug>/physics-spec.json` (`PhysicsBakeSpecV1Schema`) and run `mstudio bake <slug>` (or MCP `bake_physics`) to emit aligned `MSTK` `takes/*.f32.bin` tracks."
       ]
     },

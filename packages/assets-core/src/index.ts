@@ -128,6 +128,28 @@ export const UPSTREAM_COSTUMES: readonly CatalogCostumeEntry[] = [
     legsTintHex: 0x0f172a,
     tags: ["driver", "vehicle", "action", "street"],
   },
+  {
+    id: "maritime-parka",
+    titleEn: "Coastal Weatherproof Parka",
+    titleId: "Jaket Parka Penjaga Pantai",
+    torsoRole: "fabric",
+    legsRole: "fabric",
+    torsoTintHex: 0xeab308,
+    legsTintHex: 0x1e293b,
+    hasCoatSkirt: true,
+    tags: ["sailor", "lighthouse", "coastal", "sea", "ocean", "adventure", "raincoat"],
+  },
+  {
+    id: "astronaut-eva",
+    titleEn: "Orbital EVA Explorer Suit",
+    titleId: "Kostum Antariksawan EVA",
+    torsoRole: "fabric",
+    legsRole: "metal",
+    torsoTintHex: 0xf8fafc,
+    legsTintHex: 0x334155,
+    hasHelmetVisor: true,
+    tags: ["astronaut", "space", "mars", "rocket", "cosmos", "explorer"],
+  },
 ];
 
 export const UPSTREAM_PROPS: readonly CatalogPropEntry[] = [
@@ -285,6 +307,264 @@ export const UPSTREAM_PROPS: readonly CatalogPropEntry[] = [
     },
     tags: ["car", "sedan", "vehicle", "rage", "stunt"],
   },
+  {
+    id: "coastal-lighthouse",
+    titleEn: "Stone Harbor Lighthouse",
+    titleId: "Mercusuar Batu Pelabuhan",
+    category: "street",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [1.3, 3.8, 1.3],
+    primaryRole: "stone",
+    secondaryRole: "emissive",
+    primaryTintHex: 0xf8fafc,
+    secondaryTintHex: 0xfbbf24,
+    sockets: {
+      top_surface: { position: [0, 3.8, 0], rotationDeg: [0, 0, 0] },
+    },
+    tags: ["lighthouse", "tower", "beacon", "coast", "harbor", "sea", "ocean", "navigation"],
+  },
+  {
+    id: "wooden-sailboat",
+    titleEn: "Gaff-Rigged Wooden Sailboat",
+    titleId: "Perahu Layar Kayu Klasik",
+    category: "vehicle",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [0.95, 1.85, 2.2],
+    primaryRole: "wood",
+    secondaryRole: "fabric",
+    primaryTintHex: 0x8b4513,
+    secondaryTintHex: 0xfef3c7,
+    sockets: {
+      top_surface: { position: [0, 0.42, 0], rotationDeg: [0, 0, 0] },
+    },
+    tags: ["boat", "sailboat", "ship", "vessel", "paper-boat", "sea", "ocean", "sailing"],
+  },
+  {
+    id: "space-rocket",
+    titleEn: "Orbital Explorer Rocket",
+    titleId: "Roket Penjelajah Orbit",
+    category: "vehicle",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [1.1, 3.1, 1.1],
+    primaryRole: "metal",
+    secondaryRole: "emissive",
+    primaryTintHex: 0xe2e8f0,
+    secondaryTintHex: 0xf97316,
+    sockets: {
+      top_surface: { position: [0, 3.1, 0], rotationDeg: [0, 0, 0] },
+    },
+    tags: ["rocket", "spacecraft", "spaceship", "space", "launch", "mars", "moon", "orbit"],
+  },
+  {
+    id: "brass-telescope",
+    titleEn: "Observatory Brass Telescope",
+    titleId: "Teleskop Kuningan Observatorium",
+    category: "laboratory",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [0.75, 1.48, 0.85],
+    primaryRole: "metal",
+    secondaryRole: "wood",
+    primaryTintHex: 0xd97706,
+    secondaryTintHex: 0x5c371e,
+    sockets: {
+      grip_point: { position: [0, 1.15, 0], rotationDeg: [0, 0, 0] },
+    },
+    tags: ["telescope", "astronomy", "stars", "space", "cosmos", "observatory", "optics"],
+  },
+  {
+    id: "modern-laptop",
+    titleEn: "Aluminum Creator Laptop",
+    titleId: "Laptop Aluminium Kreator",
+    category: "artifact",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [0.36, 0.25, 0.26],
+    primaryRole: "metal",
+    secondaryRole: "emissive",
+    primaryTintHex: 0x94a3b8,
+    secondaryTintHex: 0x38bdf8,
+    sockets: {
+      grip_point: { position: [0, 0.04, 0], rotationDeg: [0, 0, 0] },
+    },
+    tags: ["laptop", "computer", "notebook", "code", "software", "ai", "tech", "screen"],
+  },
+  {
+    id: "smartphone-stand",
+    titleEn: "Docked Glass Smartphone",
+    titleId: "Ponsel Pintar dengan Dudukan",
+    category: "artifact",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [0.14, 0.24, 0.14],
+    primaryRole: "metal",
+    secondaryRole: "emissive",
+    primaryTintHex: 0x1e293b,
+    secondaryTintHex: 0x60a5fa,
+    sockets: {
+      grip_point: { position: [0, 0.12, 0], rotationDeg: [0, 0, 0] },
+    },
+    tags: ["phone", "smartphone", "mobile", "app", "device", "social", "message"],
+  },
+  {
+    id: "studio-desk",
+    titleEn: "Walnut Mid-Century Studio Desk",
+    titleId: "Meja Kerja Kayu Studio Modern",
+    category: "furniture",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [1.6, 0.76, 0.78],
+    primaryRole: "wood",
+    secondaryRole: "metal",
+    primaryTintHex: 0x6b4423,
+    secondaryTintHex: 0x1e293b,
+    sockets: {
+      top_surface: { position: [0, 0.76, 0], rotationDeg: [0, 0, 0] },
+      center: { position: [0, 0.76, 0], rotationDeg: [0, 0, 0] },
+      left: { position: [-0.46, 0.76, 0], rotationDeg: [0, 0, 0] },
+      right: { position: [0.46, 0.76, 0], rotationDeg: [0, 0, 0] },
+    },
+    tags: ["desk", "office", "table", "workspace", "study", "home", "furniture"],
+  },
+  {
+    id: "ergonomic-chair",
+    titleEn: "Swivel Studio Task Chair",
+    titleId: "Kursi Kerja Putar Ergonomis",
+    category: "furniture",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [0.64, 0.98, 0.64],
+    primaryRole: "fabric",
+    secondaryRole: "metal",
+    primaryTintHex: 0x334155,
+    secondaryTintHex: 0x64748b,
+    sockets: {
+      top_surface: { position: [0, 0.48, 0], rotationDeg: [0, 0, 0] },
+    },
+    tags: ["chair", "seat", "stool", "office", "furniture"],
+  },
+  {
+    id: "hardcover-books",
+    titleEn: "Stacked Clothbound Books",
+    titleId: "Tumpukan Buku Bersampul Kain",
+    category: "artifact",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [0.32, 0.22, 0.24],
+    primaryRole: "fabric",
+    secondaryRole: "paper",
+    primaryTintHex: 0x991b1b,
+    secondaryTintHex: 0xfef3c7,
+    sockets: {
+      top_surface: { position: [0, 0.22, 0], rotationDeg: [0, 0, 0] },
+      grip_point: { position: [0, 0.11, 0], rotationDeg: [0, 0, 0] },
+    },
+    tags: ["book", "books", "notebook", "journal", "library", "reading", "literature", "history"],
+  },
+  {
+    id: "vintage-lantern",
+    titleEn: "Brass Storm Lantern",
+    titleId: "Lentera Badai Kuningan",
+    category: "artifact",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [0.24, 0.42, 0.24],
+    primaryRole: "metal",
+    secondaryRole: "emissive",
+    primaryTintHex: 0xb45309,
+    secondaryTintHex: 0xfbbf24,
+    sockets: {
+      grip_point: { position: [0, 0.38, 0], rotationDeg: [0, 0, 0] },
+    },
+    tags: ["lantern", "lamp", "light", "candle", "torch", "flame", "night", "camp"],
+  },
+  {
+    id: "treasure-chest",
+    titleEn: "Iron-Bound Oak Chest",
+    titleId: "Peti Kayu Berikat Besi",
+    category: "furniture",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [0.78, 0.58, 0.52],
+    primaryRole: "wood",
+    secondaryRole: "metal",
+    primaryTintHex: 0x78350f,
+    secondaryTintHex: 0xd97706,
+    sockets: {
+      top_surface: { position: [0, 0.58, 0], rotationDeg: [0, 0, 0] },
+    },
+    tags: ["chest", "box", "crate", "vault", "treasure", "secret", "gift", "storage"],
+  },
+  {
+    id: "world-globe",
+    titleEn: "Brass Meridian World Globe",
+    titleId: "Bola Dunia Meridian Kuningan",
+    category: "artifact",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [0.34, 0.46, 0.34],
+    primaryRole: "paper",
+    secondaryRole: "metal",
+    primaryTintHex: 0x0284c7,
+    secondaryTintHex: 0xd97706,
+    sockets: {
+      grip_point: { position: [0, 0.24, 0], rotationDeg: [0, 0, 0] },
+    },
+    tags: ["globe", "earth", "world", "planet", "map", "geography", "climate", "travel"],
+  },
+  {
+    id: "pendulum-clock",
+    titleEn: "Walnut Regulator Pendulum Clock",
+    titleId: "Jam Bandul Kayu Walnut",
+    category: "furniture",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [0.44, 1.55, 0.28],
+    primaryRole: "wood",
+    secondaryRole: "metal",
+    primaryTintHex: 0x451a03,
+    secondaryTintHex: 0xf59e0b,
+    sockets: {
+      top_surface: { position: [0, 1.55, 0], rotationDeg: [0, 0, 0] },
+    },
+    tags: ["clock", "watch", "time", "timer", "pendulum", "history", "countdown"],
+  },
+  {
+    id: "ceramic-mug",
+    titleEn: "Stoneware Coffee Mug",
+    titleId: "Cangkir Kopi Keramik",
+    category: "artifact",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [0.13, 0.12, 0.11],
+    primaryRole: "stone",
+    secondaryRole: "liquid",
+    primaryTintHex: 0xf1f5f9,
+    secondaryTintHex: 0x451a03,
+    sockets: {
+      grip_point: { position: [0.06, 0.06, 0], rotationDeg: [0, 0, 0] },
+    },
+    tags: ["mug", "cup", "coffee", "tea", "drink", "cafe", "breakfast"],
+  },
+  {
+    id: "potted-monstera",
+    titleEn: "Terracotta Botanical Plant",
+    titleId: "Tanaman Monstera Pot Terakota",
+    category: "nature",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [0.56, 0.92, 0.56],
+    primaryRole: "stone",
+    secondaryRole: "fabric",
+    primaryTintHex: 0xc2410c,
+    secondaryTintHex: 0x15803d,
+    sockets: {},
+    tags: ["plant", "flower", "leaf", "botany", "photosynthesis", "biology", "garden", "pot"],
+  },
+  {
+    id: "boulder-formation",
+    titleEn: "Mossy Basalt Boulder Cluster",
+    titleId: "Gugus Batu Basal Berlumut",
+    category: "nature",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [1.65, 1.15, 1.35],
+    primaryRole: "stone",
+    secondaryRole: "fabric",
+    primaryTintHex: 0x475569,
+    secondaryTintHex: 0x166534,
+    sockets: {
+      top_surface: { position: [0, 1.05, 0], rotationDeg: [0, 0, 0] },
+    },
+    tags: ["rock", "stone", "boulder", "cliff", "mountain", "terrain", "crater", "asteroid"],
+  },
 ];
 
 export const UPSTREAM_STEM_PACKS: readonly CatalogStemPackEntry[] = [
@@ -327,6 +607,12 @@ export const UPSTREAM_STEM_PACKS: readonly CatalogStemPackEntry[] = [
 ];
 
 export const UPSTREAM_SFX_CUES: readonly CatalogSfxEntry[] = [
+  { id: "whoosh", category: "transition", durationSec: 0.35, license: "PROCEDURAL-CLEANROOM", tags: ["camera", "cut", "motion", "swipe", "sound_kit"] },
+  { id: "impact", category: "impact", durationSec: 0.36, license: "PROCEDURAL-CLEANROOM", tags: ["land", "drop", "thud", "contact", "sound_kit"] },
+  { id: "riser", category: "transition", durationSec: 1.2, license: "PROCEDURAL-CLEANROOM", tags: ["build", "climax", "tension", "reveal", "sound_kit"] },
+  { id: "shimmer", category: "foley", durationSec: 0.85, license: "PROCEDURAL-CLEANROOM", tags: ["sparkle", "magic", "glow", "discovery", "sound_kit"] },
+  { id: "splash", category: "foley", durationSec: 0.5, license: "PROCEDURAL-CLEANROOM", tags: ["water", "sea", "liquid", "wave", "sound_kit"] },
+  { id: "tick", category: "foley", durationSec: 0.04, license: "PROCEDURAL-CLEANROOM", tags: ["click", "ui", "hud", "clock", "mechanism", "sound_kit"] },
   { id: "glass-clink", category: "foley", durationSec: 0.35, license: "PROCEDURAL-CLEANROOM", tags: ["glass", "jar", "lab"] },
   { id: "acid-fizz", category: "foley", durationSec: 1.2, license: "PROCEDURAL-CLEANROOM", tags: ["liquid", "chemistry", "dissolve"] },
   { id: "footstep-wood", category: "foley", durationSec: 0.22, license: "PROCEDURAL-CLEANROOM", tags: ["step", "walk", "room"] },
@@ -353,6 +639,40 @@ export function findCatalogProp(propId: string): CatalogPropEntry | undefined {
 
 export function findCatalogCostume(costumeId: string): CatalogCostumeEntry | undefined {
   return UPSTREAM_COSTUMES.find((c) => c.id === costumeId);
+}
+
+/**
+ * Deterministically resolves any natural-language object noun or `sand3d` search query
+ * to the closest built-in cleanroom `.glb` archetype for `0ms` offline fallback.
+ */
+export function matchUniversalCatalogArchetype(rawQuery: string): CatalogPropEntry {
+  const tokens = rawQuery
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((t) => t.length >= 2);
+
+  let best: CatalogPropEntry = UPSTREAM_PROPS.find((p) => p.id === "studio-desk") ?? UPSTREAM_PROPS[0]!;
+  let bestScore = -1;
+
+  for (const prop of UPSTREAM_PROPS) {
+    let score = 0;
+    const idLower = prop.id.toLowerCase();
+    const titleLower = `${prop.titleEn} ${prop.titleId}`.toLowerCase();
+    for (const tok of tokens) {
+      if (idLower === tok || prop.tags.includes(tok)) {
+        score += 40;
+      } else if (idLower.includes(tok) || prop.tags.some((tag) => tag.includes(tok) || tok.includes(tag))) {
+        score += 22;
+      } else if (titleLower.includes(tok)) {
+        score += 12;
+      }
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      best = prop;
+    }
+  }
+  return best;
 }
 
 export function queryCatalog(query: string): {

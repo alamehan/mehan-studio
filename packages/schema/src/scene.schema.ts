@@ -127,6 +127,7 @@ export const BeatSchema = z.object({
       }),
     )
     .default([]),
+  sfxMode: z.enum(["auto", "manual", "muted"]).optional(),
   silenceDropBeforeWordIndex: z.number().int().min(0).optional(),
   customBeatModule: z.string().regex(/^beats\/[a-z0-9-]+\.ts$/).optional(),
 });
@@ -162,6 +163,11 @@ export const SceneDocumentBaseSchema = z.object({
       "exterior_road",
       "diorama_island",
       "whitebox_arena",
+      "open_horizon",
+      "coastal_water",
+      "planet_surface",
+      "forest_clearing",
+      "editorial_cyclorama",
     ]),
     params: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).default({}),
     lightMood: z.enum([
@@ -198,6 +204,13 @@ export const SceneDocumentBaseSchema = z.object({
             type: z.literal("parametric"),
             modulePath: z.string().regex(/^(props|custom-props)\/[a-z0-9-]+\.ts$/),
           }),
+          z.object({
+            type: z.literal("sand3d"),
+            query: z.string().min(1),
+            dataset: z.string().min(1).optional(),
+            entryId: z.string().min(1).optional(),
+            fallbackAssetId: z.string().min(1).optional(),
+          }),
         ]),
         placement: SemanticPlacementSchema,
         scale: z.number().positive().default(1),
@@ -218,6 +231,8 @@ export const SceneDocumentBaseSchema = z.object({
   music: z.object({
     stemPackId: z.string().min(1),
     climaxAt: TimeAnchorSchema.optional(),
+    autoSfx: z.boolean().optional(),
+    ambientTone: z.enum(["auto", "room", "wind", "night", "none"]).optional(),
   }),
   userLockedPaths: z.array(z.string()).default([]),
 });

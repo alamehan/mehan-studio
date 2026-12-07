@@ -14,7 +14,20 @@ import {
   Switch,
   Textarea,
 } from "@mehan-studio/ui";
-import { AudioLines, Box, Mic, Plus, Sparkles, Square, Unlock, User } from "lucide-react";
+import {
+  AudioLines,
+  Box,
+  Library,
+  Mic,
+  Plus,
+  RefreshCw,
+  Sparkles,
+  Square,
+  Unlock,
+  User,
+  Volume2,
+  X,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { type MicDspMetrics, runMicChainSelfTest } from "../audio/MicDspProcessor.js";
 import { type ActiveMicRecordingSession, startBeatMicRecording } from "../audio/VoiceRecorder.js";
@@ -89,6 +102,7 @@ export function StudioTab() {
   const patchScene = useStudioStore((s) => s.patchScene);
   const uploadRecordedBeatVoice = useStudioStore((s) => s.uploadRecordedBeatVoice);
   const synthesizeNeuralVoice = useStudioStore((s) => s.synthesizeNeuralVoice);
+  const openSand3dLibrary = useStudioStore((s) => s.openSand3dLibrary);
   const showToast = useStudioStore((s) => s.showToast);
 
   const [micMetrics, setMicMetrics] = useState<MicDspMetrics | null>(null);
@@ -466,7 +480,8 @@ export function StudioTab() {
                       />
                     </PropertyRow>
 
-                    <PropertyRow label={t.buildLabel}>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                      <span className="ms-label">{t.buildLabel}</span>
                       <Segmented<"slim" | "regular" | "stocky">
                         ariaLabel={t.buildLabel}
                         value={selectedActor.bodyBuild ?? "regular"}
@@ -484,7 +499,7 @@ export function StudioTab() {
                           { value: "stocky", label: t.builds.stocky },
                         ]}
                       />
-                    </PropertyRow>
+                    </div>
                   </div>
                 ) : null}
               </div>
@@ -493,10 +508,22 @@ export function StudioTab() {
 
               {/* Stage Props & Prop Co-Director */}
               <div className="ms-field">
-                <span className="ms-eyebrow">{t.propsHeading}</span>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                  <span className="ms-eyebrow">{t.propsHeading}</span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => openSand3dLibrary(null)}
+                    data-testid="open-sand3d-library-btn"
+                  >
+                    <Library size={12} />
+                    <span>{locale === "id" ? "100K 3D" : "100K 3D"}</span>
+                  </Button>
+                </div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                   {scene.props.map((prop) => {
                     const active = selectedEntityId === prop.id;
+                    const isSand3d = prop.source.type === "sand3d";
                     return (
                       <button
                         key={prop.id}
@@ -509,9 +536,15 @@ export function StudioTab() {
                         <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
                           {prop.id}
                         </span>
-                        <span className="ms-badge" style={{ marginLeft: "auto" }}>
-                          {prop.placement.mode}
-                        </span>
+                        {isSand3d ? (
+                          <span className="ms-badge is-primary" style={{ marginLeft: "auto" }}>
+                            Sand3D
+                          </span>
+                        ) : (
+                          <span className="ms-badge" style={{ marginLeft: "auto" }}>
+                            {prop.placement.mode}
+                          </span>
+                        )}
                       </button>
                     );
                   })}
@@ -544,6 +577,24 @@ export function StudioTab() {
 
                 {selectedProp ? (
                   <div className="ms-tray-group" style={{ marginTop: 4 }}>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                      <span className="ms-mono ms-help" style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+                        {selectedProp.source.type === "sand3d"
+                          ? `Sand3D: ${selectedProp.source.query}`
+                          : selectedProp.source.type === "catalog"
+                            ? selectedProp.source.assetId
+                            : selectedProp.source.modulePath}
+                      </span>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => openSand3dLibrary(selectedProp.id)}
+                        data-testid="swap-prop-sand3d-btn"
+                      >
+                        <RefreshCw size={12} />
+                        <span>{locale === "id" ? "Ganti (100K)" : "Swap (100K)"}</span>
+                      </Button>
+                    </div>
                     {surfaceCarrier &&
                     (selectedProp.placement.mode === "ground" ||
                       selectedProp.placement.mode === "surface") ? (
@@ -678,6 +729,60 @@ export function StudioTab() {
                     />
                   </div>
                 ) : null}
+              </div>
+
+              <div className="ms-section-divider" />
+
+              {/* Auto + Manual Sound Design (sound_kit) */}
+              <div className="ms-tray-group" data-testid="sound-director-card">
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                  <strong style={{ fontSize: 12.5, display: "inline-flex", alignItems: "center", gap: 5 }}>
+                    <Volume2 size={13} />
+                    <span>{locale === "id" ? "Efek Suara & Ruang" : "Sound Effects & Room"}</span>
+                  </strong>
+                  <span className="ms-badge is-primary">
+                    {scene.music.autoSfx !== false
+                      ? locale === "id"
+                        ? "Otomatis + Manual"
+                        : "Auto + Manual"
+                      : locale === "id"
+                        ? "Manual"
+                        : "Manual"}
+                  </span>
+                </div>
+
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                  <span className="ms-label">
+                    {locale === "id" ? "SFX Otomatis (Aksi & Kamera)" : "Auto Hit-Point SFX"}
+                  </span>
+                  <Switch
+                    checked={scene.music.autoSfx !== false}
+                    ariaLabel="Auto Hit-Point SFX"
+                    onChange={(enabled) =>
+                      void patchScene([{ path: "music.autoSfx", value: enabled }])
+                    }
+                    testId="auto-sfx-switch"
+                  />
+                </div>
+
+                <PropertyRow label={locale === "id" ? "Atmosfer" : "Ambience"}>
+                  <Select
+                    compact
+                    ariaLabel="Ambient Place Tone"
+                    value={scene.music.ambientTone ?? "auto"}
+                    onChange={(toneVal) =>
+                      void patchScene([{ path: "music.ambientTone", value: toneVal }])
+                    }
+                    options={[
+                      { value: "auto", label: locale === "id" ? "Otomatis (Sesuai Dunia)" : "Auto (Match World)" },
+                      { value: "room", label: locale === "id" ? "Ruang Studio" : "Quiet Room" },
+                      { value: "wind", label: locale === "id" ? "Angin Udara Terbuka" : "Open Breeze" },
+                      { value: "night", label: locale === "id" ? "Malam Tenang" : "Night Air" },
+                      { value: "none", label: locale === "id" ? "Mati" : "Off" },
+                    ]}
+                    testId="ambient-tone-select"
+                  />
+                </PropertyRow>
               </div>
 
               <div className="ms-section-divider" />
@@ -985,6 +1090,103 @@ export function StudioTab() {
                                 : t.neuralVoiceBtn}
                             </span>
                           </Button>
+                        </div>
+
+                        {/* Per-Beat Sound Effect Controls: Auto/Manual/Mute + 1-Click Manual Cues */}
+                        <div
+                          style={{
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: 5,
+                            paddingTop: 4,
+                            borderTop: "1px solid var(--mds-line-soft, rgba(148,163,184,0.18))",
+                          }}
+                        >
+                          <PropertyRow label="SFX">
+                            <Select
+                              compact
+                              ariaLabel={`SFX mode ${beat.id}`}
+                              value={beat.sfxMode ?? "auto"}
+                              onChange={(modeVal) =>
+                                void patchScene([
+                                  { path: `beats.${bIdx}.sfxMode`, value: modeVal },
+                                ])
+                              }
+                              options={[
+                                {
+                                  value: "auto",
+                                  label: locale === "id" ? "Otomatis + Manual" : "Auto + Manual",
+                                },
+                                {
+                                  value: "manual",
+                                  label: locale === "id" ? "Hanya Manual" : "Manual Only",
+                                },
+                                {
+                                  value: "muted",
+                                  label: locale === "id" ? "Bisukan SFX" : "Mute Beat SFX",
+                                },
+                              ]}
+                              testId={`beat-sfx-mode-${beat.id}`}
+                            />
+                          </PropertyRow>
+
+                          {beat.sfxCues.length > 0 ? (
+                            <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+                              {beat.sfxCues.map((cue, cIdx) => (
+                                <button
+                                  key={`${cue.sfxId}-${cIdx}`}
+                                  type="button"
+                                  className="ms-badge ms-mono"
+                                  style={{ cursor: "pointer", border: 0, gap: 4 }}
+                                  title={locale === "id" ? "Hapus SFX manual" : "Remove manual SFX"}
+                                  onClick={() => {
+                                    const nextCues = beat.sfxCues.filter((_, i) => i !== cIdx);
+                                    void patchScene([
+                                      { path: `beats.${bIdx}.sfxCues`, value: nextCues },
+                                    ]);
+                                  }}
+                                  data-testid={`remove-sfx-${beat.id}-${cIdx}`}
+                                >
+                                  <span>{cue.sfxId}</span>
+                                  <X size={10} />
+                                </button>
+                              ))}
+                            </div>
+                          ) : null}
+
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+                            {(["whoosh", "impact", "riser", "shimmer", "splash", "tick"] as const).map(
+                              (cueId) => (
+                                <button
+                                  key={cueId}
+                                  type="button"
+                                  className="ms-chip"
+                                  style={{ fontSize: 10.5, padding: "2px 7px" }}
+                                  onClick={() => {
+                                    const nextCues = [
+                                      ...beat.sfxCues,
+                                      {
+                                        at: {
+                                          kind: "word" as const,
+                                          beatId: beat.id,
+                                          wordIndex: 0,
+                                          offsetSec: 0,
+                                        },
+                                        sfxId: cueId,
+                                        gainDb: -4,
+                                      },
+                                    ];
+                                    void patchScene([
+                                      { path: `beats.${bIdx}.sfxCues`, value: nextCues },
+                                    ]);
+                                  }}
+                                  data-testid={`add-sfx-${beat.id}-${cueId}`}
+                                >
+                                  +{cueId}
+                                </button>
+                              ),
+                            )}
+                          </div>
                         </div>
                       </div>
                     );

@@ -239,32 +239,32 @@ export const STUDIO_COPY: Record<StudioLocale, StudioCopy> = {
       submitBtn: "Stage 3D Film",
       starters: [
         {
-          id: "history",
-          label: "Historical Twist",
-          slug: "faraday-copper-ring",
-          styleId: "cinema-3d",
-          prompt:
-            "In [[1831|eighteen thirty one]] one spinning copper disk turned invisible magnetism into continuous electric power.",
-        },
-        {
-          id: "cutaway",
-          label: "How It Works Cutaway",
-          slug: "mechanical-watch-gear",
+          id: "harbor",
+          label: "Coastal Lighthouse",
+          slug: "dawn-lighthouse-sail",
           styleId: "ink-storybook",
           prompt:
-            "Inside every mechanical watch, a tiny escapement wheel locks and releases [[28800|twenty eight thousand]] times an hour.",
+            "At golden dawn, a stone lighthouse guides a wooden sailboat across the harbor. Watch the beacon sweep into focus right as the sail catches wind.",
         },
         {
-          id: "scale",
-          label: "Scale Showdown",
-          slug: "mariana-pressure-jar",
+          id: "mars",
+          label: "Orbital Explorer",
+          slug: "mars-rocket-discovery",
+          styleId: "cinema-3d",
+          prompt:
+            "An astronaut lands a rocket beside a basalt boulder on Mars. Beside the crater rim, one small green plant changes everything.",
+        },
+        {
+          id: "creator",
+          label: "Midnight Studio",
+          slug: "midnight-creator-desk",
           styleId: "pixel-diorama",
           prompt:
-            "At [[11000|eleven thousand]] meters deep, ocean water presses like fifty jumbo jets balanced on one glass jar.",
+            "At midnight, one glowing laptop and a warm mug of coffee turn a quiet studio desk into a launchpad for new ideas.",
         },
         {
           id: "physics",
-          label: "Physics Lab",
+          label: "Vehicle Dynamics",
           slug: "braking-weight-transfer",
           styleId: "whitebox-lab",
           prompt:
@@ -487,32 +487,32 @@ export const STUDIO_COPY: Record<StudioLocale, StudioCopy> = {
       submitBtn: "Rakit Panggung 3D",
       starters: [
         {
-          id: "history",
-          label: "Kisah Sejarah",
-          slug: "faraday-copper-ring",
-          styleId: "cinema-3d",
-          prompt:
-            "Pada tahun [[1831|seribu delapan ratus tiga puluh satu]] satu piringan tembaga mengubah medan magnet menjadi listrik.",
-        },
-        {
-          id: "cutaway",
-          label: "Bedah Cara Kerja",
-          slug: "mechanical-watch-gear",
+          id: "harbor",
+          label: "Mercusuar Pantai",
+          slug: "dawn-lighthouse-sail",
           styleId: "ink-storybook",
           prompt:
-            "Di dalam jam mekanik, roda kecil mengunci dan melepas pegas [[28800|dua puluh delapan ribu]] kali setiap jam.",
+            "Saat fajar keemasan, mercusuar batu menuntun perahu layar kayu melintasi pelabuhan. Perhatikan sorot lampu berputar tepat saat layar menangkap angin.",
         },
         {
-          id: "scale",
-          label: "Perbandingan Skala",
-          slug: "mariana-pressure-jar",
+          id: "mars",
+          label: "Penjelajah Mars",
+          slug: "mars-rocket-discovery",
+          styleId: "cinema-3d",
+          prompt:
+            "Seorang antariksawan mendaratkan roket di dekat batu kawah Mars. Di balik bayangan batu, satu tanaman hijau mengubah segalanya.",
+        },
+        {
+          id: "creator",
+          label: "Meja Kreator Malam",
+          slug: "midnight-creator-desk",
           styleId: "pixel-diorama",
           prompt:
-            "Di kedalaman [[11000|sebelas ribu]] meter, tekanan laut setara lima puluh pesawat jet di atas satu stoples kaca.",
+            "Tengah malam yang tenang, satu laptop menyala dan cangkir kopi hangat mengubah meja kerja menjadi ruang lahirnya karya baru.",
         },
         {
           id: "physics",
-          label: "Eksperimen Fisika",
+          label: "Dinamika Kendaraan",
           slug: "braking-weight-transfer",
           styleId: "whitebox-lab",
           prompt:

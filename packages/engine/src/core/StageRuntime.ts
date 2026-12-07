@@ -1,3 +1,4 @@
+import { matchUniversalCatalogArchetype } from "@mehan-studio/assets-core";
 import {
   type DecodedTakeBuffer,
   type EpisodeWordMap,
@@ -33,6 +34,8 @@ import { TakePlayer } from "../takes/TakePlayer.js";
 import { evaluateClayDropAt } from "../transitions/ClayDrop.js";
 import {
   applyObjectCutawayPlane,
+  hasRegisteredGlbAsset,
+  resolveSand3dRuntimeAssetId,
 } from "../world/ArticulatedGlb.js";
 import {
   type BuiltCatalogProp,
@@ -269,6 +272,16 @@ export class StageRuntime {
       this.rebuildSceneGraph();
       this.renderAt(this.currentTimeSec);
     }
+  }
+
+  /**
+   * Rebuilds the scene graph and re-renders at `currentTimeSec` after external `sand3d` `.glb`
+   * assets finish asynchronous hydration into `ArticulatedGlb`.
+   */
+  refreshHydratedAssets(): void {
+    if (!this.activeLoad) return;
+    this.rebuildSceneGraph();
+    this.renderAt(this.currentTimeSec);
   }
 
   seek(timeSec: number): void {
@@ -620,12 +633,28 @@ export class StageRuntime {
       this.scene3d.add(rig.root);
     }
 
-    // 5. Build Catalog & Custom Props
+    // 5. Build Catalog, Sand3D 100K, & Custom Parametric Props
     for (const propSpec of scene.props) {
       if (propSpec.source.type === "catalog") {
         const built = buildCatalogPropObject({
           propId: propSpec.id,
           assetId: propSpec.source.assetId,
+          seed: scene.seed,
+          stylePack,
+          styleParams: scene.styleParams,
+          pool: this.scenePool,
+        });
+        this.catalogProps.set(propSpec.id, built);
+        this.scene3d.add(built.root);
+      } else if (propSpec.source.type === "sand3d") {
+        const runtimeId = resolveSand3dRuntimeAssetId(propSpec.source);
+        const effectiveAssetId = hasRegisteredGlbAsset(runtimeId)
+          ? runtimeId
+          : (propSpec.source.fallbackAssetId ??
+            matchUniversalCatalogArchetype(propSpec.source.query).id);
+        const built = buildCatalogPropObject({
+          propId: propSpec.id,
+          assetId: effectiveAssetId,
           seed: scene.seed,
           stylePack,
           styleParams: scene.styleParams,

@@ -447,6 +447,673 @@
         "rage",
         "stunt"
       ]
+    },
+    {
+      "id": "coastal-lighthouse",
+      "titleEn": "Stone Harbor Lighthouse",
+      "titleId": "Mercusuar Batu Pelabuhan",
+      "category": "street",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        1.3,
+        3.8,
+        1.3
+      ],
+      "primaryRole": "stone",
+      "secondaryRole": "emissive",
+      "primaryTintHex": 16317180,
+      "secondaryTintHex": 16498468,
+      "sockets": {
+        "top_surface": {
+          "position": [
+            0,
+            3.8,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "tags": [
+        "lighthouse",
+        "tower",
+        "beacon",
+        "coast",
+        "harbor",
+        "sea",
+        "ocean",
+        "navigation"
+      ]
+    },
+    {
+      "id": "wooden-sailboat",
+      "titleEn": "Gaff-Rigged Wooden Sailboat",
+      "titleId": "Perahu Layar Kayu Klasik",
+      "category": "vehicle",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.95,
+        1.85,
+        2.2
+      ],
+      "primaryRole": "wood",
+      "secondaryRole": "fabric",
+      "primaryTintHex": 9127187,
+      "secondaryTintHex": 16708551,
+      "sockets": {
+        "top_surface": {
+          "position": [
+            0,
+            0.42,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "tags": [
+        "boat",
+        "sailboat",
+        "ship",
+        "vessel",
+        "paper-boat",
+        "sea",
+        "ocean",
+        "sailing"
+      ]
+    },
+    {
+      "id": "space-rocket",
+      "titleEn": "Orbital Explorer Rocket",
+      "titleId": "Roket Penjelajah Orbit",
+      "category": "vehicle",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        1.1,
+        3.1,
+        1.1
+      ],
+      "primaryRole": "metal",
+      "secondaryRole": "emissive",
+      "primaryTintHex": 14870768,
+      "secondaryTintHex": 16347926,
+      "sockets": {
+        "top_surface": {
+          "position": [
+            0,
+            3.1,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "tags": [
+        "rocket",
+        "spacecraft",
+        "spaceship",
+        "space",
+        "launch",
+        "mars",
+        "moon",
+        "orbit"
+      ]
+    },
+    {
+      "id": "brass-telescope",
+      "titleEn": "Observatory Brass Telescope",
+      "titleId": "Teleskop Kuningan Observatorium",
+      "category": "laboratory",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.75,
+        1.48,
+        0.85
+      ],
+      "primaryRole": "metal",
+      "secondaryRole": "wood",
+      "primaryTintHex": 14251782,
+      "secondaryTintHex": 6043422,
+      "sockets": {
+        "grip_point": {
+          "position": [
+            0,
+            1.15,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "tags": [
+        "telescope",
+        "astronomy",
+        "stars",
+        "space",
+        "cosmos",
+        "observatory",
+        "optics"
+      ]
+    },
+    {
+      "id": "modern-laptop",
+      "titleEn": "Aluminum Creator Laptop",
+      "titleId": "Laptop Aluminium Kreator",
+      "category": "artifact",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.36,
+        0.25,
+        0.26
+      ],
+      "primaryRole": "metal",
+      "secondaryRole": "emissive",
+      "primaryTintHex": 9741240,
+      "secondaryTintHex": 3718648,
+      "sockets": {
+        "grip_point": {
+          "position": [
+            0,
+            0.04,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "tags": [
+        "laptop",
+        "computer",
+        "notebook",
+        "code",
+        "software",
+        "ai",
+        "tech",
+        "screen"
+      ]
+    },
+    {
+      "id": "smartphone-stand",
+      "titleEn": "Docked Glass Smartphone",
+      "titleId": "Ponsel Pintar dengan Dudukan",
+      "category": "artifact",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.14,
+        0.24,
+        0.14
+      ],
+      "primaryRole": "metal",
+      "secondaryRole": "emissive",
+      "primaryTintHex": 1976635,
+      "secondaryTintHex": 6333946,
+      "sockets": {
+        "grip_point": {
+          "position": [
+            0,
+            0.12,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "tags": [
+        "phone",
+        "smartphone",
+        "mobile",
+        "app",
+        "device",
+        "social",
+        "message"
+      ]
+    },
+    {
+      "id": "studio-desk",
+      "titleEn": "Walnut Mid-Century Studio Desk",
+      "titleId": "Meja Kerja Kayu Studio Modern",
+      "category": "furniture",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        1.6,
+        0.76,
+        0.78
+      ],
+      "primaryRole": "wood",
+      "secondaryRole": "metal",
+      "primaryTintHex": 7029795,
+      "secondaryTintHex": 1976635,
+      "sockets": {
+        "top_surface": {
+          "position": [
+            0,
+            0.76,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "center": {
+          "position": [
+            0,
+            0.76,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "left": {
+          "position": [
+            -0.46,
+            0.76,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "right": {
+          "position": [
+            0.46,
+            0.76,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "tags": [
+        "desk",
+        "office",
+        "table",
+        "workspace",
+        "study",
+        "home",
+        "furniture"
+      ]
+    },
+    {
+      "id": "ergonomic-chair",
+      "titleEn": "Swivel Studio Task Chair",
+      "titleId": "Kursi Kerja Putar Ergonomis",
+      "category": "furniture",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.64,
+        0.98,
+        0.64
+      ],
+      "primaryRole": "fabric",
+      "secondaryRole": "metal",
+      "primaryTintHex": 3359061,
+      "secondaryTintHex": 6583435,
+      "sockets": {
+        "top_surface": {
+          "position": [
+            0,
+            0.48,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "tags": [
+        "chair",
+        "seat",
+        "stool",
+        "office",
+        "furniture"
+      ]
+    },
+    {
+      "id": "hardcover-books",
+      "titleEn": "Stacked Clothbound Books",
+      "titleId": "Tumpukan Buku Bersampul Kain",
+      "category": "artifact",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.32,
+        0.22,
+        0.24
+      ],
+      "primaryRole": "fabric",
+      "secondaryRole": "paper",
+      "primaryTintHex": 10033947,
+      "secondaryTintHex": 16708551,
+      "sockets": {
+        "top_surface": {
+          "position": [
+            0,
+            0.22,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "grip_point": {
+          "position": [
+            0,
+            0.11,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "tags": [
+        "book",
+        "books",
+        "notebook",
+        "journal",
+        "library",
+        "reading",
+        "literature",
+        "history"
+      ]
+    },
+    {
+      "id": "vintage-lantern",
+      "titleEn": "Brass Storm Lantern",
+      "titleId": "Lentera Badai Kuningan",
+      "category": "artifact",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.24,
+        0.42,
+        0.24
+      ],
+      "primaryRole": "metal",
+      "secondaryRole": "emissive",
+      "primaryTintHex": 11817737,
+      "secondaryTintHex": 16498468,
+      "sockets": {
+        "grip_point": {
+          "position": [
+            0,
+            0.38,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "tags": [
+        "lantern",
+        "lamp",
+        "light",
+        "candle",
+        "torch",
+        "flame",
+        "night",
+        "camp"
+      ]
+    },
+    {
+      "id": "treasure-chest",
+      "titleEn": "Iron-Bound Oak Chest",
+      "titleId": "Peti Kayu Berikat Besi",
+      "category": "furniture",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.78,
+        0.58,
+        0.52
+      ],
+      "primaryRole": "wood",
+      "secondaryRole": "metal",
+      "primaryTintHex": 7877903,
+      "secondaryTintHex": 14251782,
+      "sockets": {
+        "top_surface": {
+          "position": [
+            0,
+            0.58,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "tags": [
+        "chest",
+        "box",
+        "crate",
+        "vault",
+        "treasure",
+        "secret",
+        "gift",
+        "storage"
+      ]
+    },
+    {
+      "id": "world-globe",
+      "titleEn": "Brass Meridian World Globe",
+      "titleId": "Bola Dunia Meridian Kuningan",
+      "category": "artifact",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.34,
+        0.46,
+        0.34
+      ],
+      "primaryRole": "paper",
+      "secondaryRole": "metal",
+      "primaryTintHex": 165063,
+      "secondaryTintHex": 14251782,
+      "sockets": {
+        "grip_point": {
+          "position": [
+            0,
+            0.24,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "tags": [
+        "globe",
+        "earth",
+        "world",
+        "planet",
+        "map",
+        "geography",
+        "climate",
+        "travel"
+      ]
+    },
+    {
+      "id": "pendulum-clock",
+      "titleEn": "Walnut Regulator Pendulum Clock",
+      "titleId": "Jam Bandul Kayu Walnut",
+      "category": "furniture",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.44,
+        1.55,
+        0.28
+      ],
+      "primaryRole": "wood",
+      "secondaryRole": "metal",
+      "primaryTintHex": 4528643,
+      "secondaryTintHex": 16096779,
+      "sockets": {
+        "top_surface": {
+          "position": [
+            0,
+            1.55,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "tags": [
+        "clock",
+        "watch",
+        "time",
+        "timer",
+        "pendulum",
+        "history",
+        "countdown"
+      ]
+    },
+    {
+      "id": "ceramic-mug",
+      "titleEn": "Stoneware Coffee Mug",
+      "titleId": "Cangkir Kopi Keramik",
+      "category": "artifact",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.13,
+        0.12,
+        0.11
+      ],
+      "primaryRole": "stone",
+      "secondaryRole": "liquid",
+      "primaryTintHex": 15857145,
+      "secondaryTintHex": 4528643,
+      "sockets": {
+        "grip_point": {
+          "position": [
+            0.06,
+            0.06,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "tags": [
+        "mug",
+        "cup",
+        "coffee",
+        "tea",
+        "drink",
+        "cafe",
+        "breakfast"
+      ]
+    },
+    {
+      "id": "potted-monstera",
+      "titleEn": "Terracotta Botanical Plant",
+      "titleId": "Tanaman Monstera Pot Terakota",
+      "category": "nature",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.56,
+        0.92,
+        0.56
+      ],
+      "primaryRole": "stone",
+      "secondaryRole": "fabric",
+      "primaryTintHex": 12730636,
+      "secondaryTintHex": 1409085,
+      "sockets": {},
+      "tags": [
+        "plant",
+        "flower",
+        "leaf",
+        "botany",
+        "photosynthesis",
+        "biology",
+        "garden",
+        "pot"
+      ]
+    },
+    {
+      "id": "boulder-formation",
+      "titleEn": "Mossy Basalt Boulder Cluster",
+      "titleId": "Gugus Batu Basal Berlumut",
+      "category": "nature",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        1.65,
+        1.15,
+        1.35
+      ],
+      "primaryRole": "stone",
+      "secondaryRole": "fabric",
+      "primaryTintHex": 4674921,
+      "secondaryTintHex": 1467700,
+      "sockets": {
+        "top_surface": {
+          "position": [
+            0,
+            1.05,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "tags": [
+        "rock",
+        "stone",
+        "boulder",
+        "cliff",
+        "mountain",
+        "terrain",
+        "crater",
+        "asteroid"
+      ]
     }
   ],
   "costumes": [
@@ -542,6 +1209,43 @@
         "action",
         "street"
       ]
+    },
+    {
+      "id": "maritime-parka",
+      "titleEn": "Coastal Weatherproof Parka",
+      "titleId": "Jaket Parka Penjaga Pantai",
+      "torsoRole": "fabric",
+      "legsRole": "fabric",
+      "torsoTintHex": 15381256,
+      "legsTintHex": 1976635,
+      "hasCoatSkirt": true,
+      "tags": [
+        "sailor",
+        "lighthouse",
+        "coastal",
+        "sea",
+        "ocean",
+        "adventure",
+        "raincoat"
+      ]
+    },
+    {
+      "id": "astronaut-eva",
+      "titleEn": "Orbital EVA Explorer Suit",
+      "titleId": "Kostum Antariksawan EVA",
+      "torsoRole": "fabric",
+      "legsRole": "metal",
+      "torsoTintHex": 16317180,
+      "legsTintHex": 3359061,
+      "hasHelmetVisor": true,
+      "tags": [
+        "astronaut",
+        "space",
+        "mars",
+        "rocket",
+        "cosmos",
+        "explorer"
+      ]
     }
   ],
   "stemPacks": [
@@ -619,6 +1323,85 @@
     }
   ],
   "sfx": [
+    {
+      "id": "whoosh",
+      "category": "transition",
+      "durationSec": 0.35,
+      "license": "PROCEDURAL-CLEANROOM",
+      "tags": [
+        "camera",
+        "cut",
+        "motion",
+        "swipe",
+        "sound_kit"
+      ]
+    },
+    {
+      "id": "impact",
+      "category": "impact",
+      "durationSec": 0.36,
+      "license": "PROCEDURAL-CLEANROOM",
+      "tags": [
+        "land",
+        "drop",
+        "thud",
+        "contact",
+        "sound_kit"
+      ]
+    },
+    {
+      "id": "riser",
+      "category": "transition",
+      "durationSec": 1.2,
+      "license": "PROCEDURAL-CLEANROOM",
+      "tags": [
+        "build",
+        "climax",
+        "tension",
+        "reveal",
+        "sound_kit"
+      ]
+    },
+    {
+      "id": "shimmer",
+      "category": "foley",
+      "durationSec": 0.85,
+      "license": "PROCEDURAL-CLEANROOM",
+      "tags": [
+        "sparkle",
+        "magic",
+        "glow",
+        "discovery",
+        "sound_kit"
+      ]
+    },
+    {
+      "id": "splash",
+      "category": "foley",
+      "durationSec": 0.5,
+      "license": "PROCEDURAL-CLEANROOM",
+      "tags": [
+        "water",
+        "sea",
+        "liquid",
+        "wave",
+        "sound_kit"
+      ]
+    },
+    {
+      "id": "tick",
+      "category": "foley",
+      "durationSec": 0.04,
+      "license": "PROCEDURAL-CLEANROOM",
+      "tags": [
+        "click",
+        "ui",
+        "hud",
+        "clock",
+        "mechanism",
+        "sound_kit"
+      ]
+    },
     {
       "id": "glass-clink",
       "category": "foley",

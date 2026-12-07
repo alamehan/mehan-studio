@@ -127,7 +127,12 @@
             "exterior_trench",
             "exterior_road",
             "diorama_island",
-            "whitebox_arena"
+            "whitebox_arena",
+            "open_horizon",
+            "coastal_water",
+            "planet_surface",
+            "forest_clearing",
+            "editorial_cyclorama"
           ]
         },
         "params": {
@@ -418,6 +423,36 @@
                 "required": [
                   "type",
                   "modulePath"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "sand3d"
+                  },
+                  "query": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "dataset": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "entryId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "fallbackAssetId": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "type",
+                  "query"
                 ],
                 "additionalProperties": false
               }
@@ -1104,6 +1139,14 @@
               "additionalProperties": false
             }
           },
+          "sfxMode": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "manual",
+              "muted"
+            ]
+          },
           "silenceDropBeforeWordIndex": {
             "type": "integer",
             "minimum": 0,
@@ -1384,6 +1427,19 @@
               ],
               "additionalProperties": false
             }
+          ]
+        },
+        "autoSfx": {
+          "type": "boolean"
+        },
+        "ambientTone": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "room",
+            "wind",
+            "night",
+            "none"
           ]
         }
       },

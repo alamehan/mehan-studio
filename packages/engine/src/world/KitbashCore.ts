@@ -443,6 +443,233 @@ export function buildEnvironmentWorld(options: {
       break;
     }
 
+    case "open_horizon": {
+      const groundMat = pool.track(
+        stylePack.createMaterial("fabric", { tintHex: 0x3f6212 }, styleParams),
+      );
+      const pathMat = pool.track(
+        stylePack.createMaterial("stone", { tintHex: 0xd6d3d1 }, styleParams),
+      );
+      const ridgeNearMat = pool.track(
+        stylePack.createMaterial("stone", { tintHex: 0x334155 }, styleParams),
+      );
+      const ridgeFarMat = pool.track(
+        stylePack.createMaterial("stone", { tintHex: 0x64748b }, styleParams),
+      );
+
+      const meadow = new THREE.Mesh(pool.track(new THREE.CylinderGeometry(42, 42, 0.2, 32)), groundMat);
+      meadow.position.set(0, -0.1, 0);
+      meadow.receiveShadow = true;
+      root.add(meadow);
+
+      const gravelPath = new THREE.Mesh(pool.track(new THREE.CylinderGeometry(2.6, 2.8, 0.03, 24)), pathMat);
+      gravelPath.position.set(0, 0.01, -0.4);
+      gravelPath.receiveShadow = true;
+      root.add(gravelPath);
+
+      const hillGeo = pool.track(new THREE.SphereGeometry(12, 22, 12));
+      for (let i = -2; i <= 2; i += 1) {
+        const nearHill = new THREE.Mesh(hillGeo, ridgeNearMat);
+        nearHill.scale.set(1.3, 0.26 + Math.abs(i) * 0.04, 0.55);
+        nearHill.position.set(i * 9.5, -0.4, -18 - (i % 2) * 3);
+        root.add(nearHill);
+
+        const farHill = new THREE.Mesh(hillGeo, ridgeFarMat);
+        farHill.scale.set(1.8, 0.42 + ((i + 3) % 2) * 0.08, 0.65);
+        farHill.position.set(i * 13.0 + 4.0, -0.2, -32);
+        root.add(farHill);
+      }
+      break;
+    }
+
+    case "coastal_water": {
+      const pierWoodMat = pool.track(
+        stylePack.createMaterial("wood", { tintHex: 0x6b4423 }, styleParams),
+      );
+      const headlandStoneMat = pool.track(
+        stylePack.createMaterial("stone", { tintHex: 0x475569 }, styleParams),
+      );
+      const oceanMat = pool.track(
+        stylePack.createMaterial("liquid", { tintHex: 0x0369a1 }, styleParams),
+      );
+      const distantCliffMat = pool.track(
+        stylePack.createMaterial("stone", { tintHex: 0x334155 }, styleParams),
+      );
+
+      // Calm ocean bay at y = -0.18m + elevated stone/timber quay at y = 0.0m for actors & lighthouse
+      const sea = new THREE.Mesh(pool.track(new THREE.PlaneGeometry(110, 110)), oceanMat);
+      sea.rotation.x = -Math.PI * 0.5;
+      sea.position.set(0, -0.18, -10);
+      sea.receiveShadow = true;
+      root.add(sea);
+
+      const quayStone = new THREE.Mesh(
+        pool.track(new THREE.CylinderGeometry(4.2, 4.6, 0.36, 24)),
+        headlandStoneMat,
+      );
+      quayStone.position.set(-0.3, -0.18, 0.4);
+      quayStone.receiveShadow = true;
+      root.add(quayStone);
+
+      const plankGeo = pool.track(new THREE.BoxGeometry(3.4, 0.05, 0.28));
+      for (let z = -1.6; z <= 1.8; z += 0.34) {
+        const plank = new THREE.Mesh(plankGeo, pierWoodMat);
+        plank.position.set(-0.2, -0.02, z);
+        plank.receiveShadow = true;
+        root.add(plank);
+      }
+
+      const cliffGeo = pool.track(new THREE.ConeGeometry(8.5, 5.5, 7));
+      for (const [cx, cz, sy] of [
+        [-16, -26, 1.1],
+        [14, -29, 0.85],
+        [26, -34, 1.25],
+      ] as const) {
+        const cliff = new THREE.Mesh(cliffGeo, distantCliffMat);
+        cliff.position.set(cx, 1.8 * sy, cz);
+        cliff.scale.set(1.4, sy, 0.9);
+        root.add(cliff);
+      }
+      break;
+    }
+
+    case "planet_surface": {
+      const regolithMat = pool.track(
+        stylePack.createMaterial("stone", { tintHex: 0x9a3412 }, styleParams),
+      );
+      const craterRimMat = pool.track(
+        stylePack.createMaterial("stone", { tintHex: 0x7c2d12 }, styleParams),
+      );
+      const horizonMesaMat = pool.track(
+        stylePack.createMaterial("stone", { tintHex: 0x431407 }, styleParams),
+      );
+
+      const surface = new THREE.Mesh(
+        pool.track(new THREE.CylinderGeometry(46, 46, 0.2, 32)),
+        regolithMat,
+      );
+      surface.position.set(0, -0.1, 0);
+      surface.receiveShadow = true;
+      root.add(surface);
+
+      const craterRing = new THREE.Mesh(
+        pool.track(new THREE.TorusGeometry(4.8, 0.24, 10, 32)),
+        craterRimMat,
+      );
+      craterRing.rotation.x = Math.PI * 0.5;
+      craterRing.position.set(0.5, -0.06, -1.6);
+      craterRing.receiveShadow = true;
+      root.add(craterRing);
+
+      const mesaGeo = pool.track(new THREE.CylinderGeometry(4.2, 7.6, 4.8, 8));
+      for (const [mx, mz, sc] of [
+        [-14, -24, 1.0],
+        [11, -27, 1.3],
+        [-2, -35, 1.6],
+      ] as const) {
+        const mesa = new THREE.Mesh(mesaGeo, horizonMesaMat);
+        mesa.position.set(mx, 2.1 * sc, mz);
+        mesa.scale.setScalar(sc);
+        root.add(mesa);
+      }
+      break;
+    }
+
+    case "forest_clearing": {
+      const mossGroundMat = pool.track(
+        stylePack.createMaterial("fabric", { tintHex: 0x166534 }, styleParams),
+      );
+      const dirtPadMat = pool.track(
+        stylePack.createMaterial("wood", { tintHex: 0x78350f }, styleParams),
+      );
+      const trunkMat = pool.track(
+        stylePack.createMaterial("wood", { tintHex: 0x451a03 }, styleParams),
+      );
+      const canopyMat = pool.track(
+        stylePack.createMaterial("fabric", { tintHex: 0x14532d }, styleParams),
+      );
+
+      const floor = new THREE.Mesh(
+        pool.track(new THREE.CylinderGeometry(36, 36, 0.2, 28)),
+        mossGroundMat,
+      );
+      floor.position.set(0, -0.1, 0);
+      floor.receiveShadow = true;
+      root.add(floor);
+
+      const clearing = new THREE.Mesh(
+        pool.track(new THREE.CylinderGeometry(3.2, 3.5, 0.03, 24)),
+        dirtPadMat,
+      );
+      clearing.position.set(0, 0.01, -0.5);
+      clearing.receiveShadow = true;
+      root.add(clearing);
+
+      const trunkGeo = pool.track(new THREE.CylinderGeometry(0.18, 0.26, 3.6, 10));
+      const crownGeo = pool.track(new THREE.ConeGeometry(1.45, 3.4, 10));
+      for (let i = 0; i < 9; i += 1) {
+        const ang = -Math.PI * 0.85 + (i / 8) * Math.PI * 0.85 * 2;
+        const rad = 7.5 + (i % 3) * 2.8;
+        const tx = Math.sin(ang) * rad;
+        const tz = -Math.abs(Math.cos(ang) * rad) - 3.5;
+        const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+        trunk.position.set(tx, 1.8, tz);
+        const crown = new THREE.Mesh(crownGeo, canopyMat);
+        crown.position.set(tx, 4.1, tz);
+        root.add(trunk, crown);
+      }
+      break;
+    }
+
+    case "editorial_cyclorama": {
+      const cycMat = pool.track(
+        stylePack.createMaterial("paper", { tintHex: 0xf8fafc }, styleParams),
+      );
+      const podiumMat = pool.track(
+        stylePack.createMaterial("stone", { tintHex: 0xe2e8f0 }, styleParams),
+      );
+      const trimMat = pool.track(
+        stylePack.createMaterial("metal", { tintHex: 0x94a3b8 }, styleParams),
+      );
+
+      const floor = new THREE.Mesh(pool.track(new THREE.PlaneGeometry(48, 48)), cycMat);
+      floor.rotation.x = -Math.PI * 0.5;
+      floor.receiveShadow = true;
+      root.add(floor);
+
+      // Seamless curved studio sweep backdrop at z = -7.5m
+      const curveSweep = new THREE.Mesh(
+        pool.track(
+          new THREE.CylinderGeometry(4.5, 4.5, 22, 16, 1, true, 0, Math.PI * 0.5),
+        ),
+        cycMat,
+      );
+      curveSweep.rotation.z = Math.PI * 0.5;
+      curveSweep.rotation.x = Math.PI;
+      curveSweep.position.set(0, 4.5, -4.5);
+      curveSweep.receiveShadow = true;
+      root.add(curveSweep);
+
+      const backWall = new THREE.Mesh(pool.track(new THREE.PlaneGeometry(22, 10)), cycMat);
+      backWall.position.set(0, 9.0, -9.0);
+      root.add(backWall);
+
+      const stageDisc = new THREE.Mesh(
+        pool.track(new THREE.CylinderGeometry(2.6, 2.7, 0.03, 32)),
+        podiumMat,
+      );
+      stageDisc.position.set(0, -0.01, -0.4);
+      stageDisc.receiveShadow = true;
+      const ring = new THREE.Mesh(
+        pool.track(new THREE.TorusGeometry(2.65, 0.018, 8, 40)),
+        trimMat,
+      );
+      ring.rotation.x = Math.PI * 0.5;
+      ring.position.set(0, 0.008, -0.4);
+      root.add(stageDisc, ring);
+      break;
+    }
+
     case "whitebox_arena":
     default: {
       const gridMat = pool.track(createWhiteboxGridFloorMaterial());
