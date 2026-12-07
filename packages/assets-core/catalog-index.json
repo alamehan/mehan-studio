@@ -1114,6 +1114,856 @@
         "crater",
         "asteroid"
       ]
+    },
+    {
+      "id": "sand3d-chair",
+      "titleEn": "Sand3D Sculpted Dining & Study Chair",
+      "titleId": "Kursi Kayu Lengkung Sand3D",
+      "category": "furniture",
+      "license": "APACHE-2.0",
+      "dimensions": [
+        0.45,
+        0.88,
+        0.42
+      ],
+      "primaryRole": "wood",
+      "primaryTintHex": 9132587,
+      "sockets": {
+        "top_surface": {
+          "position": [
+            0,
+            0.45,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "seat": {
+          "position": [
+            0,
+            0.45,
+            0.02
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "tags": [
+        "sand3d",
+        "chair",
+        "seat",
+        "dining",
+        "study",
+        "cafe",
+        "furniture",
+        "kursi"
+      ]
+    },
+    {
+      "id": "sand3d-lamp",
+      "titleEn": "Sand3D Architectural Table Lamp",
+      "titleId": "Lampu Meja Arsitektural Sand3D",
+      "category": "artifact",
+      "license": "APACHE-2.0",
+      "dimensions": [
+        0.19,
+        0.46,
+        0.19
+      ],
+      "primaryRole": "metal",
+      "secondaryRole": "emissive",
+      "primaryTintHex": 14251782,
+      "sockets": {
+        "grip_point": {
+          "position": [
+            0,
+            0.2,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "tags": [
+        "sand3d",
+        "lamp",
+        "desk-lamp",
+        "table-lamp",
+        "lampu-meja"
+      ]
+    },
+    {
+      "id": "sand3d-gate",
+      "titleEn": "Sand3D Courtyard Timber Gate",
+      "titleId": "Gerbang Kayu Taman Sand3D",
+      "category": "street",
+      "license": "APACHE-2.0",
+      "dimensions": [
+        1.65,
+        1.46,
+        0.71
+      ],
+      "primaryRole": "wood",
+      "primaryTintHex": 7029795,
+      "sockets": {},
+      "tags": [
+        "sand3d",
+        "gate",
+        "fence",
+        "entrance",
+        "courtyard-gate",
+        "gerbang",
+        "pagar"
+      ]
+    },
+    {
+      "id": "sand3d-rack",
+      "titleEn": "Sand3D Slotted Workshop Rack",
+      "titleId": "Rak Bengkel Besi Sand3D",
+      "category": "furniture",
+      "license": "APACHE-2.0",
+      "dimensions": [
+        1.35,
+        0.28,
+        0.45
+      ],
+      "primaryRole": "metal",
+      "primaryTintHex": 4674921,
+      "sockets": {
+        "top_surface": {
+          "position": [
+            0,
+            0.28,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "tags": [
+        "sand3d",
+        "rack",
+        "stand",
+        "organizer",
+        "workshop",
+        "garage",
+        "rak"
+      ]
+    },
+    {
+      "id": "sand3d-pond",
+      "titleEn": "Sand3D Garden Lawn & Water Pond",
+      "titleId": "Kolam Taman & Rumput Sand3D",
+      "category": "nature",
+      "license": "APACHE-2.0",
+      "dimensions": [
+        2.4,
+        0.4,
+        2.4
+      ],
+      "primaryRole": "fabric",
+      "secondaryRole": "liquid",
+      "primaryTintHex": 4160800,
+      "secondaryTintHex": 165063,
+      "sockets": {
+        "top_surface": {
+          "position": [
+            0,
+            0.12,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "tags": [
+        "sand3d",
+        "pond",
+        "pool",
+        "fountain-pond",
+        "kolam"
+      ]
+    },
+    {
+      "id": "sand3d-boulder",
+      "titleEn": "Sand3D Weathered River Stone",
+      "titleId": "Batu Sungai Alami Sand3D",
+      "category": "nature",
+      "license": "APACHE-2.0",
+      "dimensions": [
+        1.15,
+        0.78,
+        0.79
+      ],
+      "primaryRole": "stone",
+      "primaryTintHex": 6583435,
+      "sockets": {
+        "top_surface": {
+          "position": [
+            0,
+            0.74,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "tags": [
+        "sand3d",
+        "stone",
+        "rock",
+        "river-rock",
+        "nature",
+        "batu"
+      ]
+    },
+    {
+      "id": "sand3d-crystals",
+      "titleEn": "Sand3D Prismatic Crystal Cluster",
+      "titleId": "Gugus Kristal Kaca Sand3D",
+      "category": "artifact",
+      "license": "APACHE-2.0",
+      "dimensions": [
+        0.62,
+        0.36,
+        0.34
+      ],
+      "primaryRole": "glass",
+      "primaryTintHex": 3718648,
+      "sockets": {},
+      "tags": [
+        "sand3d",
+        "crystal",
+        "gem",
+        "mineral",
+        "spark",
+        "kristal"
+      ]
+    },
+    {
+      "id": "sand3d-campfire",
+      "titleEn": "Sand3D Stone Hearth & Campfire",
+      "titleId": "Api Unggun & Tungku Batu Sand3D",
+      "category": "nature",
+      "license": "APACHE-2.0",
+      "dimensions": [
+        0.72,
+        0.52,
+        0.59
+      ],
+      "primaryRole": "emissive",
+      "secondaryRole": "stone",
+      "primaryTintHex": 16347926,
+      "sockets": {},
+      "tags": [
+        "sand3d",
+        "fire",
+        "campfire",
+        "bonfire",
+        "hearth",
+        "flame",
+        "api",
+        "unggun"
+      ]
+    },
+    {
+      "id": "sand3d-moss-mound",
+      "titleEn": "Sand3D Mossy Forest Knoll",
+      "titleId": "Gundukan Lumut Hutan Sand3D",
+      "category": "nature",
+      "license": "APACHE-2.0",
+      "dimensions": [
+        1.45,
+        0.1,
+        1.44
+      ],
+      "primaryRole": "fabric",
+      "primaryTintHex": 2263842,
+      "sockets": {
+        "top_surface": {
+          "position": [
+            0,
+            0.08,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "tags": [
+        "sand3d",
+        "moss",
+        "grass",
+        "lawn",
+        "meadow",
+        "rumput",
+        "lumut"
+      ]
+    },
+    {
+      "id": "cozy-bed",
+      "titleEn": "Timber Frame Cozy Bed",
+      "titleId": "Tempat Tidur Kayu & Selimut",
+      "category": "furniture",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        1.26,
+        0.86,
+        2.04
+      ],
+      "primaryRole": "wood",
+      "secondaryRole": "fabric",
+      "primaryTintHex": 7029795,
+      "secondaryTintHex": 2450411,
+      "sockets": {
+        "top_surface": {
+          "position": [
+            0,
+            0.52,
+            0.1
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "seat": {
+          "position": [
+            0,
+            0.52,
+            0.25
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "tags": [
+        "bed",
+        "bedroom",
+        "sleep",
+        "mattress",
+        "pillow",
+        "room",
+        "home",
+        "kasur",
+        "ranjang",
+        "kamar"
+      ]
+    },
+    {
+      "id": "wooden-door",
+      "titleEn": "Articulated Four-Panel Door",
+      "titleId": "Pintu Kayu Berengsel",
+      "category": "furniture",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        1.04,
+        2.12,
+        0.18
+      ],
+      "primaryRole": "wood",
+      "secondaryRole": "metal",
+      "primaryTintHex": 8146219,
+      "sockets": {},
+      "tags": [
+        "door",
+        "doorway",
+        "entrance",
+        "exit",
+        "room",
+        "house",
+        "pintu"
+      ]
+    },
+    {
+      "id": "washing-machine",
+      "titleEn": "Articulated Front-Load Washer",
+      "titleId": "Mesin Cuci Bukaan Depan",
+      "category": "furniture",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.64,
+        0.86,
+        0.62
+      ],
+      "primaryRole": "paper",
+      "secondaryRole": "glass",
+      "primaryTintHex": 16317180,
+      "sockets": {
+        "top_surface": {
+          "position": [
+            0,
+            0.86,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "tags": [
+        "washer",
+        "washing-machine",
+        "laundry",
+        "appliance",
+        "home",
+        "mesin-cuci"
+      ]
+    },
+    {
+      "id": "cafe-round-table",
+      "titleEn": "Bistro Pedestal Cafe Table",
+      "titleId": "Meja Bundar Kafe Bistro",
+      "category": "furniture",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.88,
+        0.75,
+        0.88
+      ],
+      "primaryRole": "wood",
+      "secondaryRole": "metal",
+      "primaryTintHex": 9132587,
+      "sockets": {
+        "top_surface": {
+          "position": [
+            0,
+            0.75,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "center": {
+          "position": [
+            0,
+            0.75,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "left": {
+          "position": [
+            -0.22,
+            0.75,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "right": {
+          "position": [
+            0.22,
+            0.75,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "tags": [
+        "cafe",
+        "bistro",
+        "round-table",
+        "dining",
+        "coffee-shop",
+        "restaurant",
+        "meja-kafe"
+      ]
+    },
+    {
+      "id": "park-bench",
+      "titleEn": "Slatted Timber & Cast-Iron Park Bench",
+      "titleId": "Bangku Taman Kayu & Besi",
+      "category": "street",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        1.64,
+        0.84,
+        0.64
+      ],
+      "primaryRole": "wood",
+      "secondaryRole": "metal",
+      "primaryTintHex": 9132587,
+      "sockets": {
+        "top_surface": {
+          "position": [
+            0,
+            0.45,
+            0.04
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "seat": {
+          "position": [
+            0,
+            0.45,
+            0.05
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "tags": [
+        "bench",
+        "park-bench",
+        "wooden-bench",
+        "bangku"
+      ]
+    },
+    {
+      "id": "playground-swing",
+      "titleEn": "Twin-Rope Timber Playground Swing",
+      "titleId": "Ayunan Taman Dua Tali",
+      "category": "street",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        2.16,
+        2.24,
+        1.44
+      ],
+      "primaryRole": "wood",
+      "secondaryRole": "metal",
+      "primaryTintHex": 8146219,
+      "secondaryTintHex": 14427686,
+      "sockets": {
+        "seat": {
+          "position": [
+            0,
+            0.54,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "tags": [
+        "swing",
+        "playground",
+        "swing-set",
+        "ayunan"
+      ]
+    },
+    {
+      "id": "street-lamp",
+      "titleEn": "Warm Cast-Iron Street Lamp",
+      "titleId": "Lampu Jalan Besi Klasik",
+      "category": "street",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.52,
+        3.12,
+        0.52
+      ],
+      "primaryRole": "metal",
+      "secondaryRole": "emissive",
+      "primaryTintHex": 1976635,
+      "secondaryTintHex": 16498468,
+      "sockets": {},
+      "tags": [
+        "street-lamp",
+        "lamppost",
+        "streetlight",
+        "streetlamp",
+        "lampu-jalan"
+      ]
+    },
+    {
+      "id": "suspension-bridge",
+      "titleEn": "Stone-Tower Iron Suspension Bridge",
+      "titleId": "Jembatan Gantung Besi & Kayu",
+      "category": "street",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        2.4,
+        2.18,
+        4.8
+      ],
+      "primaryRole": "stone",
+      "secondaryRole": "wood",
+      "primaryTintHex": 9741240,
+      "secondaryTintHex": 9132587,
+      "sockets": {
+        "top_surface": {
+          "position": [
+            0,
+            0.65,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "tags": [
+        "bridge",
+        "suspension-bridge",
+        "crossing",
+        "river",
+        "march",
+        "jembatan"
+      ]
+    },
+    {
+      "id": "vintage-bicycle",
+      "titleEn": "Crimson Diamond-Frame Bicycle",
+      "titleId": "Sepeda Klasik Merah",
+      "category": "vehicle",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.48,
+        1.04,
+        1.74
+      ],
+      "primaryRole": "metal",
+      "secondaryRole": "wood",
+      "primaryTintHex": 14427686,
+      "sockets": {
+        "seat": {
+          "position": [
+            0,
+            0.91,
+            -0.28
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "tags": [
+        "bicycle",
+        "bike",
+        "cycle",
+        "sepeda"
+      ]
+    },
+    {
+      "id": "wooden-signpost",
+      "titleEn": "Directional Timber Rule Signpost",
+      "titleId": "Papan Petunjuk & Aturan Kayu",
+      "category": "street",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.78,
+        1.78,
+        0.32
+      ],
+      "primaryRole": "wood",
+      "secondaryRole": "paper",
+      "primaryTintHex": 6043422,
+      "sockets": {},
+      "tags": [
+        "sign",
+        "signpost",
+        "notice",
+        "rule",
+        "direction",
+        "board",
+        "papan",
+        "rambu"
+      ]
+    },
+    {
+      "id": "standing-whiteboard",
+      "titleEn": "Rolling Studio Strategy Whiteboard",
+      "titleId": "Papan Tulis Putih Studio",
+      "category": "furniture",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        1.24,
+        1.72,
+        0.54
+      ],
+      "primaryRole": "paper",
+      "secondaryRole": "metal",
+      "primaryTintHex": 16777215,
+      "sockets": {},
+      "tags": [
+        "whiteboard",
+        "chalkboard",
+        "board",
+        "presentation",
+        "plan",
+        "teaching",
+        "class",
+        "papan-tulis"
+      ]
+    },
+    {
+      "id": "camera-tripod",
+      "titleEn": "Pan-Tilt Cinema Camera on Tripod",
+      "titleId": "Kamera Sinema dengan Tripod",
+      "category": "artifact",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.68,
+        1.48,
+        0.68
+      ],
+      "primaryRole": "metal",
+      "secondaryRole": "glass",
+      "primaryTintHex": 988970,
+      "sockets": {},
+      "tags": [
+        "camera",
+        "tripod",
+        "film",
+        "cinema",
+        "video",
+        "lens",
+        "kamera"
+      ]
+    },
+    {
+      "id": "acoustic-guitar",
+      "titleEn": "Spruce Acoustic Guitar on Stand",
+      "titleId": "Gitar Akustik Kayu",
+      "category": "artifact",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.42,
+        1.02,
+        0.24
+      ],
+      "primaryRole": "wood",
+      "primaryTintHex": 14251782,
+      "sockets": {
+        "grip_point": {
+          "position": [
+            0,
+            0.52,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "tags": [
+        "guitar",
+        "music",
+        "instrument",
+        "acoustic",
+        "song",
+        "hobby",
+        "gitar"
+      ]
+    },
+    {
+      "id": "house-cottage",
+      "titleEn": "Warm Plaster & Terracotta Cottage",
+      "titleId": "Rumah Atap Terakota Hangat",
+      "category": "street",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        2.8,
+        2.95,
+        2.4
+      ],
+      "primaryRole": "paper",
+      "secondaryRole": "stone",
+      "primaryTintHex": 16116694,
+      "secondaryTintHex": 11817737,
+      "sockets": {},
+      "tags": [
+        "house",
+        "home",
+        "cottage",
+        "cabin",
+        "rumah",
+        "pondok"
+      ]
+    },
+    {
+      "id": "bus-stop-shelter",
+      "titleEn": "City Glass Transit Bus Stop",
+      "titleId": "Halte Bus Kota Kaca",
+      "category": "street",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        2.24,
+        2.32,
+        1.22
+      ],
+      "primaryRole": "metal",
+      "secondaryRole": "glass",
+      "primaryTintHex": 1976635,
+      "sockets": {
+        "seat": {
+          "position": [
+            0,
+            0.48,
+            -0.22
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "tags": [
+        "bus-stop",
+        "bus-shelter",
+        "shelter",
+        "halte"
+      ]
     }
   ],
   "costumes": [

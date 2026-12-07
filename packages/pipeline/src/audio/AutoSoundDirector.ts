@@ -1,5 +1,6 @@
 import {
   type EpisodeWordMap,
+  resolveEffectiveSceneActs,
   resolveTimeAnchor,
   type SceneDocumentV1,
 } from "@mehan-studio/schema";
@@ -24,8 +25,9 @@ export function resolveEffectiveAmbientTone(scene: SceneDocumentV1): AmbientTone
     return explicit;
   }
 
-  const mood = scene.environment.lightMood;
-  const builder = scene.environment.builder;
+  const primaryEnv = scene.scenes[0]?.environment ?? scene.environment;
+  const mood = primaryEnv.lightMood;
+  const builder = primaryEnv.builder;
 
   if (mood === "practical_night" || mood === "dusk" || builder === "planet_surface") {
     return "night";
@@ -129,7 +131,30 @@ export function deriveEffectiveSoundPlan(
     }
   }
 
-  // 2. Camera cuts (`cameraTrack[1..N]`): peak-aligned `whoosh` landing right on the cut
+  // 2a. Multi-Scene Act transitions (`scenes[1..N]`): frame-aligned scene transition whoosh/splash/shimmer
+  const acts = resolveEffectiveSceneActs(scene, wordMap);
+  for (let aIdx = 1; aIdx < acts.length; aIdx += 1) {
+    const act = acts[aIdx]!;
+    const cutSec = act.startSec;
+    if (cutSec <= 0.15 || cutSec >= wordMap.totalDurationSec - 0.15) continue;
+    const ownerBeat = findBeatIdAtSec(cutSec);
+    const actSfx =
+      act.environment.builder === "coastal_water"
+        ? "splash"
+        : act.transition === "flash_cut"
+          ? "shimmer"
+          : "whoosh";
+    if (!isBeatAutoAllowed(ownerBeat) || overlapsSilenceDrop(cutSec, actSfx)) continue;
+    autoCandidates.push({
+      beatId: ownerBeat,
+      atSec: cutSec,
+      sfxId: actSfx,
+      gainDb: -7.2,
+      source: "auto",
+    });
+  }
+
+  // 2b. Camera cuts (`cameraTrack[1..N]`): peak-aligned `whoosh` landing right on the cut
   for (let c = 1; c < scene.cameraTrack.length; c += 1) {
     const kf = scene.cameraTrack[c]!;
     const cutSec = resolveTimeAnchor(kf.at, wordMap).sec;
@@ -188,14 +213,22 @@ export function deriveEffectiveSoundPlan(
 
     for (const act of beat.actions) {
       if (perBeatAutoCount >= 3) break;
-      if (act.clip !== "dramatic_turn" && act.clip !== "point_camera") continue;
+      const actSfx =
+        act.clip === "react_shock"
+          ? "impact"
+          : act.clip === "celebrate"
+            ? "shimmer"
+            : act.clip === "dramatic_turn" || act.clip === "point_camera"
+              ? "whoosh"
+              : null;
+      if (!actSfx) continue;
       const actSec = resolveTimeAnchor(act.at, wordMap).sec;
-      if (actSec < 0.12 || overlapsSilenceDrop(actSec, "whoosh")) continue;
+      if (actSec < 0.12 || overlapsSilenceDrop(actSec, actSfx)) continue;
       autoCandidates.push({
         beatId: beat.id,
         atSec: actSec,
-        sfxId: "whoosh",
-        gainDb: -9.0,
+        sfxId: actSfx,
+        gainDb: -8.8,
         source: "auto",
       });
       perBeatAutoCount += 1;

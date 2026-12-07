@@ -32,6 +32,8 @@
   "cast": [
     {
       "id": "keeper",
+      "rigStyle": "stickman",
+      "accessory": "none",
       "costumeId": "maritime-parka",
       "bodyBuild": "regular",
       "initialPlacement": {
@@ -74,6 +76,7 @@
       "explode01": 0
     }
   ],
+  "scenes": [],
   "bakedTracks": [],
   "beats": [
     {

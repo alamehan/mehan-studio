@@ -7,7 +7,12 @@ import {
   decodeWavToStereo,
   measureEbuR128,
 } from "@mehan-studio/pipeline";
-import { resolveTimeAnchor, type EpisodeWordMap, type SceneDocumentV1 } from "@mehan-studio/schema";
+import {
+  type EpisodeWordMap,
+  resolveEffectiveSceneActs,
+  resolveTimeAnchor,
+  type SceneDocumentV1,
+} from "@mehan-studio/schema";
 import {
   buildEpisodeBrowserBundle,
   ensureEpisodeAudioAndAlignment,
@@ -169,13 +174,27 @@ function collectExpectedHitPoints(
   fps: number,
 ): Array<{ name: string; timeSec: number; frame: number }> {
   const raw: Array<{ name: string; timeSec: number; frame: number }> = [];
+  const allPropsCount =
+    scene.props.length + scene.scenes.reduce((acc, s) => acc + s.props.length, 0);
 
-  if (scene.introTransition === "clay_drop" && (scene.cast.length > 0 || scene.props.length > 0)) {
+  if (scene.introTransition === "clay_drop" && (scene.cast.length > 0 || allPropsCount > 0)) {
     raw.push({
       name: "intro:clay_drop_impact",
       timeSec: 0.26,
       frame: Math.round(0.26 * fps),
     });
+  }
+
+  const acts = resolveEffectiveSceneActs(scene, wordMap);
+  for (let aIdx = 1; aIdx < acts.length; aIdx += 1) {
+    const act = acts[aIdx]!;
+    if (act.startSec > 0.08 && act.startSec < wordMap.totalDurationSec - 0.1) {
+      raw.push({
+        name: `scene_cut:${act.id}`,
+        timeSec: act.startSec,
+        frame: Math.round(act.startSec * fps),
+      });
+    }
   }
 
   for (let c = 1; c < scene.cameraTrack.length; c += 1) {
@@ -594,7 +613,7 @@ export async function scoreEpisodeQuality(options: {
     }
   }
 
-  const shotCount = Math.max(scene.cameraTrack.length, cutFrames.length + 1);
+  const shotCount = Math.max(scene.cameraTrack.length, scene.scenes.length, cutFrames.length + 1);
   const avgShotSec = Number((durationSec / Math.max(1, shotCount)).toFixed(2));
   const medianTonalRange255 = Number(
     medianOf(visualProbe.lookHints.map((h) => h.tonalRange255)).toFixed(1),
@@ -631,7 +650,9 @@ export async function scoreEpisodeQuality(options: {
           ? 2
           : 1;
 
-  const hasStageDepthEntities = scene.props.length >= 1 || scene.bakedTracks.length >= 1;
+  const totalScenePropsCount =
+    scene.props.length + scene.scenes.reduce((acc, s) => acc + s.props.length, 0);
+  const hasStageDepthEntities = totalScenePropsCount >= 1 || scene.bakedTracks.length >= 1;
   const depthScore: 0 | 1 | 2 =
     hasStageDepthEntities && scene.cameraTrack.length >= 2
       ? 2

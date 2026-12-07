@@ -4,10 +4,12 @@ import {
   getCanvasSafeZoneSpec,
   getEnvironmentWallBoxes,
   rectsIntersectPx,
-  solveScenePlacements,
+  solveActPlacements,
 } from "@mehan-studio/engine";
 import {
   type EpisodeWordMap,
+  resolveActiveSceneActAtTime,
+  resolveEffectiveSceneActs,
   resolveTimeAnchor,
   type SceneDocumentV1,
 } from "@mehan-studio/schema";
@@ -96,81 +98,84 @@ export function runMathSafeZoneLinter(
   const t0 = performance.now();
   const diagnostics: MathSafeZoneDiagnostic[] = [];
   const wordMap = providedWordMap ?? buildFallbackWordMap(scene);
-  const layout = solveScenePlacements(scene);
-  const wallBoxes = getEnvironmentWallBoxes(scene.environment.builder);
+  const acts = resolveEffectiveSceneActs(scene, wordMap);
+  const isMultiScene = scene.scenes.length > 0;
 
-  // 1. Check floating or floor-sinking props (including manual gizmo placements that float in mid-air without surface/hold)
-  for (const propSpec of scene.props) {
-    const solved = layout.entities.get(propSpec.id);
-    if (!solved) continue;
+  // 1 & 2. Per-Scene-Act 3D spatial grounding & AABB collision checks (`scenes[]` never collide across different acts!)
+  for (const act of acts) {
+    const layout = solveActPlacements(scene, act, 0);
+    const actPrefix = isMultiScene ? `[${act.id}] ` : "";
 
-    if (solved.expectedSupportY !== null) {
-      const deltaY = Math.abs(solved.worldBox.min.y - solved.expectedSupportY);
-      if (deltaY > 0.025) {
-        diagnostics.push({
-          severity: "error",
-          code: "FLOATING_OR_SINKING_PROP",
-          targetId: propSpec.id,
-          message: `Prop '${propSpec.id}' bottom Y (${solved.worldBox.min.y.toFixed(2)}m) deviates from support surface (${solved.expectedSupportY.toFixed(2)}m).`,
-        });
-      }
-    } else if (propSpec.placement.mode === "manual") {
-      // Check if manual prop either rests on ground (y ~ 0), sinks underground (y < -0.02), or touches another entity's top
-      const minY = solved.worldBox.min.y;
-      let supported = Math.abs(minY) <= 0.04;
-      if (!supported && minY > 0) {
-        for (const [otherId, other] of layout.entities) {
-          if (otherId === propSpec.id) continue;
-          const xzOverlap =
-            solved.worldBox.min.x < other.worldBox.max.x &&
-            solved.worldBox.max.x > other.worldBox.min.x &&
-            solved.worldBox.min.z < other.worldBox.max.z &&
-            solved.worldBox.max.z > other.worldBox.min.z;
-          if (xzOverlap && Math.abs(minY - other.worldBox.max.y) <= 0.05) {
-            supported = true;
-            break;
-          }
-        }
-      }
-      if (minY < -0.03 || !supported) {
-        diagnostics.push({
-          severity: "error",
-          code: "FLOATING_OR_SINKING_PROP",
-          targetId: propSpec.id,
-          message:
-            minY < -0.03
-              ? `Manual prop '${propSpec.id}' sinks below ground (minY=${minY.toFixed(2)}m).`
-              : `Manual prop '${propSpec.id}' floats unsupported in mid-air at y=${minY.toFixed(2)}m.`,
-        });
-      }
-    }
-  }
+    for (const propSpec of act.props) {
+      const solved = layout.entities.get(propSpec.id);
+      if (!solved) continue;
 
-  // 2. Check AABB penetration overlap between non-held entities
-  const placedList = [...layout.entities.values()].filter((e) => e.mode !== "hold");
-  for (let i = 0; i < placedList.length; i += 1) {
-    for (let j = i + 1; j < placedList.length; j += 1) {
-      const a = placedList[i]!;
-      const b = placedList[j]!;
-      // Exempt carrier <-> surface-child pairs (e.g. a vessel mounted on an interior shelf tier or display pedestal)
-      if (a.carrierId === b.id || b.carrierId === a.id) continue;
-      // Allow vertical surface stacking where one rests cleanly on top of the other
-      const stackedVertically =
-        Math.abs(a.worldBox.min.y - b.worldBox.max.y) <= 0.03 ||
-        Math.abs(b.worldBox.min.y - a.worldBox.max.y) <= 0.03;
-      if (stackedVertically) continue;
-
-      const inter = a.worldBox.clone().intersect(b.worldBox);
-      if (!inter.isEmpty()) {
-        const size = new THREE.Vector3();
-        inter.getSize(size);
-        if (size.x > 0.03 && size.y > 0.03 && size.z > 0.03) {
+      if (solved.expectedSupportY !== null) {
+        const deltaY = Math.abs(solved.worldBox.min.y - solved.expectedSupportY);
+        if (deltaY > 0.025) {
           diagnostics.push({
             severity: "error",
-            code: "PROP_INTERSECTION",
-            targetId: `${a.id}<->${b.id}`,
-            message: `Spatial collision detected between '${a.id}' and '${b.id}' (overlap ${size.x.toFixed(2)}x${size.y.toFixed(2)}x${size.z.toFixed(2)}m).`,
+            code: "FLOATING_OR_SINKING_PROP",
+            targetId: propSpec.id,
+            message: `${actPrefix}Prop '${propSpec.id}' bottom Y (${solved.worldBox.min.y.toFixed(2)}m) deviates from support surface (${solved.expectedSupportY.toFixed(2)}m).`,
           });
+        }
+      } else if (propSpec.placement.mode === "manual") {
+        const minY = solved.worldBox.min.y;
+        let supported = Math.abs(minY) <= 0.04;
+        if (!supported && minY > 0) {
+          for (const [otherId, other] of layout.entities) {
+            if (otherId === propSpec.id || other.visible === false) continue;
+            const xzOverlap =
+              solved.worldBox.min.x < other.worldBox.max.x &&
+              solved.worldBox.max.x > other.worldBox.min.x &&
+              solved.worldBox.min.z < other.worldBox.max.z &&
+              solved.worldBox.max.z > other.worldBox.min.z;
+            if (xzOverlap && Math.abs(minY - other.worldBox.max.y) <= 0.05) {
+              supported = true;
+              break;
+            }
+          }
+        }
+        if (minY < -0.03 || !supported) {
+          diagnostics.push({
+            severity: "error",
+            code: "FLOATING_OR_SINKING_PROP",
+            targetId: propSpec.id,
+            message:
+              minY < -0.03
+                ? `${actPrefix}Manual prop '${propSpec.id}' sinks below ground (minY=${minY.toFixed(2)}m).`
+                : `${actPrefix}Manual prop '${propSpec.id}' floats unsupported in mid-air at y=${minY.toFixed(2)}m.`,
+          });
+        }
+      }
+    }
+
+    const placedList = [...layout.entities.values()].filter(
+      (e) => e.mode !== "hold" && e.visible !== false,
+    );
+    for (let i = 0; i < placedList.length; i += 1) {
+      for (let j = i + 1; j < placedList.length; j += 1) {
+        const a = placedList[i]!;
+        const b = placedList[j]!;
+        if (a.carrierId === b.id || b.carrierId === a.id) continue;
+        const stackedVertically =
+          Math.abs(a.worldBox.min.y - b.worldBox.max.y) <= 0.03 ||
+          Math.abs(b.worldBox.min.y - a.worldBox.max.y) <= 0.03;
+        if (stackedVertically) continue;
+
+        const inter = a.worldBox.clone().intersect(b.worldBox);
+        if (!inter.isEmpty()) {
+          const size = new THREE.Vector3();
+          inter.getSize(size);
+          if (size.x > 0.03 && size.y > 0.03 && size.z > 0.03) {
+            diagnostics.push({
+              severity: "error",
+              code: "PROP_INTERSECTION",
+              targetId: `${a.id}<->${b.id}`,
+              message: `${actPrefix}Spatial collision detected between '${a.id}' and '${b.id}' (overlap ${size.x.toFixed(2)}x${size.y.toFixed(2)}x${size.z.toFixed(2)}m).`,
+            });
+          }
         }
       }
     }
@@ -191,6 +196,10 @@ export function runMathSafeZoneLinter(
         message: `Camera keyframe '${kf.id}' resolved with anchor warning '${anchorRes.warning}'. Re-run 'mstudio align'.`,
       });
     }
+
+    const { activeAct, actLocalSec } = resolveActiveSceneActAtTime(scene, wordMap, anchorRes.sec);
+    const layout = solveActPlacements(scene, activeAct, actLocalSec);
+    const wallBoxes = getEnvironmentWallBoxes(activeAct.environment.builder);
 
     const camPose = evaluateCameraAt({
       scene,
@@ -220,10 +229,11 @@ export function runMathSafeZoneLinter(
 
     if (subjectId) {
       const subj = layout.entities.get(subjectId);
-      if (subj) {
+      if (subj && subj.visible !== false) {
+        const headRatio = subj.kind === "actor" ? (subj.isSeated ? 0.84 : 0.91) : 0.6;
         const headPoint = new THREE.Vector3(
           subj.position[0],
-          subj.position[1] + subj.dimensions[1] * subj.scale * (subj.kind === "actor" ? 0.91 : 0.6),
+          subj.position[1] + subj.dimensions[1] * subj.scale * headRatio,
           subj.position[2],
         );
 
@@ -245,7 +255,14 @@ export function runMathSafeZoneLinter(
         let occludedByPropId: string | null = null;
         if (!occludedByWall) {
           for (const [entId, ent] of layout.entities) {
-            if (entId === subjectId || ent.mode === "hold" || entId === subj.carrierId) continue;
+            if (
+              entId === subjectId ||
+              ent.mode === "hold" ||
+              ent.visible === false ||
+              entId === subj.carrierId
+            ) {
+              continue;
+            }
             if (segmentIntersectsBox(camPose.position, headPoint, ent.worldBox)) {
               occludedByPropId = entId;
               break;

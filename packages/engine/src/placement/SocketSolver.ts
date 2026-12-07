@@ -1,5 +1,11 @@
 import { findCatalogProp, matchUniversalCatalogArchetype } from "@mehan-studio/assets-core";
-import type { SceneDocumentV1, SemanticPlacement } from "@mehan-studio/schema";
+import {
+  type PropSpec,
+  type ResolvedStorySceneAct,
+  resolveEffectiveSceneActs,
+  type SceneDocumentV1,
+  type SemanticPlacement,
+} from "@mehan-studio/schema";
 import * as THREE from "three";
 import {
   getOrParseCatalogGlbTemplate,
@@ -23,13 +29,17 @@ export interface SolvedEntityPlacement {
   expectedSupportY: number | null; // null when held in hand or manually overridden
   carrierId?: string;
   socketName?: string;
+  visible?: boolean;
+  isWalking?: boolean;
+  isSeated?: boolean;
 }
 
 export interface SolvedSceneLayout {
   entities: Map<string, SolvedEntityPlacement>;
 }
 
-const ACTOR_DEFAULT_DIMS: [number, number, number] = [0.48, 1.74, 0.34];
+const ACTOR_DEFAULT_DIMS: [number, number, number] = [0.46, 1.72, 0.34];
+const ACTOR_SEATED_DIMS: [number, number, number] = [0.48, 0.85, 0.52];
 
 function makeAabbFromBottomOrigin(
   pos: [number, number, number],
@@ -45,13 +55,19 @@ function makeAabbFromBottomOrigin(
   );
 }
 
+function easeInOutSine(u: number): number {
+  const clamped = Math.max(0, Math.min(1, u));
+  return -(Math.cos(Math.PI * clamped) - 1) * 0.5;
+}
+
 /**
  * Deterministically solves semantic placements (`ground`, `surface`, `hold`, `manual`)
- * for all cast members and props, honoring named catalog/custom `sockets` and `prop.scale`.
- * Runs identically in headless Node (`MathSafeZoneLinter`) and WebGL (`StageRuntime`).
+ * and optional `walkTo` character locomotion for a specific `ResolvedStorySceneAct`.
  */
-export function solveScenePlacements(
+export function solveActPlacements(
   scene: SceneDocumentV1,
+  act: ResolvedStorySceneAct,
+  actLocalSec = 0,
   customPropDimensions: ReadonlyMap<string, [number, number, number]> = new Map(),
   customPropSockets: ReadonlyMap<string, Record<string, NamedSocketSpec>> = new Map(),
 ): SolvedSceneLayout {
@@ -77,6 +93,7 @@ export function solveScenePlacements(
         dimensions: dims,
         worldBox: makeAabbFromBottomOrigin(pos, dims, entityScale),
         expectedSupportY: 0,
+        visible: true,
       };
     }
 
@@ -93,6 +110,7 @@ export function solveScenePlacements(
         dimensions: dims,
         worldBox: makeAabbFromBottomOrigin(pos, dims, finalScale),
         expectedSupportY: null,
+        visible: true,
       };
     }
 
@@ -115,18 +133,27 @@ export function solveScenePlacements(
           worldBox: makeAabbFromBottomOrigin(fallbackPos, dims, entityScale),
           expectedSupportY: 0,
           carrierId: placement.targetId,
+          visible: true,
         };
       }
 
       const targetSockets = entitySockets.get(placement.targetId);
-      const requestedSocket = placement.socket ?? "top_surface";
+      const defaultSocketForKind =
+        kind === "actor" && targetSockets?.["seat"] ? "seat" : "top_surface";
+      const requestedSocket = placement.socket ?? defaultSocketForKind;
       const matchedSocket =
-        targetSockets?.[requestedSocket] ?? targetSockets?.["top_surface"];
+        targetSockets?.[requestedSocket] ??
+        (kind === "actor" ? targetSockets?.["seat"] : undefined) ??
+        targetSockets?.["top_surface"];
       const resolvedSocketName = targetSockets?.[requestedSocket]
         ? requestedSocket
-        : targetSockets?.["top_surface"]
-          ? "top_surface"
-          : undefined;
+        : kind === "actor" && targetSockets?.["seat"]
+          ? "seat"
+          : targetSockets?.["top_surface"]
+            ? "top_surface"
+            : undefined;
+      const isActorSeated = kind === "actor" && resolvedSocketName === "seat";
+      const effectiveDims = isActorSeated ? ACTOR_SEATED_DIMS : dims;
 
       const sockLocalX = matchedSocket ? matchedSocket.position[0] * target.scale : 0;
       const supportY = matchedSocket
@@ -162,11 +189,13 @@ export function solveScenePlacements(
           target.rotationDeg[2] + (sockRotDeg[2] ?? 0),
         ],
         scale: entityScale,
-        dimensions: dims,
-        worldBox: makeAabbFromBottomOrigin(pos, dims, entityScale),
+        dimensions: effectiveDims,
+        worldBox: makeAabbFromBottomOrigin(pos, effectiveDims, entityScale),
         expectedSupportY: supportY,
         carrierId: placement.targetId,
         socketName: resolvedSocketName,
+        visible: true,
+        ...(isActorSeated ? { isSeated: true } : {}),
       };
     }
 
@@ -191,11 +220,12 @@ export function solveScenePlacements(
       dimensions: dims,
       worldBox: makeAabbFromBottomOrigin(pos, dims, entityScale),
       expectedSupportY: null,
+      visible: holder?.visible ?? true,
     };
   };
 
   const resolvePropMeta = (
-    prop: SceneDocumentV1["props"][number],
+    prop: PropSpec,
   ): {
     dims: [number, number, number];
     sockets: Record<string, NamedSocketSpec> | undefined;
@@ -239,27 +269,20 @@ export function solveScenePlacements(
     };
   };
 
-  // 1. Pre-register prop sockets
-  for (const prop of scene.props) {
+  // 1. Pre-register prop sockets for this scene act
+  for (const prop of act.props) {
     const { sockets } = resolvePropMeta(prop);
     if (sockets) {
       entitySockets.set(prop.id, sockets);
     }
   }
 
-  // 2. Solve cast placements first
-  for (const actor of scene.cast) {
-    entities.set(
-      actor.id,
-      resolvePlacement(actor.id, "actor", actor.initialPlacement, ACTOR_DEFAULT_DIMS, 1),
-    );
-  }
-
-  // 3. Iteratively solve non-surface and chained surface-mounted props in dependency order
-  let pendingProps = [...scene.props];
-  const maxPasses = Math.max(2, scene.props.length + 1);
+  // 2. Solve non-surface ground/manual props first so actors seated on a surface (`seat` socket) can reference chairs/benches!
+  const nonActorDependentProps = act.props.filter((p) => p.placement.mode !== "hold");
+  let pendingProps = [...nonActorDependentProps];
+  const maxPasses = Math.max(2, pendingProps.length + 1);
   for (let pass = 0; pass < maxPasses && pendingProps.length > 0; pass += 1) {
-    const nextPending: typeof scene.props = [];
+    const nextPending: PropSpec[] = [];
     let progressed = false;
 
     for (const prop of pendingProps) {
@@ -279,7 +302,6 @@ export function solveScenePlacements(
 
     pendingProps = nextPending;
     if (!progressed && pendingProps.length > 0) {
-      // Force fallback resolution on cyclic/missing targets in final sweep
       for (const prop of pendingProps) {
         const { dims } = resolvePropMeta(prop);
         entities.set(
@@ -291,5 +313,68 @@ export function solveScenePlacements(
     }
   }
 
+  // 3. Solve cast placements (including `walkTo` deterministic stage locomotion!)
+  for (const actor of scene.cast) {
+    const block = act.castBlocks.get(actor.id) ?? {
+      actorId: actor.id,
+      placement: actor.initialPlacement,
+      visible: true,
+    };
+    const baseSolved = resolvePlacement(actor.id, "actor", block.placement, ACTOR_DEFAULT_DIMS, 1);
+    baseSolved.visible = block.visible;
+
+    if (block.walkTo && block.visible) {
+      const delay = block.walkTo.delaySec ?? 0;
+      const dur = Math.max(0.2, block.walkTo.durationSec ?? 2.4);
+      const rawU = (actLocalSec - delay) / dur;
+      if (rawU > 0) {
+        const u = easeInOutSine(rawU);
+        const startX = baseSolved.position[0];
+        const startZ = baseSolved.position[2];
+        const nx = startX + (block.walkTo.x - startX) * u;
+        const nz = startZ + (block.walkTo.z - startZ) * u;
+        const dx = block.walkTo.x - startX;
+        const dz = block.walkTo.z - startZ;
+        const travelYawDeg =
+          Math.hypot(dx, dz) > 0.04 ? (Math.atan2(dx, dz) * 180) / Math.PI : baseSolved.rotationDeg[1];
+        const endYawDeg = block.walkTo.yawDeg ?? travelYawDeg;
+        const activeYaw = rawU < 1 ? travelYawDeg : endYawDeg;
+
+        baseSolved.position = [nx, baseSolved.position[1], nz];
+        baseSolved.rotationDeg = [0, activeYaw, 0];
+        baseSolved.worldBox = makeAabbFromBottomOrigin(
+          baseSolved.position,
+          ACTOR_DEFAULT_DIMS,
+          baseSolved.scale,
+        );
+        baseSolved.isWalking = rawU > 0.01 && rawU < 0.99;
+      }
+    }
+
+    entities.set(actor.id, baseSolved);
+  }
+
+  // 4. Solve hand-held props after actors
+  for (const prop of act.props) {
+    if (prop.placement.mode !== "hold") continue;
+    const { dims } = resolvePropMeta(prop);
+    entities.set(
+      prop.id,
+      resolvePlacement(prop.id, "prop", prop.placement, dims, prop.scale ?? 1),
+    );
+  }
+
   return { entities };
+}
+
+/**
+ * Backward-compatible scene layout solver (resolves Act 0 when `scenes[]` is present or root scene otherwise).
+ */
+export function solveScenePlacements(
+  scene: SceneDocumentV1,
+  customPropDimensions: ReadonlyMap<string, [number, number, number]> = new Map(),
+  customPropSockets: ReadonlyMap<string, Record<string, NamedSocketSpec>> = new Map(),
+): SolvedSceneLayout {
+  const acts = resolveEffectiveSceneActs(scene);
+  return solveActPlacements(scene, acts[0]!, 0, customPropDimensions, customPropSockets);
 }

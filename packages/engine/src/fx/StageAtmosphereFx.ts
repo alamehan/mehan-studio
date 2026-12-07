@@ -103,10 +103,22 @@ export class StageAtmosphereFx {
     scene: SceneDocumentV1;
     layout: SolvedSceneLayout;
     pool: DisposablePool;
+    actEnvironment?: SceneDocumentV1["environment"];
+    actProps?: readonly SceneDocumentV1["props"][number][];
+    enableClayDropBursts?: boolean;
+    seedSalt?: number;
   }) {
-    const { scene, layout, pool } = options;
+    const {
+      scene,
+      layout,
+      pool,
+      actEnvironment = scene.environment,
+      actProps = scene.props,
+      enableClayDropBursts = scene.introTransition === "clay_drop",
+      seedSalt = 0,
+    } = options;
     this.root.name = "stage-atmosphere-fx";
-    const rng = createMulberry32((scene.seed ^ 0x4b1d9f37) >>> 0);
+    const rng = createMulberry32(((scene.seed + seedSalt * 7919) ^ 0x4b1d9f37) >>> 0);
 
     // 1. 140 Living Air Motes catching the key light (`template_3d.html:224-242` parity)
     const moteCount = scene.styleId === "whitebox-lab" ? 60 : 140;
@@ -131,9 +143,9 @@ export class StageAtmosphereFx {
     this.moteGeometry.setAttribute("position", new THREE.BufferAttribute(this.motePositions, 3));
 
     const moteColor =
-      scene.environment.builder === "coastal_water"
+      actEnvironment.builder === "coastal_water"
         ? 0xe0f2fe
-        : scene.environment.lightMood === "tense_lab"
+        : actEnvironment.lightMood === "tense_lab"
           ? 0xfef3c7
           : 0xfff7ed;
     const isInkOrIllust =
@@ -167,7 +179,7 @@ export class StageAtmosphereFx {
       }),
     );
 
-    for (const propSpec of scene.props) {
+    for (const propSpec of actProps) {
       if (propSpec.placement.mode !== "ground" && propSpec.placement.mode !== "manual") continue;
       const solved = layout.entities.get(propSpec.id);
       if (!solved || solved.position[1] > 0.25) continue;
@@ -181,9 +193,9 @@ export class StageAtmosphereFx {
     }
 
     // 3. Stateless Reaction Landing Dust / Sea-Foam Puff Bursts on `clay_drop`
-    if (scene.introTransition === "clay_drop") {
+    if (enableClayDropBursts) {
       const puffGeo = pool.track(new THREE.SphereGeometry(0.055, 8, 6));
-      const isWater = scene.environment.builder === "coastal_water";
+      const isWater = actEnvironment.builder === "coastal_water";
       const puffMat = pool.track(
         new THREE.MeshBasicMaterial({
           color: isWater ? 0xe0f2fe : 0xe7dfd3,
@@ -228,11 +240,12 @@ export class StageAtmosphereFx {
       for (const actor of scene.cast) {
         const solved = layout.entities.get(actor.id);
         const onFloor =
-          actor.initialPlacement.mode === "ground" ||
-          (actor.initialPlacement.mode === "manual" && (solved?.position[1] ?? 1) <= 0.25);
+          Boolean(solved?.visible !== false) &&
+          (solved?.mode === "ground" ||
+            (solved?.mode === "manual" && (solved?.position[1] ?? 1) <= 0.25));
         registerLandingTarget(actor.id, onFloor);
       }
-      for (const prop of scene.props) {
+      for (const prop of actProps) {
         const solved = layout.entities.get(prop.id);
         const onFloor =
           prop.placement.mode === "ground" ||

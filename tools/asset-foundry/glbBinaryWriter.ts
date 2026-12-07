@@ -184,12 +184,65 @@ function pbrFactorsForRole(role: MaterialRole): { metallic: number; roughness: n
   }
 }
 
+function measureSubtreeMinY(
+  nodes: readonly FoundryNodeSpec[],
+  parentMatrix = new THREE.Matrix4(),
+): number {
+  let minY = Number.POSITIVE_INFINITY;
+  const v = new THREE.Vector3();
+  for (const node of nodes) {
+    const localMat = new THREE.Matrix4();
+    const pos = new THREE.Vector3(...(node.translation ?? [0, 0, 0]));
+    const quat = new THREE.Quaternion().setFromEuler(
+      new THREE.Euler(...(node.rotationEuler ?? [0, 0, 0]), "XYZ"),
+    );
+    const scl = new THREE.Vector3(...(node.scale ?? [1, 1, 1]));
+    localMat.compose(pos, quat, scl);
+    const worldMat = parentMatrix.clone().multiply(localMat);
+
+    if (node.geometry) {
+      const posAttr = node.geometry.getAttribute("position");
+      if (posAttr) {
+        for (let i = 0; i < posAttr.count; i += 1) {
+          v.set(posAttr.getX(i), posAttr.getY(i), posAttr.getZ(i)).applyMatrix4(worldMat);
+          if (v.y < minY) minY = v.y;
+        }
+      }
+    }
+    if (node.children && node.children.length > 0) {
+      const childMin = measureSubtreeMinY(node.children, worldMat);
+      if (childMin < minY) minY = childMin;
+    }
+  }
+  return minY;
+}
+
+function snapRootNodesToGround(rootNodes: readonly FoundryNodeSpec[]): FoundryNodeSpec[] {
+  const minY = measureSubtreeMinY(rootNodes);
+  if (!Number.isFinite(minY) || Math.abs(minY) <= 0.001) {
+    return [...rootNodes];
+  }
+  const liftY = -minY;
+  return rootNodes.map((n) => ({
+    ...n,
+    translation: [
+      n.translation?.[0] ?? 0,
+      (n.translation?.[1] ?? 0) + liftY,
+      n.translation?.[2] ?? 0,
+    ],
+  }));
+}
+
 /**
  * Encodes a hierarchical cleanroom multi-part 3D asset into a Khronos-compliant
  * `glTF 2.0` Binary (`.glb`, magic `0x46546C67`) container with semantic `materialRole`,
  * `explodeVec`, and `s3d_joint` articulation metadata.
  */
-export function encodeFoundryAssetToGlb(asset: FoundryAssetSpec): Uint8Array {
+export function encodeFoundryAssetToGlb(rawAsset: FoundryAssetSpec): Uint8Array {
+  const asset: FoundryAssetSpec = {
+    ...rawAsset,
+    rootNodes: snapRootNodesToGround(rawAsset.rootNodes),
+  };
   const gltfNodes: Array<Record<string, unknown>> = [];
   const gltfMeshes: Array<Record<string, unknown>> = [];
   const gltfMaterials: Array<Record<string, unknown>> = [];

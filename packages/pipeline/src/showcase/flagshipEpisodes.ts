@@ -746,12 +746,16 @@ export function buildInstantSceneFromPrompt(options: {
   episodeSlug: string;
   prompt: string;
   preferredStyleId?: string;
+  durationTarget?: "test8s" | "short15s" | "standard" | "full60s";
+  multiScene?: boolean;
   baseScene?: SceneDocumentV1 | null;
 }): SceneDocumentV1 {
   return buildUniversalSceneFromPrompt({
     episodeSlug: options.episodeSlug,
     prompt: options.prompt,
     preferredStyleId: options.preferredStyleId,
+    durationTarget: options.durationTarget,
+    multiScene: options.multiScene,
     baseScene: options.baseScene ?? undefined,
   });
 }

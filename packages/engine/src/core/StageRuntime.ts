@@ -2,6 +2,10 @@ import { matchUniversalCatalogArchetype } from "@mehan-studio/assets-core";
 import {
   type DecodedTakeBuffer,
   type EpisodeWordMap,
+  type PropSpec,
+  type ResolvedStorySceneAct,
+  resolveActiveSceneActAtTime,
+  resolveEffectiveSceneActs,
   resolveTimeAnchor,
   type SceneDocumentV1,
   SceneDocumentV1Schema,
@@ -24,7 +28,11 @@ import {
   renderHudCanvasAt,
 } from "../hud/CaptionHudLayer.js";
 import { DisposablePool } from "../math/DeterministicRng.js";
-import { type SolvedSceneLayout, solveScenePlacements } from "../placement/SocketSolver.js";
+import {
+  type NamedSocketSpec,
+  type SolvedSceneLayout,
+  solveActPlacements,
+} from "../placement/SocketSolver.js";
 import { StylePostProcessor } from "../post/StylePostProcessor.js";
 import { MehanRig } from "../rig/MehanRig.js";
 import {
@@ -67,6 +75,19 @@ export interface StageMemoryStats {
   geometries: number;
   textures: number;
   programs: number;
+}
+
+interface MountedActStage {
+  act: ResolvedStorySceneAct;
+  group: THREE.Group;
+  lightingRig: LightingRigResult;
+  wallBoxes: THREE.Box3[];
+  catalogProps: Map<string, BuiltCatalogProp>;
+  customProps: MountedCustomProp[];
+  customSocketsMap: Map<string, Record<string, NamedSocketSpec>>;
+  baseLayoutAtZero: SolvedSceneLayout;
+  hasWalkTo: boolean;
+  atmosphereFx: StageAtmosphereFx;
 }
 
 function createProceduralStudioEnvTarget(renderer: THREE.WebGLRenderer): THREE.WebGLRenderTarget {
@@ -153,12 +174,9 @@ export class StageRuntime {
   private activeHudOverlays: Array<
     Omit<ResolvedHudOverlayItem, "targetScreenNorm"> & { targetId?: string }
   > = [];
-  private atmosphereFx: StageAtmosphereFx | null = null;
-  private lightingRig: LightingRigResult | null = null;
+  private readonly actStages = new Map<string, MountedActStage>();
 
   private readonly actors = new Map<string, MehanRig>();
-  private readonly catalogProps = new Map<string, BuiltCatalogProp>();
-  private readonly customProps: MountedCustomProp[] = [];
   private readonly customPropCutaways = new Map<
     string,
     { plane: THREE.Plane; sides: Map<THREE.Material, THREE.Side> }
@@ -299,10 +317,39 @@ export class StageRuntime {
    * produces 100% byte-identical canvas pixels across all StylePacks and custom beats.
    */
   renderAt(timeSec: number): void {
-    if (!this.activeLoad || !this.activeLayout) return;
+    if (!this.activeLoad || this.actStages.size === 0) return;
     this.currentTimeSec = Math.max(0, timeSec);
     const { scene, wordMap, speechRmsAt } = this.activeLoad;
     const stylePack = this.registry.get(scene.styleId);
+
+    // 0. Resolve active Multi-Scene Act (`scenes[]` or unified single-scene act) in O(1)
+    const { activeAct, actLocalSec, transitionProgress01 } = resolveActiveSceneActAtTime(
+      scene,
+      wordMap,
+      this.currentTimeSec,
+    );
+    const activeStage =
+      this.actStages.get(activeAct.id) ?? this.actStages.values().next().value!;
+    for (const [actId, stage] of this.actStages) {
+      stage.group.visible = actId === activeStage.act.id;
+    }
+    this.scene3d.background =
+      activeStage.lightingRig.backgroundTexture ?? activeStage.lightingRig.backgroundColor;
+    this.scene3d.fog = activeStage.lightingRig.fog;
+    this.activeWallBoxes = activeStage.wallBoxes;
+    this.activeLayout = activeStage.hasWalkTo
+      ? solveActPlacements(
+          scene,
+          activeStage.act,
+          actLocalSec,
+          new Map(),
+          activeStage.customSocketsMap,
+        )
+      : activeStage.baseLayoutAtZero;
+
+    const actProps = activeStage.act.props;
+    const useActClayDrop =
+      activeStage.act.index === 0 && scene.introTransition === "clay_drop";
 
     // 1. Evaluate active spoken beat & synthetic/supplied RMS amplitude
     const activeBeat = wordMap.beats.find(
@@ -322,24 +369,21 @@ export class StageRuntime {
     // 2. Evaluate O(1) MSTK binary simulation tracks first so dynamic entities are ready for lookAt, camera & HUD
     const dynamicPositions = this.takePlayer.evaluateAt(this.currentTimeSec);
 
-    const evaluateSinglePropAt = (propSpec: SceneDocumentV1["props"][number], propOrderIdx: number): void => {
+    const evaluateSinglePropAt = (propSpec: PropSpec, propOrderIdx: number): void => {
       const solved = this.activeLayout?.entities.get(propSpec.id);
       if (!solved) return;
 
-      const clay = evaluateClayDropAt(
-        this.currentTimeSec,
-        propOrderIdx,
-        scene.introTransition === "clay_drop",
-      );
+      const clay = evaluateClayDropAt(this.currentTimeSec, propOrderIdx, useActClayDrop);
 
-      const builtCat = this.catalogProps.get(propSpec.id);
-      const customMounted = this.customProps.find((cp) => cp.id === propSpec.id);
+      const builtCat = activeStage.catalogProps.get(propSpec.id);
+      const customMounted = activeStage.customProps.find((cp) => cp.id === propSpec.id);
       const targetGroup = builtCat?.root ?? customMounted?.root;
       if (!targetGroup) return;
 
       if (propSpec.placement.mode === "hold") {
         const holderRig = this.actors.get(propSpec.placement.actorId);
-        if (holderRig) {
+        if (holderRig && holderRig.root.visible) {
+          targetGroup.visible = true;
           const handWorld = holderRig.getHandWorldTransform(propSpec.placement.hand);
           targetGroup.position.copy(handWorld.position);
           targetGroup.quaternion.copy(handWorld.quaternion);
@@ -348,8 +392,11 @@ export class StageRuntime {
             solved.scale * clay.scaleY,
             solved.scale * clay.scaleXZ,
           );
+        } else {
+          targetGroup.visible = false;
         }
       } else {
+        targetGroup.visible = true;
         targetGroup.position.set(
           solved.position[0],
           solved.position[1] + clay.yOffset,
@@ -417,10 +464,10 @@ export class StageRuntime {
       if (builtCat?.setCutaway) {
         builtCat.setCutaway(propSpec.cutaway, centerHeightY);
       } else if (customMounted) {
-        let holder = this.customPropCutaways.get(propSpec.id);
+        let holder = this.customPropCutaways.get(`${activeStage.act.id}:${propSpec.id}`);
         if (!holder) {
           holder = { plane: new THREE.Plane(), sides: new Map() };
-          this.customPropCutaways.set(propSpec.id, holder);
+          this.customPropCutaways.set(`${activeStage.act.id}:${propSpec.id}`, holder);
         }
         applyObjectCutawayPlane(
           customMounted.root,
@@ -433,8 +480,8 @@ export class StageRuntime {
     };
 
     // 3a. Evaluate non-held props BEFORE cast rigs so actor `lookAtId` reads exact current-frame prop transforms
-    for (let pIdx = 0; pIdx < scene.props.length; pIdx += 1) {
-      const propSpec = scene.props[pIdx]!;
+    for (let pIdx = 0; pIdx < actProps.length; pIdx += 1) {
+      const propSpec = actProps[pIdx]!;
       if (propSpec.placement.mode !== "hold") {
         evaluateSinglePropAt(propSpec, scene.cast.length + pIdx);
       }
@@ -445,13 +492,13 @@ export class StageRuntime {
       const actorSpec = scene.cast[cIdx]!;
       const rig = this.actors.get(actorSpec.id);
       const solved = this.activeLayout.entities.get(actorSpec.id);
-      if (!rig || !solved) continue;
+      if (!rig || !solved || solved.visible === false) {
+        if (rig) rig.root.visible = false;
+        continue;
+      }
+      rig.root.visible = true;
 
-      const clay = evaluateClayDropAt(
-        this.currentTimeSec,
-        cIdx,
-        scene.introTransition === "clay_drop",
-      );
+      const clay = evaluateClayDropAt(this.currentTimeSec, cIdx, useActClayDrop);
       rig.root.position.set(
         solved.position[0],
         solved.position[1] + clay.yOffset,
@@ -470,32 +517,35 @@ export class StageRuntime {
       rig.root.updateMatrixWorld(true);
     }
 
-    // 3c. Evaluate cast rigs (deterministic pose + speaker-gated Life-Rig jaw & visemes)
+    // 3c. Evaluate cast rigs (deterministic pose + locomotion + seated sockets + speaker-gated Life-Rig jaw & visemes)
+    const actActionFloorSec = scene.scenes.length > 0 ? activeStage.act.startSec - 1e-4 : -1;
     for (const actorSpec of scene.cast) {
       const rig = this.actors.get(actorSpec.id);
       const solved = this.activeLayout.entities.get(actorSpec.id);
-      if (!rig || !solved) continue;
+      if (!rig || !solved || !rig.root.visible) continue;
 
-      let activeClip = "idle";
-      let clipLocalSec = this.currentTimeSec;
+      let activeClip = solved.isSeated ? "sit" : "idle";
+      let clipLocalSec = actLocalSec;
       let lookAtWorldPos: THREE.Vector3 | undefined;
 
       for (const beat of scene.beats) {
         for (const act of beat.actions) {
           if (act.actorId !== actorSpec.id) continue;
           const actSec = resolveTimeAnchor(act.at, wordMap).sec;
-          if (actSec <= this.currentTimeSec + 1e-6) {
+          if (actSec >= actActionFloorSec && actSec <= this.currentTimeSec + 1e-6) {
             activeClip = act.clip;
             clipLocalSec = Math.max(0, this.currentTimeSec - actSec);
             if (act.lookAtId) {
               const dynPos = dynamicPositions.get(act.lookAtId);
               const liveActor = this.actors.get(act.lookAtId);
-              const liveCatProp = this.catalogProps.get(act.lookAtId)?.root;
-              const liveCustomProp = this.customProps.find((cp) => cp.id === act.lookAtId)?.root;
+              const liveCatProp = activeStage.catalogProps.get(act.lookAtId)?.root;
+              const liveCustomProp = activeStage.customProps.find(
+                (cp) => cp.id === act.lookAtId,
+              )?.root;
               const lookTarget = this.activeLayout.entities.get(act.lookAtId);
               if (dynPos) {
                 lookAtWorldPos = dynPos.clone();
-              } else if (liveActor) {
+              } else if (liveActor && liveActor.root.visible) {
                 const actorH = lookTarget ? lookTarget.dimensions[1] * 0.88 : 1.52;
                 lookAtWorldPos = new THREE.Vector3(
                   liveActor.root.position.x,
@@ -505,7 +555,11 @@ export class StageRuntime {
               } else if (liveCatProp || liveCustomProp) {
                 const grp = (liveCatProp ?? liveCustomProp)!;
                 const hOff = lookTarget ? lookTarget.dimensions[1] * 0.6 : 0.35;
-                lookAtWorldPos = new THREE.Vector3(grp.position.x, grp.position.y + hOff, grp.position.z);
+                lookAtWorldPos = new THREE.Vector3(
+                  grp.position.x,
+                  grp.position.y + hOff,
+                  grp.position.z,
+                );
               } else if (lookTarget) {
                 lookAtWorldPos = new THREE.Vector3(
                   lookTarget.position[0],
@@ -518,6 +572,12 @@ export class StageRuntime {
         }
       }
 
+      // Automatic locomotion stride while `walkTo` moves the actor across the stage
+      if (solved.isWalking && activeClip !== "carry") {
+        activeClip = "walk";
+        clipLocalSec = actLocalSec;
+      }
+
       const isSpeakingThisActor = activeBeat?.speaker === `actor:${actorSpec.id}`;
       rig.evaluateAt({
         timeSec: this.currentTimeSec,
@@ -527,12 +587,13 @@ export class StageRuntime {
         speechRms01: isSpeakingThisActor ? rms01 : 0,
         activeWordText: isSpeakingThisActor ? activeWord?.display : undefined,
         lookAtWorldPos,
+        isSeated: Boolean(solved.isSeated),
       });
     }
 
     // 3d. Evaluate hand-held props AFTER cast rigs so hand sockets reflect current-frame arm poses
-    for (let pIdx = 0; pIdx < scene.props.length; pIdx += 1) {
-      const propSpec = scene.props[pIdx]!;
+    for (let pIdx = 0; pIdx < actProps.length; pIdx += 1) {
+      const propSpec = actProps[pIdx]!;
       if (propSpec.placement.mode === "hold") {
         evaluateSinglePropAt(propSpec, scene.cast.length + pIdx);
       }
@@ -552,8 +613,8 @@ export class StageRuntime {
       }
     }
 
-    // 5. Evaluate stateless atmosphere VFX (`cueEffects`)
-    this.atmosphereFx?.evaluateAt(this.currentTimeSec);
+    // 5. Evaluate stateless atmosphere VFX (`cueEffects`) for active scene act
+    activeStage.atmosphereFx.evaluateAt(this.currentTimeSec);
 
     // 6. Solve deterministic camera pose & frustum
     const camPose = evaluateCameraAt({
@@ -578,11 +639,11 @@ export class StageRuntime {
       const targetEnt = this.activeLayout.entities.get(ov.targetId);
       const liveActor = this.actors.get(ov.targetId);
       const liveProp =
-        this.catalogProps.get(ov.targetId)?.root ??
-        this.customProps.find((cp) => cp.id === ov.targetId)?.root;
+        activeStage.catalogProps.get(ov.targetId)?.root ??
+        activeStage.customProps.find((cp) => cp.id === ov.targetId)?.root;
       if (dynPos) {
         projVec.copy(dynPos);
-      } else if (liveActor) {
+      } else if (liveActor && liveActor.root.visible) {
         liveActor.getChestWorldPosition(projVec);
       } else if (liveProp) {
         const hOff = targetEnt ? targetEnt.dimensions[1] * 0.55 : 0.3;
@@ -615,6 +676,13 @@ export class StageRuntime {
       heightPx: this.hudCanvas.height,
       chunks: this.activeCaptionChunks,
       overlays: resolvedOverlays,
+      sceneTransition:
+        activeStage.act.index >= 1
+          ? {
+              kind: activeStage.act.transition,
+              progress01: transitionProgress01,
+            }
+          : undefined,
       theme: stylePack.captionTheme,
       canvasFormat: scene.canvasFormat,
       timeSec: this.currentTimeSec,
@@ -643,11 +711,10 @@ export class StageRuntime {
 
   private clearSceneGraphResources(): void {
     this.takePlayer.clear();
-    if (this.lightingRig) {
-      this.scene3d.remove(this.lightingRig.root);
-      this.lightingRig.dispose();
-      this.lightingRig = null;
+    for (const stage of this.actStages.values()) {
+      stage.lightingRig.dispose();
     }
+    this.actStages.clear();
 
     const toRemove: THREE.Object3D[] = [];
     for (const child of this.scene3d.children) {
@@ -660,12 +727,11 @@ export class StageRuntime {
     }
 
     this.actors.clear();
-    this.catalogProps.clear();
-    this.customProps.length = 0;
     this.customPropCutaways.clear();
     this.customBeats.length = 0;
     this.activeHudOverlays = [];
-    this.atmosphereFx = null;
+    this.activeLayout = null;
+    this.activeWallBoxes = [];
     this.scenePool.disposeAll();
     this.renderer.renderLists.dispose();
   }
@@ -677,53 +743,18 @@ export class StageRuntime {
     const { scene, wordMap, customProps, customBeats, bakedTracks } = this.activeLoad;
     const stylePack = this.registry.get(scene.styleId);
 
-    // 1. Lighting & Atmosphere (`backgroundTexture` 4-stop sky gradient when provided!)
-    this.lightingRig = stylePack.buildLighting(
-      scene.environment.lightMood,
-      scene.environment.timeOfDay01,
-      this.quality,
-      scene.styleParams,
-    );
-    this.scene3d.background =
-      this.lightingRig.backgroundTexture ?? this.lightingRig.backgroundColor;
-    this.scene3d.fog = this.lightingRig.fog;
     this.scene3d.environment =
       scene.styleId === "ink-storybook" || scene.styleId === "illustrated-2d"
         ? null
         : this.studioEnvTarget.texture;
-    this.scene3d.add(this.lightingRig.root);
 
-    // 2. Environment World
-    const env = buildEnvironmentWorld({
-      environment: scene.environment,
-      stylePack,
-      styleParams: scene.styleParams,
-      pool: this.scenePool,
-    });
-    this.activeWallBoxes = env.wallBoxes;
-    this.scene3d.add(env.root);
-
-    // 3. Solve semantic placements (including custom parametric prop sockets)
-    const customSocketsMap = new Map<
-      string,
-      Record<string, { position: [number, number, number]; rotationDeg?: [number, number, number] }>
-    >();
-    if (customProps) {
-      for (const propSpec of scene.props) {
-        if (propSpec.source.type !== "parametric") continue;
-        const def =
-          customProps.get(propSpec.source.modulePath) ?? customProps.get(propSpec.id);
-        if (def?.sockets) {
-          customSocketsMap.set(propSpec.id, def.sockets);
-        }
-      }
-    }
-    this.activeLayout = solveScenePlacements(scene, new Map(), customSocketsMap);
-
-    // 4. Build Cast Rigs
+    // 1. Build Persistent Cast Rigs (shared across all StorySceneActs in the film!)
     for (const actorSpec of scene.cast) {
       const rig = new MehanRig({
         actorId: actorSpec.id,
+        rigStyle: actorSpec.rigStyle,
+        accentColor: actorSpec.accentColor,
+        accessory: actorSpec.accessory,
         costumeId: actorSpec.costumeId,
         bodyBuild: actorSpec.bodyBuild,
         seed: scene.seed,
@@ -735,51 +766,132 @@ export class StageRuntime {
       this.scene3d.add(rig.root);
     }
 
-    // 5. Build Catalog, Sand3D 100K, & Custom Parametric Props
-    for (const propSpec of scene.props) {
-      if (propSpec.source.type === "catalog") {
-        const built = buildCatalogPropObject({
-          propId: propSpec.id,
-          assetId: propSpec.source.assetId,
-          seed: scene.seed,
-          stylePack,
-          styleParams: scene.styleParams,
-          pool: this.scenePool,
-        });
-        this.catalogProps.set(propSpec.id, built);
-        this.scene3d.add(built.root);
-      } else if (propSpec.source.type === "sand3d") {
-        const runtimeId = resolveSand3dRuntimeAssetId(propSpec.source);
-        const effectiveAssetId = hasRegisteredGlbAsset(runtimeId)
-          ? runtimeId
-          : (propSpec.source.fallbackAssetId ??
-            matchUniversalCatalogArchetype(propSpec.source.query).id);
-        const built = buildCatalogPropObject({
-          propId: propSpec.id,
-          assetId: effectiveAssetId,
-          seed: scene.seed,
-          stylePack,
-          styleParams: scene.styleParams,
-          pool: this.scenePool,
-        });
-        this.catalogProps.set(propSpec.id, built);
-        this.scene3d.add(built.root);
-      } else {
-        const def =
-          customProps?.get(propSpec.source.modulePath) ?? customProps?.get(propSpec.id);
-        if (def) {
-          const ctx = createSandboxContext({
-            episodeSeed: scene.seed,
-            moduleId: `prop:${propSpec.id}`,
+    // 2. Pre-mount all StorySceneActs (`scenes[]` or unified Act 0) for O(1) deterministic scene switching
+    const effectiveActs = resolveEffectiveSceneActs(scene, wordMap);
+    for (const act of effectiveActs) {
+      const actGroup = new THREE.Group();
+      actGroup.name = `scene-act-${act.id}`;
+      actGroup.visible = act.index === 0;
+
+      const lightingRig = stylePack.buildLighting(
+        act.environment.lightMood,
+        act.environment.timeOfDay01,
+        this.quality,
+        scene.styleParams,
+      );
+      actGroup.add(lightingRig.root);
+
+      const env = buildEnvironmentWorld({
+        environment: act.environment,
+        stylePack,
+        styleParams: scene.styleParams,
+        pool: this.scenePool,
+      });
+      actGroup.add(env.root);
+
+      const customSocketsMap = new Map<string, Record<string, NamedSocketSpec>>();
+      if (customProps) {
+        for (const propSpec of act.props) {
+          if (propSpec.source.type !== "parametric") continue;
+          const def =
+            customProps.get(propSpec.source.modulePath) ?? customProps.get(propSpec.id);
+          if (def?.sockets) {
+            customSocketsMap.set(propSpec.id, def.sockets);
+          }
+        }
+      }
+
+      const baseLayoutAtZero = solveActPlacements(scene, act, 0, new Map(), customSocketsMap);
+      let hasWalkTo = false;
+      for (const block of act.castBlocks.values()) {
+        if (block.walkTo) {
+          hasWalkTo = true;
+          break;
+        }
+      }
+
+      const catalogProps = new Map<string, BuiltCatalogProp>();
+      const mountedCustomProps: MountedCustomProp[] = [];
+
+      for (const propSpec of act.props) {
+        if (propSpec.source.type === "catalog") {
+          const built = buildCatalogPropObject({
+            propId: propSpec.id,
+            assetId: propSpec.source.assetId,
+            seed: scene.seed,
             stylePack,
             styleParams: scene.styleParams,
             pool: this.scenePool,
           });
-          const root = this.scenePool.trackObject3D(def.build(ctx));
-          this.customProps.push({ id: propSpec.id, definition: def, ctx, root });
-          this.scene3d.add(root);
+          catalogProps.set(propSpec.id, built);
+          actGroup.add(built.root);
+        } else if (propSpec.source.type === "sand3d") {
+          const runtimeId = resolveSand3dRuntimeAssetId(propSpec.source);
+          const effectiveAssetId = hasRegisteredGlbAsset(runtimeId)
+            ? runtimeId
+            : (propSpec.source.fallbackAssetId ??
+              matchUniversalCatalogArchetype(propSpec.source.query).id);
+          const built = buildCatalogPropObject({
+            propId: propSpec.id,
+            assetId: effectiveAssetId,
+            seed: scene.seed,
+            stylePack,
+            styleParams: scene.styleParams,
+            pool: this.scenePool,
+          });
+          catalogProps.set(propSpec.id, built);
+          actGroup.add(built.root);
+        } else {
+          const def =
+            customProps?.get(propSpec.source.modulePath) ?? customProps?.get(propSpec.id);
+          if (def) {
+            const ctx = createSandboxContext({
+              episodeSeed: scene.seed,
+              moduleId: `prop:${act.id}:${propSpec.id}`,
+              stylePack,
+              styleParams: scene.styleParams,
+              pool: this.scenePool,
+            });
+            const root = this.scenePool.trackObject3D(def.build(ctx));
+            mountedCustomProps.push({ id: propSpec.id, definition: def, ctx, root });
+            actGroup.add(root);
+          }
         }
       }
+
+      const atmosphereFx = new StageAtmosphereFx({
+        scene,
+        layout: baseLayoutAtZero,
+        pool: this.scenePool,
+        actEnvironment: act.environment,
+        actProps: act.props,
+        enableClayDropBursts: act.index === 0 && scene.introTransition === "clay_drop",
+        seedSalt: act.index,
+      });
+      actGroup.add(atmosphereFx.root);
+
+      this.scene3d.add(actGroup);
+      this.actStages.set(act.id, {
+        act,
+        group: actGroup,
+        lightingRig,
+        wallBoxes: env.wallBoxes,
+        catalogProps,
+        customProps: mountedCustomProps,
+        customSocketsMap,
+        baseLayoutAtZero,
+        hasWalkTo,
+        atmosphereFx,
+      });
+    }
+
+    const firstStage = this.actStages.values().next().value;
+    if (firstStage) {
+      this.scene3d.background =
+        firstStage.lightingRig.backgroundTexture ?? firstStage.lightingRig.backgroundColor;
+      this.scene3d.fog = firstStage.lightingRig.fog;
+      this.activeWallBoxes = firstStage.wallBoxes;
+      this.activeLayout = firstStage.baseLayoutAtZero;
     }
 
     // 6. Build Custom Beats
@@ -807,7 +919,7 @@ export class StageRuntime {
       this.scene3d.add(root);
     }
 
-    // 7. Build MSTK Simulation Tracks & Stateless Atmosphere VFX (`140` living motes + landing dust)
+    // 7. Build MSTK Simulation Tracks
     if (scene.bakedTracks.length > 0 && bakedTracks) {
       this.takePlayer.buildTracks({
         trackRefs: scene.bakedTracks,
@@ -818,13 +930,6 @@ export class StageRuntime {
         pool: this.scenePool,
       });
     }
-
-    this.atmosphereFx = new StageAtmosphereFx({
-      scene,
-      layout: this.activeLayout,
-      pool: this.scenePool,
-    });
-    this.scene3d.add(this.atmosphereFx.root);
 
     // 8. Precompute language-aware caption chunks & resolved `hudOverlays` using real 2D canvas font metrics
     const fontSizePx = scene.canvasFormat === "16:9" ? 46 : 52;
@@ -852,6 +957,11 @@ export class StageRuntime {
         });
       }
     }
+    // Disable per-mesh camera-frustum lazy upload on compact stage dioramas so all active geometries upload on frame 0
+    this.scene3d.traverse((obj) => {
+      obj.frustumCulled = false;
+    });
+    this.renderer.compile(this.scene3d, this.camera);
   }
 
   dispose(): void {

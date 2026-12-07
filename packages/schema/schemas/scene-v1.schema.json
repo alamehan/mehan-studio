@@ -10,6 +10,11 @@
       "type": "string",
       "pattern": "^[a-z0-9-]+$"
     },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 140
+    },
     "episodeLang": {
       "default": "en",
       "type": "string",
@@ -188,7 +193,37 @@
             "type": "string",
             "pattern": "^[a-z0-9-]+$"
           },
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "rigStyle": {
+            "default": "stickman",
+            "type": "string",
+            "enum": [
+              "stickman",
+              "mannequin"
+            ]
+          },
+          "accentColor": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$"
+          },
+          "accessory": {
+            "default": "none",
+            "type": "string",
+            "enum": [
+              "none",
+              "glasses",
+              "cap",
+              "tie",
+              "headband",
+              "hardhat"
+            ]
+          },
           "costumeId": {
+            "default": "casual-hoodie",
             "type": "string",
             "minLength": 1
           },
@@ -205,6 +240,12 @@
             "type": "string"
           },
           "initialPlacement": {
+            "default": {
+              "mode": "ground",
+              "x": -0.65,
+              "z": -0.25,
+              "yawDeg": 14
+            },
             "oneOf": [
               {
                 "type": "object",
@@ -371,6 +412,8 @@
         },
         "required": [
           "id",
+          "rigStyle",
+          "accessory",
           "costumeId",
           "bodyBuild",
           "initialPlacement"
@@ -674,6 +717,620 @@
         "additionalProperties": false
       }
     },
+    "scenes": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^s\\d{2,3}$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "transition": {
+            "default": "cut",
+            "type": "string",
+            "enum": [
+              "cut",
+              "crossfade",
+              "whip_pan",
+              "flash_cut"
+            ]
+          },
+          "environment": {
+            "type": "object",
+            "properties": {
+              "builder": {
+                "type": "string",
+                "enum": [
+                  "interior_room",
+                  "exterior_trench",
+                  "exterior_road",
+                  "diorama_island",
+                  "whitebox_arena",
+                  "open_horizon",
+                  "coastal_water",
+                  "planet_surface",
+                  "forest_clearing",
+                  "editorial_cyclorama"
+                ]
+              },
+              "params": {
+                "default": {},
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean"
+                  ]
+                }
+              },
+              "lightMood": {
+                "type": "string",
+                "enum": [
+                  "daylight",
+                  "golden_hour",
+                  "overcast_storm",
+                  "dusk",
+                  "tense_lab",
+                  "practical_night",
+                  "foggy_blue",
+                  "ember",
+                  "studio_bright"
+                ]
+              },
+              "timeOfDay01": {
+                "default": 0.35,
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [
+              "builder",
+              "params",
+              "lightMood",
+              "timeOfDay01"
+            ],
+            "additionalProperties": false
+          },
+          "castPlacements": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "actorId": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9-]+$"
+                },
+                "placement": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "mode": {
+                          "type": "string",
+                          "const": "ground"
+                        },
+                        "x": {
+                          "type": "number"
+                        },
+                        "z": {
+                          "type": "number"
+                        },
+                        "yawDeg": {
+                          "default": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "mode",
+                        "x",
+                        "z",
+                        "yawDeg"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "mode": {
+                          "type": "string",
+                          "const": "surface"
+                        },
+                        "targetId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "socket": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "align": {
+                          "default": "center",
+                          "type": "string",
+                          "enum": [
+                            "center",
+                            "left",
+                            "right",
+                            "front",
+                            "back"
+                          ]
+                        },
+                        "offsetXZ": {
+                          "default": [
+                            0,
+                            0
+                          ],
+                          "type": "array",
+                          "prefixItems": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "number"
+                            }
+                          ],
+                          "items": false,
+                          "minItems": 2,
+                          "maxItems": 2
+                        }
+                      },
+                      "required": [
+                        "mode",
+                        "targetId",
+                        "align",
+                        "offsetXZ"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "mode": {
+                          "type": "string",
+                          "const": "hold"
+                        },
+                        "actorId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "hand": {
+                          "type": "string",
+                          "enum": [
+                            "left",
+                            "right"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "mode",
+                        "actorId",
+                        "hand"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "mode": {
+                          "type": "string",
+                          "const": "manual"
+                        },
+                        "position": {
+                          "type": "array",
+                          "prefixItems": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "number"
+                            }
+                          ],
+                          "items": false,
+                          "minItems": 3,
+                          "maxItems": 3
+                        },
+                        "rotationDeg": {
+                          "type": "array",
+                          "prefixItems": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "number"
+                            }
+                          ],
+                          "items": false,
+                          "minItems": 3,
+                          "maxItems": 3
+                        },
+                        "scale": {
+                          "default": 1,
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        }
+                      },
+                      "required": [
+                        "mode",
+                        "position",
+                        "rotationDeg",
+                        "scale"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "walkTo": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "z": {
+                      "type": "number"
+                    },
+                    "yawDeg": {
+                      "type": "number"
+                    },
+                    "durationSec": {
+                      "default": 2.4,
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "maximum": 30
+                    },
+                    "delaySec": {
+                      "default": 0,
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 30
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "z",
+                    "durationSec",
+                    "delaySec"
+                  ],
+                  "additionalProperties": false
+                },
+                "visible": {
+                  "default": true,
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "actorId",
+                "placement",
+                "visible"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "props": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9-]+$"
+                },
+                "source": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "const": "catalog"
+                        },
+                        "assetId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "assetId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "const": "parametric"
+                        },
+                        "modulePath": {
+                          "type": "string",
+                          "pattern": "^(props|custom-props)\\/[a-z0-9-]+\\.ts$"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "modulePath"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "const": "sand3d"
+                        },
+                        "query": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "dataset": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "entryId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "fallbackAssetId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "query"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "placement": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "mode": {
+                          "type": "string",
+                          "const": "ground"
+                        },
+                        "x": {
+                          "type": "number"
+                        },
+                        "z": {
+                          "type": "number"
+                        },
+                        "yawDeg": {
+                          "default": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "mode",
+                        "x",
+                        "z",
+                        "yawDeg"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "mode": {
+                          "type": "string",
+                          "const": "surface"
+                        },
+                        "targetId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "socket": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "align": {
+                          "default": "center",
+                          "type": "string",
+                          "enum": [
+                            "center",
+                            "left",
+                            "right",
+                            "front",
+                            "back"
+                          ]
+                        },
+                        "offsetXZ": {
+                          "default": [
+                            0,
+                            0
+                          ],
+                          "type": "array",
+                          "prefixItems": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "number"
+                            }
+                          ],
+                          "items": false,
+                          "minItems": 2,
+                          "maxItems": 2
+                        }
+                      },
+                      "required": [
+                        "mode",
+                        "targetId",
+                        "align",
+                        "offsetXZ"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "mode": {
+                          "type": "string",
+                          "const": "hold"
+                        },
+                        "actorId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "hand": {
+                          "type": "string",
+                          "enum": [
+                            "left",
+                            "right"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "mode",
+                        "actorId",
+                        "hand"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "mode": {
+                          "type": "string",
+                          "const": "manual"
+                        },
+                        "position": {
+                          "type": "array",
+                          "prefixItems": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "number"
+                            }
+                          ],
+                          "items": false,
+                          "minItems": 3,
+                          "maxItems": 3
+                        },
+                        "rotationDeg": {
+                          "type": "array",
+                          "prefixItems": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "number"
+                            }
+                          ],
+                          "items": false,
+                          "minItems": 3,
+                          "maxItems": 3
+                        },
+                        "scale": {
+                          "default": 1,
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        }
+                      },
+                      "required": [
+                        "mode",
+                        "position",
+                        "rotationDeg",
+                        "scale"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "scale": {
+                  "default": 1,
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "cutaway": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "default": false,
+                      "type": "boolean"
+                    },
+                    "axis": {
+                      "default": "z",
+                      "type": "string",
+                      "enum": [
+                        "x",
+                        "y",
+                        "z"
+                      ]
+                    },
+                    "offset": {
+                      "default": 0,
+                      "type": "number",
+                      "minimum": -2,
+                      "maximum": 2
+                    }
+                  },
+                  "required": [
+                    "enabled",
+                    "axis",
+                    "offset"
+                  ],
+                  "additionalProperties": false
+                },
+                "explode01": {
+                  "default": 0,
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              },
+              "required": [
+                "id",
+                "source",
+                "placement",
+                "scale",
+                "explode01"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "transition",
+          "environment",
+          "castPlacements",
+          "props"
+        ],
+        "additionalProperties": false
+      }
+    },
     "bakedTracks": {
       "default": [],
       "type": "array",
@@ -764,6 +1421,10 @@
           "id": {
             "type": "string",
             "pattern": "^b\\d{2,3}$"
+          },
+          "sceneId": {
+            "type": "string",
+            "pattern": "^s\\d{2,3}$"
           },
           "speaker": {
             "type": "string",
@@ -1473,6 +2134,7 @@
     "environment",
     "cast",
     "props",
+    "scenes",
     "bakedTracks",
     "beats",
     "cameraTrack",

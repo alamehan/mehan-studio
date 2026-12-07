@@ -32,6 +32,8 @@
   "cast": [
     {
       "id": "galileo",
+      "rigStyle": "stickman",
+      "accessory": "none",
       "costumeId": "scholar-suit",
       "bodyBuild": "regular",
       "initialPlacement": {
@@ -95,6 +97,7 @@
       "explode01": 0
     }
   ],
+  "scenes": [],
   "bakedTracks": [],
   "beats": [
     {

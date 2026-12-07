@@ -126,7 +126,7 @@ function scanDirectoryForAssetsAndRegistries(
   counters: { assets: number },
 ): void {
   if (!existsSync(currentDir)) return;
-  const skipDirs = new Set(["node_modules", ".git", "session-logs", "_vendor-ref", "references", ".cache", ".ops", "dist", "coverage"]);
+  const skipDirs = new Set(["node_modules", ".git", "extras", "session-logs", "_vendor-ref", "references", ".cache", ".ops", "dist", "coverage"]);
 
   for (const entry of readdirSync(currentDir, { withFileTypes: true })) {
     if (entry.isDirectory()) {

@@ -8,6 +8,8 @@ import {
   type FoundryAssetSpec,
   type FoundryNodeSpec,
 } from "./glbBinaryWriter.ts";
+import { CURATED_SAND3D_APACHE_IMPORTS } from "./sand3dDracoNormalizer.ts";
+import { UNIVERSAL_STORY_FOUNDRY_BUILDERS } from "./universalStoryFoundry.ts";
 
 export interface BuiltGlbSummary {
   assetId: string;
@@ -2867,6 +2869,7 @@ const FOUNDRY_BUILDERS: ReadonlyArray<() => FoundryAssetSpec> = [
   buildCeramicMugSpec,
   buildPottedMonsteraSpec,
   buildBoulderFormationSpec,
+  ...UNIVERSAL_STORY_FOUNDRY_BUILDERS,
 ];
 
 function assertCleanGlbBytes(assetId: string, bytes: Uint8Array): void {
@@ -2939,6 +2942,28 @@ export function buildAllCleanroomGlbAssets(repoRoot: string): BuiltGlbSummary[] 
     summaries.push({
       assetId,
       source,
+      byteLength: glbBytes.byteLength,
+      outPath,
+    });
+  }
+
+  // Also include normalized Sandflow/sand3d (`Apache-2.0`) `.glb` assets from `tools/asset-foundry/external-glb/`
+  for (const sand3dEntry of CURATED_SAND3D_APACHE_IMPORTS) {
+    const extCandidate = path.join(externalDropDir, `${sand3dEntry.assetId}.glb`);
+    if (!existsSync(extCandidate)) {
+      throw new Error(
+        `Missing pre-normalized Sand3D external GLB '${extCandidate}'. Run 'node tools/asset-foundry/sand3dDracoNormalizer.ts'.`,
+      );
+    }
+    const raw = readFileSync(extCandidate);
+    const glbBytes = new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength);
+    assertCleanGlbBytes(sand3dEntry.assetId, glbBytes);
+    const outPath = path.join(glbOutDir, `${sand3dEntry.assetId}.glb`);
+    writeFileSync(outPath, glbBytes);
+    base64Entries.push([sand3dEntry.assetId, Buffer.from(glbBytes).toString("base64")]);
+    summaries.push({
+      assetId: sand3dEntry.assetId,
+      source: "external-glb",
       byteLength: glbBytes.byteLength,
       outPath,
     });

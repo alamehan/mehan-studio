@@ -181,10 +181,14 @@ export async function buildEpisodeBrowserBundle(
   const customBeatImports: string[] = [];
   const customBeatMapEntries: string[] = [];
 
-  for (let i = 0; i < scene.props.length; i += 1) {
-    const p = scene.props[i]!;
+  const allProps = [...scene.props, ...scene.scenes.flatMap((s) => s.props)];
+  const seenParametricMods = new Set<string>();
+  for (let i = 0; i < allProps.length; i += 1) {
+    const p = allProps[i]!;
     if (p.source.type !== "parametric") continue;
     const relMod = p.source.modulePath;
+    if (seenParametricMods.has(relMod)) continue;
+    seenParametricMods.add(relMod);
     const candidatePath = relMod.startsWith("custom-props/")
       ? path.join(workspaceDir, "custom-library", "props", path.basename(relMod))
       : path.join(episodeDir, relMod);
@@ -394,7 +398,8 @@ export async function resolveSand3dGlbBase64ForRender(
   const cacheDir = path.join(workspaceDir, "custom-library", "sand3d");
   mkdirSync(cacheDir, { recursive: true });
 
-  for (const prop of scene.props) {
+  const allProps = [...scene.props, ...scene.scenes.flatMap((s) => s.props)];
+  for (const prop of allProps) {
     if (prop.source.type !== "sand3d") continue;
     const runtimeId = computeSand3dRuntimeAssetId(prop.source);
     if (out[runtimeId]) continue;

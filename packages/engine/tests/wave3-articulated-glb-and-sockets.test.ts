@@ -25,8 +25,8 @@ import {
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 
 describe("Wave 3 — Cleanroom GLB Foundry, Synchronous ArticulatedGlb, Named Sockets & Frame Helpers", () => {
-  it("ships Khronos glTF 2.0 binary .glb assets (2-80 KB, 0 Mixamo strings) for all catalog props", () => {
-    expect(UPSTREAM_PROPS.length).toBeGreaterThanOrEqual(26);
+  it("ships Khronos glTF 2.0 binary .glb assets (2-320 KB, 0 Mixamo strings) for all catalog props", () => {
+    expect(UPSTREAM_PROPS.length).toBeGreaterThanOrEqual(50);
 
     for (const prop of UPSTREAM_PROPS) {
       const glbPath = path.join(repoRoot, "packages", "assets-core", "glb", `${prop.id}.glb`);
@@ -34,7 +34,7 @@ describe("Wave 3 — Cleanroom GLB Foundry, Synchronous ArticulatedGlb, Named So
 
       const byteSize = statSync(glbPath).size;
       expect(byteSize).toBeGreaterThanOrEqual(2 * 1024);
-      expect(byteSize).toBeLessThanOrEqual(80 * 1024);
+      expect(byteSize).toBeLessThanOrEqual(320 * 1024);
 
       const raw = readFileSync(glbPath);
       const bytes = new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength);

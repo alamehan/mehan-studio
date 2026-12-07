@@ -115,12 +115,12 @@ function chooseSearchDatasets(
   if (explicit && explicit.length > 0) return [...explicit];
   const low = query.toLowerCase();
   if (/\b(tree|plant|flower|leaf|rock|stone|mushroom|moss|bush|grass|coral|pine|oak)\b/.test(low)) {
-    return ["sand3d-nature", "sand3d-articraft"];
+    return ["sand3d-nature", "sand3d-objaverse", "sand3d-simready"];
   }
-  if (/\b(gear|hinge|valve|clamp|bearing|actuator|piston|vise|mechanism)\b/.test(low)) {
-    return ["sand3d-articraft", "sand3d-automate"];
+  if (/\b(gear|hinge|valve|clamp|bearing|actuator|piston|vise|mechanism|gantry)\b/.test(low)) {
+    return ["sand3d-articraft", "sand3d-automate", "sand3d-cad"];
   }
-  return ["sand3d-articraft", "sand3d-simready"];
+  return ["sand3d-simready", "sand3d-objaverse", "sand3d-articraft"];
 }
 
 function scoreSand3dCandidate(
@@ -159,6 +159,17 @@ function scoreSand3dCandidate(
   // Demote hits that only matched buried inside the Python `program` source column (e.g. `armored_car` -> `headlamp`)
   if (!matchedHeaderToken) {
     score += 4;
+  }
+
+  // Prefer whole everyday objects over sub-assemblies / industrial machine jigs unless explicitly requested
+  const lastWord = queryTokens[queryTokens.length - 1];
+  if (lastWord && (titleNorm.endsWith(` ${lastWord}`) || familyNorm.endsWith(` ${lastWord}`))) {
+    score += 38;
+  }
+  const industrialSubpartRx =
+    /\b(vise|gantry|actuator|crankset|seatpost|manifold|fixture|jig|chuck|collet|leadscrew|caliper)\b/;
+  if (!industrialSubpartRx.test(fullQueryLower) && industrialSubpartRx.test(`${titleNorm} ${familyNorm}`)) {
+    score -= 62;
   }
 
   if (nJoints > 0) {

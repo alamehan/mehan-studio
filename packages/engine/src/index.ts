@@ -41,6 +41,7 @@ export {
   type NamedSocketSpec,
   type SolvedEntityPlacement,
   type SolvedSceneLayout,
+  solveActPlacements,
   solveScenePlacements,
 } from "./placement/SocketSolver.js";
 export { StylePostProcessor } from "./post/StylePostProcessor.js";

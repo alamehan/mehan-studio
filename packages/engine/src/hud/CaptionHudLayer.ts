@@ -422,6 +422,10 @@ export function renderHudCanvasAt(options: {
   heightPx: number;
   chunks: readonly CaptionPillChunk[];
   overlays?: readonly ResolvedHudOverlayItem[];
+  sceneTransition?: {
+    kind: "cut" | "crossfade" | "whip_pan" | "flash_cut";
+    progress01: number;
+  };
   theme: CaptionThemeConfig;
   canvasFormat: SceneDocumentV1["canvasFormat"];
   timeSec: number;
@@ -433,11 +437,20 @@ export function renderHudCanvasAt(options: {
     heightPx,
     chunks,
     overlays = [],
+    sceneTransition,
     theme,
     canvasFormat,
     timeSec,
     previousStateKey,
   } = options;
+
+  const hasVisualTransition =
+    sceneTransition !== undefined &&
+    (sceneTransition.kind === "crossfade" || sceneTransition.kind === "flash_cut") &&
+    sceneTransition.progress01 < 0.995;
+  const transitionKey = hasVisualTransition
+    ? `tx:${sceneTransition.kind}:${Math.round(sceneTransition.progress01 * 60)}`
+    : "tx:none";
 
   const active = chunks.find(
     (c) => timeSec >= c.startSec - 0.02 && timeSec <= c.endSec + 0.08,
@@ -464,7 +477,7 @@ export function renderHudCanvasAt(options: {
           })
           .join("|");
 
-  if (!active && activeOverlays.length === 0) {
+  if (!active && activeOverlays.length === 0 && !hasVisualTransition) {
     const emptyKey = `empty:${theme.fontFamily}:${widthPx}x${heightPx}`;
     if (previousStateKey === emptyKey) {
       return { stateKey: emptyKey, didRedraw: false };
@@ -477,12 +490,28 @@ export function renderHudCanvasAt(options: {
     ? (active.words.find((w) => timeSec >= w.startSec && timeSec <= w.endSec) ??
       active.words[active.words.length - 1])
     : undefined;
-  const stateKey = `${active?.boundingBoxPx.id ?? "no-cap"}:${activeWord?.index ?? -1}:${overlayStatePart}:${theme.fontFamily}:${theme.pillBgCss}:${theme.activeWordAccentCss}:${widthPx}x${heightPx}`;
+  const stateKey = `${active?.boundingBoxPx.id ?? "no-cap"}:${activeWord?.index ?? -1}:${overlayStatePart}:${transitionKey}:${theme.fontFamily}:${theme.pillBgCss}:${theme.activeWordAccentCss}:${widthPx}x${heightPx}`;
   if (previousStateKey === stateKey) {
     return { stateKey, didRedraw: false };
   }
 
   ctx2d.clearRect(0, 0, widthPx, heightPx);
+
+  if (hasVisualTransition && sceneTransition) {
+    const u = Math.max(0, Math.min(1, sceneTransition.progress01));
+    const eased = u * u * (3 - 2 * u);
+    ctx2d.save();
+    if (sceneTransition.kind === "flash_cut") {
+      const alpha = Math.pow(1 - eased, 1.8) * 0.44;
+      ctx2d.fillStyle = `rgba(255, 250, 240, ${alpha.toFixed(3)})`;
+    } else {
+      const alpha = (1 - eased) * 0.48;
+      ctx2d.fillStyle = `rgba(14, 18, 28, ${alpha.toFixed(3)})`;
+    }
+    ctx2d.fillRect(0, 0, widthPx, heightPx);
+    ctx2d.restore();
+  }
+
   const spec = getCanvasSafeZoneSpec(canvasFormat);
 
   if (activeOverlays.length > 0) {

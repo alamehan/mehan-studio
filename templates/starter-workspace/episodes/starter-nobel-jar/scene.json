@@ -32,6 +32,8 @@
   "cast": [
     {
       "id": "hevesy",
+      "rigStyle": "stickman",
+      "accessory": "none",
       "costumeId": "lab-coat-1940",
       "bodyBuild": "regular",
       "initialPlacement": {
@@ -110,6 +112,7 @@
       "explode01": 0
     }
   ],
+  "scenes": [],
   "bakedTracks": [],
   "beats": [
     {

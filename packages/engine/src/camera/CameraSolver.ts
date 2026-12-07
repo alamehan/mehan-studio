@@ -1,6 +1,7 @@
 import {
   type CameraKeyframe,
   type EpisodeWordMap,
+  resolveActiveSceneActAtTime,
   resolveTimeAnchor,
   type SceneDocumentV1,
 } from "@mehan-studio/schema";
@@ -97,7 +98,8 @@ function solveRawKeyframePose(
       break;
   }
 
-  // On establishing_wide, medium_two_shot or isometric_telephoto, subtly bias target X toward scene centroid
+  // On establishing_wide, medium_two_shot or isometric_telephoto, subtly bias target X toward visible scene centroid
+  // while clamping by canvas aspect ratio so narrow 9:16 portrait frames never push the primary subject off-screen!
   let biasX = 0;
   if (
     (kf.framing.shot === "establishing_wide" ||
@@ -106,9 +108,23 @@ function solveRawKeyframePose(
     layout.entities.size > 1
   ) {
     let sumX = 0;
-    for (const ent of layout.entities.values()) sumX += ent.position[0];
-    const meanX = sumX / layout.entities.size;
-    biasX = (meanX - basePos.x) * 0.5;
+    let visCount = 0;
+    for (const ent of layout.entities.values()) {
+      if (ent.visible === false) continue;
+      sumX += ent.position[0];
+      visCount += 1;
+    }
+    if (visCount > 1) {
+      const meanX = sumX / visCount;
+      const rawBiasX = (meanX - basePos.x) * 0.45;
+      const maxBiasX =
+        canvasFormat === "9:16"
+          ? kf.framing.shot === "establishing_wide"
+            ? 0.42
+            : 0.22
+          : 0.9;
+      biasX = Math.max(-maxBiasX, Math.min(maxBiasX, rawBiasX));
+    }
   }
 
   const target = new THREE.Vector3(basePos.x + biasX, basePos.y + targetYOffset, basePos.z);
@@ -207,7 +223,11 @@ export function evaluateCameraAt(options: {
 
   let alpha = 0;
   const span = entryB.sec - entryA.sec;
-  if (idxB !== idxA && span > 0.05) {
+  const actAtA = resolveActiveSceneActAtTime(scene, wordMap, entryA.sec).activeAct.id;
+  const actAtB = resolveActiveSceneActAtTime(scene, wordMap, entryB.sec).activeAct.id;
+  const sameSceneAct = actAtA === actAtB;
+
+  if (idxB !== idxA && span > 0.05 && sameSceneAct) {
     const transDur = Math.min(span, 0.85);
     const transStart = entryB.sec - transDur;
     if (timeSec > transStart) {
@@ -229,6 +249,16 @@ export function evaluateCameraAt(options: {
   // Subtle `clay_drop` landing camera reaction bump at t = 0.26..0.65s (`cueMotion` weight)
   if (scene.introTransition === "clay_drop" && timeSec >= 0.26 && timeSec <= 0.75) {
     position.y -= settleDirector(timeSec - 0.26, 18.0, 8.5) * 0.018;
+  }
+
+  // Crisp whip-settle punctuation when entering a `whip_pan` scene act (`act.index >= 1`)
+  const curActState = resolveActiveSceneActAtTime(scene, wordMap, timeSec);
+  if (
+    curActState.activeAct.index >= 1 &&
+    curActState.activeAct.transition === "whip_pan" &&
+    curActState.actLocalSec <= 0.36
+  ) {
+    position.x += settleDirector(curActState.actLocalSec, 14.0, 9.5) * 0.18;
   }
 
   // Deterministic seeded camera breathing / impact shake

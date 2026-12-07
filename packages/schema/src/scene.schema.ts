@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { TimeAnchorSchema } from "./time-anchor.js";
+import type { EpisodeWordMap } from "./word-map.schema.js";
 
 export const SemanticPlacementSchema = z.discriminatedUnion("mode", [
   z.object({
@@ -29,6 +30,135 @@ export const SemanticPlacementSchema = z.discriminatedUnion("mode", [
 ]);
 
 export type SemanticPlacement = z.infer<typeof SemanticPlacementSchema>;
+
+export const EnvironmentSpecSchema = z.object({
+  builder: z.enum([
+    "interior_room",
+    "exterior_trench",
+    "exterior_road",
+    "diorama_island",
+    "whitebox_arena",
+    "open_horizon",
+    "coastal_water",
+    "planet_surface",
+    "forest_clearing",
+    "editorial_cyclorama",
+  ]),
+  params: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).default({}),
+  lightMood: z.enum([
+    "daylight",
+    "golden_hour",
+    "overcast_storm",
+    "dusk",
+    "tense_lab",
+    "practical_night",
+    "foggy_blue",
+    "ember",
+    "studio_bright",
+  ]),
+  timeOfDay01: z.number().min(0).max(1).default(0.35),
+});
+
+export type EnvironmentSpec = z.infer<typeof EnvironmentSpecSchema>;
+
+export const PropSourceSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("catalog"), assetId: z.string().min(1) }),
+  z.object({
+    type: z.literal("parametric"),
+    modulePath: z.string().regex(/^(props|custom-props)\/[a-z0-9-]+\.ts$/),
+  }),
+  z.object({
+    type: z.literal("sand3d"),
+    query: z.string().min(1),
+    dataset: z.string().min(1).optional(),
+    entryId: z.string().min(1).optional(),
+    fallbackAssetId: z.string().min(1).optional(),
+  }),
+]);
+
+export type PropSource = z.infer<typeof PropSourceSchema>;
+
+export const PropSpecSchema = z.object({
+  id: z.string().regex(/^[a-z0-9-]+$/),
+  source: PropSourceSchema,
+  placement: SemanticPlacementSchema,
+  scale: z.number().positive().default(1),
+  cutaway: z
+    .object({
+      enabled: z.boolean().default(false),
+      axis: z.enum(["x", "y", "z"]).default("z"),
+      offset: z.number().min(-2).max(2).default(0),
+    })
+    .optional(),
+  explode01: z.number().min(0).max(1).default(0),
+});
+
+export type PropSpec = z.infer<typeof PropSpecSchema>;
+
+export const CastRigStyleSchema = z.enum(["stickman", "mannequin"]);
+export type CastRigStyle = z.infer<typeof CastRigStyleSchema>;
+
+export const CastAccessorySchema = z.enum([
+  "none",
+  "glasses",
+  "cap",
+  "tie",
+  "headband",
+  "hardhat",
+]);
+export type CastAccessory = z.infer<typeof CastAccessorySchema>;
+
+export const CastMemberSchema = z.object({
+  id: z.string().regex(/^[a-z0-9-]+$/),
+  displayName: z.string().min(1).max(60).optional(),
+  rigStyle: CastRigStyleSchema.default("stickman"),
+  accentColor: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .optional(),
+  accessory: CastAccessorySchema.default("none"),
+  costumeId: z.string().min(1).default("casual-hoodie"),
+  bodyBuild: z.enum(["slim", "regular", "stocky"]).default("regular"),
+  voiceProfileId: z.string().optional(),
+  initialPlacement: SemanticPlacementSchema.default({
+    mode: "ground",
+    x: -0.65,
+    z: -0.25,
+    yawDeg: 14,
+  }),
+});
+
+export type CastMember = z.infer<typeof CastMemberSchema>;
+
+export const ActorWalkTargetSchema = z.object({
+  x: z.number(),
+  z: z.number(),
+  yawDeg: z.number().optional(),
+  durationSec: z.number().positive().max(30).default(2.4),
+  delaySec: z.number().min(0).max(30).default(0),
+});
+
+export type ActorWalkTarget = z.infer<typeof ActorWalkTargetSchema>;
+
+export const ActorStageBlockSchema = z.object({
+  actorId: z.string().regex(/^[a-z0-9-]+$/),
+  placement: SemanticPlacementSchema,
+  walkTo: ActorWalkTargetSchema.optional(),
+  visible: z.boolean().default(true),
+});
+
+export type ActorStageBlock = z.infer<typeof ActorStageBlockSchema>;
+
+export const StorySceneActSchema = z.object({
+  id: z.string().regex(/^s\d{2,3}$/),
+  title: z.string().min(1).max(120),
+  transition: z.enum(["cut", "crossfade", "whip_pan", "flash_cut"]).default("cut"),
+  environment: EnvironmentSpecSchema,
+  castPlacements: z.array(ActorStageBlockSchema).default([]),
+  props: z.array(PropSpecSchema).default([]),
+});
+
+export type StorySceneAct = z.infer<typeof StorySceneActSchema>;
 
 export const CameraKeyframeSchema = z.object({
   id: z.string().min(1),
@@ -74,6 +204,7 @@ export type BakedTrackRef = z.infer<typeof BakedTrackRefSchema>;
 
 export const BeatSchema = z.object({
   id: z.string().regex(/^b\d{2,3}$/),
+  sceneId: z.string().regex(/^s\d{2,3}$/).optional(),
   speaker: z.string().regex(/^(narrator|actor:[a-z0-9-]+)$/),
   rawScript: z.string(),
   recordedAudioPath: z.string().regex(/^audio\/[a-z0-9-]+\.(opus|wav)$/).optional(),
@@ -137,6 +268,7 @@ export type SceneBeat = z.infer<typeof BeatSchema>;
 export const SceneDocumentBaseSchema = z.object({
   schemaVersion: z.literal(1),
   episodeSlug: z.string().regex(/^[a-z0-9-]+$/),
+  title: z.string().min(1).max(140).optional(),
   episodeLang: z.string().regex(/^[a-z]{2}(-[A-Z]{2})?$/).default("en"),
   storyGenre: z.enum(["factual", "fiction", "promo", "simulation_take"]).default("factual"),
   canvasFormat: z.enum(["9:16", "16:9", "1:1"]).default("9:16"),
@@ -156,75 +288,10 @@ export const SceneDocumentBaseSchema = z.object({
       }),
     )
     .default([]),
-  environment: z.object({
-    builder: z.enum([
-      "interior_room",
-      "exterior_trench",
-      "exterior_road",
-      "diorama_island",
-      "whitebox_arena",
-      "open_horizon",
-      "coastal_water",
-      "planet_surface",
-      "forest_clearing",
-      "editorial_cyclorama",
-    ]),
-    params: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).default({}),
-    lightMood: z.enum([
-      "daylight",
-      "golden_hour",
-      "overcast_storm",
-      "dusk",
-      "tense_lab",
-      "practical_night",
-      "foggy_blue",
-      "ember",
-      "studio_bright",
-    ]),
-    timeOfDay01: z.number().min(0).max(1).default(0.35),
-  }),
-  cast: z
-    .array(
-      z.object({
-        id: z.string().regex(/^[a-z0-9-]+$/),
-        costumeId: z.string().min(1),
-        bodyBuild: z.enum(["slim", "regular", "stocky"]).default("regular"),
-        voiceProfileId: z.string().optional(),
-        initialPlacement: SemanticPlacementSchema,
-      }),
-    )
-    .default([]),
-  props: z
-    .array(
-      z.object({
-        id: z.string().regex(/^[a-z0-9-]+$/),
-        source: z.discriminatedUnion("type", [
-          z.object({ type: z.literal("catalog"), assetId: z.string().min(1) }),
-          z.object({
-            type: z.literal("parametric"),
-            modulePath: z.string().regex(/^(props|custom-props)\/[a-z0-9-]+\.ts$/),
-          }),
-          z.object({
-            type: z.literal("sand3d"),
-            query: z.string().min(1),
-            dataset: z.string().min(1).optional(),
-            entryId: z.string().min(1).optional(),
-            fallbackAssetId: z.string().min(1).optional(),
-          }),
-        ]),
-        placement: SemanticPlacementSchema,
-        scale: z.number().positive().default(1),
-        cutaway: z
-          .object({
-            enabled: z.boolean().default(false),
-            axis: z.enum(["x", "y", "z"]).default("z"),
-            offset: z.number().min(-2).max(2).default(0),
-          })
-          .optional(),
-        explode01: z.number().min(0).max(1).default(0),
-      }),
-    )
-    .default([]),
+  environment: EnvironmentSpecSchema,
+  cast: z.array(CastMemberSchema).default([]),
+  props: z.array(PropSpecSchema).default([]),
+  scenes: z.array(StorySceneActSchema).default([]),
   bakedTracks: z.array(BakedTrackRefSchema).default([]),
   beats: z.array(BeatSchema).default([]),
   cameraTrack: z.array(CameraKeyframeSchema).min(1),
@@ -259,17 +326,66 @@ export const SceneDocumentV1Schema = SceneDocumentBaseSchema.superRefine((doc, c
     castIds.add(id);
   }
 
-  const propIds = new Set<string>();
+  const rootPropIds = new Set<string>();
+  const allPropIds = new Set<string>();
   for (let i = 0; i < doc.props.length; i += 1) {
     const id = doc.props[i]!.id;
-    if (propIds.has(id) || castIds.has(id)) {
+    if (rootPropIds.has(id) || castIds.has(id)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["props", i, "id"],
         message: `Duplicate prop/entity id '${id}'.`,
       });
     }
-    propIds.add(id);
+    rootPropIds.add(id);
+    allPropIds.add(id);
+  }
+
+  const sceneActIds = new Set<string>();
+  for (let s = 0; s < doc.scenes.length; s += 1) {
+    const act = doc.scenes[s]!;
+    if (sceneActIds.has(act.id)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["scenes", s, "id"],
+        message: `Duplicate scene act id '${act.id}'.`,
+      });
+    }
+    sceneActIds.add(act.id);
+
+    const actPropIds = new Set<string>();
+    for (let p = 0; p < act.props.length; p += 1) {
+      const pid = act.props[p]!.id;
+      if (actPropIds.has(pid) || castIds.has(pid)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["scenes", s, "props", p, "id"],
+          message: `Duplicate prop/entity id '${pid}' inside scene '${act.id}'.`,
+        });
+      }
+      actPropIds.add(pid);
+      allPropIds.add(pid);
+    }
+
+    const actCastIds = new Set<string>();
+    for (let cp = 0; cp < act.castPlacements.length; cp += 1) {
+      const aid = act.castPlacements[cp]!.actorId;
+      if (!castIds.has(aid)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["scenes", s, "castPlacements", cp, "actorId"],
+          message: `Unknown castPlacement actorId '${aid}' in scene '${act.id}'.`,
+        });
+      }
+      if (actCastIds.has(aid)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["scenes", s, "castPlacements", cp, "actorId"],
+          message: `Duplicate castPlacement actorId '${aid}' in scene '${act.id}'.`,
+        });
+      }
+      actCastIds.add(aid);
+    }
   }
 
   const beatIds = new Set<string>();
@@ -283,6 +399,13 @@ export const SceneDocumentV1Schema = SceneDocumentBaseSchema.superRefine((doc, c
       });
     }
     beatIds.add(beat.id);
+    if (beat.sceneId && doc.scenes.length > 0 && !sceneActIds.has(beat.sceneId)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["beats", i, "sceneId"],
+        message: `Unknown beat sceneId '${beat.sceneId}'.`,
+      });
+    }
   }
 
   for (let i = 0; i < doc.beats.length; i += 1) {
@@ -326,7 +449,7 @@ export const SceneDocumentV1Schema = SceneDocumentBaseSchema.superRefine((doc, c
     }
     for (let p = 0; p < beat.propActions.length; p += 1) {
       const pa = beat.propActions[p]!;
-      if (!propIds.has(pa.propId)) {
+      if (!allPropIds.has(pa.propId)) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ["beats", i, "propActions", p, "propId"],
@@ -362,12 +485,11 @@ export const SceneDocumentV1Schema = SceneDocumentBaseSchema.superRefine((doc, c
         message: `Unknown beatId '${cam.at.beatId}' in cameraTrack.`,
       });
     }
-    // When no bakedTracks are present, preset subjectId must match a declared cast or prop entity
     if (
       doc.bakedTracks.length === 0 &&
       cam.framing.kind === "preset" &&
       !castIds.has(cam.framing.subjectId) &&
-      !propIds.has(cam.framing.subjectId)
+      !allPropIds.has(cam.framing.subjectId)
     ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -377,7 +499,11 @@ export const SceneDocumentV1Schema = SceneDocumentBaseSchema.superRefine((doc, c
     }
   }
 
-  if (doc.music.climaxAt && doc.music.climaxAt.kind === "word" && !beatIds.has(doc.music.climaxAt.beatId)) {
+  if (
+    doc.music.climaxAt &&
+    doc.music.climaxAt.kind === "word" &&
+    !beatIds.has(doc.music.climaxAt.beatId)
+  ) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ["music", "climaxAt", "beatId"],
@@ -387,3 +513,176 @@ export const SceneDocumentV1Schema = SceneDocumentBaseSchema.superRefine((doc, c
 });
 
 export type SceneDocumentV1 = z.infer<typeof SceneDocumentV1Schema>;
+
+export interface ResolvedStorySceneAct {
+  index: number;
+  id: string;
+  title: string;
+  isMultiScene: boolean;
+  transition: StorySceneAct["transition"];
+  environment: EnvironmentSpec;
+  castBlocks: ReadonlyMap<string, ActorStageBlock>;
+  props: readonly PropSpec[];
+  beatIds: readonly string[];
+  startSec: number;
+  endSec: number;
+}
+
+/**
+ * Normalizes both single-scene legacy `SceneDocumentV1` files and multi-scene (`scenes[]`) stories
+ * into a single chronological list of `ResolvedStorySceneAct` chapters with exact `[startSec, endSec]` spans.
+ */
+export function resolveEffectiveSceneActs(
+  doc: SceneDocumentV1,
+  wordMap?: EpisodeWordMap,
+): ResolvedStorySceneAct[] {
+  const totalSec = Math.max(1.0, wordMap?.totalDurationSec ?? Math.max(4, doc.beats.length * 3.2));
+
+  if (doc.scenes.length === 0) {
+    const castBlocks = new Map<string, ActorStageBlock>();
+    for (const actor of doc.cast) {
+      castBlocks.set(actor.id, {
+        actorId: actor.id,
+        placement: actor.initialPlacement,
+        visible: true,
+      });
+    }
+    return [
+      {
+        index: 0,
+        id: "s01",
+        title: doc.beats[0]?.stageTitle ?? doc.title ?? doc.episodeSlug,
+        isMultiScene: false,
+        transition: "cut",
+        environment: doc.environment,
+        castBlocks,
+        props: doc.props,
+        beatIds: doc.beats.map((b) => b.id),
+        startSec: 0,
+        endSec: totalSec,
+      },
+    ];
+  }
+
+  const validActIds = new Set(doc.scenes.map((s) => s.id));
+  const beatIdsByAct = new Map<string, string[]>(doc.scenes.map((s) => [s.id, []]));
+  let currentActId = doc.scenes[0]!.id;
+
+  for (const beat of doc.beats) {
+    if (beat.sceneId && validActIds.has(beat.sceneId)) {
+      currentActId = beat.sceneId;
+    }
+    beatIdsByAct.get(currentActId)?.push(beat.id);
+  }
+
+  const wordBeatById = new Map((wordMap?.beats ?? []).map((bm) => [bm.beatId, bm]));
+  const rawStarts: Array<number | null> = doc.scenes.map((act) => {
+    const bids = beatIdsByAct.get(act.id) ?? [];
+    for (const bid of bids) {
+      const wm = wordBeatById.get(bid);
+      if (wm) return wm.startSec;
+      const bIdx = doc.beats.findIndex((b) => b.id === bid);
+      if (bIdx >= 0 && !wordMap) {
+        return (bIdx / Math.max(1, doc.beats.length)) * totalSec;
+      }
+    }
+    return null;
+  });
+
+  // Fill in monotonic start times even if an act has 0 beats yet (e.g. newly added scene in Studio)
+  const resolvedStarts: number[] = [];
+  for (let i = 0; i < doc.scenes.length; i += 1) {
+    if (i === 0) {
+      resolvedStarts.push(0);
+      continue;
+    }
+    const explicit = rawStarts[i];
+    const prevStart = resolvedStarts[i - 1]!;
+    if (explicit !== null && explicit !== undefined && explicit > prevStart + 0.05) {
+      resolvedStarts.push(explicit);
+    } else {
+      const remainingActs = doc.scenes.length - i;
+      const remainingTime = Math.max(0.5, totalSec - prevStart);
+      resolvedStarts.push(Number((prevStart + remainingTime / (remainingActs + 1)).toFixed(4)));
+    }
+  }
+
+  return doc.scenes.map((act, idx) => {
+    const startSec = resolvedStarts[idx]!;
+    const endSec = idx + 1 < doc.scenes.length ? resolvedStarts[idx + 1]! : totalSec;
+
+    const castBlocks = new Map<string, ActorStageBlock>();
+    if (act.castPlacements.length === 0) {
+      for (const actor of doc.cast) {
+        castBlocks.set(actor.id, {
+          actorId: actor.id,
+          placement: actor.initialPlacement,
+          visible: true,
+        });
+      }
+    } else {
+      const explicitMap = new Map(act.castPlacements.map((cp) => [cp.actorId, cp]));
+      for (const actor of doc.cast) {
+        const exp = explicitMap.get(actor.id);
+        if (exp) {
+          castBlocks.set(actor.id, exp);
+        } else {
+          castBlocks.set(actor.id, {
+            actorId: actor.id,
+            placement: actor.initialPlacement,
+            visible: false,
+          });
+        }
+      }
+    }
+
+    return {
+      index: idx,
+      id: act.id,
+      title: act.title,
+      isMultiScene: true,
+      transition: act.transition,
+      environment: act.environment,
+      castBlocks,
+      props: act.props,
+      beatIds: beatIdsByAct.get(act.id) ?? [],
+      startSec,
+      endSec: Math.max(startSec + 0.1, endSec),
+    };
+  });
+}
+
+export function resolveActiveSceneActAtTime(
+  doc: SceneDocumentV1,
+  wordMap: EpisodeWordMap | undefined,
+  timeSec: number,
+): {
+  activeAct: ResolvedStorySceneAct;
+  actLocalSec: number;
+  allActs: readonly ResolvedStorySceneAct[];
+  transitionProgress01: number;
+} {
+  const allActs = resolveEffectiveSceneActs(doc, wordMap);
+  const clamped = Math.max(0, timeSec);
+  let activeAct = allActs[0]!;
+  for (let i = 0; i < allActs.length; i += 1) {
+    const candidate = allActs[i]!;
+    if (clamped >= candidate.startSec - 1e-6) {
+      activeAct = candidate;
+    } else {
+      break;
+    }
+  }
+  const actLocalSec = Math.max(0, clamped - activeAct.startSec);
+  const transWindowSec =
+    activeAct.index === 0 || activeAct.transition === "cut" ? 0 : 0.24;
+  const transitionProgress01 =
+    transWindowSec > 0 ? Math.min(1, actLocalSec / transWindowSec) : 1;
+
+  return {
+    activeAct,
+    actLocalSec,
+    allActs,
+    transitionProgress01,
+  };
+}
