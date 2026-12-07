@@ -1,0 +1,204 @@
+import { SceneDocumentV1Schema } from "@mehan-studio/schema";
+import { describe, expect, it } from "vitest";
+import { applySoftNoiseGate, runMicChainSelfTest } from "../src/audio/MicDspProcessor.js";
+import {
+  buildByoaiEpisodePrompt,
+  salvageByoaiResponse,
+} from "../src/handoff/byoaiSalvage.js";
+
+function makeBaseScene() {
+  return SceneDocumentV1Schema.parse({
+    schemaVersion: 1,
+    episodeSlug: "nobel-aqua-regia",
+    episodeLang: "en",
+    storyGenre: "factual",
+    canvasFormat: "9:16",
+    durationMode: "standard",
+    styleId: "cinema-3d",
+    seed: 1940,
+    sources: [
+      {
+        claim: "De Hevesy dissolved Nobel medals in aqua regia in 1940.",
+        title: "Nobel Foundation",
+        urlOrCitation: "https://www.nobelprize.org/",
+      },
+      {
+        claim: "Gold was precipitated back and recast in 1952.",
+        title: "Royal Society of Chemistry",
+        urlOrCitation: "https://www.rsc.org/",
+      },
+    ],
+    environment: {
+      builder: "interior_room",
+      lightMood: "tense_lab",
+      timeOfDay01: 0.35,
+    },
+    cast: [
+      {
+        id: "hevesy",
+        costumeId: "lab-coat-1940",
+        bodyBuild: "regular",
+        initialPlacement: { mode: "ground", x: -0.6, z: -0.2, yawDeg: 15 },
+      },
+    ],
+    props: [
+      {
+        id: "jar",
+        source: { type: "catalog", assetId: "aqua-regia-jar" },
+        placement: { mode: "ground", x: 0.4, z: -0.8, yawDeg: 0 },
+      },
+    ],
+    beats: [
+      {
+        id: "b01",
+        speaker: "actor:hevesy",
+        rawScript: "In [[1940|nineteen forty]] gold vanished into acid.",
+      },
+    ],
+    cameraTrack: [
+      {
+        id: "cam-01",
+        at: { kind: "sec", sec: 0 },
+        framing: {
+          kind: "manual",
+          position: [1.45, 1.72, 3.85],
+          target: [0, 1.15, 0],
+          fovDeg: 38,
+        },
+      },
+    ],
+    music: { stemPackId: "acoustic-tension-01" },
+    userLockedPaths: ["cameraTrack.0.framing"],
+  });
+}
+
+describe("Phase 5 — 6-Layer BYOAI JSON Salvage Engine & Mic DSP", () => {
+  it("repairs markdown fences, prose, curly/inner quotes, comments, trailing commas & protects userLockedPaths (Layers 1, 2, 3 & 5)", () => {
+    const base = makeBaseScene();
+
+    const messyWebChatReply = [
+      "Sure! Here is your upgraded scene.json with sharper pacing:",
+      "```json",
+      "{",
+      '  // Upgraded hook beat with dramatic quote',
+      '  “styleId”: “ink-storybook”,',
+      '  "beats": [',
+      "    {",
+      '      "id": "b01",',
+      '      "speaker": "actor:hevesy",',
+      '      "rawScript": "He whispered "Hide the Nobel gold!" before soldiers arrived.",',
+      "    },",
+      "    {",
+      '      "id": "b02",',
+      '      "speaker": "narrator",',
+      '      "rawScript": "Only [[HCl : HNO3|hydrochloric and nitric acid]] could dissolve it.",',
+      "    },",
+      "  ],",
+      '  "cameraTrack": [',
+      "    {",
+      '      "id": "cam-01",',
+      '      "at": { "kind": "sec", "sec": 0 },',
+      '      "framing": { "kind": "preset", "shot": "establishing_wide", "subjectId": "hevesy" },',
+      "    },",
+      "  ],",
+      "}",
+      "```",
+      "Let me know if you want another revision!",
+    ].join("\n");
+
+    const report = salvageByoaiResponse(messyWebChatReply, base);
+    expect(report.ok).toBe(true);
+    expect(report.salvagedScene).not.toBeNull();
+    expect(report.appliedLayers).toContain("L1:strip-fences-and-prose");
+    expect(report.appliedLayers).toContain("L2:normalize-quotes");
+    expect(report.appliedLayers).toContain("L3:repair-commas-and-truncation");
+    expect(report.appliedLayers).toContain("L5:preserve-user-locked-paths");
+
+    // Style & 2 new beats applied cleanly
+    expect(report.salvagedScene!.styleId).toBe("ink-storybook");
+    expect(report.salvagedBeatCount).toBe(2);
+    expect(report.salvagedScene!.beats[0]!.rawScript).toContain('"Hide the Nobel gold!"');
+
+    // Layer 5 preserved user's locked manual camera coordinates instead of AI's preset overwrite!
+    expect(report.protectedLockedPaths).toContain("cameraTrack.0.framing");
+    expect(report.salvagedScene!.cameraTrack[0]!.framing).toEqual({
+      kind: "manual",
+      position: [1.45, 1.72, 3.85],
+      target: [0, 1.15, 0],
+      fovDeg: 38,
+    });
+  });
+
+  it("closes truncated JSON tails when a free web AI hits token cutoff mid-object (Layer 3)", () => {
+    const base = makeBaseScene();
+    const truncatedReply = `{"styleId": "pixel-diorama", "beats": [{"id": "b01", "speaker": "narrator", "rawScript": "Cut off right before closing braces`;
+
+    const report = salvageByoaiResponse(truncatedReply, base);
+    expect(report.ok).toBe(true);
+    expect(report.appliedLayers).toContain("L3:repair-commas-and-truncation");
+    expect(report.salvagedScene!.styleId).toBe("pixel-diorama");
+    expect(report.salvagedScene!.beats[0]!.rawScript).toBe(
+      "Cut off right before closing braces",
+    );
+  });
+
+  it("salvages valid beats individually when one beat has a schema violation (Layer 4)", () => {
+    const base = makeBaseScene();
+    const partialBadBeats = JSON.stringify({
+      beats: [
+        {
+          id: "b01",
+          speaker: "actor:hevesy",
+          rawScript: "Valid opening beat survives cleanly.",
+        },
+        {
+          id: "INVALID_ID_999",
+          speaker: "actor:unknown_ghost",
+          rawScript: "Malformed beat should be skipped without losing b01 and b02.",
+        },
+        {
+          id: "b02",
+          speaker: "narrator",
+          rawScript: "Valid closing payoff beat also survives.",
+        },
+      ],
+    });
+
+    const report = salvageByoaiResponse(partialBadBeats, base);
+    expect(report.ok).toBe(true);
+    expect(report.appliedLayers).toContain("L4:per-beat-partial-salvage");
+    expect(report.salvagedBeatCount).toBe(2);
+    expect(report.droppedBeatIds).toEqual(["INVALID_ID_999"]);
+    expect(report.salvagedScene!.beats.map((b) => b.id)).toEqual(["b01", "b02"]);
+  });
+
+  it("emits a concise line-numbered 1-click repair prompt on unsalvageable input (Layer 6)", () => {
+    const base = makeBaseScene();
+    const broken = "Here is an empty explanation with no JSON braces at all!";
+
+    const report = salvageByoaiResponse(broken, base);
+    expect(report.ok).toBe(false);
+    expect(report.salvagedScene).toBeNull();
+    expect(report.appliedLayers).toContain("L6:repair-prompt-generated");
+    expect(report.repairPrompt).toContain("Context (lines");
+    expect(report.repairPrompt).toContain("  1 |");
+  });
+
+  it("includes locked-path instructions in the 1-click BYOAI prompt builder", () => {
+    const base = makeBaseScene();
+    const prompt = buildByoaiEpisodePrompt(base, "Add dramatic pause", "id");
+    expect(prompt).toContain("cameraTrack.0.framing");
+    expect(prompt).toContain("Add dramatic pause");
+  });
+
+  it("attenuates laptop-fan noise floor and runs MicDspProcessor self-test cleanly", async () => {
+    const sr = 24000;
+    const quietNoise = new Float32Array(2400).fill(0.001); // ~ -60 dBFS floor
+    const { avgAttenuationDb } = applySoftNoiseGate(quietNoise, sr, -40);
+    expect(avgAttenuationDb).toBeLessThan(-10);
+
+    const metrics = await runMicChainSelfTest();
+    expect(Number.isFinite(metrics.outputRmsDb)).toBe(true);
+    expect(metrics.sampleRate).toBe(24000);
+  });
+});

@@ -1,0 +1,346 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { runInitCommand } from "@mehan-studio/cli";
+import { startStudioServer } from "@mehan-studio/studio";
+import { expect, test } from "@playwright/test";
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+const shotsDir = path.join(repoRoot, ".ops", "phase5-ui-shots");
+
+test("Phase 5 Gate A: Closure CSRF isolation, HTTP 403/409 security boundaries, 0-reload camera gizmo drag & server-restart Undo persistence", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-chromium", "Security & server-restart test runs once");
+
+  const tmpWorkspace = mkdtempSync(path.join(os.tmpdir(), "ms-phase5-sec-"));
+  try {
+    const { createdStarterEpisode } = runInitCommand(tmpWorkspace);
+    const epDir = path.join(tmpWorkspace, "episodes", createdStarterEpisode);
+    const running = await startStudioServer({ workspaceDir: tmpWorkspace, port: 0 });
+
+    try {
+      // Read raw HTML once from Node to know the boot CSRF secret, then verify DOM/window scrubs it
+      const rawHtml = await (await fetch(running.url)).text();
+      const csrfMatch = /<meta\s+name="ms-csrf"\s+content="([0-9a-f]{64})"/i.exec(rawHtml);
+      expect(csrfMatch).not.toBeNull();
+      const serverBootToken = csrfMatch![1]!;
+
+      await page.goto(running.url);
+      await expect(page.getByTestId("stage-container")).toBeVisible();
+      await expect(page.getByTestId("history-cursor-badge")).toHaveText("1/1");
+
+      // 1. Closure CSRF Isolation: `<meta name="ms-csrf">` removed & 0 leaks on `window` or DOM
+      await expect(page.locator('meta[name="ms-csrf"]')).toHaveCount(0);
+      const tokenLeakedInBrowser = await page.evaluate((secret) => {
+        if (document.documentElement.innerHTML.includes(secret)) return true;
+        for (const key of Object.keys(window)) {
+          try {
+            const val = (window as unknown as Record<string, unknown>)[key];
+            if (typeof val === "string" && val.includes(secret)) return true;
+          } catch {
+            // Ignore cross-origin getter if any
+          }
+        }
+        return false;
+      }, serverBootToken);
+      expect(tokenLeakedInBrowser).toBe(false);
+
+      // 2. HTTP 403 & 409 RPC Security Assertions
+      // 2a. Missing X-Studio-Token -> 403
+      const noTokenRes = await fetch(`${running.url}/__studio/api/scene/patch`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slug: createdStarterEpisode, operations: [] }),
+      });
+      expect(noTokenRes.status).toBe(403);
+
+      // 2b. Foreign Origin header even WITH valid X-Studio-Token -> 403
+      const foreignOriginRes = await fetch(`${running.url}/__studio/api/scene/patch`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Studio-Token": serverBootToken,
+          Origin: "https://evil-attacker.example",
+        },
+        body: JSON.stringify({ slug: createdStarterEpisode, operations: [] }),
+      });
+      expect(foreignOriginRes.status).toBe(403);
+
+      // 2c. Path traversal `../` slug even WITH valid X-Studio-Token -> 403
+      const traversalRes = await fetch(`${running.url}/__studio/api/scene/patch`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Studio-Token": serverBootToken,
+        },
+        body: JSON.stringify({ slug: "../outside-secret", operations: [] }),
+      });
+      expect(traversalRes.status).toBe(403);
+
+      // 2d. Non-commercial CC-BY-NC Voicebox model -> 403
+      const ncVoiceRes = await fetch(`${running.url}/__studio/api/voicebox/synthesize`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Studio-Token": serverBootToken,
+        },
+        body: JSON.stringify({ model: "gradium/phonon-40m-nc", text: "Test" }),
+      });
+      expect(ncVoiceRes.status).toBe(403);
+
+      // 2e. Stale baseSha256 optimistic concurrency check -> 409 Conflict
+      const staleShaRes = await fetch(`${running.url}/__studio/api/scene/patch`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Studio-Token": serverBootToken,
+        },
+        body: JSON.stringify({
+          slug: createdStarterEpisode,
+          baseSha256: "0".repeat(64),
+          operations: [{ path: "styleId", value: "ink-storybook" }],
+        }),
+      });
+      expect(staleShaRes.status).toBe(409);
+
+      // 3. Interactive Camera Gizmo Drag -> Updates scene.json + userLockedPaths + .history with 0 WebGL reloads
+      await expect(page.getByTestId("stage-container")).toHaveAttribute(
+        "data-webgl-mount-count",
+        "1",
+      );
+
+      const gizmo = page.getByTestId("camera-gizmo-handle");
+      const box = await gizmo.boundingBox();
+      expect(box).not.toBeNull();
+      const cx = box!.x + box!.width / 2;
+      const cy = box!.y + box!.height / 2;
+
+      await page.mouse.move(cx, cy);
+      await page.mouse.down();
+      await page.mouse.move(cx + 54, cy - 26, { steps: 6 });
+      await page.mouse.up();
+
+      await expect(page.getByTestId("history-cursor-badge")).toHaveText("2/2");
+      await expect(page.getByTestId("camera-locked-badge")).toBeVisible();
+      await expect(page.getByTestId("stage-container")).toHaveAttribute(
+        "data-webgl-mount-count",
+        "1",
+      );
+
+      const diskSceneAfterDrag = JSON.parse(
+        readFileSync(path.join(epDir, "scene.json"), "utf8"),
+      );
+      expect(diskSceneAfterDrag.cameraTrack[0].framing.kind).toBe("manual");
+      expect(diskSceneAfterDrag.userLockedPaths).toContain("cameraTrack.0.framing");
+
+      // 4. Object Selection + Sketch Annotation Pad -> Writes selection.json & .active-context.json
+      await page.getByTestId("entity-actor-hevesy").click();
+      await expect(page.getByTestId("entity-actor-hevesy")).toHaveClass(/is-active/);
+
+      await page.getByTestId("toggle-annotate-btn").click();
+      await expect(page.getByTestId("annotation-pad-overlay")).toBeVisible();
+      await page
+        .getByTestId("annotation-note-input")
+        .fill("Tighten warm rim light around the aqua regia jar");
+      await page.getByTestId("annotation-save-btn").click();
+      await expect(page.getByTestId("annotation-pad-overlay")).toHaveCount(0);
+
+      expect(existsSync(path.join(epDir, "selection.json"))).toBe(true);
+      const savedSel = JSON.parse(readFileSync(path.join(epDir, "selection.json"), "utf8"));
+      expect(savedSel.annotations[0].hitObjectIds).toEqual(["hevesy"]);
+      expect(savedSel.annotations[0].note).toContain("aqua regia jar");
+    } finally {
+      await running.close();
+    }
+
+    // 5. Restart Studio Server on the SAME workspace and prove Undo cursor survives restart!
+    const restarted = await startStudioServer({ workspaceDir: tmpWorkspace, port: 0 });
+    try {
+      await page.goto(restarted.url);
+      await expect(page.getByTestId("history-cursor-badge")).toHaveText("2/2");
+      await expect(page.getByTestId("camera-locked-badge")).toBeVisible();
+
+      await page.getByTestId("undo-btn").click();
+      await expect(page.getByTestId("history-cursor-badge")).toHaveText("1/2");
+
+      const restoredDiskScene = JSON.parse(
+        readFileSync(path.join(epDir, "scene.json"), "utf8"),
+      );
+      expect(restoredDiskScene.cameraTrack[0].framing.kind).toBe("preset");
+    } finally {
+      await restarted.close();
+    }
+  } finally {
+    rmSync(tmpWorkspace, { recursive: true, force: true });
+  }
+});
+
+test("Phase 5 Gate B: Bilingual 5-tab & BYOAI live salvage matrix (Desktop 1366x900 & Mobile 375x812, Light/Dark, EN/ID, 0px overflow & 0.00px hover shift)", async ({
+  page,
+}, testInfo) => {
+  mkdirSync(shotsDir, { recursive: true });
+  const projectTag = testInfo.project.name === "mobile-chromium" ? "mobile" : "desktop";
+
+  const tmpWorkspace = mkdtempSync(path.join(os.tmpdir(), `ms-phase5-ui-${projectTag}-`));
+  try {
+    runInitCommand(tmpWorkspace);
+    const running = await startStudioServer({ workspaceDir: tmpWorkspace, port: 0 });
+
+    try {
+      await page.goto(running.url);
+      await expect(page.getByTestId("panel-studio")).toBeVisible();
+
+      const assertZeroHorizontalOverflow = async (label: string) => {
+        const metrics = await page.evaluate(() => ({
+          scrollWidth: document.documentElement.scrollWidth,
+          innerWidth: window.innerWidth,
+        }));
+        expect(
+          metrics.scrollWidth,
+          `Horizontal overflow detected on ${label}: scrollWidth=${metrics.scrollWidth} > innerWidth=${metrics.innerWidth}`,
+        ).toBeLessThanOrEqual(metrics.innerWidth);
+      };
+
+      // 1. Desktop Hover Layout-Shift Proof (`0.00px` delta on offsetWidth/offsetHeight/offsetLeft/offsetTop)
+      if (projectTag === "desktop") {
+        const btn = page.getByTestId("build-film-btn");
+        const beforeHover = await btn.evaluate((el) => {
+          const h = el as HTMLElement;
+          return {
+            w: h.offsetWidth,
+            h: h.offsetHeight,
+            l: h.offsetLeft,
+            t: h.offsetTop,
+          };
+        });
+        await btn.hover();
+        const duringHover = await btn.evaluate((el) => {
+          const h = el as HTMLElement;
+          return {
+            w: h.offsetWidth,
+            h: h.offsetHeight,
+            l: h.offsetLeft,
+            t: h.offsetTop,
+          };
+        });
+        expect(duringHover).toEqual(beforeHover);
+      }
+
+      // 2. Exercise Mic DSP Self-Test on Studio Tab
+      await page.getByTestId("test-mic-dsp-btn").click();
+      await expect(page.getByTestId("mic-dsp-result")).toBeVisible();
+      await page.evaluate(() => window.scrollTo(0, 0));
+
+      // 3. Screenshot EN Light Studio
+      await assertZeroHorizontalOverflow(`${projectTag}-en-light-studio`);
+      await page.screenshot({
+        path: path.join(shotsDir, `${projectTag}-en-light-studio.png`),
+        fullPage: false,
+      });
+
+      // 4. Walk all 5 tabs in EN Dark & verify hot StylePack swap
+      await page.getByTestId("theme-dark").click();
+      await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+      await assertZeroHorizontalOverflow(`${projectTag}-en-dark-studio`);
+      await page.screenshot({
+        path: path.join(shotsDir, `${projectTag}-en-dark-studio.png`),
+        fullPage: false,
+      });
+
+      await page.getByTestId("tab-films").click();
+      await expect(page.getByTestId("panel-films")).toBeVisible();
+      await assertZeroHorizontalOverflow(`${projectTag}-en-dark-films`);
+
+      await page.getByTestId("tab-styles-brand").click();
+      await expect(page.getByTestId("panel-styles-brand")).toBeVisible();
+      await page.getByTestId("style-tile-ink-storybook").click();
+      await expect(page.getByTestId("style-tile-ink-storybook")).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await assertZeroHorizontalOverflow(`${projectTag}-en-dark-styles`);
+      await page.screenshot({
+        path: path.join(shotsDir, `${projectTag}-en-dark-styles.png`),
+        fullPage: false,
+      });
+
+      await page.getByTestId("tab-guides").click();
+      await expect(page.getByTestId("panel-guides")).toBeVisible();
+      await assertZeroHorizontalOverflow(`${projectTag}-en-dark-guides`);
+
+      await page.getByTestId("tab-settings").click();
+      await expect(page.getByTestId("panel-settings")).toBeVisible();
+      await assertZeroHorizontalOverflow(`${projectTag}-en-dark-settings`);
+
+      // 5. Switch to Bahasa Indonesia (`ID`) across Light & Dark + exercise live BYOAI Drawer paste salvage
+      await page.getByTestId("locale-id").click();
+      await expect(page.locator("html")).toHaveAttribute("lang", "id");
+
+      for (const tab of [
+        { btn: "tab-studio", panel: "panel-studio" },
+        { btn: "tab-films", panel: "panel-films" },
+        { btn: "tab-styles-brand", panel: "panel-styles-brand" },
+        { btn: "tab-guides", panel: "panel-guides" },
+        { btn: "tab-settings", panel: "panel-settings" },
+      ] as const) {
+        await page.getByTestId(tab.btn).click();
+        await expect(page.getByTestId(tab.panel)).toBeVisible();
+        await assertZeroHorizontalOverflow(`${projectTag}-id-dark-${tab.panel}`);
+      }
+
+      await page.getByTestId("tab-studio").click();
+      await expect(page.getByTestId("panel-studio")).toBeVisible();
+      await page.screenshot({
+        path: path.join(shotsDir, `${projectTag}-id-dark-studio.png`),
+        fullPage: false,
+      });
+
+      await page.getByTestId("theme-light").click();
+      await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+      await assertZeroHorizontalOverflow(`${projectTag}-id-light-studio`);
+
+      // Open BYOAI Drawer in ID Light & exercise live markdown-fenced paste salvage
+      await page.getByTestId("open-byoai-btn").click();
+      await expect(page.getByTestId("byoai-drawer")).toBeVisible();
+      await assertZeroHorizontalOverflow(`${projectTag}-id-light-byoai`);
+
+      const fencedPaste = [
+        "Berikut revisi adegan dari AI web gratis:",
+        "```json",
+        "{",
+        '  "styleId": "pixel-diorama",',
+        '  "beats": [',
+        "    {",
+        '      "id": "b01",',
+        '      "speaker": "actor:hevesy",',
+        '      "rawScript": "Pada [[1940|seribu sembilan ratus empat puluh]] medali emas Nobel disembunyikan dalam larutan asam.",',
+        "    },",
+        "  ],",
+        "}",
+        "```",
+      ].join("\n");
+
+      await page.getByTestId("byoai-paste-textarea").fill(fencedPaste);
+      await page.getByTestId("byoai-salvage-apply-btn").click();
+      await expect(page.getByTestId("byoai-salvage-report")).toHaveAttribute(
+        "data-salvage-ok",
+        "true",
+      );
+
+      await page.screenshot({
+        path: path.join(shotsDir, `${projectTag}-id-light-byoai.png`),
+        fullPage: false,
+      });
+
+      await page.getByTestId("drawer-close-btn").click();
+      await expect(page.getByTestId("byoai-drawer")).toHaveCount(0);
+    } finally {
+      await running.close();
+    }
+  } finally {
+    rmSync(tmpWorkspace, { recursive: true, force: true });
+  }
+});

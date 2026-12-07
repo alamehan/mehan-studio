@@ -28,6 +28,7 @@
     "@mehan-studio/pipeline": "workspace:*",
     "@mehan-studio/schema": "workspace:*",
     "@mehan-studio/sdk-sandbox": "workspace:*",
+    "@mehan-studio/studio": "workspace:*",
     "@mehan-studio/styles": "workspace:*",
     "esbuild": "catalog:",
     "mediabunny": "catalog:",

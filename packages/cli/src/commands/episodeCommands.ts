@@ -1,6 +1,5 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import http from "node:http";
-import type { AddressInfo } from "node:net";
+import type http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { queryCatalog } from "@mehan-studio/assets-core";
@@ -15,6 +14,7 @@ import {
   PhysicsBakeSpecV1Schema,
   type ScenePatchOperation,
 } from "@mehan-studio/schema";
+import { startStudioServer } from "@mehan-studio/studio";
 import {
   ensureEpisodeAudioAndAlignment,
   launchBestWebCodecsBrowser,
@@ -367,19 +367,14 @@ export function runUpgradeCommand(workspaceDir: string, templateDir = resolveSta
 export async function startMinimalDevServer(options: {
   workspaceDir: string;
   port?: number;
-}): Promise<{ server: http.Server; url: string }> {
-  const port = options.port ?? 4321;
-  const server = http.createServer((_req, res) => {
-    res.writeHead(200, {
-      "Content-Type": "text/html; charset=utf-8",
-      "Cross-Origin-Opener-Policy": "same-origin",
-      "Cross-Origin-Embedder-Policy": "require-corp",
-    });
-    res.end(
-      `<!doctype html><html><head><title>Mehan Studio</title></head><body><h1>Mehan Studio Local Server</h1></body></html>`,
-    );
+}): Promise<{ server: http.Server; url: string; close: () => Promise<void> }> {
+  const running = await startStudioServer({
+    workspaceDir: options.workspaceDir,
+    port: options.port ?? 4321,
   });
-  await new Promise<void>((resolve) => server.listen(port, "127.0.0.1", () => resolve()));
-  const boundPort = (server.address() as AddressInfo).port;
-  return { server, url: `http://127.0.0.1:${boundPort}` };
+  return {
+    server: running.server,
+    url: running.url,
+    close: running.close,
+  };
 }

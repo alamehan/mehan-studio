@@ -11,6 +11,7 @@ catalog:
   '@types/react': '^19.1.2'
   '@types/react-dom': '^19.1.2'
   '@types/three': '0.187.0'
+  '@vitejs/plugin-react': '^5.0.0'
   esbuild: '^0.27.7'
   jolt-physics: '1.1.2'
   lucide-react: '^1.66.0'
