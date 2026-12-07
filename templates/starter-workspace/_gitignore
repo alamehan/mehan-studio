@@ -1,0 +1,14 @@
+# Mehan Studio workspace transient files
+node_modules/
+.cache/
+.mehan-studio/cache/
+**/.history/
+**/.active-context.json
+**/.studio-job-queue.json
+**/*.part.mp4
+**/*.part.webm
+**/publish-pack/
+*.onnx
+*.onnx.data
+.DS_Store
+Thumbs.db

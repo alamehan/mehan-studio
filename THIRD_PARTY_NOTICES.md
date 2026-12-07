@@ -1,0 +1,42 @@
+# Third-Party Notices
+
+**Mehan Studio** (`@mehan-studio/*`) is commercial software distributed under the Mehan Studio Single-Seat Engine License and incorporates or adapts permissive open-source software, fonts, and public-domain (`CC0-1.0`) assets listed below. This ledger is maintained statically in source control and never mutated at runtime.
+
+---
+
+## 1. UI Foundation & Open Typefaces (`Mehan Design System`)
+- **Mehan Design System (`@mehan/portable`, `@mehan/dna`, `@mehan/astryx`)** — Copyright (c) M. Raihan Rafiiful Allaam (`@alamehan`). Licensed under the MIT License.
+- **Meta Astryx (`@astryxdesign/core` token & palette inspiration)** — Copyright (c) Meta Platforms, Inc. and affiliates. Licensed under the MIT License.
+- **React & React DOM (`react`, `react-dom`)** — Copyright (c) Meta Platforms, Inc. and affiliates. Licensed under the MIT License.
+- **Zustand (`zustand`)** — Copyright (c) Paul Henschel and contributors. Licensed under the MIT License.
+- **Lucide (`lucide-react`)** — Copyright (c) Cole Bemis and Lucide Contributors. Licensed under the ISC License.
+- **Animation Timeline Control (`animation-timeline-js`)** — Copyright (c) Ievgen Naida. Licensed under the MIT License.
+- **Bundled Typefaces (`packages/ui/vendor/fonts/`)** — Licensed under the SIL Open Font License 1.1 (`OFL-1.1`):
+  - **Bricolage Grotesque** — Copyright (c) Mathieu Triay (`OFL-1.1`).
+  - **Figtree** — Copyright (c) Erik Kennedy (`OFL-1.1`).
+  - **Fraunces** — Copyright (c) Undercase Type (`OFL-1.1`).
+  - **Geist Mono** — Copyright (c) Vercel, Inc. (`OFL-1.1`).
+
+## 2. 3D Stage, Stylized Shaders & Deterministic Physics
+- **Three.js (`three`)** — Copyright (c) Three.js Authors. Licensed under the MIT License.
+- **Postprocessing (`postprocessing`)** — Copyright (c) Raoul van Rüschen and pmndrs contributors. Licensed under the MIT License.
+- **Three-BVH-CSG (`three-bvh-csg` & `three-mesh-bvh`)** — Copyright (c) Garrett Johnson. Licensed under the MIT License.
+- **EZ-Tree (`@dgreenheck/ez-tree`)** — Copyright (c) Dan Greenheck. Licensed under the MIT License.
+- **Meshoptimizer (`meshoptimizer`)** — Copyright (c) Arseny Kapoulkine. Licensed under the MIT License.
+- **Jolt Physics (`jolt-physics`)** — Copyright (c) Jorrit Rouwe. Licensed under the MIT License.
+- **Adapted Stylized Shader & Procedural Rigging Patterns** — Clean-room adaptations inspired by `mromidev/claude-animated-shorts` (MIT License) and `thuann-vn/claude-3d-animated-shorts` procedural math patterns (MIT License; zero Adobe Mixamo `.glb`/`.fbx` assets included).
+
+## 3. Schemas, Compiler, Media Streaming & Verification
+- **Zod (`zod`)** — Copyright (c) Colin McDonnell. Licensed under the MIT License.
+- **esbuild (`esbuild`)** — Copyright (c) Evan Wallace. Licensed under the MIT License.
+- **TypeScript (`typescript`)** — Copyright (c) Microsoft Corporation. Licensed under the Apache License 2.0 (`Apache-2.0`).
+- **Mediabunny (`mediabunny`)** — Copyright (c) Vanilagy and contributors. Licensed under the Mozilla Public License 2.0 (`MPL-2.0`, unmodified library consumption; zero `@mediabunny/aac-encoder` LGPL extensions used).
+- **Playwright (`playwright`, `@playwright/test`)** — Copyright (c) Microsoft Corporation. Licensed under the Apache License 2.0 (`Apache-2.0`).
+- **Vitest (`vitest`)** — Copyright (c) Anthony Fu, Matias Capeletto, and contributors. Licensed under the MIT License.
+
+## 4. Optional Local Voice, Forced Alignment & Public-Domain Assets
+- **Phonon (`@blixt/phonon` / `gradium/phonon-31m-en`)** — Licensed under the Apache License 2.0 (`Apache-2.0`). *(Note: `phonon-40m-*` CC-BY-NC checkpoints are strictly excluded).*
+- **Kokoro (`kokoro-js` / `Kokoro-82M`)** — Licensed under the Apache License 2.0 (`Apache-2.0`).
+- **Pronunciation Scoring (`pronunciation-scoring`)** — Copyright (c) James Belanger. Licensed under the MIT License.
+- **Sherpa-ONNX (`sherpa-onnx` WASM)** — Copyright (c) Next-gen Kaldi (`k2-fsa`) contributors. Licensed under the Apache License 2.0 (`Apache-2.0`).
+- **Curated Public-Domain Audio & 3D Packs** — Sourced exclusively from verified `CC0-1.0` collections (`Poly Haven`, `Quaternius`, `Kenney`, `KayKit`, `BigSoundBank`).

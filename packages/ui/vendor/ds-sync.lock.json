@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "upstreamSource": "mehan-design-system",
+  "files": {
+    "design-system.css": {
+      "sha256": "54838e8e76228079ee1efc23b74caa54c7ae6261cd9b54cbc272fa6419e3c835",
+      "bytes": 354217
+    },
+    "fonts.css": {
+      "sha256": "61745eff002dd050963ff218a602adc851d7dbc021288c8112d0eba956a13a1a",
+      "bytes": 2842
+    },
+    "fonts/bricolage-grotesque-latin-ext-opsz-normal.woff2": {
+      "sha256": "776f6dcaf03636cd69a5802c94808cc8896c0a66c8e9ce0fe147231b6ee01957",
+      "bytes": 30736
+    },
+    "fonts/bricolage-grotesque-latin-opsz-normal.woff2": {
+      "sha256": "a79fdb52d4a5c76552452f69202add96e287401fff03d3e8c0e38b4dcb5a99cd",
+      "bytes": 76888
+    },
+    "fonts/figtree-latin-ext-wght-normal.woff2": {
+      "sha256": "bf7828e2c258cffcfa50a048ee388a36b95bc16b452e8d36fa797635dbe15965",
+      "bytes": 10280
+    },
+    "fonts/figtree-latin-wght-normal.woff2": {
+      "sha256": "4ba7d3d096695818fe0686be4f1e82c6b05134e18a22260336130335027462dd",
+      "bytes": 20156
+    },
+    "fonts/fraunces-latin-ext-opsz-normal.woff2": {
+      "sha256": "a2930b27d13a228bd9ab6a49269b5f800237892ad560cb9dd7fab01b1620f88e",
+      "bytes": 59388
+    },
+    "fonts/fraunces-latin-opsz-normal.woff2": {
+      "sha256": "7234ed860a9cc83045413c4faee63c960a8f2d1917adcf728119307d56e0d783",
+      "bytes": 67304
+    },
+    "fonts/fraunces.LICENSE.txt": {
+      "sha256": "cd3384cafac6f2bddc3955273958a2e029f97027c8037ac539ef5744a77b579e",
+      "bytes": 4504
+    },
+    "fonts/geist-mono-latin-400-normal.woff2": {
+      "sha256": "3f98383b122fe015a48536cd4a1cda855a201718923ffe74931a01597107b9b5",
+      "bytes": 9864
+    },
+    "fonts/geist-mono-latin-500-normal.woff2": {
+      "sha256": "72971bd4908d3984fa1b1426bb363730e4957e16a0f58bfbca76993095715488",
+      "bytes": 10116
+    },
+    "fonts/geist-mono-latin-600-normal.woff2": {
+      "sha256": "8b111a81bab818cf5393b81149c69d6a1756f3acc3a846decafef01974d12bd3",
+      "bytes": 10144
+    },
+    "fonts/geist-mono-latin-700-normal.woff2": {
+      "sha256": "e26f16d6bda234828e574c948d9a5aca1327f83df2b3529a4ebea406ca026d0c",
+      "bytes": 10180
+    },
+    "fonts/geist-mono-latin-ext-400-normal.woff2": {
+      "sha256": "8ede9cb664d0e0446ed066201d58e444f6147645ae0cb1108f765f68c54fe0a4",
+      "bytes": 7008
+    },
+    "fonts/geist-mono-latin-ext-500-normal.woff2": {
+      "sha256": "84c2a01e0e35619e561d46285ccecec68aae76cb96c618b8e047806cb5530741",
+      "bytes": 7156
+    },
+    "fonts/geist-mono-latin-ext-600-normal.woff2": {
+      "sha256": "80672911a59a1e1722602e54eac42bbab24bce5c21913bf19d1f5850dbf46ba9",
+      "bytes": 7176
+    },
+    "fonts/geist-mono-latin-ext-700-normal.woff2": {
+      "sha256": "b1ebee3cc1ac18e8f8ad144e6876a218dab6aec36a780f2ae42b78d9657d69fc",
+      "bytes": 7120
+    },
+    "fonts/LICENSE-Bricolage-Grotesque.txt": {
+      "sha256": "923f4ddf0fd39f9b7794ab0df7332f3d95dc43e8ad7ec2289d6d9e8491177f51",
+      "bytes": 4401
+    },
+    "fonts/LICENSE-Figtree.txt": {
+      "sha256": "ee23e6c84000126692e112ff067b456470493349f993ceaa8b4d3766dd6fad5d",
+      "bytes": 4498
+    },
+    "fonts/LICENSE-Geist-Mono.txt": {
+      "sha256": "cc815ed4fc045f0e991abb10395b7932bd028c6a067deb13316d6002105074e6",
+      "bytes": 4498
+    },
+    "tokens.w3c.json": {
+      "sha256": "7f8ca3d4b95b0ffe476c6d6b25c9f330a09c2f5fc7a0434cb4805db4219a2ba1",
+      "bytes": 19410
+    }
+  },
+  "bundleHash": "e4777f44839868378ed658265cc21fb567c16190294fcc31e2a6912d81594efe"
+}

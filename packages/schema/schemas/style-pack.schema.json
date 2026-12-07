@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$"
+    },
+    "titleEn": {
+      "type": "string",
+      "minLength": 1
+    },
+    "titleId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "taglineEn": {
+      "type": "string",
+      "minLength": 1
+    },
+    "taglineId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "captionFontFamily": {
+      "type": "string",
+      "enum": [
+        "Bricolage Grotesque",
+        "Figtree",
+        "Fraunces",
+        "Geist Mono"
+      ]
+    },
+    "params": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9]*$"
+          },
+          "labelEn": {
+            "type": "string",
+            "minLength": 1
+          },
+          "labelId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "boolean",
+              "number",
+              "enum"
+            ]
+          },
+          "defaultValue": {
+            "type": [
+              "boolean",
+              "number",
+              "string"
+            ]
+          },
+          "min": {
+            "type": "number"
+          },
+          "max": {
+            "type": "number"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "key",
+          "labelEn",
+          "labelId",
+          "type",
+          "defaultValue"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "id",
+    "titleEn",
+    "titleId",
+    "taglineEn",
+    "taglineId",
+    "captionFontFamily",
+    "params"
+  ],
+  "additionalProperties": false
+}

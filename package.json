@@ -1,0 +1,40 @@
+{
+  "name": "mehan-studio-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Mehan Studio — Local-first Declarative 3D Short-Film Engine, Pluggable Visual Style System & Physics Simulation Studio (@alamehan).",
+  "license": "UNLICENSED",
+  "type": "module",
+  "packageManager": "pnpm@11.12.0",
+  "engines": {
+    "node": ">=22.20.0",
+    "pnpm": ">=11.0.0"
+  },
+  "scripts": {
+    "sync:ds": "node scripts/sync-ds.ts",
+    "spike:all": "node scripts/spikes/run-all-spikes.ts",
+    "build:assets": "node scripts/build-assets.ts",
+    "build:skills": "node scripts/build-skill-pack.ts",
+    "build": "pnpm --filter @mehan-studio/schema build && pnpm --filter @mehan-studio/ui build && pnpm --filter @mehan-studio/pipeline build",
+    "typecheck": "pnpm -r --filter \"./packages/*\" run typecheck && tsc -p tsconfig.scripts.json --noEmit",
+    "check:licenses": "node scripts/check-license-gate.ts",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "pack:release": "node scripts/pack-release.ts"
+  },
+  "devDependencies": {
+    "@mehan-studio/pipeline": "workspace:*",
+    "@mehan-studio/schema": "workspace:*",
+    "@mehan-studio/ui": "workspace:*",
+    "@playwright/test": "catalog:",
+    "@types/node": "catalog:",
+    "esbuild": "catalog:",
+    "jolt-physics": "catalog:",
+    "mediabunny": "catalog:",
+    "playwright": "catalog:",
+    "three": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "zod": "catalog:"
+  }
+}

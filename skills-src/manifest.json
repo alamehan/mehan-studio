@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    {
+      "id": "scene-schema-guard",
+      "description": "Enforce SceneDocumentV1Schema, relative word[i] anchors, and userLockedPaths whenever editing episodes/*/scene.json.",
+      "body": "- Always patch `scene.json` via `mstudio patch-scene` or `mstudio mcp` (`patch_scene`) so `baseSha256` and `userLockedPaths` are respected.\n- Prefer semantic sockets (`ground`, `surface`, `hold`) and bone-shot camera presets over manual `[x, y, z]` coordinates.\n- Never inline physics keyframe arrays in `scene.json`; reference binary `takes/*.f32.bin` via `bakedTracks`."
+    },
+    {
+      "id": "sandbox-ast-guard",
+      "description": "Enforce deterministic renderAt(t) purity and semantic ctx.material(role) slots inside beats/*.ts, props/*.ts, and custom-library/**.",
+      "body": "- Every custom module must remain a pure function of `(t, ctx)` with zero `Math.random`, `Date.now`, `performance.now`, timers, network calls, DOM globals, or module-scope `let` state.\n- Always obtain Three.js materials via `ctx.material(role)` (`metal`, `glass`, `liquid`, `wood`, `fabric`, `stone`, `paper`, `skin`, `emissive`) so StylePack swaps work 1:1."
+    }
+  ],
+  "skills": [
+    {
+      "id": "mstudio-router",
+      "description": "Orchestrate end-to-end 3D short-film creation in Mehan Studio across the 6 progressive crew stages while keeping token burn under 20%.",
+      "steps": [
+        "Read `channel-brand.json` and `episodes/<slug>/.active-context.json` (if present).",
+        "Execute the minimal stage required: `ideate` -> `voice` -> `stage` -> `custom-fx` (only for the 10% hero beat) -> `qa-export`.",
+        "Run `mstudio lint <slug>` (`0` tokens, `<50ms`) before rendering a single `3x3` `contact-sheet`."
+      ]
+    },
+    {
+      "id": "mstudio-ideate",
+      "description": "Draft high-retention scripts (`script.md`) with dual `[[Display|Spoken]]` tokens, `3s` hooks, and verified citations for factual episodes.",
+      "steps": [
+        "Set `storyGenre` (`factual` requires `>=2` verified sources; `fiction`, `promo`, and `simulation_take` skip academic source gates).",
+        "Wrap formulas, years, or acronyms in `[[Display|Spoken]]` so captions stay punchy while TTS pronounces naturally."
+      ]
+    },
+    {
+      "id": "mstudio-voice",
+      "description": "Synthesize `$0` local multi-character voiceovers and generate `word-map.json` + compact `<400`-token `word-digest.txt`.",
+      "steps": [
+        "Run `mstudio align <slug>` to produce `word-map.json` and `word-digest.txt`.",
+        "Read `word-digest.txt` (never raw millisecond arrays) when anchoring camera cuts, actions, HUD callouts, and `silenceDropBeforeWordIndex`."
+      ]
+    },
+    {
+      "id": "mstudio-stage",
+      "description": "Assemble `90%` declarative `scene.json` worlds, cast placements, camera splines, and deterministic `takes/*.f32.bin` Jolt bakes.",
+      "steps": [
+        "Query `mstudio catalog --query <tag>` for asset IDs, bounding boxes, and semantic sockets.",
+        "Author `episodes/<slug>/scene.json` against `SceneDocumentV1Schema` and run `mstudio bake <slug>` when `physics-spec.json` is present."
+      ]
+    },
+    {
+      "id": "mstudio-custom-fx",
+      "description": "Author the `10%` bespoke `beats/*.ts` or `props/*.ts` modules using `defineBeat()`, `defineProp()`, and `ctx.material(role)`.",
+      "steps": [
+        "Import only from `@mehan-studio/sdk-sandbox` and approved `three` math/geometry primitives.",
+        "Verify determinism and disposal immediately via `mstudio lint <slug>`."
+      ]
+    },
+    {
+      "id": "mstudio-qa-export",
+      "description": "Run `<50ms` math/AST/retention gates, inspect one `3x3` contact sheet, and stream `60fps` WebCodecs MP4 into `publish-pack/`.",
+      "steps": [
+        "Fix all `mstudio lint <slug>` findings at `0` vision-token cost.",
+        "Run `mstudio contact-sheet <slug>` once for visual inspection, then `mstudio render <slug>` to emit verified `publish-pack/`."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,827 @@
+{
+  "$schema": "https://tr.designtokens.org/format/",
+  "$metadata": {
+    "generator": "@mehan/dna@1.0.0",
+    "name": "mehan-porcelain",
+    "atmosphere": "porcelain",
+    "accent": "#2563eb",
+    "depth": 1,
+    "radiusScale": 1,
+    "spacingBase": 4,
+    "sizeBase": 36,
+    "typeBase": 14,
+    "typeRatio": 1.22,
+    "density": "standard",
+    "motion": "expressive",
+    "durationStep": 1,
+    "lipStyle": "candy",
+    "segmentedStyle": "raised",
+    "wellStyle": "recessed"
+  },
+  "color": {
+    "light": {
+      "paper": {
+        "$value": "#f5f8fc",
+        "$type": "color",
+        "$description": "Page body background",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.978,
+              "c": 0.0062,
+              "h": 255.5
+            }
+          }
+        }
+      },
+      "tray": {
+        "$value": "#f8fafc",
+        "$type": "color",
+        "$description": "Flat subtle grouping tray",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.9842,
+              "c": 0.0034,
+              "h": 247.9
+            }
+          }
+        }
+      },
+      "surface": {
+        "$value": "#ffffff",
+        "$type": "color",
+        "$description": "Default card and panel surface",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 1,
+              "c": 0,
+              "h": 0
+            }
+          }
+        }
+      },
+      "float": {
+        "$value": "#ffffff",
+        "$type": "color",
+        "$description": "Floating popover and dialog surface",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 1,
+              "c": 0,
+              "h": 0
+            }
+          }
+        }
+      },
+      "well": {
+        "$value": "#edf2f7",
+        "$type": "color",
+        "$description": "Recessed input and track well",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.9588,
+              "c": 0.0086,
+              "h": 247.9
+            }
+          }
+        }
+      },
+      "socket": {
+        "$value": "#dbe3ee",
+        "$type": "color",
+        "$description": "Deep groove for switches and checkboxes",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.913,
+              "c": 0.0173,
+              "h": 256.3
+            }
+          }
+        }
+      },
+      "inverted": {
+        "$value": "#0f172a",
+        "$type": "color",
+        "$description": "Inverted espresso/ink surface",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.2077,
+              "c": 0.0398,
+              "h": 265.8
+            }
+          }
+        }
+      },
+      "onInverted": {
+        "$value": "#f8fafc",
+        "$type": "color",
+        "$description": "Foreground on inverted surface",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.9842,
+              "c": 0.0034,
+              "h": 247.9
+            },
+            "contrastRatio": 17.06,
+            "wcagAA": true
+          }
+        }
+      },
+      "line": {
+        "$value": "#e2e8f0",
+        "$type": "color",
+        "$description": "Divider and subtle edge tone",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.9288,
+              "c": 0.0126,
+              "h": 255.5
+            }
+          }
+        }
+      },
+      "inkPrimary": {
+        "$value": "#0f172a",
+        "$type": "color",
+        "$description": "Primary body and heading ink",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.2077,
+              "c": 0.0398,
+              "h": 265.8
+            },
+            "contrastRatio": 17.85,
+            "wcagAA": true
+          }
+        }
+      },
+      "inkSecondary": {
+        "$value": "#334155",
+        "$type": "color",
+        "$description": "Secondary UI label ink",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.3717,
+              "c": 0.0392,
+              "h": 257.3
+            },
+            "contrastRatio": 10.35,
+            "wcagAA": true
+          }
+        }
+      },
+      "inkSupporting": {
+        "$value": "#475569",
+        "$type": "color",
+        "$description": "Helper and caption ink",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.4455,
+              "c": 0.0374,
+              "h": 257.3
+            },
+            "contrastRatio": 6.73,
+            "wcagAA": true
+          }
+        }
+      },
+      "accentSolid": {
+        "$value": "#2563eb",
+        "$type": "color",
+        "$description": "Primary brand solid fill",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.5461,
+              "c": 0.2152,
+              "h": 262.9
+            }
+          }
+        }
+      },
+      "accentTop": {
+        "$value": "#3471f3",
+        "$type": "color",
+        "$description": "Primary button top stop (500)",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.5842,
+              "c": 0.2057,
+              "h": 262.8
+            }
+          }
+        }
+      },
+      "accentBottom": {
+        "$value": "#1552d7",
+        "$type": "color",
+        "$description": "Primary button bottom stop (700)",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.4929,
+              "c": 0.2127,
+              "h": 262.8
+            }
+          }
+        }
+      },
+      "accentLip": {
+        "$value": "#1445b2",
+        "$type": "color",
+        "$description": "Primary button 3D bottom lip (800)",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.434,
+              "c": 0.1809,
+              "h": 262.9
+            }
+          }
+        }
+      },
+      "accentText": {
+        "$value": "#215fe6",
+        "$type": "color",
+        "$description": "Readable brand link/accent text",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.5333,
+              "c": 0.2143,
+              "h": 262.8
+            },
+            "contrastRatio": 5.46,
+            "wcagAA": true
+          }
+        }
+      },
+      "infoSolid": {
+        "$value": "#0076b3",
+        "$type": "color",
+        "$description": "Info solid badge fill",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.5422,
+              "c": 0.1288,
+              "h": 242
+            }
+          }
+        }
+      },
+      "infoText": {
+        "$value": "#1957bb",
+        "$type": "color",
+        "$description": "Info status text",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.4799,
+              "c": 0.1698,
+              "h": 260
+            },
+            "contrastRatio": 6.73,
+            "wcagAA": true
+          }
+        }
+      },
+      "successSolid": {
+        "$value": "#158058",
+        "$type": "color",
+        "$description": "Success solid badge fill",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.5328,
+              "c": 0.1112,
+              "h": 161.7
+            }
+          }
+        }
+      },
+      "successText": {
+        "$value": "#056947",
+        "$type": "color",
+        "$description": "Success status text",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.4611,
+              "c": 0.0993,
+              "h": 162.1
+            },
+            "contrastRatio": 6.73,
+            "wcagAA": true
+          }
+        }
+      },
+      "warningSolid": {
+        "$value": "#b45309",
+        "$type": "color",
+        "$description": "Warning solid badge fill",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.5553,
+              "c": 0.1455,
+              "h": 49
+            }
+          }
+        }
+      },
+      "warningText": {
+        "$value": "#904b00",
+        "$type": "color",
+        "$description": "Warning status text",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.4878,
+              "c": 0.1178,
+              "h": 57.2
+            },
+            "contrastRatio": 6.58,
+            "wcagAA": true
+          }
+        }
+      },
+      "dangerSolid": {
+        "$value": "#dc2626",
+        "$type": "color",
+        "$description": "Danger solid badge fill",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.5771,
+              "c": 0.2152,
+              "h": 27.3
+            }
+          }
+        }
+      },
+      "dangerText": {
+        "$value": "#b21115",
+        "$type": "color",
+        "$description": "Danger status text",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.486,
+              "c": 0.1902,
+              "h": 27.5
+            },
+            "contrastRatio": 7.04,
+            "wcagAA": true
+          }
+        }
+      }
+    },
+    "dark": {
+      "paper": {
+        "$value": "#0e1525",
+        "$type": "color",
+        "$description": "Dark page body background",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.1977,
+              "c": 0.0341,
+              "h": 265.4
+            }
+          }
+        }
+      },
+      "tray": {
+        "$value": "#121b2f",
+        "$type": "color",
+        "$description": "Dark flat grouping tray",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.2246,
+              "c": 0.0414,
+              "h": 264.9
+            }
+          }
+        }
+      },
+      "surface": {
+        "$value": "#162138",
+        "$type": "color",
+        "$description": "Dark card and panel surface",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.2501,
+              "c": 0.0466,
+              "h": 263.9
+            }
+          }
+        }
+      },
+      "float": {
+        "$value": "#1e2c48",
+        "$type": "color",
+        "$description": "Dark floating popover and dialog surface",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.2953,
+              "c": 0.0547,
+              "h": 263.2
+            }
+          }
+        }
+      },
+      "well": {
+        "$value": "#0a101d",
+        "$type": "color",
+        "$description": "Dark recessed input well (strictly darker than surface)",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.1743,
+              "c": 0.0288,
+              "h": 264.7
+            }
+          }
+        }
+      },
+      "socket": {
+        "$value": "#060a12",
+        "$type": "color",
+        "$description": "Dark deepest control socket",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.1443,
+              "c": 0.0191,
+              "h": 261.2
+            }
+          }
+        }
+      },
+      "inverted": {
+        "$value": "#f8fafc",
+        "$type": "color",
+        "$description": "Dark inverted cream/alabaster surface",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.9842,
+              "c": 0.0034,
+              "h": 247.9
+            }
+          }
+        }
+      },
+      "onInverted": {
+        "$value": "#0e1525",
+        "$type": "color",
+        "$description": "Foreground on dark inverted surface",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.1977,
+              "c": 0.0341,
+              "h": 265.4
+            },
+            "contrastRatio": 17.41,
+            "wcagAA": true
+          }
+        }
+      },
+      "line": {
+        "$value": "#283856",
+        "$type": "color",
+        "$description": "Dark divider line",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.3415,
+              "c": 0.0571,
+              "h": 262.3
+            }
+          }
+        }
+      },
+      "inkPrimary": {
+        "$value": "#f8fafc",
+        "$type": "color",
+        "$description": "Dark primary ink",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.9842,
+              "c": 0.0034,
+              "h": 247.9
+            },
+            "contrastRatio": 15.34,
+            "wcagAA": true
+          }
+        }
+      },
+      "inkSecondary": {
+        "$value": "#cbd5e1",
+        "$type": "color",
+        "$description": "Dark secondary ink",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.869,
+              "c": 0.0198,
+              "h": 252.9
+            },
+            "contrastRatio": 10.81,
+            "wcagAA": true
+          }
+        }
+      },
+      "inkSupporting": {
+        "$value": "#a3b4cc",
+        "$type": "color",
+        "$description": "Dark supporting ink",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.7647,
+              "c": 0.0393,
+              "h": 257
+            },
+            "contrastRatio": 7.61,
+            "wcagAA": true
+          }
+        }
+      },
+      "accentSolid": {
+        "$value": "#82adff",
+        "$type": "color",
+        "$description": "Dark brand accent token",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.7503,
+              "c": 0.1279,
+              "h": 262.6
+            }
+          }
+        }
+      },
+      "accentTop": {
+        "$value": "#3471f3",
+        "$type": "color",
+        "$description": "Dark primary button top stop (500)",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.5842,
+              "c": 0.2057,
+              "h": 262.8
+            }
+          }
+        }
+      },
+      "accentBottom": {
+        "$value": "#1552d7",
+        "$type": "color",
+        "$description": "Dark primary button bottom stop (700)",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.4929,
+              "c": 0.2127,
+              "h": 262.8
+            }
+          }
+        }
+      },
+      "accentLip": {
+        "$value": "#1445b2",
+        "$type": "color",
+        "$description": "Dark primary button 3D bottom lip (800)",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.434,
+              "c": 0.1809,
+              "h": 262.9
+            }
+          }
+        }
+      },
+      "accentText": {
+        "$value": "#91b7ff",
+        "$type": "color",
+        "$description": "Dark readable brand accent text",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.7797,
+              "c": 0.1115,
+              "h": 262.7
+            },
+            "contrastRatio": 7.96,
+            "wcagAA": true
+          }
+        }
+      },
+      "infoSolid": {
+        "$value": "#38bdf8",
+        "$type": "color",
+        "$description": "Dark info solid badge fill",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.7535,
+              "c": 0.139,
+              "h": 232.7
+            }
+          }
+        }
+      },
+      "infoText": {
+        "$value": "#7cb3ff",
+        "$type": "color",
+        "$description": "Dark info status text",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.7595,
+              "c": 0.1245,
+              "h": 256.7
+            },
+            "contrastRatio": 7.45,
+            "wcagAA": true
+          }
+        }
+      },
+      "successSolid": {
+        "$value": "#4ade80",
+        "$type": "color",
+        "$description": "Dark success solid badge fill",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.8003,
+              "c": 0.1821,
+              "h": 151.7
+            }
+          }
+        }
+      },
+      "successText": {
+        "$value": "#5cd6a9",
+        "$type": "color",
+        "$description": "Dark success status text",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.7946,
+              "c": 0.1282,
+              "h": 166
+            },
+            "contrastRatio": 8.9,
+            "wcagAA": true
+          }
+        }
+      },
+      "warningSolid": {
+        "$value": "#fbbf24",
+        "$type": "color",
+        "$description": "Dark warning solid badge fill",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.8369,
+              "c": 0.1644,
+              "h": 84.4
+            }
+          }
+        }
+      },
+      "warningText": {
+        "$value": "#ffb562",
+        "$type": "color",
+        "$description": "Dark warning status text",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.8272,
+              "c": 0.1314,
+              "h": 67.3
+            },
+            "contrastRatio": 9.2,
+            "wcagAA": true
+          }
+        }
+      },
+      "dangerSolid": {
+        "$value": "#f87171",
+        "$type": "color",
+        "$description": "Dark danger solid badge fill",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.7106,
+              "c": 0.1661,
+              "h": 22.2
+            }
+          }
+        }
+      },
+      "dangerText": {
+        "$value": "#ff8b82",
+        "$type": "color",
+        "$description": "Dark danger status text",
+        "$extensions": {
+          "design.mehan": {
+            "oklch": {
+              "l": 0.7613,
+              "c": 0.142,
+              "h": 25.6
+            },
+            "contrastRatio": 7.08,
+            "wcagAA": true
+          }
+        }
+      }
+    }
+  },
+  "dimension": {
+    "typeBase": {
+      "$value": "14px",
+      "$type": "dimension"
+    },
+    "spacingBase": {
+      "$value": "4px",
+      "$type": "dimension"
+    },
+    "controlSm": {
+      "$value": "32px",
+      "$type": "dimension"
+    },
+    "controlMd": {
+      "$value": "36px",
+      "$type": "dimension"
+    },
+    "controlLg": {
+      "$value": "44px",
+      "$type": "dimension"
+    },
+    "cardPadding": {
+      "$value": "16px",
+      "$type": "dimension"
+    },
+    "radiusInner": {
+      "$value": "7px",
+      "$type": "dimension"
+    },
+    "radiusElement": {
+      "$value": "10px",
+      "$type": "dimension"
+    },
+    "radiusContainer": {
+      "$value": "16px",
+      "$type": "dimension"
+    },
+    "radiusPage": {
+      "$value": "24px",
+      "$type": "dimension"
+    },
+    "radiusChat": {
+      "$value": "22px",
+      "$type": "dimension"
+    },
+    "buttonLip": {
+      "$value": "3px",
+      "$type": "dimension"
+    }
+  },
+  "fontFamily": {
+    "display": {
+      "$value": "Bricolage Grotesque",
+      "$type": "fontFamily"
+    },
+    "body": {
+      "$value": "Figtree",
+      "$type": "fontFamily"
+    },
+    "mono": {
+      "$value": "Geist Mono",
+      "$type": "fontFamily"
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "mehan-studio": {
+      "command": "mstudio",
+      "args": [
+        "mcp"
+      ]
+    }
+  }
+}

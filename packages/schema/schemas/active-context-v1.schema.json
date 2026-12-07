@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "type": "number",
+      "const": 1
+    },
+    "episodeSlug": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$"
+    },
+    "playheadSec": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 180
+    },
+    "activeBeatId": {
+      "type": "string"
+    },
+    "selectedObjectId": {
+      "type": "string"
+    },
+    "activeStyleId": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "episodeSlug",
+    "playheadSec",
+    "activeStyleId"
+  ],
+  "additionalProperties": false
+}

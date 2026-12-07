@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "channelName": "My Studio Channel",
+  "defaultStyleId": "cinema-3d",
+  "defaultCanvasFormat": "9:16",
+  "defaultEpisodeLang": "en",
+  "narratorVoiceId": "phonon-en-default"
+}

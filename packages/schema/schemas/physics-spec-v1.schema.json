@@ -1,0 +1,213 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "type": "number",
+      "const": 1
+    },
+    "trackId": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$"
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "fps": {
+      "default": 60,
+      "type": "integer",
+      "minimum": 24,
+      "maximum": 120
+    },
+    "durationSec": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 180
+    },
+    "bodies": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "prop",
+              "glass_pane",
+              "vehicle",
+              "ragdoll"
+            ]
+          },
+          "archetypeId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "mass": {
+            "type": "number",
+            "minimum": 0
+          },
+          "dimensions": {
+            "default": [
+              1,
+              1,
+              1
+            ],
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "items": false,
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "colorHex": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 16777215
+          },
+          "initialTransform": {
+            "type": "object",
+            "properties": {
+              "position": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "items": false,
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "rotationDeg": {
+                "default": [
+                  0,
+                  0,
+                  0
+                ],
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "items": false,
+                "minItems": 3,
+                "maxItems": 3
+              }
+            },
+            "required": [
+              "position",
+              "rotationDeg"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "archetypeId",
+          "mass",
+          "dimensions",
+          "initialTransform"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "impulses": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "atSec": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 180
+          },
+          "targetId": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "impulseVec3": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "items": false,
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "pointVec3": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "items": false,
+            "minItems": 3,
+            "maxItems": 3
+          }
+        },
+        "required": [
+          "atSec",
+          "targetId",
+          "impulseVec3"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "trackId",
+    "seed",
+    "fps",
+    "durationSec",
+    "bodies",
+    "impulses"
+  ],
+  "additionalProperties": false
+}
