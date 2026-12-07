@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "ecosystem": "@alamehan",
+  "pillar": 4,
+  "repoId": "mehan-studio",
+  "displayName": "Mehan Studio",
+  "version": "0.1.0",
+  "summaryEn": "Local-first Declarative 3D Short-Film Engine, Pluggable Visual Style System & Interactive Physics Studio.",
+  "summaryId": "Mesin Film Pendek 3D Deklaratif Lokal, Sistem Gaya Visual Pluggable & Studio Simulasi Fisika Interaktif.",
+  "licensePosture": "Commercial Single-Seat Engine License (0 GPL/LGPL/AGPL)",
+  "upstreamLocks": {
+    "designSystemRepo": "mehan-design-system",
+    "designSystemBundleSha256": "e4777f44839868378ed658265cc21fb567c16190294fcc31e2a6912d81594efe",
+    "skillsRepo": "mehan-skills",
+    "showcaseHubRepo": "portfolio-v5"
+  },
+  "entrypoints": {
+    "cliBin": "mstudio",
+    "cliAlias": "short",
+    "studioPort": 4321,
+    "releaseBundleGlob": "release/mehan-studio-bundle-v*.tgz"
+  },
+  "launchStylePacks": [
+    "cinema-3d",
+    "ink-storybook",
+    "pixel-diorama",
+    "whitebox-lab"
+  ]
+}

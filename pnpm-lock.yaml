@@ -119,6 +119,9 @@ importers:
       '@types/three':
         specifier: 'catalog:'
         version: 0.187.0
+      create-mehan-studio:
+        specifier: workspace:*
+        version: link:packages/create-mehan-studio
       esbuild:
         specifier: 'catalog:'
         version: 0.27.7
@@ -201,6 +204,21 @@ importers:
       zod:
         specifier: 'catalog:'
         version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.20.7
+      create-mehan-studio:
+        specifier: workspace:*
+        version: link:../create-mehan-studio
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+      vitest:
+        specifier: 'catalog:'
+        version: 3.2.7(@types/node@22.20.7)(lightningcss@1.33.0)
+
+  packages/create-mehan-studio:
     devDependencies:
       '@types/node':
         specifier: 'catalog:'

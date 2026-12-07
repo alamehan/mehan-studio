@@ -6,7 +6,9 @@ import {
   runCatalogCommand,
   runContactSheetCommand,
   runLintCommand,
+  runListEpisodesCommand,
   runPatchSceneCommand,
+  runReadWordDigestCommand,
   runRenderCommand,
 } from "../commands/episodeCommands.js";
 
@@ -26,8 +28,37 @@ export interface JsonRpcResponse {
 
 export const MCP_TOOLS_MANIFEST = [
   {
+    name: "list_episodes",
+    description: "List all episodes in the workspace along with active-context and selection note presence.",
+    inputSchema: {
+      type: "object",
+      properties: {},
+    },
+  },
+  {
+    name: "read_word_digest",
+    description: "Read the compact <400-token word-digest.txt word-index timing table for an episode.",
+    inputSchema: {
+      type: "object",
+      required: ["slug"],
+      properties: {
+        slug: { type: "string" },
+      },
+    },
+  },
+  {
     name: "catalog_search",
     description: "Search built-in procedural and CC0 props, character costumes, acoustic stems, and Foley SFX.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Keyword or tag (e.g. 'lab', 'car', 'glass')." },
+      },
+    },
+  },
+  {
+    name: "query_catalog",
+    description: "Alias of catalog_search for querying rigs, props, semantic sockets, stems, and Foley SFX.",
     inputSchema: {
       type: "object",
       properties: {
@@ -144,7 +175,14 @@ export async function handleMcpJsonRpcRequest(
 
       let payload: unknown;
       switch (toolName) {
+        case "list_episodes":
+          payload = runListEpisodesCommand(workspaceDir);
+          break;
+        case "read_word_digest":
+          payload = runReadWordDigestCommand(workspaceDir, String(args.slug ?? ""));
+          break;
         case "catalog_search":
+        case "query_catalog":
           payload = runCatalogCommand(String(args.query ?? ""));
           break;
         case "lint_episode":

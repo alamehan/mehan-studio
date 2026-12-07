@@ -41,7 +41,7 @@ export async function probeAntigravityBridge(workspaceDir: string): Promise<AgyS
 
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 1200);
+    const timer = setTimeout(() => controller.abort(), 250);
     const resp = await fetch(
       `http://${lsAddress}/product.v1.ConversationService/GetConversation`,
       {

@@ -19,15 +19,17 @@ export interface ByoaiSalvageReport {
 }
 
 /**
- * Layer 1: Strips Markdown code fences (` ```json ... ``` `) and surrounding conversational prose
- * ("Sure! Here is your updated scene.json: { ... } Hope this helps!").
+ * Layer 1: Strips 3+ backtick or tilde Markdown code fences (` ```json ... ``` ` or `~~~json ... ~~~`)
+ * and surrounding conversational prose.
  */
 export function stripMarkdownAndProse(rawInput: string): {
   extracted: string;
   didStrip: boolean;
 } {
   const trimmed = rawInput.trim();
-  const fenceMatch = /```(?:json|jsonc|javascript|ts)?\s*([\s\S]*?)```/i.exec(trimmed);
+  const fenceMatch = /(?:`{3,}|~{3,})(?:json|jsonc|javascript|ts)?\s*([\s\S]*?)(?:`{3,}|~{3,})/i.exec(
+    trimmed,
+  );
   const candidate = fenceMatch ? fenceMatch[1]!.trim() : trimmed;
 
   const firstBrace = candidate.indexOf("{");
@@ -35,8 +37,6 @@ export function stripMarkdownAndProse(rawInput: string): {
     return { extracted: candidate, didStrip: candidate !== rawInput };
   }
 
-  // Scan forward tracking string state to find the matching root '}' if complete,
-  // or take until end if truncated (Layer 3 closes truncated structures).
   let depth = 0;
   let inStr = false;
   let esc = false;
@@ -45,13 +45,9 @@ export function stripMarkdownAndProse(rawInput: string): {
   for (let i = firstBrace; i < candidate.length; i += 1) {
     const ch = candidate[i]!;
     if (inStr) {
-      if (esc) {
-        esc = false;
-      } else if (ch === "\\") {
-        esc = true;
-      } else if (ch === '"') {
-        inStr = false;
-      }
+      if (esc) esc = false;
+      else if (ch === "\\") esc = true;
+      else if (ch === '"') inStr = false;
       continue;
     }
     if (ch === '"') {
@@ -78,36 +74,97 @@ export function stripMarkdownAndProse(rawInput: string): {
   };
 }
 
+function stripSingleLineComments(input: string): { stripped: string; didStripComments: boolean } {
+  let out = "";
+  let inStr = false;
+  let esc = false;
+  let changed = false;
+
+  for (let i = 0; i < input.length; i += 1) {
+    const ch = input[i]!;
+    const next = input[i + 1] ?? "";
+    if (inStr) {
+      out += ch;
+      if (esc) esc = false;
+      else if (ch === "\\") esc = true;
+      else if (ch === '"') inStr = false;
+      continue;
+    }
+    if (ch === '"') {
+      inStr = true;
+      out += ch;
+      continue;
+    }
+    if (ch === "/" && next === "/") {
+      changed = true;
+      while (i < input.length && input[i] !== "\n") i += 1;
+      out += "\n";
+      continue;
+    }
+    out += ch;
+  }
+
+  return { stripped: out, didStripComments: changed };
+}
+
+function nextNonWhitespaceIndex(src: string, fromIdx: number): number {
+  for (let j = fromIdx; j < src.length; j += 1) {
+    if (!/\s/.test(src[j]!)) return j;
+  }
+  return -1;
+}
+
+function looksLikeJsonArrayElementStart(src: string, idx: number): boolean {
+  if (idx < 0 || idx >= src.length) return true;
+  const ch = src[idx]!;
+  if (ch === '"' || ch === "{" || ch === "[" || ch === "]" || ch === "-" || (ch >= "0" && ch <= "9")) {
+    return true;
+  }
+  const tail = src.slice(idx, idx + 6);
+  return /^(?:true|false|null)(?:[\s,\]}]|$)/.test(tail);
+}
+
 /**
  * Layer 2: Normalizes smart/curly quotes (`“ ” ‘ ’`) and escapes bare inner double-quotes
- * inside string values (e.g. `"rawScript": "He shouted "Eureka!" loudly"`).
+ * inside string values — including dialogue followed by commas or colons
+ * (e.g. `"rawScript": "He shouted "Run!", then ducked"` or `"Label "Warning": acid"`).
  */
 export function normalizeSmartQuotesAndInnerQuotes(input: string): {
   normalized: string;
   didNormalize: boolean;
 } {
-  const curlyReplaced = input
+  const commentCleaned = stripSingleLineComments(input);
+  const curlyReplaced = commentCleaned.stripped
     .replace(/[\u201C\u201D]/g, '"')
     .replace(/[\u2018\u2019]/g, "'");
 
   let out = "";
   let inStr = false;
+  let inKeyString = false;
   let esc = false;
   let fixedInner = false;
-
-  const nextNonSpaceChar = (src: string, fromIdx: number): string => {
-    for (let j = fromIdx; j < src.length; j += 1) {
-      const c = src[j]!;
-      if (!/\s/.test(c)) return c;
-    }
-    return "";
-  };
+  const containers: ("{" | "[")[] = [];
+  let expectingKey = false;
 
   for (let i = 0; i < curlyReplaced.length; i += 1) {
     const ch = curlyReplaced[i]!;
     if (!inStr) {
-      if (ch === '"') {
+      if (ch === "{") {
+        containers.push("{");
+        expectingKey = true;
+      } else if (ch === "[") {
+        containers.push("[");
+        expectingKey = false;
+      } else if (ch === "}" || ch === "]") {
+        containers.pop();
+        expectingKey = false;
+      } else if (ch === ":") {
+        expectingKey = false;
+      } else if (ch === ",") {
+        expectingKey = containers[containers.length - 1] === "{";
+      } else if (ch === '"') {
         inStr = true;
+        inKeyString = expectingKey;
       }
       out += ch;
       continue;
@@ -126,10 +183,28 @@ export function normalizeSmartQuotesAndInnerQuotes(input: string): {
     }
 
     if (ch === '"') {
-      // Valid closing quote in JSON is followed by `:`, `,`, `}`, `]`, or EOF
-      const next = nextNonSpaceChar(curlyReplaced, i + 1);
-      if (next === ":" || next === "," || next === "}" || next === "]" || next === "") {
+      const nextIdx = nextNonWhitespaceIndex(curlyReplaced, i + 1);
+      const nextCh = nextIdx >= 0 ? curlyReplaced[nextIdx]! : "";
+
+      let isClosingQuote = false;
+      if (inKeyString) {
+        isClosingQuote = nextCh === ":" || nextCh === "";
+      } else if (nextCh === "}" || nextCh === "]" || nextCh === "") {
+        isClosingQuote = true;
+      } else if (nextCh === ",") {
+        const afterCommaIdx = nextNonWhitespaceIndex(curlyReplaced, nextIdx + 1);
+        const afterCommaCh = afterCommaIdx >= 0 ? curlyReplaced[afterCommaIdx]! : "";
+        const topContainer = containers[containers.length - 1];
+        if (topContainer === "{") {
+          isClosingQuote = afterCommaCh === '"' || afterCommaCh === "}" || afterCommaCh === "";
+        } else {
+          isClosingQuote = looksLikeJsonArrayElementStart(curlyReplaced, afterCommaIdx);
+        }
+      }
+
+      if (isClosingQuote) {
         inStr = false;
+        inKeyString = false;
         out += '"';
       } else {
         out += '\\"';
@@ -152,7 +227,7 @@ export function normalizeSmartQuotesAndInnerQuotes(input: string): {
 
   return {
     normalized: out,
-    didNormalize: curlyReplaced !== input || fixedInner,
+    didNormalize: commentCleaned.didStripComments || curlyReplaced !== commentCleaned.stripped || fixedInner,
   };
 }
 
@@ -164,39 +239,12 @@ export function repairTrailingCommasAndTruncation(input: string): {
   repaired: string;
   didRepair: boolean;
 } {
-  // Strip single-line // comments outside strings
-  let noComments = "";
+  const { stripped } = stripSingleLineComments(input);
+  const cleaned = stripped.replace(/,\s*([}\]])/g, "$1");
+
+  const stack: ("{" | "[")[] = [];
   let inStr = false;
   let esc = false;
-  for (let i = 0; i < input.length; i += 1) {
-    const ch = input[i]!;
-    const next = input[i + 1] ?? "";
-    if (inStr) {
-      noComments += ch;
-      if (esc) esc = false;
-      else if (ch === "\\") esc = true;
-      else if (ch === '"') inStr = false;
-      continue;
-    }
-    if (ch === '"') {
-      inStr = true;
-      noComments += ch;
-      continue;
-    }
-    if (ch === "/" && next === "/") {
-      while (i < input.length && input[i] !== "\n") i += 1;
-      noComments += "\n";
-      continue;
-    }
-    noComments += ch;
-  }
-
-  let cleaned = noComments.replace(/,\s*([}\]])/g, "$1");
-
-  // Track open stack to close truncated JSON safely
-  const stack: ("{" | "[")[] = [];
-  inStr = false;
-  esc = false;
   for (let i = 0; i < cleaned.length; i += 1) {
     const ch = cleaned[i]!;
     if (inStr) {
@@ -216,9 +264,7 @@ export function repairTrailingCommasAndTruncation(input: string): {
   if (inStr) {
     closed += '"';
   }
-  // Remove dangling colon or comma before closing truncated containers
   if (stack.length > 0) {
-    // If truncated right after `"key":`, inject `null` before closing braces
     if (/:\s*$/.test(closed)) {
       closed += "null";
     } else {
@@ -251,29 +297,69 @@ function getAtPath(obj: unknown, dotPath: string): unknown {
   return cur;
 }
 
-function setAtPath(obj: Record<string, unknown>, dotPath: string, value: unknown): void {
+function setAtPath(
+  obj: Record<string, unknown>,
+  dotPath: string,
+  value: unknown,
+  baseTemplate?: unknown,
+): boolean {
   const parts = normalizeScenePath(dotPath);
-  if (parts.length === 0) return;
+  if (parts.length === 0) return false;
   let cur: unknown = obj;
+  let baseCur: unknown = baseTemplate;
+
   for (let i = 0; i < parts.length - 1; i += 1) {
     const p = parts[i]!;
-    if (cur === null || typeof cur !== "object") return;
-    cur = Array.isArray(cur) ? cur[Number(p)] : (cur as Record<string, unknown>)[p];
+    if (cur === null || typeof cur !== "object") return false;
+    if (Array.isArray(cur)) {
+      const idx = Number(p);
+      if (!Number.isInteger(idx) || idx < 0) return false;
+      while (cur.length <= idx) {
+        const fallbackElem =
+          Array.isArray(baseCur) && baseCur[cur.length] !== undefined
+            ? structuredClone(baseCur[cur.length])
+            : {};
+        cur.push(fallbackElem);
+      }
+      cur = cur[idx];
+      baseCur = Array.isArray(baseCur) ? baseCur[idx] : undefined;
+    } else {
+      const rec = cur as Record<string, unknown>;
+      if (rec[p] === undefined || rec[p] === null || typeof rec[p] !== "object") {
+        rec[p] = {};
+      }
+      cur = rec[p];
+      baseCur =
+        baseCur && typeof baseCur === "object" && !Array.isArray(baseCur)
+          ? (baseCur as Record<string, unknown>)[p]
+          : undefined;
+    }
   }
+
   const leaf = parts[parts.length - 1]!;
   if (cur !== null && typeof cur === "object") {
     if (Array.isArray(cur)) {
       const idx = Number(leaf);
-      if (Number.isInteger(idx)) cur[idx] = structuredClone(value);
-    } else {
-      (cur as Record<string, unknown>)[leaf] = structuredClone(value);
+      if (!Number.isInteger(idx) || idx < 0) return false;
+      while (cur.length <= idx) {
+        const fallbackElem =
+          Array.isArray(baseCur) && baseCur[cur.length] !== undefined
+            ? structuredClone(baseCur[cur.length])
+            : null;
+        cur.push(fallbackElem);
+      }
+      cur[idx] = structuredClone(value);
+      return true;
     }
+    (cur as Record<string, unknown>)[leaf] = structuredClone(value);
+    return true;
   }
+  return false;
 }
 
 /**
  * Layer 5: Restores any subtree locked in `baseScene.userLockedPaths` if the pasted AI JSON
- * attempted to overwrite the creator's manual camera/prop adjustments.
+ * attempted to overwrite or drop the creator's manual camera/prop adjustments.
  */
 export function preserveUserLockedPaths(
   candidate: SceneDocumentV1,
@@ -292,12 +378,12 @@ export function preserveUserLockedPaths(
     const baseVal = getAtPath(baseScene, norm);
     const candVal = getAtPath(cloned, norm);
     if (baseVal !== undefined && JSON.stringify(baseVal) !== JSON.stringify(candVal)) {
-      setAtPath(cloned, norm, baseVal);
-      restoredPaths.push(norm);
+      if (setAtPath(cloned, norm, baseVal, baseScene)) {
+        restoredPaths.push(norm);
+      }
     }
   }
 
-  // Always preserve existing userLockedPaths union
   const mergedLocks = Array.from(
     new Set([
       ...locked.map((p) => normalizeScenePath(p).join(".")),
@@ -321,7 +407,6 @@ export function buildLineNumberedRepairPrompt(
   diagnostics: readonly string[],
 ): string {
   const lines = repairedAttempt.split("\n");
-  // Find line number if JSON.parse reported `position N`
   let focusLine = 1;
   const posMatch = /position\s+(\d+)/i.exec(diagnostics[0] ?? "");
   if (posMatch) {
@@ -359,15 +444,12 @@ export function salvageByoaiResponse(
   const appliedLayers: string[] = [];
   const warnings: string[] = [];
 
-  // Layer 1: Fence & prose strip
   const l1 = stripMarkdownAndProse(rawPaste);
   if (l1.didStrip) appliedLayers.push("L1:strip-fences-and-prose");
 
-  // Layer 2: Smart quotes & unescaped inner quotes
   const l2 = normalizeSmartQuotesAndInnerQuotes(l1.extracted);
   if (l2.didNormalize) appliedLayers.push("L2:normalize-quotes");
 
-  // Layer 3: Comments, trailing commas & truncation closure
   const l3 = repairTrailingCommasAndTruncation(l2.normalized);
   if (l3.didRepair) appliedLayers.push("L3:repair-commas-and-truncation");
 
@@ -393,7 +475,6 @@ export function salvageByoaiResponse(
     };
   }
 
-  // Layer 4: Per-beat partial salvage & baseScene fallback hydration
   const droppedBeatIds: string[] = [];
   const mergedCandidate: Record<string, unknown> = {
     ...structuredClone(baseScene),
@@ -408,8 +489,9 @@ export function salvageByoaiResponse(
   if (!validatedDoc && Array.isArray(mergedCandidate.beats)) {
     const validBeats: SceneBeat[] = [];
     const castIds = new Set(
-      (Array.isArray(mergedCandidate.cast) ? mergedCandidate.cast : baseScene.cast).map((c: unknown) =>
-        c && typeof c === "object" && "id" in c ? String((c as { id: unknown }).id) : "",
+      (Array.isArray(mergedCandidate.cast) ? mergedCandidate.cast : baseScene.cast).map(
+        (c: unknown) =>
+          c && typeof c === "object" && "id" in c ? String((c as { id: unknown }).id) : "",
       ),
     );
 
@@ -434,8 +516,19 @@ export function salvageByoaiResponse(
     }
 
     if (validBeats.length > 0) {
-      const salvagedBeatIds = new Set(validBeats.map((b) => b.id));
-      // Filter cameraTrack keyframes referencing dropped beats; fallback to baseScene.cameraTrack if needed
+      const baseBeatIds = new Set(baseScene.beats.map((b) => b.id));
+      const isPartialSubsetPatch =
+        parsedRaw.schemaVersion === undefined &&
+        droppedBeatIds.length === 0 &&
+        validBeats.length < baseScene.beats.length &&
+        validBeats.every((b) => baseBeatIds.has(b.id));
+
+      const patchedById = new Map(validBeats.map((b) => [b.id, b] as const));
+      const effectiveBeats: SceneBeat[] = isPartialSubsetPatch
+        ? baseScene.beats.map((orig) => patchedById.get(orig.id) ?? structuredClone(orig))
+        : validBeats;
+
+      const salvagedBeatIds = new Set(effectiveBeats.map((b) => b.id));
       const rawCam = Array.isArray(mergedCandidate.cameraTrack)
         ? mergedCandidate.cameraTrack
         : baseScene.cameraTrack;
@@ -448,10 +541,20 @@ export function salvageByoaiResponse(
         return true;
       });
 
+      const rawMusic =
+        mergedCandidate.music && typeof mergedCandidate.music === "object"
+          ? (structuredClone(mergedCandidate.music) as Record<string, unknown>)
+          : (structuredClone(baseScene.music) as Record<string, unknown>);
+      const climaxAt = rawMusic.climaxAt as { kind?: string; beatId?: string } | undefined;
+      if (climaxAt?.kind === "word" && climaxAt.beatId && !salvagedBeatIds.has(climaxAt.beatId)) {
+        delete rawMusic.climaxAt;
+      }
+
       const partialCandidate: Record<string, unknown> = {
         ...mergedCandidate,
-        beats: validBeats,
+        beats: effectiveBeats,
         cameraTrack: safeCam.length > 0 ? safeCam : structuredClone(baseScene.cameraTrack),
+        music: rawMusic,
       };
 
       const secondAttempt = SceneDocumentV1Schema.safeParse(partialCandidate);
@@ -459,7 +562,9 @@ export function salvageByoaiResponse(
         validatedDoc = secondAttempt.data;
         appliedLayers.push("L4:per-beat-partial-salvage");
         warnings.push(
-          `Salvaged ${validBeats.length} valid beat(s); skipped ${droppedBeatIds.length} malformed beat(s): ${droppedBeatIds.join(", ")}.`,
+          isPartialSubsetPatch
+            ? `Merged partial beat patch (${validBeats.map((b) => b.id).join(", ")}) into ${effectiveBeats.length}-beat episode.`
+            : `Salvaged ${validBeats.length} valid beat(s); skipped ${droppedBeatIds.length} malformed beat(s): ${droppedBeatIds.join(", ")}.`,
         );
       }
     }
@@ -478,11 +583,13 @@ export function salvageByoaiResponse(
       droppedBeatIds,
       protectedLockedPaths: [],
       warnings: issueMsgs,
-      repairPrompt: buildLineNumberedRepairPrompt(JSON.stringify(mergedCandidate, null, 2), issueMsgs),
+      repairPrompt: buildLineNumberedRepairPrompt(
+        JSON.stringify(mergedCandidate, null, 2),
+        issueMsgs,
+      ),
     };
   }
 
-  // Layer 5: Enforce `userLockedPaths` protection
   const l5 = preserveUserLockedPaths(validatedDoc, baseScene);
   if (l5.restoredPaths.length > 0) {
     appliedLayers.push("L5:preserve-user-locked-paths");

@@ -102,7 +102,10 @@ async function main(): Promise<void> {
       return;
     }
     case "upgrade": {
-      console.log(JSON.stringify(runUpgradeCommand(workspaceDir), null, 2));
+      const bundlePath = readFlag(argv, "--bundle");
+      console.log(
+        JSON.stringify(await runUpgradeCommand(workspaceDir, { bundlePath }), null, 2),
+      );
       return;
     }
     case "dev": {

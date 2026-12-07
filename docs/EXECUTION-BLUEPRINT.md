@@ -40,7 +40,14 @@ mehan-studio/
 ├── playwright.config.ts                    # Desktop (1366x900) & Mobile (375x812) Light/Dark + WebCodecs E2E config
 ├── AGENTS.md                               # Concise monorepo developer agent charter (<800 tokens)
 ├── GEMINI.md                               # Pointer mirror to AGENTS.md (locked 1:1 by tests/agents-mirror.test.ts)
+├── LICENSE                                 # Commercial Single-Seat Engine License (100% royalty-free creator output rights)
 ├── THIRD_PARTY_NOTICES.md                  # Static attribution ledger (MIT, Apache-2.0, MPL-2.0, OFL-1.1, CC0 — never mutated at runtime)
+├── README.md                               # Public @alamehan English documentation & collapsible developer drawers
+├── README.id.md                            # Public @alamehan Bahasa Indonesia documentation
+├── federation.manifest.json                # [GENERATED] Portfolio V5 Pillar #4 federation metadata & DS lock hash
+├── assets/
+│   ├── readme-header-light.svg             # [GENERATED] Adaptive Light Porcelain SaaS 2.5D banner (embedded WOFF2 fonts)
+│   └── readme-header-dark.svg              # [GENERATED] Adaptive Dark Porcelain SaaS 2.5D banner (embedded WOFF2 fonts)
 ├── docs/
 │   ├── MASTER-CHARTER.md                   # Product, market, federation, legal & Optimal Peak charter
 │   └── EXECUTION-BLUEPRINT.md              # This implementation blueprint & falsifiable phase contract
@@ -49,8 +56,9 @@ mehan-studio/
 │   ├── check-license-gate.ts               # Automated lockfile, asset & model-weight license firewall
 │   ├── assets-fetch-cc0.ts                 # Optional SHA-256-pinned fetcher for curated CC0 .glb / .opus expansion packs
 │   ├── build-assets.ts                     # Meshopt normalization + catalog-index.json generator -> packages/assets-core
-│   ├── build-skill-pack.ts                 # Generates starter-workspace .agents/, episodes/AGENTS.md & mcp_config.json from skills-src/
-│   ├── pack-release.ts                     # Builds minified dist-only commercial release tarball (0 src/, sourcemap: false)
+│   ├── build-readme-banners.ts             # Generates assets/readme-header-{light,dark}.svg from local WOFF2 fonts
+│   ├── build-skill-pack.ts                 # Generates GEMINI.md, federation.manifest.json & starter-workspace from skills-src/
+│   ├── pack-release.ts                     # Builds minified dist-only commercial release tarball + standalone bin/mstudio.mjs (0 *.ts, sourcemap: false)
 │   └── spikes/                             # Phase-0 runtime verification spikes (U-01 .. U-06)
 ├── skills-src/                             # [UPSTREAM] Single-source templates for the 6 progressive agent skills & rules
 ├── packages/
@@ -150,7 +158,7 @@ mehan-studio/
         │   └── styles/                     # Drop-in user or expansion StylePack folders (compiled through AstGate)
         ├── episodes/
         │   ├── AGENTS.md                   # Directory-scoped Antigravity rules (<24 KB) active only inside episodes/
-        │   └── starter-nobel-jar/          # Complete 60fps interactive Starter Episode (pre-baked .opus + word-map.json)
+        │   └── starter-nobel-jar/          # Complete 60fps interactive Starter Episode (pre-baked .wav audio + word-map.json)
         └── .agents/
             ├── rules/                      # trigger: model_decision rules (scene-schema-guard.md, sandbox-ast-guard.md)
             └── skills/                     # 6 progressive skills (mstudio-router, ideate, voice, stage, custom-fx, qa-export)
@@ -166,6 +174,7 @@ mehan-studio/
 | `packages/schema/src/*.schema.ts` | `pnpm --filter @mehan-studio/schema build` | `packages/schema/schemas/*.schema.json` + `packages/schema/dist/*` | `packages/schema/tests/json-schema-parity.test.ts` |
 | `packages/assets-core` builders + `CC0` manifest | `pnpm build:assets` | `packages/assets-core/catalog-index.json` | `packages/assets-core/tests/catalog-drift.test.ts` |
 | `packages/styles/src/packs/*` | `mstudio preview-styles` | `packages/styles/previews/<styleId>.webp` | `packages/styles/tests/style-registry.test.ts` |
+| `packages/ui/vendor/fonts/*` | `pnpm build:banners` | `assets/readme-header-{light,dark}.svg` | `tests/e2e/phase6-starter-boot-and-lifecycle.spec.ts` |
 | `episodes/<slug>/script.md` + audio | `mstudio align <slug>` | `episodes/<slug>/{word-map.json,word-digest.txt}` | `MathSafeZoneLinter` (`ANCHOR_SYNC`) |
 | `episodes/<slug>/physics-spec.json` *(or `v1.5` Sandbox)* | `mstudio bake <slug>` *(or `[V] Record Take`)* | `episodes/<slug>/takes/<id>.f32.bin` | `packages/pipeline/tests/jolt-determinism.test.ts` |
 | `{episodes/<slug>/{beats,props},custom-library/{props,styles}}/**/*.ts` | `studioRpcPlugin` (`AstGate` $\rightarrow$ `esbuild`) | `.cache/compiled/**/*.mjs` | `packages/pipeline/tests/ast-gate.test.ts` |

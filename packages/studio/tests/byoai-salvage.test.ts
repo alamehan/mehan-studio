@@ -191,6 +191,111 @@ describe("Phase 5 — 6-Layer BYOAI JSON Salvage Engine & Mic DSP", () => {
     expect(prompt).toContain("Add dramatic pause");
   });
 
+  it("handles tilde fences, inner dialogue quotes followed by commas/colons, inline // comments without trailing commas, and shortened locked arrays", () => {
+    const base = SceneDocumentV1Schema.parse({
+      ...makeBaseScene(),
+      cameraTrack: [
+        ...makeBaseScene().cameraTrack,
+        {
+          id: "cam-02",
+          at: { kind: "sec", sec: 2.5 },
+          framing: {
+            kind: "manual",
+            position: [-1.1, 1.6, 2.9],
+            target: [0, 1.1, 0],
+            fovDeg: 40,
+          },
+        },
+      ],
+      userLockedPaths: ["cameraTrack.1.framing"],
+    });
+
+    const trickyPaste = [
+      "~~~jsonc",
+      "{",
+      '  "styleId": "whitebox-lab", // no comma problem before comment',
+      '  "beats": [',
+      "    {",
+      '      "id": "b01",',
+      '      "speaker": "actor:hevesy",',
+      '      "rawScript": "He shouted "Run!", then pointed at "Warning": aqua regia." // inline comment without comma',
+      "    }",
+      "  ],",
+      '  "cameraTrack": [',
+      "    {",
+      '      "id": "cam-01",',
+      '      "at": { "kind": "sec", "sec": 0 },',
+      '      "framing": { "kind": "preset", "shot": "establishing_wide", "subjectId": "hevesy" }',
+      "    }",
+      "  ]",
+      "}",
+      "~~~",
+    ].join("\n");
+
+    const report = salvageByoaiResponse(trickyPaste, base);
+    expect(report.ok).toBe(true);
+    expect(report.salvagedScene!.styleId).toBe("whitebox-lab");
+    expect(report.salvagedScene!.beats[0]!.rawScript).toBe(
+      'He shouted "Run!", then pointed at "Warning": aqua regia.',
+    );
+    expect(report.protectedLockedPaths).toContain("cameraTrack.1.framing");
+    expect(report.salvagedScene!.cameraTrack[1]!.framing).toEqual({
+      kind: "manual",
+      position: [-1.1, 1.6, 2.9],
+      target: [0, 1.1, 0],
+      fovDeg: 40,
+    });
+  });
+
+  it("merges partial single-beat BYOAI patches into multi-beat episodes without breaking b02 cameraTrack or music.climaxAt references", () => {
+    const multiBeatBase = SceneDocumentV1Schema.parse({
+      ...makeBaseScene(),
+      beats: [
+        ...makeBaseScene().beats,
+        {
+          id: "b02",
+          speaker: "narrator",
+          rawScript: "When soldiers searched the lab, only an orange jar remained.",
+        },
+      ],
+      cameraTrack: [
+        ...makeBaseScene().cameraTrack,
+        {
+          id: "cam-02",
+          at: { kind: "word", beatId: "b02", wordIndex: 2 },
+          framing: { kind: "preset", shot: "macro_prop", subjectId: "jar" },
+        },
+      ],
+      music: {
+        stemPackId: "acoustic-tension-01",
+        climaxAt: { kind: "word", beatId: "b02", wordIndex: 2 },
+      },
+    });
+
+    const partialBeatPatch = JSON.stringify({
+      styleId: "pixel-diorama",
+      beats: [
+        {
+          id: "b01",
+          speaker: "actor:hevesy",
+          rawScript: "Pada [[1940|seribu sembilan ratus empat puluh]] medali emas Nobel disembunyikan.",
+        },
+      ],
+    });
+
+    const report = salvageByoaiResponse(partialBeatPatch, multiBeatBase);
+    expect(report.ok).toBe(true);
+    expect(report.salvagedScene!.styleId).toBe("pixel-diorama");
+    expect(report.salvagedScene!.beats.map((b) => b.id)).toEqual(["b01", "b02"]);
+    expect(report.salvagedScene!.beats[0]!.rawScript).toContain("seribu sembilan ratus empat puluh");
+    expect(report.salvagedScene!.music.climaxAt).toEqual({
+      kind: "word",
+      beatId: "b02",
+      wordIndex: 2,
+      offsetSec: 0,
+    });
+  });
+
   it("attenuates laptop-fan noise floor and runs MicDspProcessor self-test cleanly", async () => {
     const sr = 24000;
     const quietNoise = new Float32Array(2400).fill(0.001); // ~ -60 dBFS floor

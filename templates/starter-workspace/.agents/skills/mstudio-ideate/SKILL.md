@@ -5,5 +5,7 @@ description: Draft high-retention scripts (`script.md`) with dual `[[Display|Spo
 
 # mstudio-ideate
 
-1. Set `storyGenre` (`factual` requires `>=2` verified sources; `fiction`, `promo`, and `simulation_take` skip academic source gates).
-2. Wrap formulas, years, or acronyms in `[[Display|Spoken]]` so captions stay punchy while TTS pronounces naturally.
+1. Choose `storyGenre`: `factual` (requires `>=2` verified entries in `sources[]`), `fiction`, `promo`, or `simulation_take`.
+2. Open with a concrete visual contradiction or question inside the first `2.5s` (`<=10` spoken words before the first camera or action cue).
+3. Wrap years, chemical formulas, equations, or acronyms in `[[Display|Spoken]]` (e.g. `[[1940|nineteen forty]]`, `[[HCl : HNO3|hydrochloric and nitric acid]]`) so kinetic captions stay crisp while TTS speaks naturally.
+4. Save the human-readable outline to `episodes/<slug>/script.md` before hydrating `beats[]` in `scene.json`.

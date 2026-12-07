@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import fsPromises from "node:fs/promises";
 import http from "node:http";
+import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,12 +19,16 @@ import {
 } from "@mehan-studio/pipeline";
 import type { EpisodeWordMap, SceneDocumentV1 } from "@mehan-studio/schema";
 import { BUILTIN_STYLE_PACKS, type StyleQualityTier } from "@mehan-studio/styles";
-import * as esbuild from "esbuild";
-import { type Browser, chromium } from "playwright";
+import type { Browser } from "playwright";
 import { type FrameProbeSample, type Mp4ProbeResult, probeMp4File } from "../qa/Mp4Probe.js";
 import { loadEpisodeScene, loadEpisodeWordMapIfPresent } from "../workspace/episodeFs.js";
 
-const cliPkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+const cliRequire = createRequire(import.meta.url);
+const hereDir = path.dirname(fileURLToPath(import.meta.url));
+const prebuiltBrowserHarnessPath = path.join(hereDir, "browser-harness.js");
+const cliPkgRoot = existsSync(path.join(hereDir, "..", "packages", "cli", "package.json"))
+  ? path.resolve(hereDir, "..", "packages", "cli")
+  : path.resolve(hereDir, "..", "..");
 
 export interface BrowserChannelInfo {
   browser: Browser;
@@ -31,6 +36,7 @@ export interface BrowserChannelInfo {
 }
 
 export async function launchBestWebCodecsBrowser(): Promise<BrowserChannelInfo> {
+  const { chromium } = await import("playwright");
   const args =
     process.platform === "win32"
       ? ["--use-angle=d3d11"]
@@ -50,30 +56,54 @@ export async function launchBestWebCodecsBrowser(): Promise<BrowserChannelInfo> 
   return { browser, channelUsed: "bundled-chromium" };
 }
 
+function resolveSafeTakePath(episodeDir: string, reqUrl: string): string | null {
+  const cleanUrl = reqUrl.split("?")[0] ?? "";
+  if (!cleanUrl.startsWith("/takes/")) return null;
+  const takesRoot = path.resolve(episodeDir, "takes");
+  const candidate = path.resolve(episodeDir, cleanUrl.slice(1));
+  const rel = path.relative(takesRoot, candidate);
+  if (rel.startsWith("..") || path.isAbsolute(rel) || !existsSync(candidate)) {
+    return null;
+  }
+  return candidate;
+}
+
 /**
  * Ensures an episode has `word-map.json`, `word-digest.txt`, and `-14 LUFS` `audio/master-mix.wav`.
  */
-export function ensureEpisodeAudioAndAlignment(episodeDir: string, scene: SceneDocumentV1): {
+export function ensureEpisodeAudioAndAlignment(
+  episodeDir: string,
+  scene: SceneDocumentV1,
+  options: { forceRealign?: boolean } = {},
+): {
   wordMap: EpisodeWordMap;
   masterWavPath: string;
 } {
   const audioDir = path.join(episodeDir, "audio");
   mkdirSync(audioDir, { recursive: true });
   const masterWavPath = path.join(audioDir, "master-mix.wav");
-  const existingWordMap = loadEpisodeWordMapIfPresent(episodeDir);
+  const existingWordMap = options.forceRealign ? undefined : loadEpisodeWordMapIfPresent(episodeDir);
 
-  if (existingWordMap && existsSync(masterWavPath)) {
+  if (!options.forceRealign && existingWordMap && existsSync(masterWavPath)) {
     return { wordMap: existingWordMap, masterWavPath };
   }
 
   const beatAudios = new Map<string, ReturnType<typeof synthesizeDeterministicDraftSpeech>>();
   for (const beat of scene.beats) {
     if (beat.recordedAudioPath) {
-      const customPath = path.join(episodeDir, beat.recordedAudioPath);
-      if (existsSync(customPath) && customPath.endsWith(".wav")) {
-        beatAudios.set(beat.id, decodeWavToStereo(readFileSync(customPath)));
-        continue;
+      const customPath = path.resolve(episodeDir, beat.recordedAudioPath);
+      if (!customPath.startsWith(path.resolve(episodeDir) + path.sep) || !existsSync(customPath)) {
+        throw new Error(
+          `Missing recordedAudioPath '${beat.recordedAudioPath}' for beat '${beat.id}'.`,
+        );
       }
+      if (!customPath.endsWith(".wav")) {
+        throw new Error(
+          `Unsupported recordedAudioPath '${beat.recordedAudioPath}' for offline PCM mixer; provide 16-bit PCM '.wav' (e.g. from MicDspProcessor or mstudio align).`,
+        );
+      }
+      beatAudios.set(beat.id, decodeWavToStereo(readFileSync(customPath)));
+      continue;
     }
     const pitch = beat.speaker === "narrator" ? 132 : 154;
     beatAudios.set(
@@ -178,6 +208,54 @@ async function buildEpisodeBrowserBundle(
     customBeatMapEntries.push(`[${JSON.stringify(b.customBeatModule)}, ${varName}]`);
   }
 
+  // Standalone commercial bundle fast-path: use prebuilt `.mehan-studio/bin/browser-harness.js`
+  // so buyer workspaces need zero @mehan-studio/*, three, or mediabunny packages in node_modules.
+  if (existsSync(prebuiltBrowserHarnessPath)) {
+    const baseHarnessJs = readFileSync(prebuiltBrowserHarnessPath, "utf8");
+    if (customPropImports.length === 0 && customBeatImports.length === 0) {
+      return baseHarnessJs;
+    }
+
+    const overlaySource = `
+      ${customPropImports.join("\n")}
+      ${customBeatImports.join("\n")}
+      const __h = globalThis.__MS_HARNESS;
+      for (const [k, v] of [${customPropMapEntries.join(",")}]) __h.customProps.set(k, v);
+      for (const [k, v] of [${customBeatMapEntries.join(",")}]) __h.customBeats.set(k, v);
+    `;
+    const esbuildMod = await import("esbuild");
+    const overlayBuilt = await esbuildMod.build({
+      stdin: {
+        contents: overlaySource,
+        resolveDir: workspaceDir,
+        loader: "ts",
+      },
+      plugins: [
+        {
+          name: "ms-prebuilt-harness-globals",
+          setup(build) {
+            build.onResolve({ filter: /^(@mehan-studio\/sdk-sandbox|three)$/ }, (args) => ({
+              path: args.path,
+              namespace: "ms-harness-global",
+            }));
+            build.onLoad({ filter: /.*/, namespace: "ms-harness-global" }, (args) => ({
+              contents:
+                args.path === "three"
+                  ? "module.exports = globalThis.__MS_HARNESS.THREE;"
+                  : "module.exports = globalThis.__MS_HARNESS.SdkSandbox;",
+              loader: "js",
+            }));
+          },
+        },
+      ],
+      bundle: true,
+      format: "iife",
+      platform: "browser",
+      write: false,
+    });
+    return `${baseHarnessJs}\n${overlayBuilt.outputFiles[0]!.text}`;
+  }
+
   const entrySource = `
     import * as Engine from "@mehan-studio/engine";
     import * as Styles from "@mehan-studio/styles";
@@ -196,11 +274,21 @@ async function buildEpisodeBrowserBundle(
     };
   `;
 
-  const built = await esbuild.build({
+  const esbuildMod = await import("esbuild");
+  const sdkSandboxEntry = cliRequire.resolve("@mehan-studio/sdk-sandbox");
+  const engineEntry = cliRequire.resolve("@mehan-studio/engine");
+  const threeCjsEntry = createRequire(engineEntry).resolve("three");
+  const threeEsmEntry = path.join(path.dirname(threeCjsEntry), "three.module.js");
+
+  const built = await esbuildMod.build({
     stdin: {
       contents: entrySource,
       resolveDir: cliPkgRoot,
       loader: "ts",
+    },
+    alias: {
+      "@mehan-studio/sdk-sandbox": sdkSandboxEntry,
+      three: threeEsmEntry,
     },
     bundle: true,
     format: "iife",
@@ -305,9 +393,8 @@ export async function renderEpisodeToPublishPack(
     }
 
     if (url.startsWith("/takes/")) {
-      const relTake = url.slice(1);
-      const takePath = path.resolve(episodeDir, relTake);
-      if (takePath.startsWith(episodeDir) && existsSync(takePath)) {
+      const takePath = resolveSafeTakePath(episodeDir, url);
+      if (takePath) {
         const bin = readFileSync(takePath);
         res.writeHead(200, { "Content-Type": "application/octet-stream" });
         res.end(bin);
@@ -587,6 +674,12 @@ export async function renderEpisodeContactSheet(options: {
   const { wordMap } = ensureEpisodeAudioAndAlignment(episodeDir, scene);
   const bundleJs = await buildEpisodeBrowserBundle(episodeDir, options.workspaceDir, scene);
 
+  const spec = getCanvasSafeZoneSpec(scene.canvasFormat);
+  const tileW = Math.round(spec.widthPx / 3);
+  const tileH = Math.round(spec.heightPx / 3);
+  const sheetW = tileW * 3;
+  const sheetH = tileH * 3;
+
   const server = http.createServer((req, res) => {
     if (req.url === "/bundle.js") {
       res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8" });
@@ -594,8 +687,8 @@ export async function renderEpisodeContactSheet(options: {
       return;
     }
     if (req.url?.startsWith("/takes/")) {
-      const takePath = path.resolve(episodeDir, req.url.slice(1));
-      if (takePath.startsWith(episodeDir) && existsSync(takePath)) {
+      const takePath = resolveSafeTakePath(episodeDir, req.url);
+      if (takePath) {
         res.writeHead(200, { "Content-Type": "application/octet-stream" });
         res.end(readFileSync(takePath));
         return;
@@ -606,8 +699,8 @@ export async function renderEpisodeContactSheet(options: {
     }
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
     res.end(`<!doctype html><html><body>
-      <canvas id="stage" width="360" height="640"></canvas>
-      <canvas id="sheet" width="1080" height="1920"></canvas>
+      <canvas id="stage" width="${tileW}" height="${tileH}"></canvas>
+      <canvas id="sheet" width="${sheetW}" height="${sheetH}"></canvas>
       <script src="/bundle.js"></script>
     </body></html>`);
   });
@@ -623,7 +716,7 @@ export async function renderEpisodeContactSheet(options: {
     await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: "load" });
 
     const out = await page.evaluate(
-      async ({ sceneData, wordMapData }) => {
+      async ({ sceneData, wordMapData, tileWidth, tileHeight }) => {
         const { Engine, Schema, customProps, customBeats } = (
           window as unknown as { __MS_HARNESS: Record<string, any> }
         ).__MS_HARNESS;
@@ -648,7 +741,7 @@ export async function renderEpisodeContactSheet(options: {
           customBeats,
           bakedTracks,
         });
-        stage.resize(360, 640);
+        stage.resize(tileWidth, tileHeight);
 
         const dur = Math.max(1, wordMapData.totalDurationSec);
         const timestampsSec: number[] = [];
@@ -659,9 +752,9 @@ export async function renderEpisodeContactSheet(options: {
 
           const col = i % 3;
           const row = Math.floor(i / 3);
-          const dx = col * 360;
-          const dy = row * 640;
-          sCtx.drawImage(stageCanvas, dx, dy, 360, 640);
+          const dx = col * tileWidth;
+          const dy = row * tileHeight;
+          sCtx.drawImage(stageCanvas, dx, dy, tileWidth, tileHeight);
 
           sCtx.fillStyle = "rgba(15, 23, 42, 0.85)";
           sCtx.fillRect(dx + 12, dy + 12, 112, 34);
@@ -673,7 +766,7 @@ export async function renderEpisodeContactSheet(options: {
         stage.dispose();
         return { dataUrl: sheetCanvas.toDataURL("image/png"), timestampsSec };
       },
-      { sceneData: scene, wordMapData: wordMap },
+      { sceneData: scene, wordMapData: wordMap, tileWidth: tileW, tileHeight: tileH },
     );
 
     const cacheDir = path.join(episodeDir, ".cache");
@@ -692,23 +785,29 @@ export async function renderEpisodeContactSheet(options: {
  */
 export async function renderStylePackPreviews(outputDir: string): Promise<string[]> {
   mkdirSync(outputDir, { recursive: true });
-  const bundle = await esbuild.build({
-    stdin: {
-      contents: `
-        import * as Engine from "@mehan-studio/engine";
-        import * as Styles from "@mehan-studio/styles";
-        import * as Schema from "@mehan-studio/schema";
-        window.__MS_PREVIEW = { Engine, Styles, Schema };
-      `,
-      resolveDir: cliPkgRoot,
-      loader: "ts",
-    },
-    bundle: true,
-    format: "iife",
-    platform: "browser",
-    write: false,
-  });
-  const js = bundle.outputFiles[0]!.text;
+  let js: string;
+  if (existsSync(prebuiltBrowserHarnessPath)) {
+    js = readFileSync(prebuiltBrowserHarnessPath, "utf8");
+  } else {
+    const esbuildMod = await import("esbuild");
+    const bundle = await esbuildMod.build({
+      stdin: {
+        contents: `
+          import * as Engine from "@mehan-studio/engine";
+          import * as Styles from "@mehan-studio/styles";
+          import * as Schema from "@mehan-studio/schema";
+          window.__MS_PREVIEW = { Engine, Styles, Schema };
+        `,
+        resolveDir: cliPkgRoot,
+        loader: "ts",
+      },
+      bundle: true,
+      format: "iife",
+      platform: "browser",
+      write: false,
+    });
+    js = bundle.outputFiles[0]!.text;
+  }
 
   const server = http.createServer((req, res) => {
     if (req.url === "/bundle.js") {
@@ -718,7 +817,7 @@ export async function renderStylePackPreviews(outputDir: string): Promise<string
     }
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
     res.end(`<!doctype html><html><body>
-      <canvas id="stage" width="480" height="320"></canvas>
+      <canvas id="stage" width="480" height="270"></canvas>
       <script src="/bundle.js"></script>
     </body></html>`);
   });
@@ -784,7 +883,7 @@ export async function renderStylePackPreviews(outputDir: string): Promise<string
       };
 
       stage.loadEpisode({ scene: demoScene, wordMap });
-      stage.resize(480, 320);
+      stage.resize(480, 270);
 
       const results: Record<string, string> = {};
       for (const sid of styleIds) {

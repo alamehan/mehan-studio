@@ -5,5 +5,6 @@ description: Synthesize `$0` local multi-character voiceovers and generate `word
 
 # mstudio-voice
 
-1. Run `mstudio align <slug>` to produce `word-map.json` and `word-digest.txt`.
-2. Read `word-digest.txt` (never raw millisecond arrays) when anchoring camera cuts, actions, HUD callouts, and `silenceDropBeforeWordIndex`.
+1. Assign `speaker` per beat strictly as `narrator` or `actor:<castId>` so `MehanRig` Life-Rig lip motion animates only the active speaker.
+2. Run `mstudio align <slug>` (or MCP `align_episode`) to synthesize local commercial-safe audio (`audio/*.wav` / `.opus`) and emit `word-map.json` + `word-digest.txt`.
+3. Read `word-digest.txt` via MCP `read_word_digest` (never raw float arrays) to pick exact `wordIndex` integers for camera cuts, actor clips, SFX cues, and `silenceDropBeforeWordIndex`.

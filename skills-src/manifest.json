@@ -4,12 +4,12 @@
     {
       "id": "scene-schema-guard",
       "description": "Enforce SceneDocumentV1Schema, relative word[i] anchors, and userLockedPaths whenever editing episodes/*/scene.json.",
-      "body": "- Always patch `scene.json` via `mstudio patch-scene` or `mstudio mcp` (`patch_scene`) so `baseSha256` and `userLockedPaths` are respected.\n- Prefer semantic sockets (`ground`, `surface`, `hold`) and bone-shot camera presets over manual `[x, y, z]` coordinates.\n- Never inline physics keyframe arrays in `scene.json`; reference binary `takes/*.f32.bin` via `bakedTracks`."
+      "body": "- Always patch `scene.json` via `mstudio patch-scene` or MCP tool `patch_scene` so `baseSha256` optimistic concurrency and `userLockedPaths` are respected.\n- Prefer semantic placements (`ground`, `surface`, `hold`) and bone-shot camera presets (`establishing_wide`, `medium_two_shot`, `over_shoulder`, `low_angle_close_up`, `macro_prop`, `top_down`) over manual `[x, y, z]` coordinates.\n- Never inline physics keyframe arrays in `scene.json`; reference binary `MSTK` `takes/*.f32.bin` tracks via `bakedTracks`."
     },
     {
       "id": "sandbox-ast-guard",
       "description": "Enforce deterministic renderAt(t) purity and semantic ctx.material(role) slots inside beats/*.ts, props/*.ts, and custom-library/**.",
-      "body": "- Every custom module must remain a pure function of `(t, ctx)` with zero `Math.random`, `Date.now`, `performance.now`, timers, network calls, DOM globals, or module-scope `let` state.\n- Always obtain Three.js materials via `ctx.material(role)` (`metal`, `glass`, `liquid`, `wood`, `fabric`, `stone`, `paper`, `skin`, `emissive`) so StylePack swaps work 1:1."
+      "body": "- Every custom module must remain a pure function of `(t, ctx)` with zero `Math.random`, `Date.now`, `performance.now`, timers, network calls, DOM globals, or module-scope `let` state.\n- Always obtain Three.js materials via `ctx.material(role)` (`metal`, `glass`, `liquid`, `wood`, `fabric`, `stone`, `paper`, `skin`, `emissive`) so all StylePack swaps work 1:1 without rebuilding geometry."
     }
   ],
   "skills": [
@@ -17,49 +17,56 @@
       "id": "mstudio-router",
       "description": "Orchestrate end-to-end 3D short-film creation in Mehan Studio across the 6 progressive crew stages while keeping token burn under 20%.",
       "steps": [
-        "Read `channel-brand.json` and `episodes/<slug>/.active-context.json` (if present).",
-        "Execute the minimal stage required: `ideate` -> `voice` -> `stage` -> `custom-fx` (only for the 10% hero beat) -> `qa-export`.",
-        "Run `mstudio lint <slug>` (`0` tokens, `<50ms`) before rendering a single `3x3` `contact-sheet`."
+        "Inspect `channel-brand.json` plus `episodes/<slug>/.active-context.json` and `episodes/<slug>/selection.json` (when present) via MCP `list_episodes`.",
+        "Route through only the needed crew stages: `mstudio-ideate` -> `mstudio-voice` -> `mstudio-stage` -> `mstudio-custom-fx` (strictly for the 10% hero visual payoff) -> `mstudio-qa-export`.",
+        "Preserve every path listed in `scene.json` `userLockedPaths` unless the creator explicitly asks to unlock a manual camera or prop adjustment.",
+        "Run `mstudio lint <slug>` (or MCP `lint_episode`, `0` tokens, `<50ms`) before generating a single `3x3` contact sheet or `60fps` MP4 export."
       ]
     },
     {
       "id": "mstudio-ideate",
       "description": "Draft high-retention scripts (`script.md`) with dual `[[Display|Spoken]]` tokens, `3s` hooks, and verified citations for factual episodes.",
       "steps": [
-        "Set `storyGenre` (`factual` requires `>=2` verified sources; `fiction`, `promo`, and `simulation_take` skip academic source gates).",
-        "Wrap formulas, years, or acronyms in `[[Display|Spoken]]` so captions stay punchy while TTS pronounces naturally."
+        "Choose `storyGenre`: `factual` (requires `>=2` verified entries in `sources[]`), `fiction`, `promo`, or `simulation_take`.",
+        "Open with a concrete visual contradiction or question inside the first `2.5s` (`<=10` spoken words before the first camera or action cue).",
+        "Wrap years, chemical formulas, equations, or acronyms in `[[Display|Spoken]]` (e.g. `[[1940|nineteen forty]]`, `[[HCl : HNO3|hydrochloric and nitric acid]]`) so kinetic captions stay crisp while TTS speaks naturally.",
+        "Save the human-readable outline to `episodes/<slug>/script.md` before hydrating `beats[]` in `scene.json`."
       ]
     },
     {
       "id": "mstudio-voice",
       "description": "Synthesize `$0` local multi-character voiceovers and generate `word-map.json` + compact `<400`-token `word-digest.txt`.",
       "steps": [
-        "Run `mstudio align <slug>` to produce `word-map.json` and `word-digest.txt`.",
-        "Read `word-digest.txt` (never raw millisecond arrays) when anchoring camera cuts, actions, HUD callouts, and `silenceDropBeforeWordIndex`."
+        "Assign `speaker` per beat strictly as `narrator` or `actor:<castId>` so `MehanRig` Life-Rig lip motion animates only the active speaker.",
+        "Run `mstudio align <slug>` (or MCP `align_episode`) to synthesize local commercial-safe audio (`audio/*.wav` / `.opus`) and emit `word-map.json` + `word-digest.txt`.",
+        "Read `word-digest.txt` via MCP `read_word_digest` (never raw float arrays) to pick exact `wordIndex` integers for camera cuts, actor clips, SFX cues, and `silenceDropBeforeWordIndex`."
       ]
     },
     {
       "id": "mstudio-stage",
       "description": "Assemble `90%` declarative `scene.json` worlds, cast placements, camera splines, and deterministic `takes/*.f32.bin` Jolt bakes.",
       "steps": [
-        "Query `mstudio catalog --query <tag>` for asset IDs, bounding boxes, and semantic sockets.",
-        "Author `episodes/<slug>/scene.json` against `SceneDocumentV1Schema` and run `mstudio bake <slug>` when `physics-spec.json` is present."
+        "Query available rigs, props, acoustic stems, and Foley SFX via `mstudio catalog --query <tag>` (or MCP `query_catalog`).",
+        "Compose `environment`, `cast`, `props`, `cameraTrack`, and `music` in `episodes/<slug>/scene.json` using semantic placements (`ground`, `surface`, `hold`) and `<2.5s` shot spacing.",
+        "When rigid-body impacts or glass shatters are needed, write `episodes/<slug>/physics-spec.json` (`PhysicsBakeSpecV1Schema`) and run `mstudio bake <slug>` (or MCP `bake_physics`) to emit aligned `MSTK` `takes/*.f32.bin` tracks."
       ]
     },
     {
       "id": "mstudio-custom-fx",
       "description": "Author the `10%` bespoke `beats/*.ts` or `props/*.ts` modules using `defineBeat()`, `defineProp()`, and `ctx.material(role)`.",
       "steps": [
-        "Import only from `@mehan-studio/sdk-sandbox` and approved `three` math/geometry primitives.",
-        "Verify determinism and disposal immediately via `mstudio lint <slug>`."
+        "Create `episodes/<slug>/props/<id>.ts` (`defineProp`) or `episodes/<slug>/beats/<id>.ts` (`defineBeat`) importing only `@mehan-studio/sdk-sandbox` and pure `three` math/geometry classes.",
+        "Use `ctx.rand(salt)` for seeded variation and `ctx.material(role)` for all mesh surfaces so `cinema-3d`, `ink-storybook`, `pixel-diorama`, and `whitebox-lab` swap cleanly.",
+        "Run `mstudio lint <slug>` immediately to verify `AstGate` determinism and disposal safety."
       ]
     },
     {
       "id": "mstudio-qa-export",
       "description": "Run `<50ms` math/AST/retention gates, inspect one `3x3` contact sheet, and stream `60fps` WebCodecs MP4 into `publish-pack/`.",
       "steps": [
-        "Fix all `mstudio lint <slug>` findings at `0` vision-token cost.",
-        "Run `mstudio contact-sheet <slug>` once for visual inspection, then `mstudio render <slug>` to emit verified `publish-pack/`."
+        "Execute `mstudio lint <slug>` (or MCP `lint_episode`) and resolve any `MathSafeZoneLinter`, `AstGate`, or `RetentionGate` diagnostics at `0` vision-token cost.",
+        "Run `mstudio contact-sheet <slug>` once to verify framing, silhouette contrast, and caption balance across `9` keyframes.",
+        "Run `mstudio render <slug>` to stream `60fps` hardware WebCodecs video (`X-Write-Offset`, `<600 MB` RAM), pass all `6` `Mp4Probe` checks (`-14 LUFS`, `0` black flashes, `0` frozen spans), and emit `publish-pack/` (`short.mp4`, `thumbnail-01..03.png`, `description.md`, `sources.json`)."
       ]
     }
   ]

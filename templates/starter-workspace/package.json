@@ -1,0 +1,20 @@
+{
+  "name": "mehan-studio-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node ./.mehan-studio/bin/mstudio.mjs dev",
+    "mstudio": "node ./.mehan-studio/bin/mstudio.mjs",
+    "short": "node ./.mehan-studio/bin/mstudio.mjs",
+    "upgrade": "node ./.mehan-studio/bin/mstudio.mjs upgrade"
+  },
+  "dependencies": {
+    "@mehan-studio/runtime-bundle": "file:./.mehan-studio"
+  },
+  "optionalDependencies": {
+    "esbuild": "^0.27.4",
+    "jolt-physics": "^1.0.0",
+    "playwright": "^1.59.1"
+  }
+}

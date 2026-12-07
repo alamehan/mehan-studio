@@ -1,0 +1,36 @@
+Mehan Studio — Commercial Single-Seat Engine License
+Copyright (c) 2026 M. Raihan Rafiiful Allaam (@alamehan). All Rights Reserved.
+
+1. Creator Output Ownership (100% Royalty-Free Commercial Media Rights)
+   You retain 100% ownership and unrestricted worldwide commercial monetization
+   rights over every film, video (.mp4 / .webm), thumbnail, voiceover, script,
+   episode document (episodes/*), and custom prop, beat, or style module
+   (custom-library/*) that you create using Mehan Studio across YouTube, TikTok,
+   Instagram Reels, advertising campaigns, and paid client productions, with
+   zero royalties owed to the Author.
+
+2. Single-Seat Engine & Skill Bundle Grant
+   Subject to valid purchase or written authorization from the Author, you are
+   granted a non-exclusive, non-transferable single-seat license to install and
+   execute the Mehan Studio engine packages (@mehan-studio/*), Visual Studio,
+   CLI (mstudio / short), and Antigravity / AI Skill Pack (.agents/*) on your
+   personal or workstation machines.
+
+3. Redistribution Restrictions
+   You may NOT redistribute, resell, sublicense, mirror, or publish the
+   proprietary @mehan-studio/* engine packages, compiled release bundles
+   (release/mehan-studio-bundle-*.tgz), or bundled AI skill packs to public
+   package registries, public Git repositories, or third parties.
+
+4. Open-Source Scaffolder & Permissive Third-Party Attributions
+   - The standalone workspace bootstrapper package (packages/create-mehan-studio)
+     is licensed separately under the MIT License.
+   - Mehan Studio links exclusively against permissive third-party open-source
+     software and public-domain assets (MIT, Apache-2.0, MPL-2.0, OFL-1.1, and
+     CC0-1.0; zero GPL, LGPL, or AGPL components). Full attributions are listed
+     in THIRD_PARTY_NOTICES.md.
+
+5. No Warranty
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT.

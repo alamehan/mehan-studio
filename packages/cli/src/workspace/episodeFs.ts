@@ -47,7 +47,8 @@ export function loadEpisodeWordMapIfPresent(episodeDir: string): EpisodeWordMap 
 
 /**
  * Atomically writes `scene.json` and records a snapshot into the persisted 20-slot
- * `.history/01.json .. 20.json` + `.history/meta.json` undo ring buffer.
+ * sliding-window `.history/01.json .. 20.json` + `.history/meta.json` undo stack
+ * (100% layout-identical to `@mehan-studio/studio`'s Undo/Redo ring).
  */
 export function saveEpisodeSceneWithHistory(episodeDir: string, scene: SceneDocumentV1): void {
   const validated = SceneDocumentV1Schema.parse(scene);
@@ -55,29 +56,50 @@ export function saveEpisodeSceneWithHistory(episodeDir: string, scene: SceneDocu
   mkdirSync(historyDir, { recursive: true });
 
   const metaPath = path.join(historyDir, "meta.json");
-  let meta: UndoHistoryMeta = { cursor: 0, count: 0 };
+  let prev: UndoHistoryMeta = { cursor: 0, count: 0 };
   if (existsSync(metaPath)) {
     try {
-      meta = JSON.parse(readFileSync(metaPath, "utf8")) as UndoHistoryMeta;
+      prev = JSON.parse(readFileSync(metaPath, "utf8")) as UndoHistoryMeta;
     } catch {
-      meta = { cursor: 0, count: 0 };
+      prev = { cursor: 0, count: 0 };
     }
   }
 
-  const nextCursor = (meta.cursor % 20) + 1;
-  const slotName = `${nextCursor.toString().padStart(2, "0")}.json`;
-  const serialized = `${JSON.stringify(validated, null, 2)}\n`;
+  const scenePath = path.join(episodeDir, "scene.json");
+  if (prev.count === 0 && existsSync(scenePath)) {
+    writeFileSync(path.join(historyDir, "01.json"), readFileSync(scenePath, "utf8"), "utf8");
+    prev = { cursor: 1, count: 1 };
+  }
 
-  writeFileSync(path.join(historyDir, slotName), serialized, "utf8");
+  const serialized = `${JSON.stringify(validated, null, 2)}\n`;
+  let nextCursor: number;
+
+  if (prev.cursor < 20) {
+    nextCursor = prev.cursor + 1;
+    const slotName = `${nextCursor.toString().padStart(2, "0")}.json`;
+    writeFileSync(path.join(historyDir, slotName), serialized, "utf8");
+  } else {
+    // Shift slots 02..20 down to 01..19 so Undo always steps backward 1 edit at a time
+    for (let s = 2; s <= 20; s += 1) {
+      const srcSlot = path.join(historyDir, `${s.toString().padStart(2, "0")}.json`);
+      const dstSlot = path.join(historyDir, `${(s - 1).toString().padStart(2, "0")}.json`);
+      if (existsSync(srcSlot)) {
+        writeFileSync(dstSlot, readFileSync(srcSlot, "utf8"), "utf8");
+      }
+    }
+    nextCursor = 20;
+    writeFileSync(path.join(historyDir, "20.json"), serialized, "utf8");
+  }
+
   writeFileSync(
     metaPath,
-    `${JSON.stringify({ cursor: nextCursor, count: Math.min(20, meta.count + 1) }, null, 2)}\n`,
+    `${JSON.stringify({ cursor: nextCursor, count: nextCursor }, null, 2)}\n`,
     "utf8",
   );
 
   const tmpScene = path.join(episodeDir, "scene.json.tmp");
   writeFileSync(tmpScene, serialized, "utf8");
-  renameSync(tmpScene, path.join(episodeDir, "scene.json"));
+  renameSync(tmpScene, scenePath);
 }
 
 /**

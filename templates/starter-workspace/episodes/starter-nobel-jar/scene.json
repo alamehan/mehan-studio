@@ -1,0 +1,227 @@
+{
+  "schemaVersion": 1,
+  "episodeSlug": "starter-nobel-jar",
+  "episodeLang": "en",
+  "storyGenre": "factual",
+  "canvasFormat": "9:16",
+  "durationMode": "short15s",
+  "maxDurationSec": 15,
+  "styleId": "cinema-3d",
+  "styleParams": {},
+  "seed": 1940,
+  "introTransition": "clay_drop",
+  "loopBridge": "whip_pan",
+  "sources": [
+    {
+      "claim": "George de Hevesy dissolved Max von Laue and James Franck's Nobel medals in aqua regia in 1940.",
+      "title": "Nobel Prize Official Archive",
+      "urlOrCitation": "https://www.nobelprize.org/prizes/uncategorized/the-nobel-medals-and-the-nazi-occupation/"
+    },
+    {
+      "claim": "Gold precipitated back out after WWII and the medals were recast in 1952.",
+      "title": "Royal Society of Chemistry — Aqua Regia",
+      "urlOrCitation": "https://www.rsc.org/"
+    }
+  ],
+  "environment": {
+    "builder": "interior_room",
+    "params": {},
+    "lightMood": "tense_lab",
+    "timeOfDay01": 0.35
+  },
+  "cast": [
+    {
+      "id": "hevesy",
+      "costumeId": "lab-coat-1940",
+      "bodyBuild": "regular",
+      "initialPlacement": {
+        "mode": "ground",
+        "x": -0.75,
+        "z": -0.2,
+        "yawDeg": 18
+      }
+    }
+  ],
+  "props": [
+    {
+      "id": "bench",
+      "source": {
+        "type": "catalog",
+        "assetId": "wooden-workbench"
+      },
+      "placement": {
+        "mode": "ground",
+        "x": 0.65,
+        "z": -1.1,
+        "yawDeg": -14
+      }
+    },
+    {
+      "id": "jar",
+      "source": {
+        "type": "catalog",
+        "assetId": "aqua-regia-jar"
+      },
+      "placement": {
+        "mode": "surface",
+        "targetId": "bench",
+        "align": "center",
+        "offsetXZ": [
+          0,
+          0
+        ]
+      }
+    }
+  ],
+  "bakedTracks": [],
+  "beats": [
+    {
+      "id": "b01",
+      "speaker": "actor:hevesy",
+      "rawScript": "In [[1940|nineteen forty]] de Hevesy hid two golden Nobel medals inside [[HCl : HNO3|hydrochloric and nitric acid]].",
+      "recordedAudioPath": "audio/b01.wav",
+      "actions": [
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b01",
+            "wordIndex": 0,
+            "offsetSec": 0
+          },
+          "actorId": "hevesy",
+          "clip": "anxious_glance",
+          "lookAtId": "jar"
+        },
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b01",
+            "wordIndex": 8,
+            "offsetSec": 0
+          },
+          "actorId": "hevesy",
+          "clip": "hold_inspect",
+          "lookAtId": "jar"
+        }
+      ],
+      "hudOverlays": [],
+      "sfxCues": [
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b01",
+            "wordIndex": 6,
+            "offsetSec": 0
+          },
+          "sfxId": "acid-fizz",
+          "gainDb": -2
+        }
+      ]
+    },
+    {
+      "id": "b02",
+      "speaker": "narrator",
+      "rawScript": "After the war he precipitated the pure gold back out and recast both medals.",
+      "recordedAudioPath": "audio/b02.wav",
+      "actions": [],
+      "hudOverlays": [],
+      "sfxCues": [],
+      "silenceDropBeforeWordIndex": 7
+    }
+  ],
+  "cameraTrack": [
+    {
+      "id": "cam-01",
+      "at": {
+        "kind": "sec",
+        "sec": 0
+      },
+      "framing": {
+        "kind": "preset",
+        "shot": "medium_two_shot",
+        "subjectId": "hevesy",
+        "orbitDeg": 0,
+        "fovDeg": 38
+      },
+      "shakePreset": "handheld_subtle"
+    },
+    {
+      "id": "cam-02",
+      "at": {
+        "kind": "word",
+        "beatId": "b01",
+        "wordIndex": 4,
+        "offsetSec": 0
+      },
+      "framing": {
+        "kind": "preset",
+        "shot": "low_angle_close_up",
+        "subjectId": "hevesy",
+        "orbitDeg": 0,
+        "fovDeg": 38
+      },
+      "shakePreset": "handheld_subtle"
+    },
+    {
+      "id": "cam-03",
+      "at": {
+        "kind": "word",
+        "beatId": "b01",
+        "wordIndex": 9,
+        "offsetSec": 0
+      },
+      "framing": {
+        "kind": "preset",
+        "shot": "over_shoulder",
+        "subjectId": "hevesy",
+        "orbitDeg": 0,
+        "fovDeg": 38
+      },
+      "shakePreset": "handheld_subtle"
+    },
+    {
+      "id": "cam-04",
+      "at": {
+        "kind": "word",
+        "beatId": "b02",
+        "wordIndex": 0,
+        "offsetSec": 0
+      },
+      "framing": {
+        "kind": "preset",
+        "shot": "establishing_wide",
+        "subjectId": "hevesy",
+        "orbitDeg": 0,
+        "fovDeg": 38
+      },
+      "shakePreset": "handheld_subtle"
+    },
+    {
+      "id": "cam-05",
+      "at": {
+        "kind": "word",
+        "beatId": "b02",
+        "wordIndex": 6,
+        "offsetSec": 0
+      },
+      "framing": {
+        "kind": "preset",
+        "shot": "medium_two_shot",
+        "subjectId": "hevesy",
+        "orbitDeg": 0,
+        "fovDeg": 38
+      },
+      "shakePreset": "handheld_subtle"
+    }
+  ],
+  "music": {
+    "stemPackId": "acoustic-tension-01",
+    "climaxAt": {
+      "kind": "word",
+      "beatId": "b02",
+      "wordIndex": 7,
+      "offsetSec": 0
+    }
+  },
+  "userLockedPaths": []
+}

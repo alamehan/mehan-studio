@@ -1,7 +1,8 @@
 # Mehan Studio workspace transient files
 node_modules/
 .cache/
-.mehan-studio/cache/
+.mehan-studio/
+**/models-cache/
 **/.history/
 **/.active-context.json
 **/.studio-job-queue.json
@@ -10,5 +11,10 @@ node_modules/
 **/publish-pack/
 *.onnx
 *.onnx.data
+*.safetensors
+*.tmp
+.env
+.env.*
+!.env.example
 .DS_Store
 Thumbs.db

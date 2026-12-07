@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import {
   alignEpisodeBeats,
   assertVoiceboxModelCommercialSafe,
+  decodeWavToStereo,
   runAstGate,
   runMathSafeZoneLinter,
   runRetentionGate,
@@ -19,6 +20,7 @@ import {
   type EpisodeWordMap,
   EpisodeWordMapSchema,
   LockedPathError,
+  normalizeScenePath,
   patchSceneDocument,
   SceneConflictError,
   type SceneDocumentV1,
@@ -27,16 +29,31 @@ import {
   SelectionDocumentSchema,
 } from "@mehan-studio/schema";
 import { BUILTIN_STYLE_PACKS } from "@mehan-studio/styles";
-import * as esbuild from "esbuild";
 import { probeAntigravityBridge, triggerAntigravityFilmBuild } from "./agyBridge.js";
 
 const serverDir = path.dirname(fileURLToPath(import.meta.url));
-// Works identically whether executed from `server/*.ts` (dev/tests) or compiled `dist/server/*.js`
-const studioPkgRoot =
-  path.basename(serverDir) === "server" && path.basename(path.dirname(serverDir)) === "dist"
-    ? path.resolve(serverDir, "..", "..")
-    : path.resolve(serverDir, "..");
-const monorepoRoot = path.resolve(studioPkgRoot, "..", "..");
+
+function resolveStudioAssetDirs(): { clientDistDir: string; stylePreviewsDir: string } {
+  // 1. Standalone commercial bundle layout (`.mehan-studio/bin/mstudio.mjs` -> `../packages/...`)
+  const bundledRoot = path.resolve(serverDir, "..");
+  const bundledClient = path.join(bundledRoot, "packages", "studio", "dist", "client");
+  if (existsSync(bundledClient)) {
+    return {
+      clientDistDir: bundledClient,
+      stylePreviewsDir: path.join(bundledRoot, "packages", "styles", "previews"),
+    };
+  }
+  // 2. Monorepo / unbundled package layout (`server/*.ts` or `dist/server/*.js`)
+  const studioPkgRoot =
+    path.basename(serverDir) === "server" && path.basename(path.dirname(serverDir)) === "dist"
+      ? path.resolve(serverDir, "..", "..")
+      : path.resolve(serverDir, "..");
+  const monorepoRoot = path.resolve(studioPkgRoot, "..", "..");
+  return {
+    clientDistDir: path.join(studioPkgRoot, "dist", "client"),
+    stylePreviewsDir: path.join(monorepoRoot, "packages", "styles", "previews"),
+  };
+}
 
 const SLUG_RX = /^[a-z0-9-]+$/;
 
@@ -85,13 +102,25 @@ function pushUndoSnapshotAndWriteScene(epDir: string, scene: SceneDocumentV1): U
     prev.count = 1;
   }
 
-  // Truncate redo tail when writing a new branch from an earlier undo slot
-  const nextCursor = Math.min(20, prev.cursor + 1);
-  const nextCount = nextCursor;
-  const slotFile = `${nextCursor.toString().padStart(2, "0")}.json`;
-  writeFileSync(path.join(historyDir, slotFile), serialized, "utf8");
+  // Sliding 20-slot history window (100% layout-identical to CLI `saveEpisodeSceneWithHistory`)
+  let nextCursor: number;
+  if (prev.cursor < 20) {
+    nextCursor = prev.cursor + 1;
+    const slotFile = `${nextCursor.toString().padStart(2, "0")}.json`;
+    writeFileSync(path.join(historyDir, slotFile), serialized, "utf8");
+  } else {
+    for (let s = 2; s <= 20; s += 1) {
+      const srcSlot = path.join(historyDir, `${s.toString().padStart(2, "0")}.json`);
+      const dstSlot = path.join(historyDir, `${(s - 1).toString().padStart(2, "0")}.json`);
+      if (existsSync(srcSlot)) {
+        writeFileSync(dstSlot, readFileSync(srcSlot, "utf8"), "utf8");
+      }
+    }
+    nextCursor = 20;
+    writeFileSync(path.join(historyDir, "20.json"), serialized, "utf8");
+  }
 
-  const meta: UndoMeta = { cursor: nextCursor, count: nextCount };
+  const meta: UndoMeta = { cursor: nextCursor, count: nextCursor };
   writeFileSync(path.join(historyDir, "meta.json"), `${JSON.stringify(meta, null, 2)}\n`, "utf8");
 
   const tmp = path.join(epDir, "scene.json.tmp");
@@ -125,7 +154,9 @@ function stepUndoRedo(epDir: string, direction: "undo" | "redo"): {
 
   const restored = SceneDocumentV1Schema.parse(JSON.parse(readFileSync(slotPath, "utf8")));
   const serialized = `${JSON.stringify(restored, null, 2)}\n`;
-  writeFileSync(path.join(epDir, "scene.json"), serialized, "utf8");
+  const tmpScene = path.join(epDir, "scene.json.tmp");
+  writeFileSync(tmpScene, serialized, "utf8");
+  renameSync(tmpScene, path.join(epDir, "scene.json"));
 
   const nextMeta: UndoMeta = { cursor: targetCursor, count: meta.count };
   writeFileSync(
@@ -141,16 +172,36 @@ function stepUndoRedo(epDir: string, direction: "undo" | "redo"): {
   };
 }
 
-function ensureWordMapForEpisode(epDir: string, scene: SceneDocumentV1): EpisodeWordMap {
+function resolveBeatAudioForStudio(epDir: string, beat: SceneDocumentV1["beats"][number]) {
+  if (beat.recordedAudioPath) {
+    const audioPath = path.resolve(epDir, beat.recordedAudioPath);
+    if (audioPath.startsWith(epDir + path.sep) && existsSync(audioPath) && audioPath.endsWith(".wav")) {
+      return decodeWavToStereo(readFileSync(audioPath));
+    }
+  }
+  return synthesizeDeterministicDraftSpeech({ rawScript: beat.rawScript });
+}
+
+function readValueAtSegments(root: unknown, segments: readonly string[]): unknown {
+  let cur: unknown = root;
+  for (const seg of segments) {
+    if (cur === null || typeof cur !== "object") return undefined;
+    cur = Array.isArray(cur) ? cur[Number(seg)] : (cur as Record<string, unknown>)[seg];
+  }
+  return cur;
+}
+
+function ensureWordMapForEpisode(
+  epDir: string,
+  scene: SceneDocumentV1,
+  forceRealign = false,
+): EpisodeWordMap {
   const wmPath = path.join(epDir, "word-map.json");
-  if (existsSync(wmPath)) {
+  if (!forceRealign && existsSync(wmPath)) {
     return EpisodeWordMapSchema.parse(JSON.parse(readFileSync(wmPath, "utf8")));
   }
   const beatAudios = new Map(
-    scene.beats.map((b) => [
-      b.id,
-      synthesizeDeterministicDraftSpeech({ rawScript: b.rawScript }),
-    ]),
+    scene.beats.map((b) => [b.id, resolveBeatAudioForStudio(epDir, b)]),
   );
   const aligned = alignEpisodeBeats({ scene, beatAudios });
   writeFileSync(wmPath, `${JSON.stringify(aligned.wordMap, null, 2)}\n`, "utf8");
@@ -225,8 +276,7 @@ export async function startStudioServer(options: {
   const voiceboxBase = options.voiceboxUpstreamUrl ?? "http://127.0.0.1:8123";
   const csrfSecret = randomBytes(32).toString("hex");
   const csrfBuf = Buffer.from(csrfSecret, "utf8");
-  const clientDistDir = path.join(studioPkgRoot, "dist", "client");
-  const stylePreviewsDir = path.join(monorepoRoot, "packages", "styles", "previews");
+  const { clientDistDir, stylePreviewsDir } = resolveStudioAssetDirs();
 
   const setCommonHeaders = (res: http.ServerResponse) => {
     res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
@@ -468,27 +518,30 @@ export async function startStudioServer(options: {
             return sendJson(res, 409, { error: "Stale baseSha256 conflict." });
           }
           const nextDoc = SceneDocumentV1Schema.parse(body.scene);
+
+          // Server-side `userLockedPaths` protection unless explicit `unlock: true` is passed
+          if (!body.unlock && current.userLockedPaths.length > 0) {
+            for (const locked of current.userLockedPaths) {
+              const segs = normalizeScenePath(locked);
+              const beforeVal = readValueAtSegments(current, segs);
+              const afterVal = readValueAtSegments(nextDoc, segs);
+              if (JSON.stringify(beforeVal) !== JSON.stringify(afterVal)) {
+                return sendJson(res, 409, {
+                  error: `Refusing to overwrite user-locked path '${locked}'.`,
+                  lockedPath: locked,
+                });
+              }
+            }
+          }
+
           const historyMeta = pushUndoSnapshotAndWriteScene(epDir, nextDoc);
-          // Regenerate wordMap for updated script beats
-          const beatAudios = new Map(
-            nextDoc.beats.map((b) => [
-              b.id,
-              synthesizeDeterministicDraftSpeech({ rawScript: b.rawScript }),
-            ]),
-          );
-          const aligned = alignEpisodeBeats({ scene: nextDoc, beatAudios });
-          writeFileSync(
-            path.join(epDir, "word-map.json"),
-            `${JSON.stringify(aligned.wordMap, null, 2)}\n`,
-            "utf8",
-          );
-          writeFileSync(path.join(epDir, "word-digest.txt"), aligned.wordDigestText, "utf8");
+          const wordMap = ensureWordMapForEpisode(epDir, nextDoc, true);
 
           return sendJson(res, 200, {
             scene: nextDoc,
             baseSha256: computeSceneSha256(nextDoc),
             historyMeta,
-            wordMap: aligned.wordMap,
+            wordMap,
           });
         }
 
@@ -525,7 +578,8 @@ export async function startStudioServer(options: {
           if (!ast.ok) {
             return sendJson(res, 400, { ok: false, diagnostics: ast.diagnostics });
           }
-          const compiled = await esbuild.transform(sourceCode, {
+          const esbuildMod = await import("esbuild");
+          const compiled = await esbuildMod.transform(sourceCode, {
             loader: "ts",
             format: "esm",
             target: "es2022",

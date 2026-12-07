@@ -36,6 +36,7 @@ export function StageCanvas() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stageRef = useRef<StageRuntime | null>(null);
   const [webglMountCount, setWebglMountCount] = useState(0);
+  const [firstFrameMs, setFirstFrameMs] = useState<number | null>(null);
   const [isDraggingGizmo, setIsDraggingGizmo] = useState(false);
 
   const tStage = STUDIO_COPY[locale].stage;
@@ -71,6 +72,7 @@ export function StageCanvas() {
       runtime.resize(dw, dh);
     }
     runtime.renderAt(useStudioStore.getState().playheadSec);
+    setFirstFrameMs((prev) => prev ?? Math.round(performance.now()));
   }, [scene, wordMap, quality]);
 
   // 3. Deterministic seek on playhead updates
@@ -295,6 +297,7 @@ export function StageCanvas() {
         style={{ padding: 10, minHeight: 240 }}
         data-testid="stage-container"
         data-webgl-mount-count={webglMountCount}
+        data-first-frame-ms={firstFrameMs ?? ""}
       >
         <div
           style={{

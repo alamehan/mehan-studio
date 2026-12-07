@@ -70,8 +70,9 @@ const FORBIDDEN_LICENSE_PATTERNS = [
 const FORBIDDEN_WEIGHT_OR_ASSET_IDS = [
   /phonon-40m/i,
   /\bomnivoice\b/i,
-  /^xbot\.glb$/i,
-  /^ybot\.glb$/i,
+  /id_ID-news_tts/i,
+  /\bxbot\.glb\b/i,
+  /\bybot\.glb\b/i,
 ];
 
 /**
@@ -172,12 +173,14 @@ function scanDirectoryForAssetsAndRegistries(
       !relPosix.startsWith("packages/schema/schemas/")
     ) {
       const text = readFileSync(fullPath, "utf8");
-      if (FORBIDDEN_WEIGHT_OR_ASSET_IDS.some((rx) => rx.test(text))) {
-        violations.push({
-          kind: "model_weight",
-          target: relPosix,
-          reason: "Forbidden model weight or proprietary asset identifier (phonon-40m / OmniVoice / Xbot.glb) in JSON manifest.",
-        });
+      for (const rx of FORBIDDEN_WEIGHT_OR_ASSET_IDS) {
+        if (rx.test(text)) {
+          violations.push({
+            kind: "model_weight",
+            target: relPosix,
+            reason: `Forbidden model weight or proprietary asset identifier (${rx.source}) in JSON manifest.`,
+          });
+        }
       }
       if (/CC[- ]BY[- ]NC|PolyForm-Noncommercial/i.test(text)) {
         violations.push({

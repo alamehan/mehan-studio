@@ -70,7 +70,7 @@ describe("@mehan-studio/cli — Workspace Init, Upgrade Safety, Path Traversal &
 
     // Simulate stale .agents rule and run upgrade
     writeFileSync(path.join(ws, "AGENTS.md"), "stale router", "utf8");
-    runUpgradeCommand(ws);
+    await runUpgradeCommand(ws);
 
     expect(readFileSync(path.join(ws, "AGENTS.md"), "utf8")).not.toBe("stale router");
     expect(readFileSync(path.join(ws, "channel-brand.json"), "utf8")).toBe(customChannelJson);

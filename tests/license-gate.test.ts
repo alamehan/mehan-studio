@@ -72,7 +72,7 @@ describe("Strict Legal & License Firewall (Phase 0 Falsifiable Gate)", () => {
     expect(report.violations.some((v) => v.kind === "lockfile" && v.target.includes("@mediabunny/aac-encoder"))).toBe(true);
   });
 
-  it("fails closed when CC-BY-NC voice weights or phonon-40m / OmniVoice appear in registries", () => {
+  it("fails closed when CC-BY-NC voice weights, phonon-40m, OmniVoice, id_ID-news_tts, or Xbot.glb appear in JSON registries", () => {
     const ws = createTempWorkspace();
     mkdirSync(path.join(ws, "packages", "pipeline"), { recursive: true });
     writeFileSync(
@@ -83,6 +83,17 @@ describe("Strict Legal & License Firewall (Phase 0 Falsifiable Gate)", () => {
     const report = auditWorkspaceLicenses(ws);
     expect(report.ok).toBe(false);
     expect(report.violations.some((v) => v.kind === "model_weight")).toBe(true);
+
+    const ws2 = createTempWorkspace();
+    mkdirSync(path.join(ws2, "packages", "assets-core"), { recursive: true });
+    writeFileSync(
+      path.join(ws2, "packages", "assets-core", "manifest.json"),
+      JSON.stringify({ rigMesh: "Xbot.glb", voiceFallback: "id_ID-news_tts-medium" }),
+      "utf8",
+    );
+    const reportJson = auditWorkspaceLicenses(ws2);
+    expect(reportJson.ok).toBe(false);
+    expect(reportJson.violations.length).toBeGreaterThanOrEqual(2);
   });
 
   it("fails closed when Xbot.glb or any Mixamo-rigged .glb mesh exists in workspace", () => {

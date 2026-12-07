@@ -1,4 +1,5 @@
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,108 +31,47 @@ import {
   saveEpisodeSceneWithHistory,
   scaffoldBuyerWorkspace,
 } from "../workspace/episodeFs.js";
+import { extractTgzBuffer } from "../workspace/tgzArchive.js";
 
-const cliPkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+const hereDir = path.dirname(fileURLToPath(import.meta.url));
+const cliPkgRoot = existsSync(path.join(hereDir, "..", "packages", "cli", "package.json"))
+  ? path.resolve(hereDir, "..", "packages", "cli")
+  : path.resolve(hereDir, "..", "..");
 const defaultMonorepoRoot = path.resolve(cliPkgRoot, "..", "..");
 
-export function resolveStarterTemplateDir(): string {
-  const fromMonorepo = path.join(defaultMonorepoRoot, "templates", "starter-workspace");
-  if (existsSync(fromMonorepo)) return fromMonorepo;
+export function resolveStarterTemplateDir(workspaceDir?: string): string {
+  const candidates = [
+    ...(workspaceDir ? [path.resolve(workspaceDir, ".mehan-studio", "starter-workspace")] : []),
+    path.resolve(hereDir, "..", "starter-workspace"),
+    path.join(defaultMonorepoRoot, "starter-workspace"),
+    path.join(defaultMonorepoRoot, "templates", "starter-workspace"),
+  ];
+  for (const cand of candidates) {
+    if (existsSync(cand)) return cand;
+  }
   throw new Error("Starter workspace template directory not found.");
 }
 
-export function runInitCommand(targetDir: string): { workspaceDir: string; createdStarterEpisode: string } {
+export function runInitCommand(targetDir: string): {
+  workspaceDir: string;
+  createdStarterEpisode: string;
+} {
   const absTarget = path.resolve(targetDir);
-  scaffoldBuyerWorkspace(resolveStarterTemplateDir(), absTarget);
+  scaffoldBuyerWorkspace(resolveStarterTemplateDir(absTarget), absTarget);
 
   const starterSlug = "starter-nobel-jar";
   const starterEpDir = path.join(absTarget, "episodes", starterSlug);
-  if (!existsSync(path.join(starterEpDir, "scene.json"))) {
-    mkdirSync(starterEpDir, { recursive: true });
-    const defaultScene = {
-      schemaVersion: 1,
-      episodeSlug: starterSlug,
-      episodeLang: "en",
-      storyGenre: "factual",
-      canvasFormat: "9:16",
-      durationMode: "short15s",
-      styleId: "cinema-3d",
-      seed: 1940,
-      introTransition: "clay_drop",
-      loopBridge: "whip_pan",
-      sources: [
-        {
-          claim: "George de Hevesy dissolved Max von Laue and James Franck's Nobel medals in aqua regia in 1940.",
-          title: "Nobel Prize Official Archive",
-          urlOrCitation: "https://www.nobelprize.org/prizes/uncategorized/the-nobel-medals-and-the-nazi-occupation/",
-        },
-        {
-          claim: "Gold precipitated back out after WWII and the medals were recast in 1952.",
-          title: "Royal Society of Chemistry — Aqua Regia",
-          urlOrCitation: "https://www.rsc.org/",
-        },
-      ],
-      environment: { builder: "interior_room", lightMood: "tense_lab", timeOfDay01: 0.35 },
-      cast: [
-        {
-          id: "hevesy",
-          costumeId: "lab-coat-1940",
-          bodyBuild: "regular",
-          initialPlacement: { mode: "ground", x: -0.75, z: -0.2, yawDeg: 18 },
-        },
-      ],
-      props: [
-        {
-          id: "bench",
-          source: { type: "catalog", assetId: "wooden-workbench" },
-          placement: { mode: "ground", x: 0.65, z: -1.1, yawDeg: -14 },
-        },
-        {
-          id: "jar",
-          source: { type: "catalog", assetId: "aqua-regia-jar" },
-          placement: { mode: "surface", targetId: "bench", align: "center" },
-        },
-      ],
-      beats: [
-        {
-          id: "b01",
-          speaker: "actor:hevesy",
-          rawScript:
-            "In [[1940|nineteen forty]] de Hevesy hid two golden Nobel medals inside [[HCl : HNO3|hydrochloric and nitric acid]].",
-          actions: [
-            {
-              at: { kind: "word", beatId: "b01", wordIndex: 0 },
-              actorId: "hevesy",
-              clip: "anxious_glance",
-              lookAtId: "jar",
-            },
-            {
-              at: { kind: "word", beatId: "b01", wordIndex: 9 },
-              actorId: "hevesy",
-              clip: "hold_inspect",
-              lookAtId: "jar",
-            },
-          ],
-          sfxCues: [
-            { at: { kind: "word", beatId: "b01", wordIndex: 6 }, sfxId: "acid-fizz", gainDb: -2 },
-          ],
-        },
-      ],
-      cameraTrack: [
-        {
-          id: "cam-01",
-          at: { kind: "sec", sec: 0 },
-          framing: { kind: "preset", shot: "medium_two_shot", subjectId: "hevesy" },
-        },
-        {
-          id: "cam-02",
-          at: { kind: "word", beatId: "b01", wordIndex: 5 },
-          framing: { kind: "preset", shot: "low_angle_close_up", subjectId: "hevesy" },
-        },
-      ],
-      music: { stemPackId: "acoustic-tension-01" },
-    };
-    saveEpisodeSceneWithHistory(starterEpDir, defaultScene as any);
+  const scenePath = path.join(starterEpDir, "scene.json");
+  const metaPath = path.join(starterEpDir, ".history", "meta.json");
+  if (existsSync(scenePath) && !existsSync(metaPath)) {
+    const historyDir = path.join(starterEpDir, ".history");
+    mkdirSync(historyDir, { recursive: true });
+    writeFileSync(path.join(historyDir, "01.json"), readFileSync(scenePath, "utf8"), "utf8");
+    writeFileSync(
+      metaPath,
+      `${JSON.stringify({ cursor: 1, count: 1 }, null, 2)}\n`,
+      "utf8",
+    );
   }
 
   return { workspaceDir: absTarget, createdStarterEpisode: starterSlug };
@@ -204,11 +144,49 @@ export function runCatalogCommand(query = "") {
   return queryCatalog(query);
 }
 
+export function runListEpisodesCommand(workspaceDir: string) {
+  const absWs = path.resolve(workspaceDir);
+  const episodesRoot = path.join(absWs, "episodes");
+  const slugs = existsSync(episodesRoot)
+    ? readdirSync(episodesRoot, { withFileTypes: true })
+        .filter((d) => d.isDirectory() && existsSync(path.join(episodesRoot, d.name, "scene.json")))
+        .map((d) => d.name)
+        .sort((a, b) => a.localeCompare(b))
+    : [];
+
+  return {
+    workspaceDir: absWs,
+    episodes: slugs.map((slug) => {
+      const epDir = path.join(episodesRoot, slug);
+      const activeContextPath = path.join(epDir, ".active-context.json");
+      const selectionPath = path.join(epDir, "selection.json");
+      return {
+        slug,
+        hasWordMap: existsSync(path.join(epDir, "word-map.json")),
+        hasActiveContext: existsSync(activeContextPath),
+        hasSelectionNotes: existsSync(selectionPath),
+      };
+    }),
+  };
+}
+
+export function runReadWordDigestCommand(workspaceDir: string, slug: string) {
+  const epDir = resolveEpisodeDir(workspaceDir, slug);
+  const digestPath = path.join(epDir, "word-digest.txt");
+  if (!existsSync(digestPath)) {
+    const scene = loadEpisodeScene(epDir);
+    ensureEpisodeAudioAndAlignment(epDir, scene);
+  }
+  return {
+    episodeSlug: slug,
+    wordDigest: readFileSync(digestPath, "utf8"),
+  };
+}
+
 export function runAlignCommand(workspaceDir: string, slug: string) {
   const epDir = resolveEpisodeDir(workspaceDir, slug);
   const scene = loadEpisodeScene(epDir);
-  // Delete stale word-map.json so `align` always regenerates fresh timings from current script & audio
-  const out = ensureEpisodeAudioAndAlignment(epDir, scene);
+  const out = ensureEpisodeAudioAndAlignment(epDir, scene, { forceRealign: true });
   return {
     episodeSlug: slug,
     totalDurationSec: out.wordMap.totalDurationSec,
@@ -325,8 +303,12 @@ export async function runContactSheetCommand(workspaceDir: string, slug: string)
 }
 
 export async function runPreviewStylesCommand(outputDir?: string) {
+  const bundledPreviews = path.resolve(hereDir, "..", "packages", "styles", "previews");
   const target =
-    outputDir ?? path.join(defaultMonorepoRoot, "packages", "styles", "previews");
+    outputDir ??
+    (existsSync(bundledPreviews)
+      ? bundledPreviews
+      : path.join(defaultMonorepoRoot, "packages", "styles", "previews"));
   const files = await renderStylePackPreviews(target);
   return { count: files.length, files };
 }
@@ -339,12 +321,37 @@ export async function runRenderCommand(
   return renderEpisodeToPublishPack({ workspaceDir, episodeSlug: slug });
 }
 
+export interface UpgradeCommandOptions {
+  templateDir?: string;
+  bundlePath?: string;
+}
+
+async function loadUpgradeBundleBuffer(bundlePathOrUrl: string): Promise<Buffer> {
+  if (/^https?:\/\//i.test(bundlePathOrUrl)) {
+    const resp = await fetch(bundlePathOrUrl);
+    if (!resp.ok) {
+      throw new Error(`Failed to fetch Mehan Studio upgrade bundle (${resp.status} ${resp.statusText})`);
+    }
+    return Buffer.from(await resp.arrayBuffer());
+  }
+  return readFileSync(path.resolve(bundlePathOrUrl));
+}
+
 /**
- * Updates `.agents/` + root `AGENTS.md` + `episodes/AGENTS.md` + `mcp_config.json` inside a buyer workspace
+ * Updates `.mehan-studio/packages/` + `.mehan-studio/bin/` (when `--bundle <tgz-or-url>` is supplied)
+ * plus `.agents/`, root `AGENTS.md`, `episodes/AGENTS.md`, and `mcp_config.json` inside a buyer workspace
  * while guaranteeing `0` modified bytes inside `episodes/<slug>/**`, `custom-library/**`, and `channel-brand.json`.
  */
-export function runUpgradeCommand(workspaceDir: string, templateDir = resolveStarterTemplateDir()) {
+export async function runUpgradeCommand(
+  workspaceDir: string,
+  optionsOrTemplateDir?: string | UpgradeCommandOptions,
+) {
   const absWs = path.resolve(workspaceDir);
+  const opts: UpgradeCommandOptions =
+    typeof optionsOrTemplateDir === "string"
+      ? { templateDir: optionsOrTemplateDir }
+      : (optionsOrTemplateDir ?? {});
+
   const refreshTargets = [
     "AGENTS.md",
     "mcp_config.json",
@@ -352,6 +359,114 @@ export function runUpgradeCommand(workspaceDir: string, templateDir = resolveSta
     ".agents",
   ];
 
+  if (opts.bundlePath) {
+    const tgzBuf = await loadUpgradeBundleBuffer(opts.bundlePath);
+    const bundleSha256 = createHash("sha256").update(tgzBuf).digest("hex");
+    const entries = extractTgzBuffer(tgzBuf);
+
+    const manifestEntry = entries.find((e) => e.path === "bundle-manifest.json");
+    const manifestJson = manifestEntry
+      ? (JSON.parse(manifestEntry.data.toString("utf8")) as { version?: string })
+      : {};
+    const nextVersion = manifestJson.version ?? "0.0.0";
+
+    const vendorRoot = path.join(absWs, ".mehan-studio");
+    rmSync(path.join(vendorRoot, "packages"), { recursive: true, force: true });
+    rmSync(path.join(vendorRoot, "starter-workspace"), { recursive: true, force: true });
+    rmSync(path.join(absWs, ".agents"), { recursive: true, force: true });
+
+    for (const entry of entries) {
+      if (
+        entry.path.startsWith("packages/") ||
+        entry.path.startsWith("bin/") ||
+        entry.path.startsWith("starter-workspace/") ||
+        entry.path === "package.json" ||
+        entry.path === "THIRD_PARTY_NOTICES.md" ||
+        entry.path === "brand.config.json" ||
+        entry.path === "bundle-manifest.json"
+      ) {
+        const dst = path.join(vendorRoot, entry.path);
+        mkdirSync(path.dirname(dst), { recursive: true });
+        writeFileSync(dst, entry.data);
+        if (entry.path.startsWith("bin/") && entry.path.endsWith(".mjs")) {
+          try {
+            chmodSync(dst, 0o755);
+          } catch {
+            // Ignore chmod on Windows filesystems
+          }
+        }
+      }
+
+      if (entry.path.startsWith("starter-workspace/")) {
+        const rel = entry.path.slice("starter-workspace/".length);
+        const isAllowedRefresh =
+          rel === "AGENTS.md" ||
+          rel === "mcp_config.json" ||
+          rel === "episodes/AGENTS.md" ||
+          rel.startsWith(".agents/");
+        if (isAllowedRefresh) {
+          const dst = path.join(absWs, rel);
+          mkdirSync(path.dirname(dst), { recursive: true });
+          writeFileSync(dst, entry.data);
+        }
+      }
+    }
+
+    mkdirSync(vendorRoot, { recursive: true });
+    writeFileSync(
+      path.join(vendorRoot, "bundle-meta.json"),
+      `${JSON.stringify(
+        {
+          schemaVersion: 1,
+          version: nextVersion,
+          bundleSha256,
+          upgradedAtIso: new Date().toISOString(),
+        },
+        null,
+        2,
+      )}\n`,
+      "utf8",
+    );
+
+    // Ensure node_modules/.bin/{mstudio,short} shims exist even when buyer runs zero-install offline
+    const dotBinDir = path.join(absWs, "node_modules", ".bin");
+    mkdirSync(dotBinDir, { recursive: true });
+    const posixShim = [
+      "#!/bin/sh",
+      'basedir=$(dirname "$(echo "$0" | sed -e \'s,\\\\,/,g\')")',
+      'exec node "$basedir/../../.mehan-studio/bin/mstudio.mjs" "$@"',
+      "",
+    ].join("\n");
+    const winCmdShim = [
+      "@ECHO off",
+      'node "%~dp0\\..\\..\\.mehan-studio\\bin\\mstudio.mjs" %*',
+      "",
+    ].join("\r\n");
+    for (const binName of ["mstudio", "short"]) {
+      const posixPath = path.join(dotBinDir, binName);
+      const cmdPath = path.join(dotBinDir, `${binName}.cmd`);
+      if (!existsSync(posixPath)) {
+        writeFileSync(posixPath, posixShim, "utf8");
+      }
+      try {
+        chmodSync(posixPath, 0o755);
+      } catch {
+        // Ignore chmod on Windows filesystems
+      }
+      if (!existsSync(cmdPath)) {
+        writeFileSync(cmdPath, winCmdShim, "utf8");
+      }
+    }
+
+    return {
+      upgradedWorkspace: absWs,
+      upgradedVersion: nextVersion,
+      bundleSha256,
+      refreshedPaths: refreshTargets,
+    };
+  }
+
+  const templateDir = opts.templateDir ?? resolveStarterTemplateDir(absWs);
   for (const rel of refreshTargets) {
     const src = path.join(templateDir, rel);
     const dst = path.join(absWs, rel);

@@ -7,12 +7,15 @@ export {
   runDoctorCommand,
   runInitCommand,
   runLintCommand,
+  runListEpisodesCommand,
   runPatchSceneCommand,
   runPreviewStylesCommand,
+  runReadWordDigestCommand,
   runRenderCommand,
   runUpgradeCommand,
   startMinimalDevServer,
   type UnifiedLintReport,
+  type UpgradeCommandOptions,
 } from "./commands/episodeCommands.js";
 export {
   handleMcpJsonRpcRequest,
@@ -46,3 +49,9 @@ export {
   scaffoldBuyerWorkspace,
   type UndoHistoryMeta,
 } from "./workspace/episodeFs.js";
+export {
+  createTgzBuffer,
+  extractTgzBuffer,
+  listTgzEntries,
+  type TarFileEntry,
+} from "./workspace/tgzArchive.js";

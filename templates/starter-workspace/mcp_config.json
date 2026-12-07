@@ -1,8 +1,9 @@
 {
   "mcpServers": {
     "mehan-studio": {
-      "command": "mstudio",
+      "command": "node",
       "args": [
+        "./.mehan-studio/bin/mstudio.mjs",
         "mcp"
       ]
     }

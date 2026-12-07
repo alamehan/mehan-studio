@@ -1,0 +1,223 @@
+{
+  "schemaVersion": 1,
+  "episodeSlug": "starter-nobel-jar",
+  "totalDurationSec": 9.913,
+  "beats": [
+    {
+      "beatId": "b01",
+      "speaker": "actor:hevesy",
+      "startSec": 0,
+      "endSec": 5.117,
+      "words": [
+        {
+          "index": 0,
+          "display": "In",
+          "spoken": "In",
+          "spokenWordCount": 1,
+          "startSec": 0.09,
+          "endSec": 0.26
+        },
+        {
+          "index": 1,
+          "display": "1940",
+          "spoken": "nineteen forty",
+          "spokenWordCount": 2,
+          "startSec": 0.34,
+          "endSec": 1.03
+        },
+        {
+          "index": 2,
+          "display": "de",
+          "spoken": "de",
+          "spokenWordCount": 1,
+          "startSec": 1.12,
+          "endSec": 1.29
+        },
+        {
+          "index": 3,
+          "display": "Hevesy",
+          "spoken": "Hevesy",
+          "spokenWordCount": 1,
+          "startSec": 1.37,
+          "endSec": 1.66
+        },
+        {
+          "index": 4,
+          "display": "hid",
+          "spoken": "hid",
+          "spokenWordCount": 1,
+          "startSec": 1.75,
+          "endSec": 1.93
+        },
+        {
+          "index": 5,
+          "display": "two",
+          "spoken": "two",
+          "spokenWordCount": 1,
+          "startSec": 2,
+          "endSec": 2.18
+        },
+        {
+          "index": 6,
+          "display": "golden",
+          "spoken": "golden",
+          "spokenWordCount": 1,
+          "startSec": 2.25,
+          "endSec": 2.48
+        },
+        {
+          "index": 7,
+          "display": "Nobel",
+          "spoken": "Nobel",
+          "spokenWordCount": 1,
+          "startSec": 2.57,
+          "endSec": 2.81
+        },
+        {
+          "index": 8,
+          "display": "medals",
+          "spoken": "medals",
+          "spokenWordCount": 1,
+          "startSec": 2.89,
+          "endSec": 3.12
+        },
+        {
+          "index": 9,
+          "display": "inside",
+          "spoken": "inside",
+          "spokenWordCount": 1,
+          "startSec": 3.21,
+          "endSec": 3.51
+        },
+        {
+          "index": 10,
+          "display": "HCl : HNO3",
+          "spoken": "hydrochloric and nitric acid",
+          "spokenWordCount": 4,
+          "startSec": 3.6,
+          "endSec": 4.86
+        }
+      ]
+    },
+    {
+      "beatId": "b02",
+      "speaker": "narrator",
+      "startSec": 5.297,
+      "endSec": 9.663,
+      "words": [
+        {
+          "index": 0,
+          "display": "After",
+          "spoken": "After",
+          "spokenWordCount": 1,
+          "startSec": 5.387,
+          "endSec": 5.627
+        },
+        {
+          "index": 1,
+          "display": "the",
+          "spoken": "the",
+          "spokenWordCount": 1,
+          "startSec": 5.697,
+          "endSec": 5.877
+        },
+        {
+          "index": 2,
+          "display": "war",
+          "spoken": "war",
+          "spokenWordCount": 1,
+          "startSec": 5.947,
+          "endSec": 6.127
+        },
+        {
+          "index": 3,
+          "display": "he",
+          "spoken": "he",
+          "spokenWordCount": 1,
+          "startSec": 6.197,
+          "endSec": 6.377
+        },
+        {
+          "index": 4,
+          "display": "precipitated",
+          "spoken": "precipitated",
+          "spokenWordCount": 1,
+          "startSec": 6.447,
+          "endSec": 6.887
+        },
+        {
+          "index": 5,
+          "display": "the",
+          "spoken": "the",
+          "spokenWordCount": 1,
+          "startSec": 6.977,
+          "endSec": 7.157
+        },
+        {
+          "index": 6,
+          "display": "pure",
+          "spoken": "pure",
+          "spokenWordCount": 1,
+          "startSec": 7.227,
+          "endSec": 7.467
+        },
+        {
+          "index": 7,
+          "display": "gold",
+          "spoken": "gold",
+          "spokenWordCount": 1,
+          "startSec": 7.547,
+          "endSec": 7.717
+        },
+        {
+          "index": 8,
+          "display": "back",
+          "spoken": "back",
+          "spokenWordCount": 1,
+          "startSec": 7.787,
+          "endSec": 7.967
+        },
+        {
+          "index": 9,
+          "display": "out",
+          "spoken": "out",
+          "spokenWordCount": 1,
+          "startSec": 8.037,
+          "endSec": 8.277
+        },
+        {
+          "index": 10,
+          "display": "and",
+          "spoken": "and",
+          "spokenWordCount": 1,
+          "startSec": 8.357,
+          "endSec": 8.537
+        },
+        {
+          "index": 11,
+          "display": "recast",
+          "spoken": "recast",
+          "spokenWordCount": 1,
+          "startSec": 8.607,
+          "endSec": 8.847
+        },
+        {
+          "index": 12,
+          "display": "both",
+          "spoken": "both",
+          "spokenWordCount": 1,
+          "startSec": 8.927,
+          "endSec": 9.097
+        },
+        {
+          "index": 13,
+          "display": "medals.",
+          "spoken": "medals",
+          "spokenWordCount": 1,
+          "startSec": 9.167,
+          "endSec": 9.407
+        }
+      ]
+    }
+  ]
+}

@@ -4,7 +4,6 @@ import {
   PhysicsBakeSpecV1Schema,
   type TakeEntityDescriptor,
 } from "@mehan-studio/schema";
-import initJolt from "jolt-physics/wasm-compat";
 
 function seededJitter(seed: number, salt: number): number {
   let h = (seed ^ Math.imul(salt, 0x9e3779b1)) >>> 0;
@@ -32,11 +31,13 @@ function degToQuat(rxDeg: number, ryDeg: number, rzDeg: number): [number, number
   ];
 }
 
-let cachedJoltPromise: ReturnType<typeof initJolt> | null = null;
+type JoltInitFn = (typeof import("jolt-physics/wasm-compat"))["default"];
+let cachedJoltPromise: ReturnType<JoltInitFn> | null = null;
 
-function getJoltModule(): ReturnType<typeof initJolt> {
+async function getJoltModule(): Promise<Awaited<ReturnType<JoltInitFn>>> {
   if (!cachedJoltPromise) {
-    cachedJoltPromise = initJolt();
+    const mod = await import("jolt-physics/wasm-compat");
+    cachedJoltPromise = mod.default();
   }
   return cachedJoltPromise;
 }
