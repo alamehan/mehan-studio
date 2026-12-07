@@ -1,0 +1,304 @@
+import {
+  computeCaptionChunks,
+  evaluateCameraAt,
+  getCanvasSafeZoneSpec,
+  getEnvironmentWallBoxes,
+  rectsIntersectPx,
+  solveScenePlacements,
+} from "@mehan-studio/engine";
+import {
+  type EpisodeWordMap,
+  resolveTimeAnchor,
+  type SceneDocumentV1,
+} from "@mehan-studio/schema";
+import * as THREE from "three";
+
+export interface MathSafeZoneDiagnostic {
+  severity: "error" | "warn";
+  code:
+    | "FLOATING_OR_SINKING_PROP"
+    | "PROP_INTERSECTION"
+    | "CAMERA_FACE_OCCLUDED"
+    | "SUBJECT_OUT_OF_FRUSTUM"
+    | "CAPTION_SAFE_ZONE_OVERFLOW"
+    | "ANCHOR_SYNC";
+  message: string;
+  targetId?: string;
+}
+
+export interface MathSafeZoneLintOptions {
+  /**
+   * Optional override used in tests to simulate un-clamped caption width against platform exclusion rails.
+   */
+  overrideMaxCaptionInnerWidthPx?: number;
+}
+
+export interface MathSafeZoneLintResult {
+  ok: boolean;
+  elapsedMs: number;
+  diagnostics: MathSafeZoneDiagnostic[];
+}
+
+function buildFallbackWordMap(scene: SceneDocumentV1): EpisodeWordMap {
+  let cursor = 0;
+  const beats = scene.beats.map((b) => {
+    const tokens = b.rawScript
+      .trim()
+      .split(/\s+/)
+      .filter((w) => w.length > 0);
+    const dur = Math.max(1.2, tokens.length * 0.34);
+    const startSec = cursor;
+    const endSec = cursor + dur;
+    cursor = endSec;
+    return {
+      beatId: b.id,
+      speaker: b.speaker,
+      startSec,
+      endSec,
+      words: tokens.map((w, idx) => ({
+        index: idx,
+        display: w,
+        spoken: w,
+        spokenWordCount: 1,
+        startSec: startSec + idx * 0.34,
+        endSec: startSec + (idx + 1) * 0.34,
+      })),
+    };
+  });
+  return {
+    schemaVersion: 1,
+    episodeSlug: scene.episodeSlug,
+    totalDurationSec: Math.max(cursor, 5),
+    beats,
+  };
+}
+
+function segmentIntersectsBox(p0: THREE.Vector3, p1: THREE.Vector3, box: THREE.Box3): boolean {
+  const dir = p1.clone().sub(p0);
+  const len = dir.length();
+  if (len < 1e-4) return false;
+  dir.divideScalar(len);
+  const ray = new THREE.Ray(p0, dir);
+  const hit = new THREE.Vector3();
+  if (!ray.intersectBox(box, hit)) return false;
+  const hitDist = p0.distanceTo(hit);
+  return hitDist > 0.04 && hitDist < len - 0.04;
+}
+
+/**
+ * Deterministic `<25ms` zero-token 3D spatial math, camera raycast occlusion, and pixel safe-zone linter (Gate 1).
+ */
+export function runMathSafeZoneLinter(
+  scene: SceneDocumentV1,
+  providedWordMap?: EpisodeWordMap,
+  options: MathSafeZoneLintOptions = {},
+): MathSafeZoneLintResult {
+  const t0 = performance.now();
+  const diagnostics: MathSafeZoneDiagnostic[] = [];
+  const wordMap = providedWordMap ?? buildFallbackWordMap(scene);
+  const layout = solveScenePlacements(scene);
+  const wallBoxes = getEnvironmentWallBoxes(scene.environment.builder);
+
+  // 1. Check floating or floor-sinking props (including manual gizmo placements that float in mid-air without surface/hold)
+  for (const propSpec of scene.props) {
+    const solved = layout.entities.get(propSpec.id);
+    if (!solved) continue;
+
+    if (solved.expectedSupportY !== null) {
+      const deltaY = Math.abs(solved.worldBox.min.y - solved.expectedSupportY);
+      if (deltaY > 0.025) {
+        diagnostics.push({
+          severity: "error",
+          code: "FLOATING_OR_SINKING_PROP",
+          targetId: propSpec.id,
+          message: `Prop '${propSpec.id}' bottom Y (${solved.worldBox.min.y.toFixed(2)}m) deviates from support surface (${solved.expectedSupportY.toFixed(2)}m).`,
+        });
+      }
+    } else if (propSpec.placement.mode === "manual") {
+      // Check if manual prop either rests on ground (y ~ 0), sinks underground (y < -0.02), or touches another entity's top
+      const minY = solved.worldBox.min.y;
+      let supported = Math.abs(minY) <= 0.04;
+      if (!supported && minY > 0) {
+        for (const [otherId, other] of layout.entities) {
+          if (otherId === propSpec.id) continue;
+          const xzOverlap =
+            solved.worldBox.min.x < other.worldBox.max.x &&
+            solved.worldBox.max.x > other.worldBox.min.x &&
+            solved.worldBox.min.z < other.worldBox.max.z &&
+            solved.worldBox.max.z > other.worldBox.min.z;
+          if (xzOverlap && Math.abs(minY - other.worldBox.max.y) <= 0.05) {
+            supported = true;
+            break;
+          }
+        }
+      }
+      if (minY < -0.03 || !supported) {
+        diagnostics.push({
+          severity: "error",
+          code: "FLOATING_OR_SINKING_PROP",
+          targetId: propSpec.id,
+          message:
+            minY < -0.03
+              ? `Manual prop '${propSpec.id}' sinks below ground (minY=${minY.toFixed(2)}m).`
+              : `Manual prop '${propSpec.id}' floats unsupported in mid-air at y=${minY.toFixed(2)}m.`,
+        });
+      }
+    }
+  }
+
+  // 2. Check AABB penetration overlap between non-held entities
+  const placedList = [...layout.entities.values()].filter((e) => e.mode !== "hold");
+  for (let i = 0; i < placedList.length; i += 1) {
+    for (let j = i + 1; j < placedList.length; j += 1) {
+      const a = placedList[i]!;
+      const b = placedList[j]!;
+      // Allow vertical surface stacking where one rests cleanly on top of the other
+      const stackedVertically =
+        Math.abs(a.worldBox.min.y - b.worldBox.max.y) <= 0.03 ||
+        Math.abs(b.worldBox.min.y - a.worldBox.max.y) <= 0.03;
+      if (stackedVertically) continue;
+
+      const inter = a.worldBox.clone().intersect(b.worldBox);
+      if (!inter.isEmpty()) {
+        const size = new THREE.Vector3();
+        inter.getSize(size);
+        if (size.x > 0.03 && size.y > 0.03 && size.z > 0.03) {
+          diagnostics.push({
+            severity: "error",
+            code: "PROP_INTERSECTION",
+            targetId: `${a.id}<->${b.id}`,
+            message: `Spatial collision detected between '${a.id}' and '${b.id}' (overlap ${size.x.toFixed(2)}x${size.y.toFixed(2)}x${size.z.toFixed(2)}m).`,
+          });
+        }
+      }
+    }
+  }
+
+  // 3. Camera frustum & wall/prop face-occlusion raycast check across all cameraTrack keyframes
+  const safeSpec = getCanvasSafeZoneSpec(scene.canvasFormat);
+  const aspect = safeSpec.widthPx / safeSpec.heightPx;
+  const testCam = new THREE.PerspectiveCamera(38, aspect, 0.1, 140);
+
+  for (const kf of scene.cameraTrack) {
+    const anchorRes = resolveTimeAnchor(kf.at, wordMap);
+    if (anchorRes.warning === "MISSING_BEAT_FALLBACK" || anchorRes.warning === "WORD_INDEX_CLAMPED") {
+      diagnostics.push({
+        severity: "warn",
+        code: "ANCHOR_SYNC",
+        targetId: kf.id,
+        message: `Camera keyframe '${kf.id}' resolved with anchor warning '${anchorRes.warning}'. Re-run 'mstudio align'.`,
+      });
+    }
+
+    const camPose = evaluateCameraAt({
+      scene,
+      wordMap,
+      layout,
+      timeSec: anchorRes.sec,
+      wallBoxes,
+    });
+
+    testCam.position.copy(camPose.position);
+    testCam.fov = camPose.fovDeg;
+    testCam.aspect = aspect;
+    testCam.updateProjectionMatrix();
+    testCam.lookAt(camPose.target);
+    testCam.updateMatrixWorld(true);
+
+    // Determine primary subject to inspect (preset subjectId or active speaking actor)
+    const activeBeat = wordMap.beats.find(
+      (b) => anchorRes.sec >= b.startSec && anchorRes.sec <= b.endSec,
+    );
+    const subjectId =
+      kf.framing.kind === "preset"
+        ? kf.framing.subjectId
+        : activeBeat?.speaker.startsWith("actor:")
+          ? activeBeat.speaker.slice("actor:".length)
+          : scene.cast[0]?.id;
+
+    if (subjectId) {
+      const subj = layout.entities.get(subjectId);
+      if (subj) {
+        const headPoint = new THREE.Vector3(
+          subj.position[0],
+          subj.position[1] + subj.dimensions[1] * (subj.kind === "actor" ? 0.91 : 0.6),
+          subj.position[2],
+        );
+
+        // Frustum visibility check
+        const ndc = headPoint.clone().project(testCam);
+        if (ndc.z < -1 || ndc.z > 1 || Math.abs(ndc.x) > 0.96 || Math.abs(ndc.y) > 0.96) {
+          diagnostics.push({
+            severity: "error",
+            code: "SUBJECT_OUT_OF_FRUSTUM",
+            targetId: kf.id,
+            message: `Subject '${subjectId}' projects outside camera frustum in keyframe '${kf.id}' (NDC ${ndc.x.toFixed(2)}, ${ndc.y.toFixed(2)}).`,
+          });
+        }
+
+        // Raycast line-of-sight against room walls & non-subject tall props
+        const occludedByWall = wallBoxes.some((wb) =>
+          segmentIntersectsBox(camPose.position, headPoint, wb),
+        );
+        let occludedByPropId: string | null = null;
+        if (!occludedByWall) {
+          for (const [entId, ent] of layout.entities) {
+            if (entId === subjectId || ent.mode === "hold") continue;
+            if (segmentIntersectsBox(camPose.position, headPoint, ent.worldBox)) {
+              occludedByPropId = entId;
+              break;
+            }
+          }
+        }
+
+        if (occludedByWall || occludedByPropId) {
+          diagnostics.push({
+            severity: "error",
+            code: "CAMERA_FACE_OCCLUDED",
+            targetId: kf.id,
+            message: occludedByWall
+              ? `Camera '${kf.id}' line of sight to '${subjectId}' is blocked by an environment wall.`
+              : `Camera '${kf.id}' line of sight to '${subjectId}' is occluded by '${occludedByPropId}'.`,
+          });
+        }
+      }
+    }
+  }
+
+  // 4. Pixel-exact Safe-Zone Caption Overlap Check (across 9:16, 16:9, 1:1 & Indonesian long words)
+  const chunks = computeCaptionChunks(wordMap, {
+    canvasFormat: scene.canvasFormat,
+    overrideMaxInnerWidthPx: options.overrideMaxCaptionInnerWidthPx,
+  });
+
+  for (const chunk of chunks) {
+    const box = chunk.boundingBoxPx;
+    if (box.x < 0 || box.x + box.width > safeSpec.widthPx || box.y < 0 || box.y + box.height > safeSpec.heightPx) {
+      diagnostics.push({
+        severity: "error",
+        code: "CAPTION_SAFE_ZONE_OVERFLOW",
+        targetId: box.id,
+        message: `Caption pill '${box.id}' overflows ${scene.canvasFormat} viewport (${box.x}..${box.x + box.width}px).`,
+      });
+      continue;
+    }
+
+    for (const excl of safeSpec.exclusionBoxes) {
+      if (rectsIntersectPx(box, excl)) {
+        diagnostics.push({
+          severity: "error",
+          code: "CAPTION_SAFE_ZONE_OVERFLOW",
+          targetId: box.id,
+          message: `Caption pill '${box.id}' (${box.x}..${box.x + box.width}px) collides with '${excl.id}' exclusion zone.`,
+        });
+      }
+    }
+  }
+
+  const hasError = diagnostics.some((d) => d.severity === "error");
+  return {
+    ok: !hasError,
+    elapsedMs: Number((performance.now() - t0).toFixed(3)),
+    diagnostics,
+  };
+}

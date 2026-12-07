@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   computeSceneSha256,
@@ -6,6 +7,7 @@ import {
   SceneConflictError,
   type SceneDocumentV1,
   SceneDocumentV1Schema,
+  sha256Utf8Hex,
 } from "../src/index.js";
 
 function createValidBaseScene(): SceneDocumentV1 {
@@ -130,7 +132,12 @@ describe("@mehan-studio/schema — SceneDocumentV1 SuperRefine & Optimistic Patc
     expect(simTake.beats).toHaveLength(0);
   });
 
-  it("enforces baseSha256 optimistic locking (SceneConflictError) and userLockedPaths protection (LockedPathError)", () => {
+  it("enforces baseSha256 optimistic locking (SceneConflictError), matches node:crypto SHA-256 bit-for-bit, and protects userLockedPaths", () => {
+    const sampleVector = "Mehan Studio — Isomorphic SHA-256 Vector 1234567890 🚀";
+    expect(sha256Utf8Hex(sampleVector)).toBe(
+      createHash("sha256").update(sampleVector, "utf8").digest("hex"),
+    );
+
     const initial = createValidBaseScene();
     const initialSha = computeSceneSha256(initial);
 

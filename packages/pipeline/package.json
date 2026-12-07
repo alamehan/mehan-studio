@@ -19,13 +19,17 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@mehan-studio/assets-core": "workspace:*",
+    "@mehan-studio/engine": "workspace:*",
     "@mehan-studio/schema": "workspace:*",
     "jolt-physics": "catalog:",
+    "three": "catalog:",
     "typescript": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",
+    "@types/three": "catalog:",
     "vitest": "catalog:"
   }
 }

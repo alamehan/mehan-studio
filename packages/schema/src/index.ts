@@ -33,6 +33,7 @@ export {
   patchSceneDocument,
   SceneConflictError,
   type ScenePatchOperation,
+  sha256Utf8Hex,
 } from "./scene-patcher.js";
 export {
   type ActiveContext,

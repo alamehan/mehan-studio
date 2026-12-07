@@ -1,0 +1,531 @@
+import {
+  type DecodedTakeBuffer,
+  type EpisodeWordMap,
+  resolveTimeAnchor,
+  type SceneDocumentV1,
+  SceneDocumentV1Schema,
+} from "@mehan-studio/schema";
+import type { BeatModuleDefinition, PropModuleDefinition } from "@mehan-studio/sdk-sandbox";
+import {
+  defaultStyleRegistry,
+  type LightingRigResult,
+  type StylePackRegistry,
+  type StyleQualityTier,
+} from "@mehan-studio/styles";
+import * as THREE from "three";
+import { evaluateCameraAt } from "../camera/CameraSolver.js";
+import {
+  type CaptionPillChunk,
+  computeCaptionChunks,
+  getCanvasSafeZoneSpec,
+  renderHudCanvasAt,
+} from "../hud/CaptionHudLayer.js";
+import { DisposablePool } from "../math/DeterministicRng.js";
+import { type SolvedSceneLayout, solveScenePlacements } from "../placement/SocketSolver.js";
+import { StylePostProcessor } from "../post/StylePostProcessor.js";
+import { MehanRig } from "../rig/MehanRig.js";
+import {
+  createSandboxContext,
+  type MountedCustomBeat,
+  type MountedCustomProp,
+} from "../sandbox/CustomHost.js";
+import { TakePlayer } from "../takes/TakePlayer.js";
+import { evaluateClayDropAt } from "../transitions/ClayDrop.js";
+import {
+  type BuiltCatalogProp,
+  buildCatalogPropObject,
+  buildEnvironmentWorld,
+} from "../world/KitbashCore.js";
+
+export interface StageInitOptions {
+  canvas: HTMLCanvasElement;
+  quality?: StyleQualityTier;
+  styleRegistry?: StylePackRegistry;
+}
+
+export interface LoadEpisodeOptions {
+  scene: SceneDocumentV1;
+  wordMap: EpisodeWordMap;
+  customProps?: ReadonlyMap<string, PropModuleDefinition>;
+  customBeats?: ReadonlyMap<string, BeatModuleDefinition>;
+  bakedTracks?: ReadonlyMap<string, DecodedTakeBuffer>;
+  /**
+   * Optional per-frame RMS amplitude lookup `[0, 1]` for accurate speaker lip motion.
+   */
+  speechRmsAt?: (timeSec: number, beatId: string) => number;
+}
+
+export interface StageMemoryStats {
+  geometries: number;
+  textures: number;
+  programs: number;
+}
+
+export class StageRuntime {
+  readonly canvas: HTMLCanvasElement;
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene3d = new THREE.Scene();
+  readonly camera: THREE.PerspectiveCamera;
+  readonly registry: StylePackRegistry;
+
+  private readonly hudCanvas: HTMLCanvasElement;
+  private readonly hudCtx2d: CanvasRenderingContext2D;
+  private readonly postProcessor: StylePostProcessor;
+  private readonly scenePool = new DisposablePool();
+  private readonly takePlayer = new TakePlayer();
+
+  private quality: StyleQualityTier;
+  private activeLoad: LoadEpisodeOptions | null = null;
+  private activeLayout: SolvedSceneLayout | null = null;
+  private activeWallBoxes: THREE.Box3[] = [];
+  private activeCaptionChunks: CaptionPillChunk[] = [];
+  private lightingRig: LightingRigResult | null = null;
+
+  private readonly actors = new Map<string, MehanRig>();
+  private readonly catalogProps = new Map<string, BuiltCatalogProp>();
+  private readonly customProps: MountedCustomProp[] = [];
+  private readonly customBeats: MountedCustomBeat[] = [];
+  private currentTimeSec = 0;
+
+  constructor(options: StageInitOptions) {
+    this.canvas = options.canvas;
+    this.quality = options.quality ?? "ultra";
+    this.registry = options.styleRegistry ?? defaultStyleRegistry;
+
+    const width = this.canvas.width || 1080;
+    const height = this.canvas.height || 1920;
+
+    this.renderer = new THREE.WebGLRenderer({
+      canvas: this.canvas,
+      antialias: false,
+      alpha: false,
+      powerPreference: "high-performance",
+      preserveDrawingBuffer: true,
+    });
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(width, height, false);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.autoClear = false;
+
+    this.camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 140);
+    this.scene3d.add(this.takePlayer.root);
+
+    this.hudCanvas = document.createElement("canvas");
+    this.hudCanvas.width = width;
+    this.hudCanvas.height = height;
+    const ctx2d = this.hudCanvas.getContext("2d");
+    if (!ctx2d) {
+      throw new Error("Failed to acquire 2D context for HUD overlay canvas.");
+    }
+    this.hudCtx2d = ctx2d;
+    this.postProcessor = new StylePostProcessor(width, height, this.hudCanvas);
+  }
+
+  loadEpisode(options: LoadEpisodeOptions): void {
+    const validatedScene = SceneDocumentV1Schema.parse(options.scene);
+    this.activeLoad = { ...options, scene: validatedScene };
+    this.resizeToFormat(validatedScene.canvasFormat);
+    this.rebuildSceneGraph();
+    this.renderAt(0);
+  }
+
+  resizeToFormat(canvasFormat: SceneDocumentV1["canvasFormat"]): void {
+    const spec = getCanvasSafeZoneSpec(canvasFormat);
+    this.hudCanvas.width = spec.widthPx;
+    this.hudCanvas.height = spec.heightPx;
+    this.postProcessor.syncHudCanvasDimensions();
+    this.resize(spec.widthPx, spec.heightPx);
+  }
+
+  /**
+   * Resizes the WebGL viewport & render target (e.g. 540x960 Draft preview vs 1080x1920 Export)
+   * while keeping `hudCanvas` locked to canonical `canvasFormat` coordinates so captions never clip
+   * or trigger WebGL2 immutable `texStorage2D` dimension mismatches.
+   */
+  resize(widthPx: number, heightPx: number): void {
+    this.canvas.width = widthPx;
+    this.canvas.height = heightPx;
+    this.renderer.setSize(widthPx, heightPx, false);
+    this.camera.aspect = widthPx / heightPx;
+    this.camera.updateProjectionMatrix();
+    this.postProcessor.resize(widthPx, heightPx);
+  }
+
+  setStyle(styleId: string, styleParams?: Record<string, string | number | boolean>): void {
+    if (!this.activeLoad) return;
+    this.activeLoad = {
+      ...this.activeLoad,
+      scene: {
+        ...this.activeLoad.scene,
+        styleId,
+        styleParams: styleParams ?? this.activeLoad.scene.styleParams,
+      },
+    };
+    this.rebuildSceneGraph();
+    this.renderAt(this.currentTimeSec);
+  }
+
+  setQuality(quality: StyleQualityTier): void {
+    if (this.quality === quality) return;
+    this.quality = quality;
+    if (this.activeLoad) {
+      this.rebuildSceneGraph();
+      this.renderAt(this.currentTimeSec);
+    }
+  }
+
+  seek(timeSec: number): void {
+    this.renderAt(timeSec);
+  }
+
+  /**
+   * Pure deterministic frame renderer: `renderAt(4.5) -> renderAt(16.8) -> renderAt(4.5)`
+   * produces 100% byte-identical canvas pixels across all StylePacks and custom beats.
+   */
+  renderAt(timeSec: number): void {
+    if (!this.activeLoad || !this.activeLayout) return;
+    this.currentTimeSec = Math.max(0, timeSec);
+    const { scene, wordMap, speechRmsAt } = this.activeLoad;
+    const stylePack = this.registry.get(scene.styleId);
+
+    // 1. Evaluate active spoken beat & synthetic/supplied RMS amplitude
+    const activeBeat = wordMap.beats.find(
+      (b) => this.currentTimeSec >= b.startSec && this.currentTimeSec <= b.endSec,
+    );
+    const activeWord = activeBeat?.words.find(
+      (w) => this.currentTimeSec >= w.startSec && this.currentTimeSec <= w.endSec,
+    );
+
+    const defaultRms = activeWord
+      ? 0.35 + 0.55 * Math.abs(Math.sin((this.currentTimeSec - activeWord.startSec) * 18.0))
+      : 0;
+    const rms01 = activeBeat
+      ? (speechRmsAt ? speechRmsAt(this.currentTimeSec, activeBeat.beatId) : defaultRms)
+      : 0;
+
+    // 2. Evaluate cast rigs (deterministic pose + clay_drop + speaker-gated Life-Rig jaw)
+    let entityOrderIdx = 0;
+    for (const actorSpec of scene.cast) {
+      const rig = this.actors.get(actorSpec.id);
+      const solved = this.activeLayout.entities.get(actorSpec.id);
+      if (!rig || !solved) continue;
+
+      const clay = evaluateClayDropAt(
+        this.currentTimeSec,
+        entityOrderIdx,
+        scene.introTransition === "clay_drop",
+      );
+      entityOrderIdx += 1;
+
+      rig.root.position.set(
+        solved.position[0],
+        solved.position[1] + clay.yOffset,
+        solved.position[2],
+      );
+      rig.root.rotation.set(
+        (solved.rotationDeg[0] * Math.PI) / 180,
+        (solved.rotationDeg[1] * Math.PI) / 180,
+        (solved.rotationDeg[2] * Math.PI) / 180,
+      );
+      rig.root.scale.setScalar(solved.scale * clay.scaleMultiplier);
+
+      // Find latest action triggered at or before currentTimeSec
+      let activeClip = "idle";
+      let clipLocalSec = this.currentTimeSec;
+      let lookAtWorldPos: THREE.Vector3 | undefined;
+
+      for (const beat of scene.beats) {
+        for (const act of beat.actions) {
+          if (act.actorId !== actorSpec.id) continue;
+          const actSec = resolveTimeAnchor(act.at, wordMap).sec;
+          if (actSec <= this.currentTimeSec + 1e-6) {
+            activeClip = act.clip;
+            clipLocalSec = Math.max(0, this.currentTimeSec - actSec);
+            if (act.lookAtId) {
+              const lookTarget = this.activeLayout.entities.get(act.lookAtId);
+              if (lookTarget) {
+                lookAtWorldPos = new THREE.Vector3(
+                  lookTarget.position[0],
+                  lookTarget.position[1] + lookTarget.dimensions[1] * 0.7,
+                  lookTarget.position[2],
+                );
+              }
+            }
+          }
+        }
+      }
+
+      const isSpeakingThisActor = activeBeat?.speaker === `actor:${actorSpec.id}`;
+      rig.evaluateAt({
+        timeSec: this.currentTimeSec,
+        activeClip,
+        clipLocalSec,
+        isSpeakingThisActor,
+        speechRms01: isSpeakingThisActor ? rms01 : 0,
+        lookAtWorldPos,
+      });
+    }
+
+    // 3. Evaluate catalog & custom props (including hand-socket follow + wind sway + clay_drop)
+    for (const propSpec of scene.props) {
+      const solved = this.activeLayout.entities.get(propSpec.id);
+      if (!solved) continue;
+
+      const clay = evaluateClayDropAt(
+        this.currentTimeSec,
+        entityOrderIdx,
+        scene.introTransition === "clay_drop",
+      );
+      entityOrderIdx += 1;
+
+      const builtCat = this.catalogProps.get(propSpec.id);
+      const customMounted = this.customProps.find((cp) => cp.id === propSpec.id);
+      const targetGroup = builtCat?.root ?? customMounted?.root;
+      if (!targetGroup) continue;
+
+      if (propSpec.placement.mode === "hold") {
+        const holderRig = this.actors.get(propSpec.placement.actorId);
+        if (holderRig) {
+          const handWorld = holderRig.getHandWorldTransform(propSpec.placement.hand);
+          targetGroup.position.copy(handWorld.position);
+          targetGroup.quaternion.copy(handWorld.quaternion);
+          targetGroup.scale.setScalar(clay.scaleMultiplier);
+        }
+      } else {
+        targetGroup.position.set(
+          solved.position[0],
+          solved.position[1] + clay.yOffset,
+          solved.position[2],
+        );
+        targetGroup.rotation.set(
+          (solved.rotationDeg[0] * Math.PI) / 180,
+          (solved.rotationDeg[1] * Math.PI) / 180,
+          (solved.rotationDeg[2] * Math.PI) / 180,
+        );
+        targetGroup.scale.setScalar(solved.scale * clay.scaleMultiplier);
+      }
+
+      builtCat?.updateAt?.(this.currentTimeSec);
+      customMounted?.definition.update?.(this.currentTimeSec, customMounted.ctx, customMounted.root);
+    }
+
+    // 4. Evaluate custom procedural beat modules
+    for (const cb of this.customBeats) {
+      const active = this.currentTimeSec >= cb.startSec && this.currentTimeSec <= cb.endSec;
+      cb.root.visible = active;
+      if (active) {
+        cb.definition.update(
+          this.currentTimeSec,
+          this.currentTimeSec - cb.startSec,
+          cb.ctx,
+          cb.root,
+        );
+      }
+    }
+
+    // 5. Evaluate O(1) MSTK binary simulation tracks
+    const dynamicPositions = this.takePlayer.evaluateAt(this.currentTimeSec);
+
+    // 6. Solve deterministic camera pose & frustum
+    const camPose = evaluateCameraAt({
+      scene,
+      wordMap,
+      layout: this.activeLayout,
+      timeSec: this.currentTimeSec,
+      wallBoxes: this.activeWallBoxes,
+      dynamicEntityPositions: dynamicPositions,
+    });
+    this.camera.position.copy(camPose.position);
+    this.camera.fov = camPose.fovDeg;
+    this.camera.updateProjectionMatrix();
+    this.camera.lookAt(camPose.target);
+    this.camera.updateMatrixWorld(true);
+
+    // 7. Render 2D kinetic captions onto HUD canvas & composite 3D + Post-FX + HUD
+    renderHudCanvasAt({
+      ctx2d: this.hudCtx2d,
+      widthPx: this.hudCanvas.width,
+      heightPx: this.hudCanvas.height,
+      chunks: this.activeCaptionChunks,
+      theme: stylePack.captionTheme,
+      canvasFormat: scene.canvasFormat,
+      timeSec: this.currentTimeSec,
+    });
+
+    const postConfig = stylePack.resolvePostConfig(this.quality, scene.styleParams);
+    this.postProcessor.render({
+      renderer: this.renderer,
+      scene: this.scene3d,
+      camera: this.camera,
+      postConfig,
+      timeSec: this.currentTimeSec,
+    });
+  }
+
+  getMemoryStats(): StageMemoryStats {
+    return {
+      geometries: this.renderer.info.memory.geometries,
+      textures: this.renderer.info.memory.textures,
+      programs: this.renderer.info.programs?.length ?? 0,
+    };
+  }
+
+  private clearSceneGraphResources(): void {
+    this.takePlayer.clear();
+    if (this.lightingRig) {
+      this.scene3d.remove(this.lightingRig.root);
+      this.lightingRig.dispose();
+      this.lightingRig = null;
+    }
+
+    const toRemove: THREE.Object3D[] = [];
+    for (const child of this.scene3d.children) {
+      if (child !== this.takePlayer.root) {
+        toRemove.push(child);
+      }
+    }
+    for (const obj of toRemove) {
+      this.scene3d.remove(obj);
+    }
+
+    this.actors.clear();
+    this.catalogProps.clear();
+    this.customProps.length = 0;
+    this.customBeats.length = 0;
+    this.scenePool.disposeAll();
+    this.renderer.renderLists.dispose();
+  }
+
+  private rebuildSceneGraph(): void {
+    this.clearSceneGraphResources();
+    if (!this.activeLoad) return;
+
+    const { scene, wordMap, customProps, customBeats, bakedTracks } = this.activeLoad;
+    const stylePack = this.registry.get(scene.styleId);
+
+    // 1. Lighting & Atmosphere
+    this.lightingRig = stylePack.buildLighting(
+      scene.environment.lightMood,
+      scene.environment.timeOfDay01,
+      this.quality,
+      scene.styleParams,
+    );
+    this.scene3d.background = this.lightingRig.backgroundColor;
+    this.scene3d.fog = this.lightingRig.fog;
+    this.scene3d.add(this.lightingRig.root);
+
+    // 2. Environment World
+    const env = buildEnvironmentWorld({
+      environment: scene.environment,
+      stylePack,
+      styleParams: scene.styleParams,
+      pool: this.scenePool,
+    });
+    this.activeWallBoxes = env.wallBoxes;
+    this.scene3d.add(env.root);
+
+    // 3. Solve semantic placements
+    this.activeLayout = solveScenePlacements(scene);
+
+    // 4. Build Cast Rigs
+    for (const actorSpec of scene.cast) {
+      const rig = new MehanRig({
+        actorId: actorSpec.id,
+        costumeId: actorSpec.costumeId,
+        bodyBuild: actorSpec.bodyBuild,
+        seed: scene.seed,
+        stylePack,
+        styleParams: scene.styleParams,
+        pool: this.scenePool,
+      });
+      this.actors.set(actorSpec.id, rig);
+      this.scene3d.add(rig.root);
+    }
+
+    // 5. Build Catalog & Custom Props
+    for (const propSpec of scene.props) {
+      if (propSpec.source.type === "catalog") {
+        const built = buildCatalogPropObject({
+          propId: propSpec.id,
+          assetId: propSpec.source.assetId,
+          seed: scene.seed,
+          stylePack,
+          styleParams: scene.styleParams,
+          pool: this.scenePool,
+        });
+        this.catalogProps.set(propSpec.id, built);
+        this.scene3d.add(built.root);
+      } else {
+        const def =
+          customProps?.get(propSpec.source.modulePath) ?? customProps?.get(propSpec.id);
+        if (def) {
+          const ctx = createSandboxContext({
+            episodeSeed: scene.seed,
+            moduleId: `prop:${propSpec.id}`,
+            stylePack,
+            styleParams: scene.styleParams,
+            pool: this.scenePool,
+          });
+          const root = this.scenePool.trackObject3D(def.build(ctx));
+          this.customProps.push({ id: propSpec.id, definition: def, ctx, root });
+          this.scene3d.add(root);
+        }
+      }
+    }
+
+    // 6. Build Custom Beats
+    for (const beat of scene.beats) {
+      if (!beat.customBeatModule) continue;
+      const def = customBeats?.get(beat.customBeatModule) ?? customBeats?.get(beat.id);
+      if (!def) continue;
+      const timing = wordMap.beats.find((b) => b.beatId === beat.id);
+      const ctx = createSandboxContext({
+        episodeSeed: scene.seed,
+        moduleId: `beat:${beat.id}`,
+        stylePack,
+        styleParams: scene.styleParams,
+        pool: this.scenePool,
+      });
+      const root = this.scenePool.trackObject3D(def.build(ctx));
+      this.customBeats.push({
+        beatId: beat.id,
+        startSec: timing?.startSec ?? 0,
+        endSec: timing?.endSec ?? wordMap.totalDurationSec,
+        definition: def,
+        ctx,
+        root,
+      });
+      this.scene3d.add(root);
+    }
+
+    // 7. Build MSTK Simulation Tracks
+    if (scene.bakedTracks.length > 0 && bakedTracks) {
+      this.takePlayer.buildTracks({
+        trackRefs: scene.bakedTracks,
+        decodedBuffers: bakedTracks,
+        wordMap,
+        stylePack,
+        styleParams: scene.styleParams,
+        pool: this.scenePool,
+      });
+    }
+
+    // 8. Precompute language-aware caption chunks using real 2D canvas font metrics
+    const fontSizePx = scene.canvasFormat === "16:9" ? 46 : 52;
+    this.hudCtx2d.font = `700 ${fontSizePx}px "${stylePack.captionTheme.fontFamily}", sans-serif`;
+    this.activeCaptionChunks = computeCaptionChunks(wordMap, {
+      canvasFormat: scene.canvasFormat,
+      fontFamily: stylePack.captionTheme.fontFamily,
+      fontSizePx,
+      measureTextPx: (str) => this.hudCtx2d.measureText(str).width,
+    });
+  }
+
+  dispose(): void {
+    this.clearSceneGraphResources();
+    this.postProcessor.dispose();
+    this.renderer.dispose();
+  }
+}

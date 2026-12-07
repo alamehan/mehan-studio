@@ -1,0 +1,45 @@
+export { evaluateCameraAt, type SolvedCameraPose } from "./camera/CameraSolver.js";
+export {
+  type LoadEpisodeOptions,
+  type StageInitOptions,
+  type StageMemoryStats,
+  StageRuntime,
+} from "./core/StageRuntime.js";
+export {
+  type CanvasSafeZoneSpec,
+  type CaptionLayoutOptions,
+  type CaptionPillChunk,
+  computeCaptionChunks,
+  estimateTextWidthPx,
+  getCanvasSafeZoneSpec,
+  type RectPx,
+  rectsIntersectPx,
+  renderHudCanvasAt,
+} from "./hud/CaptionHudLayer.js";
+export {
+  deterministicWave,
+  DisposablePool,
+  type GpuDisposable,
+  statelessRand01,
+} from "./math/DeterministicRng.js";
+export {
+  type SolvedEntityPlacement,
+  type SolvedSceneLayout,
+  solveScenePlacements,
+} from "./placement/SocketSolver.js";
+export { StylePostProcessor } from "./post/StylePostProcessor.js";
+export { type BuildRigOptions, MehanRig, type PoseEvalInput } from "./rig/MehanRig.js";
+export {
+  createSandboxContext,
+  type MountedCustomBeat,
+  type MountedCustomProp,
+} from "./sandbox/CustomHost.js";
+export { type LoadedTakeTrack, TakePlayer } from "./takes/TakePlayer.js";
+export { evaluateClayDropAt } from "./transitions/ClayDrop.js";
+export {
+  type BuiltCatalogProp,
+  type BuiltEnvironment,
+  buildCatalogPropObject,
+  buildEnvironmentWorld,
+  getEnvironmentWallBoxes,
+} from "./world/KitbashCore.js";
