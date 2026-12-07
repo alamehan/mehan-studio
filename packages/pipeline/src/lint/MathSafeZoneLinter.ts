@@ -152,6 +152,8 @@ export function runMathSafeZoneLinter(
     for (let j = i + 1; j < placedList.length; j += 1) {
       const a = placedList[i]!;
       const b = placedList[j]!;
+      // Exempt carrier <-> surface-child pairs (e.g. a vessel mounted on an interior shelf tier or display pedestal)
+      if (a.carrierId === b.id || b.carrierId === a.id) continue;
       // Allow vertical surface stacking where one rests cleanly on top of the other
       const stackedVertically =
         Math.abs(a.worldBox.min.y - b.worldBox.max.y) <= 0.03 ||
@@ -221,7 +223,7 @@ export function runMathSafeZoneLinter(
       if (subj) {
         const headPoint = new THREE.Vector3(
           subj.position[0],
-          subj.position[1] + subj.dimensions[1] * (subj.kind === "actor" ? 0.91 : 0.6),
+          subj.position[1] + subj.dimensions[1] * subj.scale * (subj.kind === "actor" ? 0.91 : 0.6),
           subj.position[2],
         );
 
@@ -236,14 +238,14 @@ export function runMathSafeZoneLinter(
           });
         }
 
-        // Raycast line-of-sight against room walls & non-subject tall props
+        // Raycast line-of-sight against room walls & non-subject tall props (exempting subject's own surface carrier)
         const occludedByWall = wallBoxes.some((wb) =>
           segmentIntersectsBox(camPose.position, headPoint, wb),
         );
         let occludedByPropId: string | null = null;
         if (!occludedByWall) {
           for (const [entId, ent] of layout.entities) {
-            if (entId === subjectId || ent.mode === "hold") continue;
+            if (entId === subjectId || ent.mode === "hold" || entId === subj.carrierId) continue;
             if (segmentIntersectsBox(camPose.position, headPoint, ent.worldBox)) {
               occludedByPropId = entId;
               break;

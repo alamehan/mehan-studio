@@ -14,7 +14,8 @@
   },
   "files": [
     "dist",
-    "catalog-index.json"
+    "catalog-index.json",
+    "glb"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",

@@ -1,6 +1,6 @@
 import { type EpisodeWordMap, mapSpokenToDisplaySegments, SceneDocumentV1Schema } from "@mehan-studio/schema";
 import { describe, expect, it } from "vitest";
-import { runMathSafeZoneLinter } from "../src/index.js";
+import { runAstGate, runMathSafeZoneLinter } from "../src/index.js";
 
 describe("@mehan-studio/pipeline — MathSafeZoneLinter (<25ms Spatial, Occlusion & Safe-Zone Gate)", () => {
   it("passes a clean 9:16 scene with long agglutinative Indonesian words in <25ms", () => {
@@ -137,5 +137,102 @@ describe("@mehan-studio/pipeline — MathSafeZoneLinter (<25ms Spatial, Occlusio
     expect(codes.has("PROP_INTERSECTION")).toBe(true);
     expect(codes.has("CAMERA_FACE_OCCLUDED")).toBe(true);
     expect(codes.has("CAPTION_SAFE_ZONE_OVERFLOW")).toBe(true);
+  });
+
+  it("exempts interior shelf & glass-display-case socket children from false carrier collisions and allows sdk-sandbox Frame helpers in AstGate", () => {
+    const interiorSocketScene = SceneDocumentV1Schema.parse({
+      schemaVersion: 1,
+      episodeSlug: "interior-vitrine-clean",
+      storyGenre: "promo",
+      canvasFormat: "9:16",
+      seed: 303,
+      environment: { builder: "interior_room", lightMood: "daylight" },
+      props: [
+        {
+          id: "vitrine",
+          source: { type: "catalog", assetId: "glass-display-case" },
+          placement: { mode: "ground", x: 0, z: -1.1, yawDeg: 0 },
+        },
+        {
+          id: "medal",
+          source: { type: "catalog", assetId: "gold-medal" },
+          scale: 1.25,
+          placement: { mode: "surface", targetId: "vitrine", socket: "pedestal", align: "center" },
+        },
+        {
+          id: "shelf",
+          source: { type: "catalog", assetId: "lab-shelf" },
+          placement: { mode: "ground", x: -1.35, z: -2.1, yawDeg: 0 },
+        },
+        {
+          id: "jar",
+          source: { type: "catalog", assetId: "aqua-regia-jar" },
+          placement: { mode: "surface", targetId: "shelf", socket: "tier_2", align: "center" },
+        },
+      ],
+      beats: [{ id: "b01", speaker: "narrator", rawScript: "Inside the museum vitrine." }],
+      cameraTrack: [
+        {
+          id: "c-macro",
+          at: { kind: "sec", sec: 0 },
+          framing: { kind: "preset", shot: "macro_prop", subjectId: "medal" },
+        },
+      ],
+      music: { stemPackId: "storybook-warm-01" },
+    });
+
+    const lintRes = runMathSafeZoneLinter(interiorSocketScene);
+    expect(lintRes.diagnostics).toEqual([]);
+    expect(lintRes.ok).toBe(true);
+
+    const sandboxModuleSource = `
+      import * as THREE from "three";
+      import {
+        createRoundedBoxGeometry,
+        defineProp,
+        Frame,
+        Frames,
+        placeOnTop,
+        snapToGround,
+      } from "@mehan-studio/sdk-sandbox";
+
+      export default defineProp({
+        id: "vial-rack",
+        sockets: {
+          top_surface: { position: [0, 0.24, 0] },
+        },
+        build(ctx) {
+          const root = new THREE.Group();
+          const woodMat = ctx.material("wood");
+          const glassMat = ctx.material("glass", { opacity: 0.4 });
+          const base = new THREE.Mesh(ctx.track(createRoundedBoxGeometry(0.4, 0.06, 0.2, 1, 0.01)), woodMat);
+          snapToGround(base, 0);
+          root.add(base);
+
+          const slots = Frames.grid({ rows: 1, cols: 3, spacingX: 0.11, spacingZ: 0.1 });
+          for (let i = 0; i < slots.length; i += 1) {
+            const f = slots.at(i);
+            if (!f) continue;
+            const vial = new THREE.Mesh(ctx.track(new THREE.CylinderGeometry(0.02, 0.02, 0.14, 12)), glassMat);
+            f.mount(root, vial);
+            placeOnTop(vial, base, [f.position[0], 0]);
+          }
+          Frame.at(0, 0, 0).applyTo(root);
+          return root;
+        },
+      });
+    `;
+
+    // Warm-up (>= 3x) before micro-benchmarking TypeScript AST gate latency
+    for (let w = 0; w < 3; w += 1) {
+      runAstGate(sandboxModuleSource, "custom-library/props/vial-rack.ts");
+    }
+    const astSamples = Array.from({ length: 5 }, () =>
+      runAstGate(sandboxModuleSource, "custom-library/props/vial-rack.ts"),
+    ).sort((a, b) => a.elapsedMs - b.elapsedMs);
+    const astRes = astSamples[2]!;
+    expect(astRes.diagnostics).toEqual([]);
+    expect(astRes.ok).toBe(true);
+    expect(astRes.elapsedMs).toBeLessThan(15);
   });
 });

@@ -49,6 +49,13 @@ if (existsSync(showcaseAudioSrc)) {
   cpSync(showcaseAudioSrc, showcaseAudioDst, { recursive: true });
 }
 
+// Copy cleanroom `.glb` 3D catalog prop assets to `dist-web/glb/` for external/static inspection
+const glbSrc = path.join(repoRoot, "packages", "assets-core", "glb");
+const glbDst = path.join(outDir, "glb");
+if (existsSync(glbSrc)) {
+  cpSync(glbSrc, glbDst, { recursive: true });
+}
+
 // Prevent GitHub Pages Jekyll from ignoring underscore/dot assets
 writeFileSync(path.join(outDir, ".nojekyll"), "", "utf8");
 

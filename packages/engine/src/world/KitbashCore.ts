@@ -4,6 +4,11 @@ import type { StylePackDefinition } from "@mehan-studio/styles";
 import * as THREE from "three";
 import { Brush, Evaluator, SUBTRACTION } from "three-bvh-csg";
 import { deterministicWave, type DisposablePool } from "../math/DeterministicRng.js";
+import {
+  getOrParseCatalogGlbTemplate,
+  instantiateArticulatedGlb,
+  type PropCutawayConfig,
+} from "./ArticulatedGlb.js";
 
 export interface BuiltEnvironment {
   root: THREE.Group;
@@ -14,6 +19,12 @@ export interface BuiltCatalogProp {
   id: string;
   assetId: string;
   root: THREE.Group;
+  jointIds?: readonly string[];
+  getJointInitialValue?(jointId: string): number;
+  resetJoints?(): void;
+  setJointValue?(jointId: string, value: number): void;
+  setExplode01?(explode01: number): void;
+  setCutaway?(cutaway: PropCutawayConfig | undefined, centerHeightY: number): void;
   updateAt?(timeSec: number): void;
 }
 
@@ -485,6 +496,31 @@ export function buildCatalogPropObject(options: {
   pool: DisposablePool;
 }): BuiltCatalogProp {
   const { propId, assetId, seed, stylePack, styleParams, pool } = options;
+
+  // Prefer pre-parsed synchronous Khronos glTF 2.0 (.glb) articulated asset template when available
+  const glbTemplate = getOrParseCatalogGlbTemplate(assetId);
+  if (glbTemplate) {
+    const inst = instantiateArticulatedGlb({
+      propId,
+      template: glbTemplate,
+      stylePack,
+      styleParams,
+      pool,
+    });
+    return {
+      id: propId,
+      assetId,
+      root: inst.root,
+      jointIds: inst.jointIds,
+      getJointInitialValue: (jointId) => inst.getJointInitialValue(jointId),
+      resetJoints: () => inst.resetJoints(),
+      setJointValue: (jointId, value) => inst.setJointValue(jointId, value),
+      setExplode01: (explode01) => inst.setExplode01(explode01),
+      setCutaway: (cutaway, centerHeightY) => inst.setCutaway(cutaway, centerHeightY),
+      updateAt: (timeSec) => inst.updateAmbientAt(timeSec, seed),
+    };
+  }
+
   const entry = findCatalogProp(assetId);
   const dims = entry?.dimensions ?? [0.4, 0.4, 0.4];
 

@@ -32,6 +32,9 @@ import {
 import { TakePlayer } from "../takes/TakePlayer.js";
 import { evaluateClayDropAt } from "../transitions/ClayDrop.js";
 import {
+  applyObjectCutawayPlane,
+} from "../world/ArticulatedGlb.js";
+import {
   type BuiltCatalogProp,
   buildCatalogPropObject,
   buildEnvironmentWorld,
@@ -147,6 +150,10 @@ export class StageRuntime {
   private readonly actors = new Map<string, MehanRig>();
   private readonly catalogProps = new Map<string, BuiltCatalogProp>();
   private readonly customProps: MountedCustomProp[] = [];
+  private readonly customPropCutaways = new Map<
+    string,
+    { plane: THREE.Plane; sides: Map<THREE.Material, THREE.Side> }
+  >();
   private readonly customBeats: MountedCustomBeat[] = [];
   private currentTimeSec = 0;
   private lastHudStateKey = "";
@@ -173,6 +180,7 @@ export class StageRuntime {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.14;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.localClippingEnabled = true;
     this.renderer.autoClear = false;
 
     this.studioEnvTarget = createProceduralStudioEnvTarget(this.renderer);
@@ -378,7 +386,7 @@ export class StageRuntime {
           const handWorld = holderRig.getHandWorldTransform(propSpec.placement.hand);
           targetGroup.position.copy(handWorld.position);
           targetGroup.quaternion.copy(handWorld.quaternion);
-          targetGroup.scale.setScalar(clay.scaleMultiplier);
+          targetGroup.scale.setScalar(solved.scale * clay.scaleMultiplier);
         }
       } else {
         targetGroup.position.set(
@@ -394,8 +402,69 @@ export class StageRuntime {
         targetGroup.scale.setScalar(solved.scale * clay.scaleMultiplier);
       }
 
+      // Stateless deterministic articulated joint (`s3d_joint`) actuation via `beat.propActions`
+      if (builtCat?.resetJoints) {
+        builtCat.resetJoints();
+        if (builtCat.setJointValue) {
+          const actionsForProp: Array<{
+            joint: string;
+            startSec: number;
+            durationSec: number;
+            target: number;
+          }> = [];
+          for (const beat of scene.beats) {
+            for (const pa of beat.propActions) {
+              if (pa.propId !== propSpec.id) continue;
+              actionsForProp.push({
+                joint: pa.joint,
+                startSec: resolveTimeAnchor(pa.at, wordMap).sec,
+                durationSec: Math.max(1e-4, pa.durationSec ?? 0.6),
+                target: pa.target,
+              });
+            }
+          }
+          if (actionsForProp.length > 0) {
+            actionsForProp.sort((a, b) => a.startSec - b.startSec);
+            const jointValues = new Map<string, number>();
+            for (const act of actionsForProp) {
+              if (this.currentTimeSec < act.startSec) continue;
+              const fromVal =
+                jointValues.get(act.joint) ?? builtCat.getJointInitialValue?.(act.joint) ?? 0;
+              const u = Math.min(
+                1,
+                Math.max(0, (this.currentTimeSec - act.startSec) / act.durationSec),
+              );
+              const eased = u * u * (3 - 2 * u);
+              jointValues.set(act.joint, fromVal + (act.target - fromVal) * eased);
+            }
+            for (const [jointId, val] of jointValues) {
+              builtCat.setJointValue(jointId, val);
+            }
+          }
+        }
+      }
+
+      builtCat?.setExplode01?.(propSpec.explode01 ?? 0);
       builtCat?.updateAt?.(this.currentTimeSec);
       customMounted?.definition.update?.(this.currentTimeSec, customMounted.ctx, customMounted.root);
+
+      const centerHeightY = solved.dimensions[1] * 0.5;
+      if (builtCat?.setCutaway) {
+        builtCat.setCutaway(propSpec.cutaway, centerHeightY);
+      } else if (customMounted) {
+        let holder = this.customPropCutaways.get(propSpec.id);
+        if (!holder) {
+          holder = { plane: new THREE.Plane(), sides: new Map() };
+          this.customPropCutaways.set(propSpec.id, holder);
+        }
+        applyObjectCutawayPlane(
+          customMounted.root,
+          propSpec.cutaway,
+          centerHeightY,
+          holder.plane,
+          holder.sides,
+        );
+      }
     }
 
     // 4. Evaluate custom procedural beat modules
@@ -483,6 +552,7 @@ export class StageRuntime {
     this.actors.clear();
     this.catalogProps.clear();
     this.customProps.length = 0;
+    this.customPropCutaways.clear();
     this.customBeats.length = 0;
     this.scenePool.disposeAll();
     this.renderer.renderLists.dispose();
@@ -518,8 +588,22 @@ export class StageRuntime {
     this.activeWallBoxes = env.wallBoxes;
     this.scene3d.add(env.root);
 
-    // 3. Solve semantic placements
-    this.activeLayout = solveScenePlacements(scene);
+    // 3. Solve semantic placements (including custom parametric prop sockets)
+    const customSocketsMap = new Map<
+      string,
+      Record<string, { position: [number, number, number]; rotationDeg?: [number, number, number] }>
+    >();
+    if (customProps) {
+      for (const propSpec of scene.props) {
+        if (propSpec.source.type !== "parametric") continue;
+        const def =
+          customProps.get(propSpec.source.modulePath) ?? customProps.get(propSpec.id);
+        if (def?.sockets) {
+          customSocketsMap.set(propSpec.id, def.sockets);
+        }
+      }
+    }
+    this.activeLayout = solveScenePlacements(scene, new Map(), customSocketsMap);
 
     // 4. Build Cast Rigs
     for (const actorSpec of scene.cast) {

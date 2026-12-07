@@ -2,6 +2,11 @@ import { findCatalogProp } from "@mehan-studio/assets-core";
 import type { SceneDocumentV1, SemanticPlacement } from "@mehan-studio/schema";
 import * as THREE from "three";
 
+export interface NamedSocketSpec {
+  position: [number, number, number];
+  rotationDeg?: [number, number, number];
+}
+
 export interface SolvedEntityPlacement {
   id: string;
   kind: "actor" | "prop";
@@ -12,6 +17,8 @@ export interface SolvedEntityPlacement {
   dimensions: [number, number, number];
   worldBox: THREE.Box3;
   expectedSupportY: number | null; // null when held in hand or manually overridden
+  carrierId?: string;
+  socketName?: string;
 }
 
 export interface SolvedSceneLayout {
@@ -36,20 +43,23 @@ function makeAabbFromBottomOrigin(
 
 /**
  * Deterministically solves semantic placements (`ground`, `surface`, `hold`, `manual`)
- * for all cast members and props. Runs identically in headless Node (`MathSafeZoneLinter`)
- * and WebGL (`StageRuntime`).
+ * for all cast members and props, honoring named catalog/custom `sockets` and `prop.scale`.
+ * Runs identically in headless Node (`MathSafeZoneLinter`) and WebGL (`StageRuntime`).
  */
 export function solveScenePlacements(
   scene: SceneDocumentV1,
   customPropDimensions: ReadonlyMap<string, [number, number, number]> = new Map(),
+  customPropSockets: ReadonlyMap<string, Record<string, NamedSocketSpec>> = new Map(),
 ): SolvedSceneLayout {
   const entities = new Map<string, SolvedEntityPlacement>();
+  const entitySockets = new Map<string, Record<string, NamedSocketSpec>>();
 
   const resolvePlacement = (
     id: string,
     kind: "actor" | "prop",
     placement: SemanticPlacement,
     dims: [number, number, number],
+    entityScale = 1,
   ): SolvedEntityPlacement => {
     if (placement.mode === "ground") {
       const pos: [number, number, number] = [placement.x, 0, placement.z];
@@ -59,24 +69,25 @@ export function solveScenePlacements(
         mode: "ground",
         position: pos,
         rotationDeg: [0, placement.yawDeg, 0],
-        scale: 1,
+        scale: entityScale,
         dimensions: dims,
-        worldBox: makeAabbFromBottomOrigin(pos, dims, 1),
+        worldBox: makeAabbFromBottomOrigin(pos, dims, entityScale),
         expectedSupportY: 0,
       };
     }
 
     if (placement.mode === "manual") {
       const pos = placement.position;
+      const finalScale = placement.scale * entityScale;
       return {
         id,
         kind,
         mode: "manual",
         position: pos,
         rotationDeg: placement.rotationDeg,
-        scale: placement.scale,
+        scale: finalScale,
         dimensions: dims,
-        worldBox: makeAabbFromBottomOrigin(pos, dims, placement.scale),
+        worldBox: makeAabbFromBottomOrigin(pos, dims, finalScale),
         expectedSupportY: null,
       };
     }
@@ -84,21 +95,42 @@ export function solveScenePlacements(
     if (placement.mode === "surface") {
       const target = entities.get(placement.targetId);
       if (!target) {
-        const fallbackPos: [number, number, number] = [placement.offsetXZ[0], 0, placement.offsetXZ[1]];
+        const fallbackPos: [number, number, number] = [
+          placement.offsetXZ[0],
+          0,
+          placement.offsetXZ[1],
+        ];
         return {
           id,
           kind,
           mode: "surface",
           position: fallbackPos,
           rotationDeg: [0, 0, 0],
-          scale: 1,
+          scale: entityScale,
           dimensions: dims,
-          worldBox: makeAabbFromBottomOrigin(fallbackPos, dims, 1),
+          worldBox: makeAabbFromBottomOrigin(fallbackPos, dims, entityScale),
           expectedSupportY: 0,
+          carrierId: placement.targetId,
         };
       }
 
-      const supportY = target.worldBox.max.y;
+      const targetSockets = entitySockets.get(placement.targetId);
+      const requestedSocket = placement.socket ?? "top_surface";
+      const matchedSocket =
+        targetSockets?.[requestedSocket] ?? targetSockets?.["top_surface"];
+      const resolvedSocketName = targetSockets?.[requestedSocket]
+        ? requestedSocket
+        : targetSockets?.["top_surface"]
+          ? "top_surface"
+          : undefined;
+
+      const sockLocalX = matchedSocket ? matchedSocket.position[0] * target.scale : 0;
+      const supportY = matchedSocket
+        ? target.position[1] + matchedSocket.position[1] * target.scale
+        : target.worldBox.max.y;
+      const sockLocalZ = matchedSocket ? matchedSocket.position[2] * target.scale : 0;
+      const sockRotDeg = matchedSocket?.rotationDeg ?? [0, 0, 0];
+
       const targetW = target.dimensions[0] * target.scale;
       const targetD = target.dimensions[2] * target.scale;
       let alignX = 0;
@@ -108,21 +140,29 @@ export function solveScenePlacements(
       if (placement.align === "front") alignZ = targetD * 0.24;
       if (placement.align === "back") alignZ = -targetD * 0.24;
 
-      const pos: [number, number, number] = [
-        target.position[0] + alignX + placement.offsetXZ[0],
-        supportY,
-        target.position[2] + alignZ + placement.offsetXZ[1],
-      ];
+      const localX = sockLocalX + alignX + placement.offsetXZ[0];
+      const localZ = sockLocalZ + alignZ + placement.offsetXZ[1];
+      const yawRad = (target.rotationDeg[1] * Math.PI) / 180;
+      const worldX = target.position[0] + localX * Math.cos(yawRad) + localZ * Math.sin(yawRad);
+      const worldZ = target.position[2] - localX * Math.sin(yawRad) + localZ * Math.cos(yawRad);
+
+      const pos: [number, number, number] = [worldX, supportY, worldZ];
       return {
         id,
         kind,
         mode: "surface",
         position: pos,
-        rotationDeg: [...target.rotationDeg],
-        scale: 1,
+        rotationDeg: [
+          target.rotationDeg[0] + (sockRotDeg[0] ?? 0),
+          target.rotationDeg[1] + (sockRotDeg[1] ?? 0),
+          target.rotationDeg[2] + (sockRotDeg[2] ?? 0),
+        ],
+        scale: entityScale,
         dimensions: dims,
-        worldBox: makeAabbFromBottomOrigin(pos, dims, 1),
+        worldBox: makeAabbFromBottomOrigin(pos, dims, entityScale),
         expectedSupportY: supportY,
+        carrierId: placement.targetId,
+        socketName: resolvedSocketName,
       };
     }
 
@@ -143,40 +183,70 @@ export function solveScenePlacements(
       mode: "hold",
       position: pos,
       rotationDeg: holder ? [...holder.rotationDeg] : [0, 0, 0],
-      scale: 1,
+      scale: entityScale,
       dimensions: dims,
-      worldBox: makeAabbFromBottomOrigin(pos, dims, 1),
+      worldBox: makeAabbFromBottomOrigin(pos, dims, entityScale),
       expectedSupportY: null,
     };
   };
 
-  // 1. Solve cast placements first
+  // 1. Pre-register prop sockets
+  for (const prop of scene.props) {
+    const cat = prop.source.type === "catalog" ? findCatalogProp(prop.source.assetId) : undefined;
+    const sockets = cat?.sockets ?? customPropSockets.get(prop.id);
+    if (sockets) {
+      entitySockets.set(prop.id, sockets);
+    }
+  }
+
+  // 2. Solve cast placements first
   for (const actor of scene.cast) {
     entities.set(
       actor.id,
-      resolvePlacement(actor.id, "actor", actor.initialPlacement, ACTOR_DEFAULT_DIMS),
+      resolvePlacement(actor.id, "actor", actor.initialPlacement, ACTOR_DEFAULT_DIMS, 1),
     );
   }
 
-  // 2. Solve non-surface props first so tables/shelves exist before surface-mounted props
-  const deferredSurfaceProps: typeof scene.props = [];
-  for (const prop of scene.props) {
-    if (prop.placement.mode === "surface" && !entities.has(prop.placement.targetId)) {
-      deferredSurfaceProps.push(prop);
-      continue;
-    }
-    const cat = prop.source.type === "catalog" ? findCatalogProp(prop.source.assetId) : undefined;
-    const dims: [number, number, number] =
-      cat?.dimensions ?? customPropDimensions.get(prop.id) ?? [0.35, 0.35, 0.35];
-    entities.set(prop.id, resolvePlacement(prop.id, "prop", prop.placement, dims));
-  }
+  // 3. Iteratively solve non-surface and chained surface-mounted props in dependency order
+  let pendingProps = [...scene.props];
+  const maxPasses = Math.max(2, scene.props.length + 1);
+  for (let pass = 0; pass < maxPasses && pendingProps.length > 0; pass += 1) {
+    const nextPending: typeof scene.props = [];
+    let progressed = false;
 
-  // 3. Solve surface-mounted props
-  for (const prop of deferredSurfaceProps) {
-    const cat = prop.source.type === "catalog" ? findCatalogProp(prop.source.assetId) : undefined;
-    const dims: [number, number, number] =
-      cat?.dimensions ?? customPropDimensions.get(prop.id) ?? [0.35, 0.35, 0.35];
-    entities.set(prop.id, resolvePlacement(prop.id, "prop", prop.placement, dims));
+    for (const prop of pendingProps) {
+      if (
+        prop.placement.mode === "surface" &&
+        !entities.has(prop.placement.targetId) &&
+        pass < maxPasses - 1
+      ) {
+        nextPending.push(prop);
+        continue;
+      }
+      const cat =
+        prop.source.type === "catalog" ? findCatalogProp(prop.source.assetId) : undefined;
+      const dims: [number, number, number] =
+        cat?.dimensions ?? customPropDimensions.get(prop.id) ?? [0.35, 0.35, 0.35];
+      const propScale = prop.scale ?? 1;
+      entities.set(prop.id, resolvePlacement(prop.id, "prop", prop.placement, dims, propScale));
+      progressed = true;
+    }
+
+    pendingProps = nextPending;
+    if (!progressed && pendingProps.length > 0) {
+      // Force fallback resolution on cyclic/missing targets in final sweep
+      for (const prop of pendingProps) {
+        const cat =
+          prop.source.type === "catalog" ? findCatalogProp(prop.source.assetId) : undefined;
+        const dims: [number, number, number] =
+          cat?.dimensions ?? customPropDimensions.get(prop.id) ?? [0.35, 0.35, 0.35];
+        entities.set(
+          prop.id,
+          resolvePlacement(prop.id, "prop", prop.placement, dims, prop.scale ?? 1),
+        );
+      }
+      break;
+    }
   }
 
   return { entities };

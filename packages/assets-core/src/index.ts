@@ -142,6 +142,9 @@ export const UPSTREAM_PROPS: readonly CatalogPropEntry[] = [
     secondaryRole: "metal",
     sockets: {
       top_surface: { position: [0, 0.86, 0], rotationDeg: [0, 0, 0] },
+      center: { position: [0, 0.86, 0], rotationDeg: [0, 0, 0] },
+      left: { position: [-0.46, 0.86, 0], rotationDeg: [0, 0, 0] },
+      right: { position: [0.48, 0.86, 0], rotationDeg: [0, 0, 0] },
     },
     tags: ["table", "desk", "workbench", "lab", "surface"],
   },
@@ -156,6 +159,10 @@ export const UPSTREAM_PROPS: readonly CatalogPropEntry[] = [
     secondaryRole: "glass",
     sockets: {
       top_surface: { position: [0, 1.32, 0], rotationDeg: [0, 0, 0] },
+      tier_1: { position: [0, 0.4, 0], rotationDeg: [0, 0, 0] },
+      tier_2: { position: [0, 0.86, 0], rotationDeg: [0, 0, 0] },
+      tier_3: { position: [0, 1.32, 0], rotationDeg: [0, 0, 0] },
+      tier_4: { position: [0, 1.78, 0], rotationDeg: [0, 0, 0] },
     },
     tags: ["shelf", "bookcase", "lab", "bottles"],
   },
@@ -214,6 +221,7 @@ export const UPSTREAM_PROPS: readonly CatalogPropEntry[] = [
     secondaryRole: "metal",
     sockets: {
       top_surface: { position: [0, 0.9, 0], rotationDeg: [0, 0, 0] },
+      pedestal: { position: [0, 0.9, 0], rotationDeg: [0, 0, 0] },
     },
     tags: ["glass", "case", "breakable", "museum"],
   },
@@ -272,7 +280,8 @@ export const UPSTREAM_PROPS: readonly CatalogPropEntry[] = [
     secondaryRole: "glass",
     primaryTintHex: 0x2563eb,
     sockets: {
-      top_surface: { position: [0, 1.42, 0], rotationDeg: [0, 0, 0] },
+      top_surface: { position: [0, 1.42, -0.15], rotationDeg: [0, 0, 0] },
+      hood: { position: [0, 0.86, 1.35], rotationDeg: [0, 0, 0] },
     },
     tags: ["car", "sedan", "vehicle", "rage", "stunt"],
   },

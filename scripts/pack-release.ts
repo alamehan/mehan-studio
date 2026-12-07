@@ -262,6 +262,12 @@ export function packReleaseBundle(options: PackReleaseOptions): PackReleaseResul
         entries,
         runtimeDistFilter,
       );
+      collectFilesRecursively(
+        path.join(pkgDir, "glb"),
+        "packages/assets-core/glb",
+        entries,
+        runtimeDistFilter,
+      );
     }
   }
 
@@ -309,8 +315,7 @@ export function packReleaseBundle(options: PackReleaseOptions): PackReleaseResul
   // Eliminates all @mehan-studio/*, three, postprocessing, three-bvh-csg, ez-tree & mediabunny
   // node_modules resolution requirements when buyers run headless `render`, `contact-sheet`, or `preview-styles`.
   const engineRequire = createRequire(path.join(repoRoot, "packages", "engine", "package.json"));
-  const threeCjs = engineRequire.resolve("three");
-  const threeEsm = path.join(path.dirname(threeCjs), "three.module.js");
+  const threeVirtualNm = path.dirname(path.dirname(path.dirname(engineRequire.resolve("three"))));
   const sdkSandboxDist = path.join(repoRoot, "packages", "sdk-sandbox", "dist", "index.js");
 
   const browserHarnessBuild = esbuild.buildSync({
@@ -337,9 +342,13 @@ export function packReleaseBundle(options: PackReleaseOptions): PackReleaseResul
       resolveDir: path.join(repoRoot, "packages", "cli"),
       loader: "ts",
     },
+    nodePaths: [
+      threeVirtualNm,
+      path.join(repoRoot, "packages", "engine", "node_modules"),
+      path.join(repoRoot, "node_modules"),
+    ],
     alias: {
       "@mehan-studio/sdk-sandbox": sdkSandboxDist,
-      three: threeEsm,
     },
     bundle: true,
     platform: "browser",

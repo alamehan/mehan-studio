@@ -1,5 +1,6 @@
 import { UPSTREAM_COSTUMES, UPSTREAM_PROPS, UPSTREAM_STEM_PACKS } from "@mehan-studio/assets-core";
 import { KOKORO_VOICES } from "@mehan-studio/pipeline/browser";
+import { resolveTimeAnchor } from "@mehan-studio/schema";
 import {
   Button,
   CameraShotGlyph,
@@ -79,6 +80,8 @@ export function StudioTab() {
   const episodes = useStudioStore((s) => s.episodes);
   const activeSlug = useStudioStore((s) => s.activeSlug);
   const scene = useStudioStore((s) => s.scene);
+  const wordMap = useStudioStore((s) => s.wordMap);
+  const playheadSec = useStudioStore((s) => s.playheadSec);
   const loadState = useStudioStore((s) => s.loadState);
   const setNewFilmOpen = useStudioStore((s) => s.setNewFilmOpen);
   const selectedEntityId = useStudioStore((s) => s.selectedEntityId);
@@ -170,7 +173,21 @@ export function StudioTab() {
     selectedPropIdx >= 0 ? scene.props[selectedPropIdx] : scene.props[0];
   const effectivePropIdx = selectedPropIdx >= 0 ? selectedPropIdx : 0;
 
-  const currentCamFraming = scene.cameraTrack[0]?.framing;
+  const activeCamIdx = (() => {
+    if (!wordMap || scene.cameraTrack.length <= 1) return 0;
+    let bestIdx = 0;
+    let bestSec = -Infinity;
+    for (let i = 0; i < scene.cameraTrack.length; i += 1) {
+      const kfSec = resolveTimeAnchor(scene.cameraTrack[i]!.at, wordMap).sec;
+      if (kfSec <= playheadSec + 0.05 && kfSec >= bestSec) {
+        bestSec = kfSec;
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  })();
+
+  const currentCamFraming = scene.cameraTrack[activeCamIdx]?.framing;
   const activeCameraShot: CameraPresetShot | "" =
     currentCamFraming?.kind === "preset" &&
     currentCamFraming.shot !== "top_down"
@@ -186,7 +203,7 @@ export function StudioTab() {
     void patchScene(
       [
         {
-          path: "cameraTrack.0.framing",
+          path: `cameraTrack.${activeCamIdx}.framing`,
           value: {
             kind: "preset",
             shot,
@@ -570,6 +587,44 @@ export function StudioTab() {
                       </PropertyRow>
                     ) : null}
 
+                    {selectedProp.placement.mode === "surface" ? (() => {
+                      const carrierId = selectedProp.placement.targetId;
+                      const carrierProp = scene.props.find((p) => p.id === carrierId);
+                      const carrierSource = carrierProp?.source;
+                      const carrierCat =
+                        carrierSource?.type === "catalog"
+                          ? UPSTREAM_PROPS.find((c) => c.id === carrierSource.assetId)
+                          : undefined;
+                      const socketNames = Object.keys(carrierCat?.sockets ?? {});
+                      if (socketNames.length < 2) return null;
+                      const activeSocket = selectedProp.placement.socket ?? "top_surface";
+                      return (
+                        <PropertyRow label={locale === "id" ? "Soket" : "Socket"}>
+                          <Select
+                            compact
+                            ariaLabel="Surface Socket"
+                            value={socketNames.includes(activeSocket) ? activeSocket : socketNames[0]!}
+                            onChange={(nextSocket) =>
+                              void patchScene([
+                                {
+                                  path: `props.${effectivePropIdx}.placement`,
+                                  value: {
+                                    ...selectedProp.placement,
+                                    socket: nextSocket,
+                                  },
+                                },
+                              ])
+                            }
+                            options={socketNames.map((sn) => ({
+                              value: sn,
+                              label: sn.replace(/_/g, " "),
+                            }))}
+                            testId="prop-socket-select"
+                          />
+                        </PropertyRow>
+                      );
+                    })() : null}
+
                     <Slider
                       label={t.scaleLabel}
                       min={0.5}
@@ -582,6 +637,7 @@ export function StudioTab() {
                       onCommit={(val) =>
                         void patchScene([{ path: `props.${effectivePropIdx}.scale`, value: val }])
                       }
+                      testId="prop-scale-slider"
                     />
 
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -589,6 +645,7 @@ export function StudioTab() {
                       <Switch
                         checked={Boolean(selectedProp.cutaway?.enabled)}
                         ariaLabel={t.cutawayLabel}
+                        testId="prop-cutaway-switch"
                         onChange={(enabled) =>
                           void patchScene([
                             {
@@ -617,6 +674,7 @@ export function StudioTab() {
                           { path: `props.${effectivePropIdx}.explode01`, value: val },
                         ])
                       }
+                      testId="prop-explode-slider"
                     />
                   </div>
                 ) : null}

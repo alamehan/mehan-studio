@@ -23,6 +23,7 @@ export {
   statelessRand01,
 } from "./math/DeterministicRng.js";
 export {
+  type NamedSocketSpec,
   type SolvedEntityPlacement,
   type SolvedSceneLayout,
   solveScenePlacements,
@@ -36,6 +37,18 @@ export {
 } from "./sandbox/CustomHost.js";
 export { type LoadedTakeTrack, TakePlayer } from "./takes/TakePlayer.js";
 export { evaluateClayDropAt } from "./transitions/ClayDrop.js";
+export {
+  type ArticulatedGlbInstance,
+  type ArticulatedJointSpec,
+  applyObjectCutawayPlane,
+  getOrParseCatalogGlbTemplate,
+  hasRegisteredGlbAsset,
+  instantiateArticulatedGlb,
+  type ParsedGlbTemplate,
+  type PropCutawayConfig,
+  parseGlbToTemplateSync,
+  registerExternalGlbBytes,
+} from "./world/ArticulatedGlb.js";
 export {
   type BuiltCatalogProp,
   type BuiltEnvironment,

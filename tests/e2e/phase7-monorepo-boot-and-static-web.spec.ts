@@ -54,6 +54,10 @@ test("Overhaul Gate: Monorepo-root zero-blank boot (4 Showcase Films) + Pure Sta
       await expect(page.getByTestId(`quick-episode-${slug}`)).toBeVisible();
     }
 
+    // Seek past `clay_drop` intro (to beat b02) so all sculpted `.glb` props sit settled on stage
+    await page.getByTestId("beat-pill-b02").click();
+    await page.waitForTimeout(250);
+
     await page.screenshot({
       path: path.join(qaShotsDir, "01-root-studio-cinema3d-light.png"),
       fullPage: false,
@@ -115,6 +119,7 @@ test("Overhaul Gate: Monorepo-root zero-blank boot (4 Showcase Films) + Pure Sta
   expect(existsSync(path.join(distWebDir, "index.html"))).toBe(true);
   expect(existsSync(path.join(distWebDir, ".nojekyll"))).toBe(true);
   expect(existsSync(path.join(distWebDir, "previews", "cinema-3d.webp"))).toBe(true);
+  expect(existsSync(path.join(distWebDir, "glb", "aqua-regia-jar.glb"))).toBe(true);
   expect(
     existsSync(path.join(distWebDir, "showcase-audio", "starter-nobel-jar", "b01.wav")),
   ).toBe(true);
@@ -145,6 +150,20 @@ test("Overhaul Gate: Monorepo-root zero-blank boot (4 Showcase Films) + Pure Sta
     await page.goto(`http://127.0.0.1:${staticPort}/mehan-studio/`);
     await expect(page.getByTestId("panel-studio")).toBeVisible();
     await expect(page.getByTestId("quick-episode-starter-nobel-jar")).toBeVisible();
+
+    // Exercise Wave 3 live `.glb` X-Ray Cutaway + Exploded View + Macro Prop camera on `aqua-regia-jar`
+    await page.getByTestId("beat-pill-b02").click();
+    await page.getByTestId("entity-prop-jar").click();
+    await expect(page.getByTestId("prop-socket-select")).toBeVisible();
+    await page.getByTestId("camera-shot-macro_prop").click();
+    await page.getByTestId("prop-cutaway-switch").click();
+    await page.getByTestId("prop-explode-slider").focus();
+    await page.keyboard.press("Shift+ArrowRight");
+    await page.waitForTimeout(250);
+    await page.screenshot({
+      path: path.join(qaShotsDir, "06-wave3-jar-cutaway-exploded.png"),
+      fullPage: false,
+    });
 
     // Create a brand-new short film inside static GitHub Pages mode (persisted in localStorage, 0 backend!)
     await page.getByTestId("new-film-btn").click();

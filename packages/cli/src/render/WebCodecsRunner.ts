@@ -285,6 +285,7 @@ async function buildEpisodeBrowserBundle(
   const sdkSandboxEntry = cliRequire.resolve("@mehan-studio/sdk-sandbox");
   const engineEntry = cliRequire.resolve("@mehan-studio/engine");
   const threeCjsEntry = createRequire(engineEntry).resolve("three");
+  const threePkgRoot = path.dirname(path.dirname(threeCjsEntry));
   const threeEsmEntry = path.join(path.dirname(threeCjsEntry), "three.module.js");
 
   const built = await esbuildMod.build({
@@ -293,10 +294,27 @@ async function buildEpisodeBrowserBundle(
       resolveDir: cliPkgRoot,
       loader: "ts",
     },
-    alias: {
-      "@mehan-studio/sdk-sandbox": sdkSandboxEntry,
-      three: threeEsmEntry,
-    },
+    plugins: [
+      {
+        name: "ms-exact-three-and-sandbox-resolver",
+        setup(build) {
+          build.onResolve({ filter: /^@mehan-studio\/sdk-sandbox$/ }, () => ({
+            path: sdkSandboxEntry,
+          }));
+          build.onResolve({ filter: /^three$/ }, () => ({
+            path: threeEsmEntry,
+          }));
+          build.onResolve({ filter: /^three\/examples\/jsm\// }, (args) => ({
+            path: path.join(
+              threePkgRoot,
+              "examples",
+              "jsm",
+              args.path.slice("three/examples/jsm/".length),
+            ),
+          }));
+        },
+      },
+    ],
     bundle: true,
     format: "iife",
     platform: "browser",
