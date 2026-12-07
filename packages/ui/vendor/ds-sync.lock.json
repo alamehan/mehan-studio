@@ -3,8 +3,8 @@
   "upstreamSource": "mehan-design-system",
   "files": {
     "design-system.css": {
-      "sha256": "54838e8e76228079ee1efc23b74caa54c7ae6261cd9b54cbc272fa6419e3c835",
-      "bytes": 354217
+      "sha256": "d8a652d62331ede850f9aa9aba24476263819b7b6fa50fb91943063f3b352a8f",
+      "bytes": 86418
     },
     "fonts.css": {
       "sha256": "61745eff002dd050963ff218a602adc851d7dbc021288c8112d0eba956a13a1a",
@@ -83,9 +83,9 @@
       "bytes": 4498
     },
     "tokens.w3c.json": {
-      "sha256": "7f8ca3d4b95b0ffe476c6d6b25c9f330a09c2f5fc7a0434cb4805db4219a2ba1",
+      "sha256": "2393a1e968b82230f5992a31a7464fbdcefd063c1cbd40b670da2e9070435b57",
       "bytes": 19410
     }
   },
-  "bundleHash": "e4777f44839868378ed658265cc21fb567c16190294fcc31e2a6912d81594efe"
+  "bundleHash": "5cc7cb69c734a393e8db7bf7739531df63203a37773c9af3089d257e5e003780"
 }

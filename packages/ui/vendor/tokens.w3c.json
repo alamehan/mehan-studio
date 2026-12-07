@@ -1,7 +1,7 @@
 {
   "$schema": "https://tr.designtokens.org/format/",
   "$metadata": {
-    "generator": "@mehan/dna@1.0.0",
+    "generator": "@mehan/dna@1.1.1",
     "name": "mehan-porcelain",
     "atmosphere": "porcelain",
     "accent": "#2563eb",

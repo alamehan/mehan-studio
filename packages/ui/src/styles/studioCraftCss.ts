@@ -663,6 +663,10 @@ body.ms-modal-open svg * {
 /* Focus != Selection: Focus is crisp neutral ink, Selection is primary blue */
 .ms-btn:focus-visible,
 .ms-icon-btn:focus-visible,
+.ms-reset-btn:focus-visible,
+.ms-swatch-btn:focus-visible,
+.ms-inline-edit-trigger:focus-visible,
+.ms-gizmo-pill:focus-visible,
 .ms-tab:focus-visible,
 .ms-seg button:focus-visible,
 .ms-switch:focus-visible,
@@ -673,6 +677,66 @@ body.ms-modal-open svg * {
 .ms-slider:focus-visible {
   outline: none;
   box-shadow: var(--mds-focus-ring) !important;
+}
+
+.ms-reset-btn {
+  border: 0;
+  border-radius: var(--mds-r-xs);
+  background: transparent;
+  color: var(--mds-ink-3);
+  padding: 2px;
+  cursor: pointer;
+  display: inline-grid;
+  place-items: center;
+  transition: background 120ms ease, color 120ms ease;
+}
+.ms-reset-btn:hover {
+  background: var(--mds-hover);
+  color: var(--mds-ink);
+}
+.ms-swatch-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 0;
+  cursor: pointer;
+  transition: transform 140ms cubic-bezier(.34,1.56,.64,1), box-shadow 140ms ease;
+}
+.ms-swatch-btn:hover {
+  transform: scale(1.08);
+}
+.ms-inline-edit-trigger {
+  border: 0;
+  border-radius: var(--mds-r-xs);
+  background: transparent;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  text-align: left;
+  cursor: pointer;
+  color: var(--mds-ink);
+  font-size: 12.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  transition: background 120ms ease;
+}
+.ms-inline-edit-trigger:hover {
+  background: var(--mds-hover);
+}
+.ms-gizmo-pill {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--mds-r-pill);
+  border: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 11.5px/1 var(--mds-font-ui);
+  color: #f8fafc;
+  background: rgba(15, 23, 42, 0.76);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.32);
+  touch-action: none;
+  user-select: none;
 }
 
 /* =========================================================================

@@ -580,20 +580,12 @@ export function Slider({
           {canReset ? (
             <button
               type="button"
+              className="ms-reset-btn"
               aria-label={`Reset ${label}`}
               title={`Reset (${defaultValue}${unit})`}
               onClick={() => {
                 onChange(defaultValue);
                 onCommit?.(defaultValue);
-              }}
-              style={{
-                border: 0,
-                background: "transparent",
-                color: "var(--mds-ink-3)",
-                padding: 2,
-                cursor: "pointer",
-                display: "inline-grid",
-                placeItems: "center",
               }}
             >
               <RotateCcw size={11} />
@@ -625,17 +617,13 @@ export function ColorSwatch({
   return (
     <button
       type="button"
+      className="ms-swatch-btn"
       aria-label={label}
       title={label}
       aria-pressed={selected}
       style={{
         backgroundColor: color,
-        width: 24,
-        height: 24,
-        borderRadius: "50%",
-        border: 0,
         boxShadow: selected ? "var(--mds-selected-ring)" : "var(--mds-shadow-raised)",
-        cursor: "pointer",
       }}
       onClick={onSelect}
       data-testid={testId}

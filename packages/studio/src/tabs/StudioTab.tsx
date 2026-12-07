@@ -977,6 +977,7 @@ export function StudioTab() {
                         ) : (
                           <button
                             type="button"
+                            className="ms-inline-edit-trigger"
                             onClick={() => {
                               setEditingBeatId(beat.id);
                               setBeatDraftText(beat.rawScript);
@@ -986,17 +987,6 @@ export function StudioTab() {
                                 ? "Klik untuk mengedit naskah & teks layar"
                                 : "Click to edit script & dual-token captions"
                             }
-                            style={{
-                              border: 0,
-                              background: "transparent",
-                              padding: 0,
-                              textAlign: "left",
-                              cursor: "pointer",
-                              color: "var(--mds-ink)",
-                              fontSize: 12.5,
-                              lineHeight: 1.45,
-                              overflowWrap: "anywhere",
-                            }}
                             data-testid={`beat-script-trigger-${beat.id}`}
                           >
                             {beat.rawScript}

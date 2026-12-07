@@ -416,6 +416,7 @@ export function StageCanvas() {
           {/* Interactive 3D Camera Orbit Gizmo Handle */}
           <button
             type="button"
+            className="ms-gizmo-pill"
             aria-label={tStage.gizmoDragLabel}
             data-testid="camera-gizmo-handle"
             onPointerDown={handleGizmoPointerDown}
@@ -424,21 +425,7 @@ export function StageCanvas() {
               left: 9,
               bottom: 9,
               zIndex: 12,
-              height: 28,
-              padding: "0 10px",
-              borderRadius: "var(--mds-r-pill)",
-              border: 0,
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 6,
-              font: "600 11.5px/1 var(--mds-font-ui)",
-              color: "#f8fafc",
-              background: "rgba(15, 23, 42, 0.76)",
-              backdropFilter: "blur(8px)",
-              boxShadow: "0 4px 12px rgba(0, 0, 0, 0.32)",
               cursor: isDraggingGizmo ? "grabbing" : "grab",
-              touchAction: "none",
-              userSelect: "none",
             }}
           >
             <Orbit size={13} />
