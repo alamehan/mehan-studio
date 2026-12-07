@@ -1,37 +1,43 @@
-# Private brainstorm & local reference vaults (preserved on disk, never committed or distributed)
-session-logs/
-_vendor-ref/
+# Private brainstorm, local reference & third-party frame vaults (preserved on disk, never committed)
+/session-logs/
+/_vendor-ref/
+/references/
 
 # Workspace & package dependencies
 node_modules/
 .pnpm-store/
 
-# Build outputs, compiled sandboxes & generated caches
-dist/
-build/
-.cache/
-.ops/
-.tsbuildinfo/
+# Root & package build outputs, compiled sandboxes & generated caches
+/dist/
+/build/
+/release/
+packages/*/dist/
+/.cache/
+/.ops/
+/.tsbuildinfo/
 *.tsbuildinfo
 
 # User episode transient state, undo ring-buffers & active render chunks
 **/.history/
 **/.active-context.json
 **/.studio-job-queue.json
+**/.cache/
 **/*.part.mp4
+**/*.part.webm
 **/publish-pack/
 
 # Local ML/TTS weights & downloaded raw asset caches (fetched on demand)
-models-cache/
+/models-cache/
+**/models-cache/
 *.onnx
 *.onnx.data
 *.safetensors
 *.bin.tmp
 
-# Test & Playwright artifacts
-coverage/
-playwright-report/
-test-results/
+# Test & Playwright artifacts (root-anchored so episode slugs never collide)
+/coverage/
+/playwright-report/
+/test-results/
 
 # Environment & OS files
 .env
