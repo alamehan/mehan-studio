@@ -43,7 +43,9 @@
         "x": 1.05,
         "z": -2.05,
         "yawDeg": -28
-      }
+      },
+      "scale": 1,
+      "explode01": 0
     },
     {
       "id": "drum",
@@ -56,7 +58,9 @@
         "x": -1.45,
         "z": -1.75,
         "yawDeg": 0
-      }
+      },
+      "scale": 1,
+      "explode01": 0
     }
   ],
   "bakedTracks": [],
@@ -79,6 +83,7 @@
         }
       ],
       "hudOverlays": [],
+      "propActions": [],
       "sfxCues": [
         {
           "at": {
@@ -111,6 +116,7 @@
         }
       ],
       "hudOverlays": [],
+      "propActions": [],
       "sfxCues": [
         {
           "at": {

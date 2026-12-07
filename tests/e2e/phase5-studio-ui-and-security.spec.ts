@@ -203,8 +203,30 @@ test("Phase 5 Gate B: Bilingual 5-tab & BYOAI live salvage matrix (Desktop 1366x
         ).toBeLessThanOrEqual(metrics.innerWidth);
       };
 
-      // 1. Desktop Hover Layout-Shift Proof (`0.00px` delta on offsetWidth/offsetHeight/offsetLeft/offsetTop)
+      // 1. Desktop 100dvh Zero-Outer-Scroll, Zero Rounded Scroller & 0.00px Hover Shift Proof
       if (projectTag === "desktop") {
+        const outerScroll = await page.evaluate(() => ({
+          scrollHeight: document.documentElement.scrollHeight,
+          innerHeight: window.innerHeight,
+        }));
+        expect(outerScroll.scrollHeight).toBeLessThanOrEqual(outerScroll.innerHeight);
+
+        const roundedScrollers = await page.evaluate(() => {
+          const bad: string[] = [];
+          for (const el of Array.from(document.querySelectorAll<HTMLElement>("*"))) {
+            const cs = getComputedStyle(el);
+            if (
+              (cs.overflowY === "auto" || cs.overflowY === "scroll") &&
+              el.scrollHeight > el.clientHeight + 2 &&
+              cs.borderRadius !== "0px"
+            ) {
+              bad.push(`${el.tagName}.${el.className} (radius=${cs.borderRadius})`);
+            }
+          }
+          return bad;
+        });
+        expect(roundedScrollers).toEqual([]);
+
         const btn = page.getByTestId("build-film-btn");
         const beforeHover = await btn.evaluate((el) => {
           const h = el as HTMLElement;
@@ -228,17 +250,58 @@ test("Phase 5 Gate B: Bilingual 5-tab & BYOAI live salvage matrix (Desktop 1366x
         expect(duringHover).toEqual(beforeHover);
       }
 
+      if (projectTag === "mobile") {
+        const mobileStageBox = await page.getByTestId("stage-container").boundingBox();
+        expect(mobileStageBox).not.toBeNull();
+        expect(mobileStageBox!.height).toBeGreaterThanOrEqual(260);
+      }
+
+      // 1b. Exercise Active Visual Co-Director Camera Shot ChoiceTiles (Isometric Telephoto)
+      await page.getByTestId("camera-shot-isometric_telephoto").click();
+      await expect(page.getByTestId("camera-shot-isometric_telephoto")).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+
       // 2. Exercise Mic DSP Self-Test on Studio Tab
       await page.getByTestId("test-mic-dsp-btn").click();
       await expect(page.getByTestId("mic-dsp-result")).toBeVisible();
       await page.evaluate(() => window.scrollTo(0, 0));
 
-      // 3. Screenshot EN Light Studio
+      // 3. Screenshot EN Light Studio + New Film Dialog + Light Styles & Films
       await assertZeroHorizontalOverflow(`${projectTag}-en-light-studio`);
       await page.screenshot({
         path: path.join(shotsDir, `${projectTag}-en-light-studio.png`),
         fullPage: false,
       });
+
+      if (projectTag === "desktop") {
+        await page.getByTestId("new-film-btn").click();
+        await expect(page.getByTestId("new-film-dialog")).toBeVisible();
+        await page.screenshot({
+          path: path.join(shotsDir, "desktop-en-light-new-film-dialog.png"),
+          fullPage: false,
+        });
+        await page.keyboard.press("Escape");
+        await expect(page.getByTestId("new-film-dialog")).toHaveCount(0);
+
+        await page.getByTestId("tab-styles-brand").click();
+        await expect(page.getByTestId("panel-styles-brand")).toBeVisible();
+        await page.screenshot({
+          path: path.join(shotsDir, "desktop-en-light-styles.png"),
+          fullPage: false,
+        });
+
+        await page.getByTestId("tab-films").click();
+        await expect(page.getByTestId("panel-films")).toBeVisible();
+        await page.screenshot({
+          path: path.join(shotsDir, "desktop-en-light-films.png"),
+          fullPage: false,
+        });
+
+        await page.getByTestId("tab-studio").click();
+        await expect(page.getByTestId("panel-studio")).toBeVisible();
+      }
 
       // 4. Walk all 5 tabs in EN Dark & verify hot StylePack swap
       await page.getByTestId("theme-dark").click();
@@ -342,5 +405,39 @@ test("Phase 5 Gate B: Bilingual 5-tab & BYOAI live salvage matrix (Desktop 1366x
     }
   } finally {
     rmSync(tmpWorkspace, { recursive: true, force: true });
+  }
+});
+
+test("Phase 5 Gate C: tfscene:1 2.5D motion EmptyState hero renders cleanly on blank workspace in Light & Dark", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-chromium", "Empty-state visual proof runs once");
+  mkdirSync(shotsDir, { recursive: true });
+
+  const blankWorkspace = mkdtempSync(path.join(os.tmpdir(), "ms-phase5-empty-"));
+  try {
+    const running = await startStudioServer({ workspaceDir: blankWorkspace, port: 0 });
+    // Clear auto-seeded showcase episodes after boot to verify the zero-episode EmptyState hero
+    rmSync(path.join(blankWorkspace, "episodes"), { recursive: true, force: true });
+    mkdirSync(path.join(blankWorkspace, "episodes"), { recursive: true });
+    try {
+      await page.goto(running.url);
+      await expect(page.getByTestId("panel-studio-empty")).toBeVisible();
+      await page.screenshot({
+        path: path.join(shotsDir, "desktop-en-light-empty-state.png"),
+        fullPage: false,
+      });
+
+      await page.getByTestId("theme-dark").click();
+      await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+      await page.screenshot({
+        path: path.join(shotsDir, "desktop-en-dark-empty-state.png"),
+        fullPage: false,
+      });
+    } finally {
+      await running.close();
+    }
+  } finally {
+    rmSync(blankWorkspace, { recursive: true, force: true });
   }
 });

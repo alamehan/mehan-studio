@@ -1,4 +1,5 @@
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import {
   type EpisodeWordMap,
@@ -91,15 +92,33 @@ export function saveEpisodeSceneWithHistory(episodeDir: string, scene: SceneDocu
     writeFileSync(path.join(historyDir, "20.json"), serialized, "utf8");
   }
 
-  writeFileSync(
-    metaPath,
-    `${JSON.stringify({ cursor: nextCursor, count: nextCursor }, null, 2)}\n`,
-    "utf8",
-  );
-
-  const tmpScene = path.join(episodeDir, "scene.json.tmp");
-  writeFileSync(tmpScene, serialized, "utf8");
-  renameSync(tmpScene, scenePath);
+  const metaContent = `${JSON.stringify({ cursor: nextCursor, count: nextCursor }, null, 2)}\n`;
+  const writeAtomic = (dst: string, body: string) => {
+    const tmp = `${dst}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`;
+    writeFileSync(tmp, body, "utf8");
+    let lastErr: unknown;
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      try {
+        renameSync(tmp, dst);
+        return;
+      } catch (err) {
+        lastErr = err;
+        const code = (err as NodeJS.ErrnoException | undefined)?.code;
+        if (code !== "EPERM" && code !== "EBUSY" && code !== "EACCES") {
+          rmSync(tmp, { force: true });
+          throw err;
+        }
+        const until = Date.now() + 15 * (attempt + 1);
+        while (Date.now() < until) {
+          // Windows NTFS file-lock backoff
+        }
+      }
+    }
+    rmSync(tmp, { force: true });
+    throw lastErr;
+  };
+  writeAtomic(metaPath, metaContent);
+  writeAtomic(scenePath, serialized);
 }
 
 /**

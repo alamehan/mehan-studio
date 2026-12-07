@@ -203,6 +203,20 @@ export class StageRuntime {
     this.renderAt(0);
   }
 
+  /**
+   * Fast-path 60fps camera track update during interactive orbit gizmo drags without rebuilding 3D geometry.
+   */
+  updateCameraTrackOnly(cameraTrack: SceneDocumentV1["cameraTrack"]): void {
+    if (!this.activeLoad) return;
+    this.activeLoad = {
+      ...this.activeLoad,
+      scene: {
+        ...this.activeLoad.scene,
+        cameraTrack,
+      },
+    };
+  }
+
   resizeToFormat(canvasFormat: SceneDocumentV1["canvasFormat"]): void {
     const spec = getCanvasSafeZoneSpec(canvasFormat);
     this.hudCanvas.width = spec.widthPx;

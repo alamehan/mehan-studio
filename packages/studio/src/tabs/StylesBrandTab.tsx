@@ -1,7 +1,17 @@
-import { Button, Segmented, Slider, Switch, VisualTile } from "@mehan-studio/ui";
+import { ChannelBrandSchema } from "@mehan-studio/schema";
+import {
+  AspectRatioGlyph,
+  Button,
+  ChoiceTiles,
+  Slider,
+  Switch,
+  TextField,
+  VisualTile,
+} from "@mehan-studio/ui";
+import { Download, Upload } from "lucide-react";
 import { useEffect, useState } from "react";
 import { STUDIO_COPY } from "../i18n/copy.js";
-import { type MehanAtmosphere, useStudioStore } from "../store/studioStore.js";
+import { useStudioStore } from "../store/studioStore.js";
 
 export function StylesBrandTab() {
   const locale = useStudioStore((s) => s.locale);
@@ -10,8 +20,7 @@ export function StylesBrandTab() {
   const channelBrand = useStudioStore((s) => s.channelBrand);
   const patchScene = useStudioStore((s) => s.patchScene);
   const saveChannelBrand = useStudioStore((s) => s.saveChannelBrand);
-  const atmosphere = useStudioStore((s) => s.atmosphere);
-  const setAtmosphere = useStudioStore((s) => s.setAtmosphere);
+  const showToast = useStudioStore((s) => s.showToast);
 
   const [channelName, setChannelName] = useState(channelBrand?.channelName ?? "Mehan Studio");
   const [watermarkHandle, setWatermarkHandle] = useState(
@@ -32,14 +41,62 @@ export function StylesBrandTab() {
   const t = STUDIO_COPY[locale].stylesBrand;
   const activePack = stylePacks.find((p) => p.id === scene?.styleId) ?? stylePacks[0];
 
+  const handleExportBrandJson = () => {
+    const payload = ChannelBrandSchema.parse({
+      ...(channelBrand ?? {
+        schemaVersion: 1,
+        defaultEpisodeLang: locale,
+      }),
+      channelName: channelName.trim() || "Mehan Studio",
+      watermarkHandle: watermarkHandle.trim() || undefined,
+      defaultCanvasFormat: defaultFormat,
+      defaultStyleId: scene?.styleId ?? channelBrand?.defaultStyleId ?? "cinema-3d",
+    });
+    const blob = new Blob([`${JSON.stringify(payload, null, 2)}\n`], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${(payload.channelName || "mehan-studio")
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, "-")}.mehan-brand.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const handleImportBrandJson = () => {
+    const picker = document.createElement("input");
+    picker.type = "file";
+    picker.accept = ".json,application/json";
+    picker.onchange = async () => {
+      const file = picker.files?.[0];
+      if (!file) return;
+      try {
+        const raw = await file.text();
+        const parsed = ChannelBrandSchema.parse(JSON.parse(raw));
+        setChannelName(parsed.channelName);
+        setWatermarkHandle(parsed.watermarkHandle ?? "@mehanstudio");
+        setDefaultFormat(parsed.defaultCanvasFormat);
+        await saveChannelBrand(parsed);
+        showToast(t.brandImportedToast);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : String(err));
+      }
+    };
+    picker.click();
+  };
+
   return (
-    <div className="mh-stack" data-testid="panel-styles-brand">
-      <div>
-        <h2 className="mh-h2">{t.stylesHeading}</h2>
-        <p className="mh-muted">{t.stylesSubtitle}</p>
+    <div style={{ display: "flex", flexDirection: "column", gap: 18 }} data-testid="panel-styles-brand">
+      <div className="ms-page-head">
+        <div>
+          <h2>{t.stylesHeading}</h2>
+          <p>{t.stylesSubtitle}</p>
+        </div>
       </div>
 
-      <div className="mh-grid-4">
+      <div className="ms-grid-4">
         {stylePacks.map((pack) => {
           const selected = scene?.styleId === pack.id;
           return (
@@ -61,10 +118,16 @@ export function StylesBrandTab() {
         })}
       </div>
 
-      <div className="mh-grid-2">
-        {/* Dynamic StylePack Parameter Controls */}
-        <div className="mh-card mh-stack">
-          <strong className="mh-h3">{t.tuneLookHeading}</strong>
+      <div className="ms-grid-2">
+        {/* Dynamic StylePack Parameter Controls (align-items: start prevents vertical blank stretch!) */}
+        <div className="ms-panel" style={{ padding: 18, gap: 14 }}>
+          <div>
+            <strong style={{ fontSize: 16, fontWeight: 750, display: "block", marginBottom: 3 }}>
+              {t.tuneLookHeading}
+            </strong>
+            <span className="ms-help">{t.tuneLookHint}</span>
+          </div>
+
           {activePack && scene ? (
             activePack.params.map((param) => {
               const label = locale === "id" ? param.labelId : param.labelEn;
@@ -76,10 +139,12 @@ export function StylesBrandTab() {
                     key={param.key}
                     label={label}
                     value={Number(currentVal)}
+                    defaultValue={Number(param.defaultValue)}
                     min={param.min ?? 0}
                     max={param.max ?? 1}
                     step={0.05}
-                    onChange={(next) =>
+                    onChange={() => {}}
+                    onCommit={(next) =>
                       void patchScene([
                         {
                           path: `styleParams.${param.key}`,
@@ -93,8 +158,11 @@ export function StylesBrandTab() {
 
               if (param.type === "boolean") {
                 return (
-                  <div key={param.key} className="mh-between">
-                    <span className="mh-label">{label}</span>
+                  <div
+                    key={param.key}
+                    style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}
+                  >
+                    <span className="ms-label">{label}</span>
                     <Switch
                       checked={Boolean(currentVal)}
                       ariaLabel={label}
@@ -114,63 +182,70 @@ export function StylesBrandTab() {
               return null;
             })
           ) : (
-            <p className="mh-muted">—</p>
+            <p className="ms-help" style={{ margin: 0 }}>
+              —
+            </p>
           )}
         </div>
 
-        {/* Channel Brand Defaults */}
-        <div className="mh-card mh-stack">
-          <strong className="mh-h3">{t.brandHeading}</strong>
-          <label className="mh-field">
-            <span className="mh-label">{t.channelNameLabel}</span>
-            <input
-              type="text"
-              className="mh-input"
-              value={channelName}
-              onChange={(e) => setChannelName(e.target.value)}
-              data-testid="brand-channel-name-input"
-            />
-          </label>
-
-          <label className="mh-field">
-            <span className="mh-label">{t.watermarkLabel}</span>
-            <input
-              type="text"
-              className="mh-input"
-              value={watermarkHandle}
-              onChange={(e) => setWatermarkHandle(e.target.value)}
-              data-testid="brand-watermark-input"
-            />
-          </label>
-
-          <div className="mh-field">
-            <span className="mh-label">{t.defaultFormatLabel}</span>
-            <Segmented
-              ariaLabel={t.defaultFormatLabel}
-              value={defaultFormat}
-              onChange={setDefaultFormat}
-              options={[
-                { value: "9:16", label: "9:16" },
-                { value: "16:9", label: "16:9" },
-                { value: "1:1", label: "1:1" },
-              ]}
-            />
+        {/* Channel Brand Kit + Portable .mehan-brand.json Export/Import */}
+        <div className="ms-panel" style={{ padding: 18, gap: 14 }}>
+          <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
+            <div>
+              <strong style={{ fontSize: 16, fontWeight: 750, display: "block", marginBottom: 3 }}>
+                {t.brandHeading}
+              </strong>
+              <span className="ms-help">{t.brandHint}</span>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={handleExportBrandJson}
+                data-testid="export-brand-json-btn"
+              >
+                <Download size={13} />
+                <span>{t.exportBrandBtn}</span>
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={handleImportBrandJson}
+                data-testid="import-brand-json-btn"
+              >
+                <Upload size={13} />
+                <span>{t.importBrandBtn}</span>
+              </Button>
+            </div>
           </div>
 
-          <div className="mh-field">
-            <span className="mh-label">
-              {locale === "id" ? "Atmosfer Mehan Design System" : "Mehan DS Surface Atmosphere"}
-            </span>
-            <Segmented<MehanAtmosphere>
-              ariaLabel="Mehan Surface Atmosphere"
-              value={atmosphere}
-              onChange={setAtmosphere}
-              options={[
-                { value: "porcelain", label: "Porcelain" },
-                { value: "confectionery", label: "Cream" },
-                { value: "stone", label: "Stone" },
-                { value: "matcha", label: "Matcha" },
-                { value: "obsidian", label: "Obsidian" },
+          <TextField
+            label={t.channelNameLabel}
+            value={channelName}
+            onChange={(e) => setChannelName(e.target.value)}
+            testId="brand-channel-name-input"
+          />
+
+          <TextField
+            label={t.watermarkLabel}
+            value={watermarkHandle}
+            onChange={(e) => setWatermarkHandle(e.target.value)}
+            testId="brand-watermark-input"
+          />
+
+          <div className="ms-field">
+            <span className="ms-label">{t.defaultFormatLabel}</span>
+            <ChoiceTiles<"9:16" | "16:9" | "1:1">
+              ariaLabel={t.defaultFormatLabel}
+              columns={3}
+              inline
+              value={defaultFormat}
+              onChange={setDefaultFormat}
+              testIdPrefix="brand-format"
+              items={[
+                { value: "9:16", label: "9:16 Shorts", glyph: <AspectRatioGlyph ratio="9:16" /> },
+                { value: "16:9", label: "16:9 Cinema", glyph: <AspectRatioGlyph ratio="16:9" /> },
+                { value: "1:1", label: "1:1 Square", glyph: <AspectRatioGlyph ratio="1:1" /> },
               ]}
             />
           </div>

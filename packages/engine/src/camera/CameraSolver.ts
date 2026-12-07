@@ -47,6 +47,8 @@ function solveRawKeyframePose(
   let dist = 2.8;
   let camYOffset = height * 0.88;
   let targetYOffset = height * 0.78;
+  let resolvedFovDeg = kf.framing.fovDeg;
+  let resolvedOrbitRad = orbitRad;
 
   switch (kf.framing.shot) {
     case "establishing_wide":
@@ -79,28 +81,40 @@ function solveRawKeyframePose(
       camYOffset = Math.max(3.6, height + 2.5);
       targetYOffset = height * 0.4;
       break;
+    case "isometric_telephoto":
+      resolvedFovDeg = kf.framing.fovDeg === 38 ? 14 : Math.min(18, kf.framing.fovDeg);
+      dist = 11.8 * portraitPullback;
+      camYOffset = 7.8 * portraitPullback;
+      targetYOffset = height * 0.48;
+      if (kf.framing.orbitDeg === 0) {
+        resolvedOrbitRad = baseYawRad + Math.PI * 0.25;
+      }
+      break;
   }
 
-  // On medium_two_shot, subtly bias target X toward scene centroid so nearby props/co-stars enter frame
+  // On medium_two_shot or isometric_telephoto, subtly bias target X toward scene centroid
   let biasX = 0;
-  if (kf.framing.shot === "medium_two_shot" && layout.entities.size > 1) {
+  if (
+    (kf.framing.shot === "medium_two_shot" || kf.framing.shot === "isometric_telephoto") &&
+    layout.entities.size > 1
+  ) {
     let sumX = 0;
     for (const ent of layout.entities.values()) sumX += ent.position[0];
     const meanX = sumX / layout.entities.size;
-    biasX = (meanX - basePos.x) * 0.42;
+    biasX = (meanX - basePos.x) * 0.46;
   }
 
   const target = new THREE.Vector3(basePos.x + biasX, basePos.y + targetYOffset, basePos.z);
   const position = new THREE.Vector3(
-    basePos.x + biasX * 0.5 + Math.sin(orbitRad) * dist,
+    basePos.x + biasX * 0.5 + Math.sin(resolvedOrbitRad) * dist,
     Math.max(0.22, basePos.y + camYOffset),
-    basePos.z + Math.cos(orbitRad) * dist,
+    basePos.z + Math.cos(resolvedOrbitRad) * dist,
   );
 
   return {
     position,
     target,
-    fovDeg: kf.framing.fovDeg,
+    fovDeg: resolvedFovDeg,
   };
 }
 

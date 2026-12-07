@@ -1,5 +1,6 @@
 import { getCanvasSafeZoneSpec, StageRuntime } from "@mehan-studio/engine";
 import { Button, Segmented } from "@mehan-studio/ui";
+import { Orbit, PenTool, ShieldCheck, Unlock } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { STUDIO_COPY } from "../i18n/copy.js";
 import { useStudioStore } from "../store/studioStore.js";
@@ -9,6 +10,12 @@ function draftResolutionFor(format: "9:16" | "16:9" | "1:1"): [number, number] {
   if (format === "16:9") return [960, 540];
   if (format === "1:1") return [540, 540];
   return [540, 960];
+}
+
+function aspectRatioNumber(format: "9:16" | "16:9" | "1:1"): number {
+  if (format === "16:9") return 16 / 9;
+  if (format === "1:1") return 1;
+  return 9 / 16;
 }
 
 function aspectRatioCss(format: "9:16" | "16:9" | "1:1"): string {
@@ -33,14 +40,39 @@ export function StageCanvas() {
   const setAnnotationMode = useStudioStore((s) => s.setAnnotationMode);
   const patchScene = useStudioStore((s) => s.patchScene);
 
+  const wellRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stageRef = useRef<StageRuntime | null>(null);
   const [webglMountCount, setWebglMountCount] = useState(0);
   const [firstFrameMs, setFirstFrameMs] = useState<number | null>(null);
   const [isDraggingGizmo, setIsDraggingGizmo] = useState(false);
+  const [wellBounds, setWellBounds] = useState<{ width: number; height: number }>({
+    width: 520,
+    height: 440,
+  });
 
   const tStage = STUDIO_COPY[locale].stage;
   const tTop = STUDIO_COPY[locale].topbar;
+
+  // Measure available stage well dimensions dynamically so 9:16 / 16:9 / 1:1 scale smoothly with 100dvh
+  useEffect(() => {
+    const el = wellRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return undefined;
+
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setWellBounds({
+          width: Math.floor(rect.width),
+          height: Math.floor(rect.height),
+        });
+      }
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   // 1. Mount StageRuntime STRICTLY ONCE on the persistent `<canvas>` (`0` WebGL reloads)
   useEffect(() => {
@@ -112,7 +144,7 @@ export function StageCanvas() {
     scene?.userLockedPaths.some((p) => p.startsWith("cameraTrack.0.framing")),
   );
 
-  // 5. Interactive 3D Camera Orbit Gizmo Pad: live 60fps preview -> atomic `baseSha256` + `lockPath: true` commit
+  // 5. Interactive 3D Camera Orbit Gizmo Pad: 60fps `updateCameraTrackOnly()` fast-path -> atomic lock commit
   const handleGizmoPointerDown = (startEv: React.PointerEvent<HTMLButtonElement>) => {
     startEv.preventDefault();
     const runtime = stageRef.current;
@@ -166,7 +198,6 @@ export function StageCanvas() {
       maxDragPx = Math.max(maxDragPx, Math.hypot(dx, dy));
       latestManualPos = computeOrbitedPos(dx, dy);
 
-      // Live 60fps preview directly on the mounted StageRuntime without recreating WebGL
       const previewCameraTrack = currentScene.cameraTrack.map((kf, idx) =>
         idx === 0
           ? {
@@ -180,14 +211,7 @@ export function StageCanvas() {
             }
           : kf,
       );
-      runtime.loadEpisode({
-        scene: { ...currentScene, cameraTrack: previewCameraTrack },
-        wordMap: currentWordMap,
-      });
-      if (useStudioStore.getState().quality === "draft") {
-        const [dw, dh] = draftResolutionFor(currentScene.canvasFormat);
-        runtime.resize(dw, dh);
-      }
+      runtime.updateCameraTrackOnly(previewCameraTrack);
       runtime.renderAt(useStudioStore.getState().playheadSec);
     };
 
@@ -237,10 +261,27 @@ export function StageCanvas() {
     );
   };
 
+  const ar = aspectRatioNumber(format);
+  const isMobileViewport = typeof window !== "undefined" && window.innerWidth <= 860;
+  const availW = Math.max(180, wellBounds.width - 20);
+  const availH = isMobileViewport
+    ? Math.min(360, Math.max(240, wellBounds.height - 16))
+    : Math.max(230, wellBounds.height - 16);
+  const fittedStageWidthPx = Math.max(176, Math.min(availW, Math.floor(availH * ar)));
+
   return (
-    <div className="mh-stack" style={{ gap: 10 }}>
-      <div className="mh-between">
-        <div className="mh-row">
+    <div className="ms-stage-canvas-root">
+      <div
+        style={{
+          flex: "none",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 8,
+          flexWrap: "wrap",
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
           <Segmented
             ariaLabel="Render Quality"
             value={quality}
@@ -257,7 +298,8 @@ export function StageCanvas() {
             onClick={() => setSafeZoneVisible(!safeZoneVisible)}
             data-testid="toggle-safezone-btn"
           >
-            {tStage.safeZone}
+            <ShieldCheck size={13} />
+            <span>{tStage.safeZone}</span>
           </Button>
           <Button
             variant={annotationMode ? "primary" : "secondary"}
@@ -265,14 +307,15 @@ export function StageCanvas() {
             onClick={() => setAnnotationMode(!annotationMode)}
             data-testid="toggle-annotate-btn"
           >
-            {tStage.annotate}
+            <PenTool size={13} />
+            <span>{tStage.annotate}</span>
           </Button>
         </div>
 
-        <div className="mh-row">
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           {camera0Locked ? (
             <>
-              <span className="mh-badge mh-badge-accent" data-testid="camera-locked-badge">
+              <span className="ms-badge is-primary" data-testid="camera-locked-badge">
                 {tStage.cameraLocked}
               </span>
               <Button
@@ -281,20 +324,19 @@ export function StageCanvas() {
                 onClick={handleUnlockCamera}
                 data-testid="unlock-camera-btn"
               >
-                {tStage.unlockCamera}
+                <Unlock size={12} />
+                <span>{tStage.unlockCamera}</span>
               </Button>
             </>
           ) : (
-            <span className="mh-muted" style={{ fontSize: 12 }}>
-              {tStage.gizmoHint}
-            </span>
+            <span className="ms-help ms-hide-mobile">{tStage.gizmoHint}</span>
           )}
         </div>
       </div>
 
       <div
-        className="mh-canvas-stage"
-        style={{ padding: 10, minHeight: 240 }}
+        ref={wellRef}
+        className="ms-stage-well"
         data-testid="stage-container"
         data-webgl-mount-count={webglMountCount}
         data-first-frame-ms={firstFrameMs ?? ""}
@@ -302,12 +344,14 @@ export function StageCanvas() {
         <div
           style={{
             position: "relative",
-            width: format === "16:9" ? "min(100%, 560px)" : "min(100%, 234px)",
+            width: `${fittedStageWidthPx}px`,
+            maxWidth: "100%",
             aspectRatio: aspectRatioCss(format),
-            borderRadius: "var(--mh-r-md)",
+            borderRadius: "var(--mds-r-lg)",
             overflow: "hidden",
-            boxShadow: "var(--mh-shadow-float)",
+            boxShadow: "var(--mds-shadow-float)",
             background: "#0b101d",
+            zIndex: 1,
           }}
         >
           <canvas
@@ -341,8 +385,8 @@ export function StageCanvas() {
                     top: `${(rect.y / safeSpec.heightPx) * 100}%`,
                     width: `${(rect.width / safeSpec.widthPx) * 100}%`,
                     height: `${(rect.height / safeSpec.heightPx) * 100}%`,
-                    border: "1px dashed rgba(255, 196, 86, 0.62)",
-                    background: "rgba(255, 180, 60, 0.08)",
+                    boxShadow: "inset 0 0 0 1.5px rgba(251, 191, 36, 0.72)",
+                    background: "rgba(245, 158, 11, 0.12)",
                   }}
                 />
               ))}
@@ -357,18 +401,29 @@ export function StageCanvas() {
             aria-label={tStage.gizmoDragLabel}
             data-testid="camera-gizmo-handle"
             onPointerDown={handleGizmoPointerDown}
-            className="mh-btn mh-btn-secondary mh-btn-sm"
             style={{
               position: "absolute",
-              left: 10,
-              bottom: 10,
+              left: 9,
+              bottom: 9,
               zIndex: 12,
+              height: 28,
+              padding: "0 10px",
+              borderRadius: "var(--mds-r-pill)",
+              border: 0,
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              font: "600 11.5px/1 var(--mds-font-ui)",
+              color: "#f8fafc",
+              background: "rgba(15, 23, 42, 0.76)",
+              backdropFilter: "blur(8px)",
+              boxShadow: "0 4px 12px rgba(0, 0, 0, 0.32)",
               cursor: isDraggingGizmo ? "grabbing" : "grab",
               touchAction: "none",
               userSelect: "none",
             }}
           >
-            <span>✥</span>
+            <Orbit size={13} />
             <span>{tStage.gizmoDragLabel}</span>
           </button>
         </div>

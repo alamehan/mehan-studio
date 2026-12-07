@@ -11,6 +11,7 @@ export const SemanticPlacementSchema = z.discriminatedUnion("mode", [
   z.object({
     mode: z.literal("surface"),
     targetId: z.string().min(1),
+    socket: z.string().min(1).optional(),
     align: z.enum(["center", "left", "right", "front", "back"]).default("center"),
     offsetXZ: z.tuple([z.number(), z.number()]).default([0, 0]),
   }),
@@ -42,16 +43,17 @@ export const CameraKeyframeSchema = z.object({
         "low_angle_close_up",
         "macro_prop",
         "top_down",
+        "isometric_telephoto",
       ]),
       subjectId: z.string().min(1),
       orbitDeg: z.number().min(-180).max(180).default(0),
-      fovDeg: z.number().min(22).max(82).default(38),
+      fovDeg: z.number().min(8).max(82).default(38),
     }),
     z.object({
       kind: z.literal("manual"),
       position: z.tuple([z.number(), z.number(), z.number()]),
       target: z.tuple([z.number(), z.number(), z.number()]),
-      fovDeg: z.number().min(22).max(82),
+      fovDeg: z.number().min(8).max(82),
     }),
   ]),
   focusTargetId: z.string().optional(),
@@ -91,12 +93,31 @@ export const BeatSchema = z.object({
       z.object({
         at: TimeAnchorSchema,
         durationSec: z.number().positive(),
-        kind: z.enum(["year_stamp", "formula_card", "metric_callout", "pointer_arrow"]),
+        kind: z.enum([
+          "year_stamp",
+          "formula_card",
+          "metric_callout",
+          "pointer_arrow",
+          "sketch_circle",
+          "highlight_box",
+        ]),
         content: z.string().min(1),
         targetId: z.string().optional(),
       }),
     )
     .default([]),
+  propActions: z
+    .array(
+      z.object({
+        at: TimeAnchorSchema,
+        propId: z.string().min(1),
+        joint: z.string().min(1),
+        target: z.number(),
+        durationSec: z.number().positive().default(0.6),
+      }),
+    )
+    .default([]),
+  stageTitle: z.string().max(120).optional(),
   sfxCues: z
     .array(
       z.object({
@@ -179,6 +200,15 @@ export const SceneDocumentBaseSchema = z.object({
           }),
         ]),
         placement: SemanticPlacementSchema,
+        scale: z.number().positive().default(1),
+        cutaway: z
+          .object({
+            enabled: z.boolean().default(false),
+            axis: z.enum(["x", "y", "z"]).default("z"),
+            offset: z.number().min(-2).max(2).default(0),
+          })
+          .optional(),
+        explode01: z.number().min(0).max(1).default(0),
       }),
     )
     .default([]),
@@ -276,6 +306,23 @@ export const SceneDocumentV1Schema = SceneDocumentBaseSchema.superRefine((doc, c
           code: z.ZodIssueCode.custom,
           path: ["beats", i, "hudOverlays", h, "at", "beatId"],
           message: `Unknown beatId '${hud.at.beatId}'.`,
+        });
+      }
+    }
+    for (let p = 0; p < beat.propActions.length; p += 1) {
+      const pa = beat.propActions[p]!;
+      if (!propIds.has(pa.propId)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["beats", i, "propActions", p, "propId"],
+          message: `Unknown propAction propId '${pa.propId}'.`,
+        });
+      }
+      if (pa.at.kind === "word" && !beatIds.has(pa.at.beatId)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["beats", i, "propActions", p, "at", "beatId"],
+          message: `Unknown beatId '${pa.at.beatId}'.`,
         });
       }
     }

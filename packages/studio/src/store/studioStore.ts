@@ -115,7 +115,12 @@ export interface StudioStoreState {
   showToast: (msg: string | null) => void;
 
   loadState: (slug?: string) => Promise<void>;
-  createNewEpisode: (input: { slug?: string; prompt: string; styleId?: string }) => Promise<void>;
+  createNewEpisode: (input: {
+    slug?: string;
+    prompt: string;
+    styleId?: string;
+    canvasFormat?: "9:16" | "16:9" | "1:1";
+  }) => Promise<void>;
   exportMp4InBrowser: () => Promise<void>;
   selectEntity: (entityId: string | null) => Promise<void>;
   patchScene: (
@@ -298,7 +303,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
     }
   },
 
-  createNewEpisode: async ({ slug, prompt, styleId }) => {
+  createNewEpisode: async ({ slug, prompt, styleId, canvasFormat }) => {
     stageAudioPlayer.stop();
     try {
       const res = await studioPostJson<{
@@ -308,7 +313,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
         baseSha256: string;
         historyMeta: UndoMetaState;
         wordMap: EpisodeWordMap;
-      }>("/__studio/api/episode/create", { slug, prompt, styleId });
+      }>("/__studio/api/episode/create", { slug, prompt, styleId, canvasFormat });
 
       const nextEpisodes = Array.from(new Set([...get().episodes, res.slug]));
       const restingPlayhead =

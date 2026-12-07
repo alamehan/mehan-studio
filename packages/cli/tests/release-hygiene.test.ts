@@ -18,7 +18,7 @@ const tempDirs: string[] = [];
 
 afterEach(() => {
   while (tempDirs.length > 0) {
-    rmSync(tempDirs.pop()!, { recursive: true, force: true });
+    rmSync(tempDirs.pop()!, { recursive: true, force: true, maxRetries: 5, retryDelay: 80 });
   }
 });
 
@@ -188,5 +188,5 @@ describe("Phase 7 — Source-Free pack:release, create-mehan-studio & Standalone
       { cwd: buyerDir, encoding: "utf8" },
     );
     expect(userDiff.trim()).toBe("");
-  });
+  }, 90_000);
 });

@@ -272,7 +272,12 @@ export async function handleStaticStudioPost<T>(
     const prompt = String(body.prompt ?? "A 60fps 3D short story about a breakthrough experiment.");
     const preferredStyleId =
       typeof body.styleId === "string" && body.styleId.length > 0 ? body.styleId : undefined;
-    const newScene = buildInstantSceneFromPrompt({ episodeSlug: slug, prompt, preferredStyleId });
+    const requestedFormat: "9:16" | "16:9" | "1:1" | undefined =
+      body.canvasFormat === "9:16" || body.canvasFormat === "16:9" || body.canvasFormat === "1:1"
+        ? body.canvasFormat
+        : undefined;
+    const baseBuilt = buildInstantSceneFromPrompt({ episodeSlug: slug, prompt, preferredStyleId });
+    const newScene = requestedFormat ? { ...baseBuilt, canvasFormat: requestedFormat } : baseBuilt;
     db.episodes[slug] = { slug, history: [newScene], cursor: 1 };
     saveDb(db);
     return {

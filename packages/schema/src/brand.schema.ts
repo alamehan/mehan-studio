@@ -29,6 +29,7 @@ export const ChannelBrandSchema = z.object({
   narratorVoiceId: z.string().min(1).default("phonon-en-default"),
   accentHex: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   watermarkHandle: z.string().max(40).optional(),
+  directorNotes: z.array(z.string().min(1).max(160)).max(5).default([]),
 });
 
 export type ChannelBrand = z.infer<typeof ChannelBrandSchema>;

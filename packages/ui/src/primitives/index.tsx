@@ -1,77 +1,132 @@
-import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from "react";
+import { PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, RotateCcw, X } from "lucide-react";
+import {
+  type ButtonHTMLAttributes,
+  type InputHTMLAttributes,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+  type TextareaHTMLAttributes,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { ensureStudioCraftCss } from "../styles/studioCraftCss.js";
+
+export {
+  EmptyState,
+  type EmptyStateProps,
+  MehanStudioMark,
+  STUDIO_EMPTY_SCENE_META,
+  STUDIO_EMPTY_SCENE_SVG,
+} from "./BrandAndEmpty.js";
+export {
+  AspectRatioGlyph,
+  CameraShotGlyph,
+  type ChoiceTileItem,
+  ChoiceTiles,
+  type ChoiceTilesProps,
+  StyleSchematicGlyph,
+  VisualTile,
+  type VisualTileProps,
+} from "./ChoiceTiles.js";
+export { Select, type SelectOption, type SelectProps } from "./Select.js";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: "primary" | "secondary" | "ghost" | "danger";
   size?: "sm" | "md" | "lg";
 }
 
-const MEHAN_EXTRA_CONTROL_CSS = `
-.mh-range {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 100%;
-  height: 10px;
-  border-radius: 999px;
-  background: var(--mh-well);
-  box-shadow: var(--mh-shadow-well);
-  outline: none;
-  cursor: pointer;
-  margin: 4px 0;
-}
-.mh-range::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: var(--mh-knob-grad);
-  box-shadow: var(--mh-shadow-knob), 0 0 0 2px var(--mh-accent);
-  cursor: grab;
-  transition: transform 140ms var(--mh-ease);
-}
-.mh-range::-webkit-slider-thumb:hover {
-  transform: scale(1.1);
-}
-.mh-range::-moz-range-thumb {
-  width: 20px;
-  height: 20px;
-  border: 0;
-  border-radius: 50%;
-  background: var(--mh-knob-grad);
-  box-shadow: var(--mh-shadow-knob), 0 0 0 2px var(--mh-accent);
-  cursor: grab;
-}
-`;
-
-let extraCssInjected = false;
-function ensureMehanExtraCss(): void {
-  if (extraCssInjected || typeof document === "undefined") return;
-  extraCssInjected = true;
-  const tag = document.createElement("style");
-  tag.dataset.mehanExtra = "1";
-  tag.textContent = MEHAN_EXTRA_CONTROL_CSS;
-  document.head.appendChild(tag);
-}
-
 export function Button({
   variant = "secondary",
   size = "md",
   className = "",
-  type = "button",
   children,
+  type = "button",
   ...rest
 }: ButtonProps) {
-  ensureMehanExtraCss();
-  const variantCls = `mh-btn-${variant}`;
-  const sizeCls = size === "sm" ? "mh-btn-sm" : size === "lg" ? "mh-btn-lg" : "";
+  ensureStudioCraftCss();
+  const variantCls =
+    variant === "primary"
+      ? "ms-btn-primary"
+      : variant === "ghost"
+        ? "ms-btn-ghost"
+        : variant === "danger"
+          ? "ms-btn-danger"
+          : "ms-btn-secondary";
+  const sizeCls = size === "sm" ? "ms-btn-sm" : size === "lg" ? "ms-btn-lg" : "";
   return (
     <button
       type={type}
-      className={["mh-btn", variantCls, sizeCls, className].filter(Boolean).join(" ")}
+      className={`ms-btn ${variantCls} ${sizeCls} ${className}`.trim()}
       {...rest}
     >
       {children}
     </button>
+  );
+}
+
+export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  ariaLabel: string;
+  raised?: boolean;
+}
+
+export function IconButton({
+  ariaLabel,
+  raised = false,
+  className = "",
+  children,
+  type = "button",
+  ...rest
+}: IconButtonProps) {
+  ensureStudioCraftCss();
+  return (
+    <button
+      type={type}
+      aria-label={ariaLabel}
+      title={rest.title ?? ariaLabel}
+      className={`ms-icon-btn ${raised ? "is-raised" : ""} ${className}`.trim()}
+      {...rest}
+    >
+      {children}
+    </button>
+  );
+}
+
+export interface PanelToggleButtonProps {
+  side: "left" | "right";
+  collapsed: boolean;
+  onToggle: () => void;
+  ariaLabel: string;
+  testId?: string;
+}
+
+/**
+ * Neutral quiet panel collapse button (`D-33`: never primary-blue so it never mimics an active filter).
+ */
+export function PanelToggleButton({
+  side,
+  collapsed,
+  onToggle,
+  ariaLabel,
+  testId,
+}: PanelToggleButtonProps) {
+  const Icon =
+    side === "left"
+      ? collapsed
+        ? PanelLeftOpen
+        : PanelLeftClose
+      : collapsed
+        ? PanelRightOpen
+        : PanelRightClose;
+  return (
+    <IconButton
+      ariaLabel={ariaLabel}
+      onClick={onToggle}
+      data-testid={testId}
+      className="ms-hide-mobile"
+    >
+      <Icon size={15} />
+    </IconButton>
   );
 }
 
@@ -86,6 +141,10 @@ export interface SplitButtonProps {
   secondaryTestId?: string;
 }
 
+/**
+ * Paired Primary + Calm Secondary Action Group (`02-COMPONENTS.md:28`:
+ * never two competing primary blue blocks side-by-side).
+ */
 export function SplitButton({
   primaryLabel,
   onPrimaryClick,
@@ -96,27 +155,29 @@ export function SplitButton({
   primaryTestId,
   secondaryTestId,
 }: SplitButtonProps) {
+  ensureStudioCraftCss();
   return (
-    <div className="mh-split">
-      <button
-        type="button"
-        className="mh-btn mh-btn-primary"
+    <div style={{ display: "inline-flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+      <Button
+        variant="primary"
+        size="sm"
         onClick={onPrimaryClick}
         disabled={disabled}
         data-testid={primaryTestId}
       >
         {primaryLabel}
-      </button>
-      <button
-        type="button"
-        className="mh-btn mh-btn-primary"
+      </Button>
+      <Button
+        variant="secondary"
+        size="sm"
         aria-label={secondaryAriaLabel}
+        title={secondaryAriaLabel}
         onClick={onSecondaryClick}
         disabled={disabled}
         data-testid={secondaryTestId}
       >
         {secondaryLabel}
-      </button>
+      </Button>
     </div>
   );
 }
@@ -124,6 +185,7 @@ export function SplitButton({
 export interface SegmentedOption<T extends string> {
   value: T;
   label: ReactNode;
+  ariaLabel?: string;
 }
 
 export interface SegmentedProps<T extends string> {
@@ -134,6 +196,9 @@ export interface SegmentedProps<T extends string> {
   testIdPrefix?: string;
 }
 
+/**
+ * Single-line WAI-ARIA `role="radiogroup"` Segmented Picker (`D-35`, `02-COMPONENTS.md:152`).
+ */
 export function Segmented<T extends string>({
   options,
   value,
@@ -141,21 +206,52 @@ export function Segmented<T extends string>({
   ariaLabel,
   testIdPrefix,
 }: SegmentedProps<T>) {
+  ensureStudioCraftCss();
+  const groupRef = useRef<HTMLDivElement | null>(null);
+
+  const handleKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (options.length === 0) return;
+    const idx = Math.max(
+      0,
+      options.findIndex((o) => o.value === value),
+    );
+    let nextIdx = -1;
+    if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+      nextIdx = (idx + 1) % options.length;
+    } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+      nextIdx = (idx - 1 + options.length) % options.length;
+    }
+    if (nextIdx >= 0) {
+      e.preventDefault();
+      const target = options[nextIdx];
+      if (target) {
+        onChange(target.value);
+        const btns = groupRef.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+        btns?.[nextIdx]?.focus();
+      }
+    }
+  };
+
   return (
     <div
-      className="mh-seg"
-      role="tablist"
+      ref={groupRef}
+      className="ms-seg"
+      role="radiogroup"
       aria-label={ariaLabel}
-      style={{ width: "fit-content", maxWidth: "100%" }}
+      onKeyDown={handleKeyDown}
     >
-      {options.map((opt) => {
+      {options.map((opt, idx) => {
         const active = opt.value === value;
+        const isTabStop = active || (idx === 0 && !options.some((o) => o.value === value));
         return (
           <button
             key={opt.value}
             type="button"
-            role="tab"
-            aria-selected={active}
+            role="radio"
+            aria-checked={active}
+            aria-label={opt.ariaLabel}
+            title={opt.ariaLabel}
+            tabIndex={isTabStop ? 0 : -1}
             className={active ? "is-active" : ""}
             onClick={() => onChange(opt.value)}
             data-testid={testIdPrefix ? `${testIdPrefix}-${opt.value}` : undefined}
@@ -172,38 +268,84 @@ export interface SwitchProps {
   checked: boolean;
   onChange: (next: boolean) => void;
   ariaLabel: string;
+  disabled?: boolean;
   testId?: string;
 }
 
-export function Switch({ checked, onChange, ariaLabel, testId }: SwitchProps) {
+export function Switch({
+  checked,
+  onChange,
+  ariaLabel,
+  disabled = false,
+  testId,
+}: SwitchProps) {
+  ensureStudioCraftCss();
   return (
     <button
       type="button"
       role="switch"
-      aria-checked={checked}
       aria-label={ariaLabel}
-      className={`mh-switch ${checked ? "is-on" : ""}`}
+      aria-checked={checked}
+      disabled={disabled}
+      className="ms-switch"
       onClick={() => onChange(!checked)}
       data-testid={testId}
     />
   );
 }
 
-export interface TabItem<T extends string> {
+export interface TabItem<T extends string = string> {
   id: T;
   label: ReactNode;
+  icon?: ReactNode;
 }
 
-export interface TabsProps<T extends string> {
+export interface TabsProps<T extends string = string> {
   tabs: readonly TabItem<T>[];
   activeId: T;
   onSelect: (id: T) => void;
-  ariaLabel: string;
+  ariaLabel?: string;
+  testIdPrefix?: string;
 }
 
-export function Tabs<T extends string>({ tabs, activeId, onSelect, ariaLabel }: TabsProps<T>) {
+export function Tabs<T extends string = string>({
+  tabs,
+  activeId,
+  onSelect,
+  ariaLabel = "Navigation",
+  testIdPrefix = "tab",
+}: TabsProps<T>) {
+  ensureStudioCraftCss();
+  const listRef = useRef<HTMLDivElement | null>(null);
+
+  const handleKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (tabs.length === 0) return;
+    const cur = Math.max(
+      0,
+      tabs.findIndex((t) => t.id === activeId),
+    );
+    let next = -1;
+    if (e.key === "ArrowRight") next = (cur + 1) % tabs.length;
+    else if (e.key === "ArrowLeft") next = (cur - 1 + tabs.length) % tabs.length;
+    if (next >= 0) {
+      e.preventDefault();
+      const target = tabs[next];
+      if (target) {
+        onSelect(target.id);
+        const btns = listRef.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+        btns?.[next]?.focus();
+      }
+    }
+  };
+
   return (
-    <div className="mh-tabs" role="tablist" aria-label={ariaLabel}>
+    <div
+      ref={listRef}
+      className="ms-tabs"
+      role="tablist"
+      aria-label={ariaLabel}
+      onKeyDown={handleKeyDown}
+    >
       {tabs.map((tab) => {
         const active = tab.id === activeId;
         return (
@@ -212,11 +354,13 @@ export function Tabs<T extends string>({ tabs, activeId, onSelect, ariaLabel }: 
             type="button"
             role="tab"
             aria-selected={active}
-            className={`mh-tab ${active ? "is-active" : ""}`}
+            tabIndex={active ? 0 : -1}
+            className={`ms-tab ${active ? "is-active" : ""}`}
             onClick={() => onSelect(tab.id)}
-            data-testid={`tab-${tab.id}`}
+            data-testid={`${testIdPrefix}-${tab.id}`}
           >
-            {tab.label}
+            {tab.icon ?? null}
+            <span>{tab.label}</span>
           </button>
         );
       })}
@@ -224,130 +368,241 @@ export function Tabs<T extends string>({ tabs, activeId, onSelect, ariaLabel }: 
   );
 }
 
-export interface VisualTileProps extends HTMLAttributes<HTMLButtonElement> {
-  selected?: boolean;
-  titleText: string;
-  subtitleText?: string;
-  previewSrc?: string;
-  badgeText?: string;
-  onSelectTile: () => void;
+export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "size"> {
+  label?: string;
+  helpText?: string;
+  compact?: boolean;
   testId?: string;
 }
 
-export function VisualTile({
-  selected = false,
-  titleText,
-  subtitleText,
-  previewSrc,
-  badgeText,
-  onSelectTile,
+export function TextField({
+  label,
+  helpText,
+  compact = false,
   testId,
-}: VisualTileProps) {
-  return (
-    <button
-      type="button"
-      onClick={onSelectTile}
-      aria-pressed={selected}
+  className = "",
+  style,
+  ...rest
+}: TextFieldProps) {
+  ensureStudioCraftCss();
+  const inputEl = (
+    <input
+      type={rest.type ?? "text"}
+      className={`ms-input ${compact ? "is-compact" : ""} ${className}`.trim()}
+      style={style}
       data-testid={testId}
-      className="mh-card"
-      style={{
-        textAlign: "left",
-        cursor: "pointer",
-        padding: 12,
-        display: "flex",
-        flexDirection: "column",
-        gap: 8,
-        width: "100%",
-        boxShadow: selected
-          ? "0 0 0 2px var(--mh-accent), var(--mh-shadow-card)"
-          : "var(--mh-shadow-card)",
-      }}
-    >
-      {previewSrc ? (
-        <img
-          src={previewSrc}
-          alt={titleText}
-          style={{
-            width: "100%",
-            aspectRatio: "3 / 2",
-            objectFit: "cover",
-            borderRadius: "var(--mh-r-sm)",
-            background: "var(--mh-well)",
-          }}
-        />
-      ) : null}
-      <div className="mh-between" style={{ width: "100%" }}>
-        <strong style={{ fontSize: 14, color: "var(--mh-ink)" }}>{titleText}</strong>
-        {badgeText ? <span className="mh-badge mh-badge-accent">{badgeText}</span> : null}
-      </div>
-      {subtitleText ? (
-        <span style={{ fontSize: 12.5, color: "var(--mh-ink-2)", lineHeight: 1.4 }}>
-          {subtitleText}
-        </span>
-      ) : null}
-    </button>
+      {...rest}
+    />
   );
-}
-
-export interface ChoiceTileItem<T extends string> {
-  value: T;
-  title: string;
-  description: string;
-}
-
-export interface ChoiceTilesProps<T extends string> {
-  items: readonly ChoiceTileItem<T>[];
-  value: T;
-  onChange: (next: T) => void;
-}
-
-export function ChoiceTiles<T extends string>({ items, value, onChange }: ChoiceTilesProps<T>) {
+  if (!label && !helpText) return inputEl;
   return (
-    <div className="mh-grid-3">
-      {items.map((item) => (
-        <VisualTile
-          key={item.value}
-          selected={item.value === value}
-          titleText={item.title}
-          subtitleText={item.description}
-          onSelectTile={() => onChange(item.value)}
-        />
-      ))}
-    </div>
+    <label className="ms-field">
+      {label ? <span className="ms-label">{label}</span> : null}
+      {inputEl}
+      {helpText ? <span className="ms-help">{helpText}</span> : null}
+    </label>
   );
+}
+
+export interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
+  label?: string;
+  helpText?: string;
+  mono?: boolean;
+  testId?: string;
+}
+
+export function Textarea({
+  label,
+  helpText,
+  mono = false,
+  testId,
+  className = "",
+  ...rest
+}: TextareaProps) {
+  ensureStudioCraftCss();
+  const areaEl = (
+    <textarea
+      className={`ms-textarea ${mono ? "is-mono" : ""} ${className}`.trim()}
+      data-testid={testId}
+      {...rest}
+    />
+  );
+  if (!label && !helpText) return areaEl;
+  return (
+    <label className="ms-field">
+      {label ? <span className="ms-label">{label}</span> : null}
+      {areaEl}
+      {helpText ? <span className="ms-help">{helpText}</span> : null}
+    </label>
+  );
+}
+
+export function Kbd({ children, className = "" }: { children: ReactNode; className?: string }) {
+  ensureStudioCraftCss();
+  return <kbd className={`ms-kbd ${className}`.trim()}>{children}</kbd>;
 }
 
 export interface SliderProps {
-  label: string;
+  label?: string;
+  ariaLabel?: string;
   value: number;
   min: number;
   max: number;
   step?: number;
   unit?: string;
+  defaultValue?: number;
   onChange: (val: number) => void;
+  /**
+   * Fires once on pointer-up or keyboard step so network/undo commits never spam during drags.
+   */
+  onCommit?: (val: number) => void;
+  testId?: string;
 }
 
-export function Slider({ label, value, min, max, step = 0.01, unit = "", onChange }: SliderProps) {
-  ensureMehanExtraCss();
+export function Slider({
+  label,
+  ariaLabel,
+  value,
+  min,
+  max,
+  step = 0.01,
+  unit = "",
+  defaultValue,
+  onChange,
+  onCommit,
+  testId,
+}: SliderProps) {
+  ensureStudioCraftCss();
+  const railRef = useRef<HTMLDivElement | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [draftVal, setDraftVal] = useState<number | null>(null);
+
+  useEffect(() => {
+    setDraftVal(null);
+  }, [value]);
+
+  const effectiveVal = draftVal ?? value;
+  const span = Math.max(1e-6, max - min);
+  const pct = Math.min(100, Math.max(0, ((effectiveVal - min) / span) * 100));
+
+  const quantize = (raw: number): number => {
+    const clamped = Math.min(max, Math.max(min, raw));
+    if (step <= 0) return clamped;
+    const stepped = Math.round((clamped - min) / step) * step + min;
+    const decimals = step < 0.001 ? 4 : step < 0.01 ? 3 : step < 0.1 ? 2 : step < 1 ? 1 : 0;
+    return Number(Math.min(max, Math.max(min, stepped)).toFixed(decimals));
+  };
+
+  const valueFromClientX = (clientX: number): number => {
+    const rect = railRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0) return effectiveVal;
+    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+    return quantize(min + ratio * (max - min));
+  };
+
+  const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setDragging(true);
+    const next = valueFromClientX(e.clientX);
+    setDraftVal(next);
+    onChange(next);
+  };
+
+  const handlePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!dragging) return;
+    const next = valueFromClientX(e.clientX);
+    setDraftVal(next);
+    onChange(next);
+  };
+
+  const handlePointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!dragging) return;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    const finalVal = valueFromClientX(e.clientX);
+    setDragging(false);
+    setDraftVal(onCommit ? finalVal : null);
+    onChange(finalVal);
+    onCommit?.(finalVal);
+  };
+
+  const handleKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const mult = e.shiftKey ? 5 : 1;
+    let next: number | null = null;
+    if (e.key === "ArrowRight" || e.key === "ArrowUp") next = quantize(effectiveVal + step * mult);
+    else if (e.key === "ArrowLeft" || e.key === "ArrowDown") next = quantize(effectiveVal - step * mult);
+    else if (e.key === "Home") next = min;
+    else if (e.key === "End") next = max;
+    if (next !== null) {
+      e.preventDefault();
+      onChange(next);
+      onCommit?.(next);
+    }
+  };
+
+  const rail = (
+    <div
+      ref={railRef}
+      role="slider"
+      tabIndex={0}
+      aria-label={ariaLabel ?? label ?? "Slider"}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      aria-valuenow={effectiveVal}
+      className={`ms-slider ${dragging ? "is-dragging" : ""}`}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
+      onKeyDown={handleKeyDown}
+      data-testid={testId}
+    >
+      <div className="ms-slider-track" />
+      <div className="ms-slider-fill" style={{ width: `${pct}%` }} />
+      <div className="ms-slider-knob" style={{ left: `${pct}%` }} />
+    </div>
+  );
+
+  if (!label) return rail;
+
+  const canReset = defaultValue !== undefined && Math.abs(effectiveVal - defaultValue) > 1e-4;
+
   return (
-    <label className="mh-field">
-      <span className="mh-label">
+    <div className="ms-field">
+      <div className="ms-label">
         <span>{label}</span>
-        <span className="mh-mono">
-          {value}
-          {unit}
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+          <span className="ms-mono" style={{ fontSize: 11.5 }}>
+            {effectiveVal}
+            {unit}
+          </span>
+          {canReset ? (
+            <button
+              type="button"
+              aria-label={`Reset ${label}`}
+              title={`Reset (${defaultValue}${unit})`}
+              onClick={() => {
+                onChange(defaultValue);
+                onCommit?.(defaultValue);
+              }}
+              style={{
+                border: 0,
+                background: "transparent",
+                color: "var(--mds-ink-3)",
+                padding: 2,
+                cursor: "pointer",
+                display: "inline-grid",
+                placeItems: "center",
+              }}
+            >
+              <RotateCcw size={11} />
+            </button>
+          ) : null}
         </span>
-      </span>
-      <input
-        type="range"
-        className="mh-range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-      />
-    </label>
+      </div>
+      {rail}
+    </div>
   );
 }
 
@@ -366,14 +621,22 @@ export function ColorSwatch({
   onSelect,
   testId,
 }: ColorSwatchProps) {
+  ensureStudioCraftCss();
   return (
     <button
       type="button"
       aria-label={label}
       title={label}
       aria-pressed={selected}
-      className={`mh-swatch ${selected ? "is-selected" : ""}`}
-      style={{ backgroundColor: color, width: 22, height: 22 }}
+      style={{
+        backgroundColor: color,
+        width: 24,
+        height: 24,
+        borderRadius: "50%",
+        border: 0,
+        boxShadow: selected ? "var(--mds-selected-ring)" : "var(--mds-shadow-raised)",
+        cursor: "pointer",
+      }}
       onClick={onSelect}
       data-testid={testId}
     />
@@ -386,14 +649,46 @@ export interface PropertyRowProps {
 }
 
 export function PropertyRow({ label, children }: PropertyRowProps) {
+  ensureStudioCraftCss();
   return (
-    <div className="mh-property-row" style={{ gap: 8 }}>
-      <span className="mh-label" style={{ fontSize: 12, flexShrink: 0 }}>
+    <div
+      style={{
+        display: "grid",
+        gridTemplateColumns: "56px minmax(0, 1fr)",
+        alignItems: "center",
+        gap: 8,
+        minHeight: 32,
+      }}
+    >
+      <span className="ms-label" style={{ fontSize: 12 }}>
         {label}
       </span>
-      <div style={{ minWidth: 0, flex: "1 1 auto", maxWidth: 164 }}>{children}</div>
+      <div style={{ minWidth: 0 }}>{children}</div>
     </div>
   );
+}
+
+function useModalLifecycle(open: boolean, onClose: () => void) {
+  const openerRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!open || typeof document === "undefined") return undefined;
+    openerRef.current = document.activeElement as HTMLElement | null;
+    document.body.classList.add("ms-modal-open");
+
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      document.body.classList.remove("ms-modal-open");
+      openerRef.current?.focus?.();
+    };
+  }, [open, onClose]);
 }
 
 export interface DrawerProps {
@@ -413,46 +708,31 @@ export function Drawer({
   children,
   testId,
 }: DrawerProps) {
+  ensureStudioCraftCss();
+  useModalLifecycle(open, onClose);
   if (!open) return null;
+
   return (
     <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
-      data-testid={testId}
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 60,
-        background: "rgba(15, 23, 42, 0.42)",
-        display: "flex",
-        justifyContent: "flex-end",
+      className="ms-drawer-scrim"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
-        style={{
-          width: "min(460px, 100vw)",
-          height: "100dvh",
-          overflowY: "auto",
-          overscrollBehavior: "contain",
-          background: "var(--mh-float)",
-          color: "var(--mh-ink)",
-          boxShadow: "var(--mh-shadow-modal)",
-          padding: 20,
-          display: "flex",
-          flexDirection: "column",
-          gap: 14,
-        }}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        data-testid={testId}
+        className="ms-drawer-surface"
       >
-        <div className="mh-between">
-          <strong style={{ fontSize: 16, fontFamily: "var(--mh-font-display), sans-serif" }}>
-            {title}
-          </strong>
-          <Button variant="ghost" size="sm" onClick={onClose} data-testid="drawer-close-btn">
-            {closeLabel}
-          </Button>
+        <div className="ms-overlay-head">
+          <strong className="ms-overlay-title">{title}</strong>
+          <IconButton ariaLabel={closeLabel} onClick={onClose} data-testid="drawer-close-btn">
+            <X size={16} />
+          </IconButton>
         </div>
-        {children}
+        <div className="ms-overlay-body">{children}</div>
       </div>
     </div>
   );
@@ -464,43 +744,42 @@ export interface DialogProps {
   closeLabel?: string;
   onClose: () => void;
   children: ReactNode;
+  testId?: string;
 }
 
-export function Dialog({ open, title, closeLabel = "Close", onClose, children }: DialogProps) {
+export function Dialog({
+  open,
+  title,
+  closeLabel = "Close",
+  onClose,
+  children,
+  testId,
+}: DialogProps) {
+  ensureStudioCraftCss();
+  useModalLifecycle(open, onClose);
   if (!open) return null;
+
   return (
     <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 70,
-        background: "rgba(15, 23, 42, 0.46)",
-        display: "grid",
-        placeItems: "center",
-        padding: 16,
+      className="ms-scrim"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
-        className="mh-card"
-        style={{
-          width: "min(480px, 100%)",
-          maxHeight: "90dvh",
-          overflowY: "auto",
-          display: "flex",
-          flexDirection: "column",
-          gap: 14,
-        }}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        data-testid={testId}
+        className="ms-dialog-surface"
       >
-        <div className="mh-between">
-          <strong style={{ fontSize: 16 }}>{title}</strong>
-          <Button variant="ghost" size="sm" onClick={onClose}>
-            {closeLabel}
-          </Button>
+        <div className="ms-overlay-head">
+          <strong className="ms-overlay-title">{title}</strong>
+          <IconButton ariaLabel={closeLabel} onClick={onClose} data-testid="dialog-close-btn">
+            <X size={16} />
+          </IconButton>
         </div>
-        {children}
+        <div className="ms-overlay-body">{children}</div>
       </div>
     </div>
   );

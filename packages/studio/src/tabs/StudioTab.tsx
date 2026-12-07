@@ -1,6 +1,18 @@
-import { UPSTREAM_COSTUMES, UPSTREAM_PROPS } from "@mehan-studio/assets-core";
-import { Button, PropertyRow } from "@mehan-studio/ui";
-import { Film, Mic, Plus, Sparkles, Unlock } from "lucide-react";
+import { UPSTREAM_COSTUMES, UPSTREAM_PROPS, UPSTREAM_STEM_PACKS } from "@mehan-studio/assets-core";
+import {
+  Button,
+  CameraShotGlyph,
+  ChoiceTiles,
+  EmptyState,
+  PanelToggleButton,
+  PropertyRow,
+  Segmented,
+  Select,
+  Slider,
+  Switch,
+  Textarea,
+} from "@mehan-studio/ui";
+import { Box, Mic, Plus, Sparkles, Unlock, User } from "lucide-react";
 import { useEffect, useState } from "react";
 import { type MicDspMetrics, runMicChainSelfTest } from "../audio/MicDspProcessor.js";
 import { CrewProgressRail } from "../crew/CrewProgressRail.js";
@@ -10,28 +22,55 @@ import { useStudioStore } from "../store/studioStore.js";
 import { BeatTimeline } from "../timeline/BeatTimeline.js";
 import { StageCanvas } from "../viewport/StageCanvas.js";
 
-const FRIENDLY_EPISODE_LABELS: Record<string, { en: string; id: string; tag: string }> = {
+export const FRIENDLY_EPISODE_LABELS: Record<
+  string,
+  { en: string; id: string; tag: string; styleId: string }
+> = {
   "starter-nobel-jar": {
     en: "1940 Nobel Gold in Acid",
     id: "Emas Nobel di Larutan Asam",
     tag: "Cinema 3D",
+    styleId: "cinema-3d",
   },
   "style-2-galileo-storybook": {
     en: "Galileo Gravity Drop",
     id: "Uji Gravitasi Galileo",
-    tag: "Ink Storybook",
+    tag: "Storybook",
+    styleId: "ink-storybook",
   },
   "style-3-archimedes-diorama": {
     en: "Archimedes Gold Crown",
     id: "Mahkota Emas Archimedes",
-    tag: "Pixel Diorama",
+    tag: "Diorama",
+    styleId: "pixel-diorama",
   },
   "style-4-rage-whitebox": {
     en: "RAGE Physics Telemetry",
     id: "Telemetri Fisika RAGE",
-    tag: "Whitebox Lab",
+    tag: "Whitebox",
+    styleId: "whitebox-lab",
   },
 };
+
+type CameraPresetShot =
+  | "establishing_wide"
+  | "medium_two_shot"
+  | "low_angle_close_up"
+  | "over_shoulder"
+  | "macro_prop"
+  | "isometric_telephoto";
+
+const LIGHT_MOOD_OPTIONS = [
+  { value: "daylight", en: "Daylight", id: "Siang Cerah" },
+  { value: "golden_hour", en: "Golden Hour", id: "Senja Emas" },
+  { value: "studio_bright", en: "Studio Bright", id: "Studio Terang" },
+  { value: "tense_lab", en: "Tense Lab", id: "Lab Tegang" },
+  { value: "practical_night", en: "Warm Night", id: "Malam Hangat" },
+  { value: "overcast_storm", en: "Storm Sky", id: "Mendung Badai" },
+  { value: "dusk", en: "Deep Dusk", id: "Petang Dalam" },
+  { value: "foggy_blue", en: "Cool Mist", id: "Kabut Biru" },
+  { value: "ember", en: "Warm Ember", id: "Bara Hangat" },
+] as const;
 
 export function StudioTab() {
   const locale = useStudioStore((s) => s.locale);
@@ -48,10 +87,26 @@ export function StudioTab() {
   const [editingBeatId, setEditingBeatId] = useState<string | null>(null);
   const [beatDraftText, setBeatDraftText] = useState("");
   const [addPropAssetId, setAddPropAssetId] = useState("gold-medal");
+  const [leftCollapsed, setLeftCollapsed] = useState(false);
+  const [rightCollapsed, setRightCollapsed] = useState(false);
 
   useEffect(() => {
     setEditingBeatId(null);
   }, [activeSlug]);
+
+  // `Ctrl+\` / `Cmd+\` Focus Cinema Stage shortcut (collapses/restores side inspectors)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "\\") {
+        e.preventDefault();
+        const bothOpen = !leftCollapsed && !rightCollapsed;
+        setLeftCollapsed(bothOpen);
+        setRightCollapsed(bothOpen);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [leftCollapsed, rightCollapsed]);
 
   const t = STUDIO_COPY[locale].inspector;
 
@@ -62,33 +117,78 @@ export function StudioTab() {
 
   if (!scene) {
     return (
-      <div className="mh-empty" data-testid="panel-studio-empty">
-        <Film size={28} />
-        <strong className="mh-h3">
-          {locale === "id"
-            ? "Belum ada episode yang dimuat"
-            : "No active episode loaded yet"}
-        </strong>
-        <p className="mh-muted">
-          {locale === "id"
-            ? "Muat 4 sampel film animasi bawaan atau mulai cerita 3D baru dalam 1 klik."
-            : "Load the 4 built-in showcase films or create a new 3D short in one click."}
-        </p>
-        <div className="mh-row" style={{ justifyContent: "center", marginTop: 6 }}>
-          <Button variant="secondary" size="sm" onClick={() => void loadState()}>
-            <Sparkles size={14} />
-            <span>{locale === "id" ? "Muat Sampel Bawaan" : "Load Sample Films"}</span>
-          </Button>
-          <Button variant="primary" size="sm" onClick={() => setNewFilmOpen(true)}>
-            <Plus size={14} />
-            <span>{locale === "id" ? "Buat Film Baru" : "Create New Film"}</span>
-          </Button>
-        </div>
+      <div className="ms-studio-shell">
+        <EmptyState
+          hero
+          testId="panel-studio-empty"
+          title={
+            locale === "id"
+              ? "Panggung 3D siap untuk cerita pertamamu"
+              : "Your 3D stage is ready for its first story"
+          }
+          description={
+            locale === "id"
+              ? "Mulai film pendek 3D baru dari satu kalimat ide atau muat 4 sampel film bawaan."
+              : "Start a new 3D short from one plain sentence or load the 4 built-in showcase films."
+          }
+          action={
+            <>
+              <Button variant="primary" onClick={() => setNewFilmOpen(true)}>
+                <Plus size={15} />
+                <span>{locale === "id" ? "Buat Film Baru" : "Create New Film"}</span>
+              </Button>
+              <Button variant="secondary" onClick={() => void loadState()}>
+                <Sparkles size={15} />
+                <span>{locale === "id" ? "Muat Sampel Bawaan" : "Load Sample Films"}</span>
+              </Button>
+            </>
+          }
+        />
       </div>
     );
   }
 
-  const selectedActor = scene.cast.find((a) => a.id === selectedEntityId) ?? scene.cast[0];
+  const selectedActorIdx = Math.max(
+    0,
+    scene.cast.findIndex((a) => a.id === selectedEntityId),
+  );
+  const selectedActor = scene.cast[selectedActorIdx] ?? scene.cast[0];
+
+  const selectedPropIdx = scene.props.findIndex((p) => p.id === selectedEntityId);
+  const selectedProp =
+    selectedPropIdx >= 0 ? scene.props[selectedPropIdx] : scene.props[0];
+  const effectivePropIdx = selectedPropIdx >= 0 ? selectedPropIdx : 0;
+
+  const currentCamFraming = scene.cameraTrack[0]?.framing;
+  const activeCameraShot: CameraPresetShot | "" =
+    currentCamFraming?.kind === "preset" &&
+    currentCamFraming.shot !== "top_down"
+      ? currentCamFraming.shot
+      : "";
+
+  const handleSelectCameraShot = (shot: CameraPresetShot) => {
+    const subjectId =
+      shot === "macro_prop"
+        ? (selectedProp?.id ?? scene.props[0]?.id ?? scene.cast[0]?.id ?? "subject")
+        : (selectedActor?.id ?? scene.cast[0]?.id ?? scene.props[0]?.id ?? "subject");
+    const fovDeg = shot === "isometric_telephoto" ? 14 : shot === "macro_prop" ? 28 : 38;
+    void patchScene(
+      [
+        {
+          path: "cameraTrack.0.framing",
+          value: {
+            kind: "preset",
+            shot,
+            subjectId,
+            orbitDeg: shot === "isometric_telephoto" ? 45 : 0,
+            fovDeg,
+          },
+          lockPath: false,
+        },
+      ],
+      { unlock: true },
+    );
+  };
 
   const handleAddCatalogProp = async () => {
     const count = scene.props.length + 1;
@@ -105,6 +205,7 @@ export function StudioTab() {
           yawDeg: 12,
         },
         scale: 1,
+        explode01: 0,
       },
     ];
     await patchScene([{ path: "props", value: nextProps }]);
@@ -124,329 +225,657 @@ export function StudioTab() {
             ? "Satu fakta kunci mengubah seluruh eksperimen dalam hitungan detik."
             : "One decisive physical measurement changes the entire experiment in seconds.",
         actions: [],
+        hudOverlays: [],
+        propActions: [],
         sfxCues: [],
       },
     ];
     await patchScene([{ path: "beats", value: nextBeats }]);
   };
 
+  const gridStateClass =
+    leftCollapsed && rightCollapsed
+      ? "is-both-collapsed"
+      : leftCollapsed
+        ? "is-left-collapsed"
+        : rightCollapsed
+          ? "is-right-collapsed"
+          : "";
+
+  const surfaceCarrier = scene.props.find((p) => p.id !== selectedProp?.id);
+
   return (
-    <div className="mh-stack" style={{ gap: 12 }} data-testid="panel-studio">
-      {/* 1-Click Sample Film Switcher Bar (instant discovery across all 4 StylePacks!) */}
-      <div
-        className="mh-card"
-        style={{
-          padding: "10px 14px",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 10,
-          flexWrap: "wrap",
-        }}
-        data-testid="showcase-episode-strip"
-      >
-        <div className="mh-row" style={{ gap: 6, minWidth: 0 }}>
-          <span className="mh-label" style={{ marginRight: 4 }}>
-            {STUDIO_COPY[locale].topbar.showcaseLabel}:
+    <div className="ms-studio-shell" data-testid="panel-studio">
+      {/* Slim Studio Director Bar: Panel Toggles + 1-Click Film Strip + Light & Score Co-Director */}
+      <div className="ms-studio-toolbar" data-testid="showcase-episode-strip">
+        <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0, flex: "1 1 auto" }}>
+          <PanelToggleButton
+            side="left"
+            collapsed={leftCollapsed}
+            onToggle={() => setLeftCollapsed((v) => !v)}
+            ariaLabel={t.toggleLeftPanel}
+            testId="toggle-left-panel-btn"
+          />
+
+          <span className="ms-eyebrow ms-hide-mobile" style={{ flexShrink: 0 }}>
+            {STUDIO_COPY[locale].topbar.showcaseLabel}
           </span>
-          {episodes.map((slug) => {
-            const active = slug === activeSlug;
-            const meta = FRIENDLY_EPISODE_LABELS[slug];
-            const label = meta ? (locale === "id" ? meta.id : meta.en) : slug;
-            return (
-              <button
-                key={slug}
-                type="button"
-                className={`mh-btn mh-btn-sm ${active ? "mh-btn-secondary" : "mh-btn-ghost"}`}
-                style={
-                  active
-                    ? {
-                        boxShadow: "0 0 0 1.5px var(--mh-accent), var(--mh-shadow-raised)",
-                        color: "var(--mh-accent-text)",
-                      }
-                    : undefined
-                }
-                onClick={() => {
-                  if (!active) void loadState(slug);
-                }}
-                data-testid={`quick-episode-${slug}`}
-              >
-                <span>{label}</span>
-                {meta ? (
-                  <span className="mh-badge mh-badge-accent" style={{ fontSize: 10.5, padding: "1px 6px" }}>
-                    {meta.tag}
-                  </span>
-                ) : null}
-              </button>
-            );
-          })}
+
+          <div className="ms-film-strip">
+            {episodes.map((slug) => {
+              const active = slug === activeSlug;
+              const meta = FRIENDLY_EPISODE_LABELS[slug];
+              const label = meta ? (locale === "id" ? meta.id : meta.en) : slug;
+              return (
+                <button
+                  key={slug}
+                  type="button"
+                  className={`ms-btn ms-btn-sm ${active ? "ms-btn-secondary" : "ms-btn-ghost"}`}
+                  style={{
+                    height: 28,
+                    padding: "0 8px",
+                    fontSize: 12,
+                    gap: 5,
+                    ...(active
+                      ? {
+                          background: "var(--mds-primary-soft)",
+                          color: "var(--mds-primary-text)",
+                          boxShadow: "inset 0 0 0 1.5px var(--mds-primary-line)",
+                        }
+                      : {}),
+                  }}
+                  onClick={() => {
+                    if (!active) void loadState(slug);
+                  }}
+                  data-testid={`quick-episode-${slug}`}
+                >
+                  <span>{label}</span>
+                  {meta ? (
+                    <span
+                      className={`ms-badge ${active ? "is-primary" : ""}`}
+                      style={{ fontSize: 10, padding: "0 6px", minHeight: 18 }}
+                    >
+                      {meta.tag}
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+          <div
+            className="ms-hide-mobile"
+            style={{ display: "flex", alignItems: "center", gap: 5, width: 142 }}
+          >
+            <span className="ms-eyebrow">{t.lightMoodLabel}</span>
+            <Select
+              compact
+              ariaLabel={t.lightMoodLabel}
+              value={scene.environment.lightMood}
+              onChange={(mood) =>
+                void patchScene([{ path: "environment.lightMood", value: mood }])
+              }
+              options={LIGHT_MOOD_OPTIONS.map((m) => ({
+                value: m.value,
+                label: locale === "id" ? m.id : m.en,
+              }))}
+              testId="studio-light-mood-select"
+            />
+          </div>
+
+          <div
+            className="ms-hide-mobile"
+            style={{ display: "flex", alignItems: "center", gap: 5, width: 160 }}
+          >
+            <span className="ms-eyebrow">{t.musicScoreLabel}</span>
+            <Select
+              compact
+              ariaLabel={t.musicScoreLabel}
+              value={scene.music.stemPackId}
+              onChange={(stemId) =>
+                void patchScene([{ path: "music.stemPackId", value: stemId }])
+              }
+              options={UPSTREAM_STEM_PACKS.map((sp) => ({
+                value: sp.id,
+                label: locale === "id" ? sp.titleId : sp.titleEn,
+              }))}
+              testId="studio-music-stem-select"
+            />
+          </div>
+
+          <PanelToggleButton
+            side="right"
+            collapsed={rightCollapsed}
+            onToggle={() => setRightCollapsed((v) => !v)}
+            ariaLabel={t.toggleRightPanel}
+            testId="toggle-right-panel-btn"
+          />
         </div>
       </div>
 
-      <div className="mh-workspace">
-        {/* Left Pane: Cast, Costume Picker, Stage Props & $0 Studio Mic DSP */}
-        <aside className="mh-ws-pane" style={{ minWidth: 0 }}>
-          <strong className="mh-h3">{t.sceneEntities}</strong>
-
-          <div className="mh-stack" style={{ gap: 6 }}>
-            <span className="mh-label">{t.castHeading}</span>
-            {scene.cast.map((actor) => {
-              const active = selectedEntityId === actor.id;
-              return (
-                <button
-                  key={actor.id}
-                  type="button"
-                  className={`mh-nav-item ${active ? "is-active" : ""}`}
-                  onClick={() => void selectEntity(actor.id)}
-                  data-testid={`entity-actor-${actor.id}`}
-                >
-                  <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{actor.id}</span>
-                  <span className="mh-badge" style={{ marginLeft: "auto" }}>
-                    {actor.costumeId}
-                  </span>
-                </button>
-              );
-            })}
-
-            {selectedActor ? (
-              <PropertyRow label={locale === "id" ? "Kostum" : "Outfit"}>
-                <select
-                  className="mh-select"
-                  style={{ height: 30, fontSize: 12, width: "100%" }}
-                  aria-label="Actor outfit"
-                  value={selectedActor.costumeId}
-                  onChange={(e) => {
-                    const idx = scene.cast.findIndex((c) => c.id === selectedActor.id);
-                    if (idx >= 0) {
-                      void patchScene([
-                        { path: `cast.${idx}.costumeId`, value: e.target.value },
-                      ]);
-                    }
-                  }}
-                  data-testid="actor-costume-select"
-                >
-                  {UPSTREAM_COSTUMES.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {locale === "id" ? c.titleId : c.titleEn}
-                    </option>
-                  ))}
-                </select>
-              </PropertyRow>
-            ) : null}
-          </div>
-
-          <div className="mh-stack" style={{ gap: 6 }}>
-            <span className="mh-label">{t.propsHeading}</span>
-            {scene.props.map((prop) => {
-              const active = selectedEntityId === prop.id;
-              return (
-                <button
-                  key={prop.id}
-                  type="button"
-                  className={`mh-nav-item ${active ? "is-active" : ""}`}
-                  onClick={() => void selectEntity(prop.id)}
-                  data-testid={`entity-prop-${prop.id}`}
-                >
-                  <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{prop.id}</span>
-                  <span className="mh-badge" style={{ marginLeft: "auto" }}>
-                    {prop.placement.mode}
-                  </span>
-                </button>
-              );
-            })}
-
-            <div className="mh-row" style={{ gap: 6, marginTop: 2 }}>
-              <select
-                className="mh-select"
-                style={{ flex: "1 1 110px", minWidth: 0, height: 30, fontSize: 12 }}
-                aria-label="Catalog prop to add"
-                value={addPropAssetId}
-                onChange={(e) => setAddPropAssetId(e.target.value)}
-                data-testid="add-prop-select"
-              >
-                {UPSTREAM_PROPS.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {locale === "id" ? p.titleId : p.titleEn}
-                  </option>
-                ))}
-              </select>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => void handleAddCatalogProp()}
-                data-testid="add-prop-btn"
-              >
-                <Plus size={13} />
-              </Button>
+      {/* 3-Pane 100dvh Workspace Grid */}
+      <div className={`ms-studio-grid ${gridStateClass}`.trim()}>
+        {/* Left Pane: Cast, Active Prop Co-Director & Studio Mic */}
+        {!leftCollapsed ? (
+          <aside className="ms-panel">
+            <div className="ms-panel-head">
+              <span className="ms-panel-title">{t.sceneEntities}</span>
+              <span className="ms-badge ms-mono">
+                {scene.cast.length + scene.props.length}
+              </span>
             </div>
-          </div>
 
-          <hr className="mh-divider" />
+            <div className="ms-scroll-body">
+              {/* Cast Section */}
+              <div className="ms-field">
+                <span className="ms-eyebrow">{t.castHeading}</span>
+                <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                  {scene.cast.map((actor) => {
+                    const active = selectedEntityId === actor.id;
+                    return (
+                      <button
+                        key={actor.id}
+                        type="button"
+                        className={`ms-entity-row ${active ? "is-active" : ""}`}
+                        onClick={() => void selectEntity(actor.id)}
+                        data-testid={`entity-actor-${actor.id}`}
+                      >
+                        <User size={13} />
+                        <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+                          {actor.id}
+                        </span>
+                        <span className="ms-badge" style={{ marginLeft: "auto" }}>
+                          {actor.costumeId}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
 
-          <div className="mh-tray mh-stack" style={{ gap: 8 }}>
-            <div className="mh-between">
-              <strong style={{ fontSize: 13 }}>{t.voiceMicHeading}</strong>
-              <span className="mh-badge mh-badge-success">{t.micCleanBadge}</span>
-            </div>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => void handleTestMic()}
-              data-testid="test-mic-dsp-btn"
-            >
-              <Mic size={14} />
-              <span>{t.testMicDsp}</span>
-            </Button>
-            {micMetrics ? (
-              <div className="mh-stack" style={{ gap: 4 }} data-testid="mic-dsp-result">
-                <span className="mh-inline-msg is-success">{t.micReadyMsg}</span>
-                <span className="mh-mono mh-muted">
-                  Out {micMetrics.outputRmsDb.toFixed(1)} dB · Peak {micMetrics.peakDb.toFixed(1)} dB
-                </span>
-              </div>
-            ) : null}
-          </div>
-        </aside>
-
-        {/* Center Main Stage: Crew Rail + 3D Stage + Timeline (promoted first on mobile <=860px) */}
-        <main
-          className="mh-ws-main ms-ws-stage-first"
-          style={{ minWidth: 0, padding: 14, gap: 10 }}
-        >
-          <CrewProgressRail />
-          <StageCanvas />
-          <BeatTimeline />
-        </main>
-
-        {/* Right Pane: Live Editable Script Beats, Camera & Locked Paths, Profile Grid Simulator */}
-        <aside className="mh-ws-pane is-end" style={{ minWidth: 0 }}>
-          <div className="mh-between">
-            <strong className="mh-h3">{t.scriptBeatsHeading}</strong>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => void handleAddBeat()}
-              data-testid="add-beat-btn"
-            >
-              <Plus size={13} />
-              <span>{locale === "id" ? "Beat" : "Beat"}</span>
-            </Button>
-          </div>
-
-          <div className="mh-stack" style={{ gap: 8 }}>
-            {scene.beats.map((beat, bIdx) => {
-              const isEditing = editingBeatId === beat.id;
-              return (
-                <div key={beat.id} className="mh-tray mh-stack" style={{ gap: 6 }}>
-                  <div className="mh-between">
-                    <span className="mh-badge mh-badge-accent mh-mono">{beat.id}</span>
-                    <span className="mh-mono mh-muted">{beat.speaker}</span>
-                  </div>
-
-                  {isEditing ? (
-                    <div className="mh-stack" style={{ gap: 6 }}>
-                      <textarea
-                        className="mh-textarea"
-                        style={{ minHeight: 68, fontSize: 12.5 }}
-                        value={beatDraftText}
-                        onChange={(e) => setBeatDraftText(e.target.value)}
-                        data-testid={`edit-beat-textarea-${beat.id}`}
+                {selectedActor ? (
+                  <div className="ms-tray-group" style={{ marginTop: 4 }}>
+                    <PropertyRow label={t.outfitLabel}>
+                      <Select
+                        compact
+                        ariaLabel="Actor outfit"
+                        value={selectedActor.costumeId}
+                        onChange={(nextCostume) => {
+                          void patchScene([
+                            {
+                              path: `cast.${selectedActorIdx}.costumeId`,
+                              value: nextCostume,
+                            },
+                          ]);
+                        }}
+                        options={UPSTREAM_COSTUMES.map((c) => ({
+                          value: c.id,
+                          label: locale === "id" ? c.titleId : c.titleEn,
+                        }))}
+                        testId="actor-costume-select"
                       />
-                      <div className="mh-between">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setEditingBeatId(null)}
-                        >
-                          {locale === "id" ? "Batal" : "Cancel"}
-                        </Button>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={async () => {
-                            if (beatDraftText.trim()) {
-                              await patchScene([
+                    </PropertyRow>
+
+                    <PropertyRow label={t.buildLabel}>
+                      <Segmented<"slim" | "regular" | "stocky">
+                        ariaLabel={t.buildLabel}
+                        value={selectedActor.bodyBuild ?? "regular"}
+                        onChange={(nextBuild) => {
+                          void patchScene([
+                            {
+                              path: `cast.${selectedActorIdx}.bodyBuild`,
+                              value: nextBuild,
+                            },
+                          ]);
+                        }}
+                        options={[
+                          { value: "slim", label: t.builds.slim },
+                          { value: "regular", label: t.builds.regular },
+                          { value: "stocky", label: t.builds.stocky },
+                        ]}
+                      />
+                    </PropertyRow>
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="ms-section-divider" />
+
+              {/* Stage Props & Prop Co-Director */}
+              <div className="ms-field">
+                <span className="ms-eyebrow">{t.propsHeading}</span>
+                <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                  {scene.props.map((prop) => {
+                    const active = selectedEntityId === prop.id;
+                    return (
+                      <button
+                        key={prop.id}
+                        type="button"
+                        className={`ms-entity-row ${active ? "is-active" : ""}`}
+                        onClick={() => void selectEntity(prop.id)}
+                        data-testid={`entity-prop-${prop.id}`}
+                      >
+                        <Box size={13} />
+                        <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+                          {prop.id}
+                        </span>
+                        <span className="ms-badge" style={{ marginLeft: "auto" }}>
+                          {prop.placement.mode}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 4 }}>
+                  <div style={{ flex: "1 1 0", minWidth: 0 }}>
+                    <Select
+                      compact
+                      ariaLabel="Catalog prop to add"
+                      value={addPropAssetId}
+                      onChange={setAddPropAssetId}
+                      options={UPSTREAM_PROPS.map((p) => ({
+                        value: p.id,
+                        label: locale === "id" ? p.titleId : p.titleEn,
+                      }))}
+                      testId="add-prop-select"
+                    />
+                  </div>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void handleAddCatalogProp()}
+                    aria-label="Add prop"
+                    data-testid="add-prop-btn"
+                  >
+                    <Plus size={14} />
+                  </Button>
+                </div>
+
+                {selectedProp ? (
+                  <div className="ms-tray-group" style={{ marginTop: 4 }}>
+                    {surfaceCarrier &&
+                    (selectedProp.placement.mode === "ground" ||
+                      selectedProp.placement.mode === "surface") ? (
+                      <PropertyRow label={t.placementLabel}>
+                        <Segmented<"ground" | "surface">
+                          ariaLabel={t.placementLabel}
+                          value={selectedProp.placement.mode}
+                          onChange={(nextMode) => {
+                            if (nextMode === "surface") {
+                              void patchScene([
                                 {
-                                  path: `beats.${bIdx}.rawScript`,
-                                  value: beatDraftText.trim(),
+                                  path: `props.${effectivePropIdx}.placement`,
+                                  value: {
+                                    mode: "surface",
+                                    targetId: surfaceCarrier.id,
+                                    socket: "top_surface",
+                                    align: "center",
+                                    offsetXZ: [0, 0],
+                                  },
+                                },
+                              ]);
+                            } else {
+                              void patchScene([
+                                {
+                                  path: `props.${effectivePropIdx}.placement`,
+                                  value: {
+                                    mode: "ground",
+                                    x: 0,
+                                    z: -1.2,
+                                    yawDeg: 0,
+                                  },
                                 },
                               ]);
                             }
-                            setEditingBeatId(null);
                           }}
-                          data-testid={`save-beat-btn-${beat.id}`}
-                        >
-                          {locale === "id" ? "Simpan" : "Apply"}
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingBeatId(beat.id);
-                        setBeatDraftText(beat.rawScript);
-                      }}
-                      title={
-                        locale === "id"
-                          ? "Klik untuk mengedit naskah & teks layar"
-                          : "Click to edit script & dual-token captions"
+                          options={[
+                            { value: "ground", label: t.placementGround },
+                            { value: "surface", label: t.placementSurface },
+                          ]}
+                        />
+                      </PropertyRow>
+                    ) : null}
+
+                    <Slider
+                      label={t.scaleLabel}
+                      min={0.5}
+                      max={2.0}
+                      step={0.05}
+                      unit="×"
+                      defaultValue={1}
+                      value={selectedProp.scale ?? 1}
+                      onChange={() => {}}
+                      onCommit={(val) =>
+                        void patchScene([{ path: `props.${effectivePropIdx}.scale`, value: val }])
                       }
-                      style={{
-                        border: 0,
-                        background: "transparent",
-                        padding: 0,
-                        textAlign: "left",
-                        cursor: "pointer",
-                        fontSize: 12.5,
-                        lineHeight: 1.44,
-                        overflowWrap: "anywhere",
-                      }}
-                      data-testid={`beat-script-trigger-${beat.id}`}
-                    >
-                      {beat.rawScript}
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+                    />
 
-          <hr className="mh-divider" />
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                      <span className="ms-label">{t.cutawayLabel}</span>
+                      <Switch
+                        checked={Boolean(selectedProp.cutaway?.enabled)}
+                        ariaLabel={t.cutawayLabel}
+                        onChange={(enabled) =>
+                          void patchScene([
+                            {
+                              path: `props.${effectivePropIdx}.cutaway`,
+                              value: {
+                                enabled,
+                                axis: selectedProp.cutaway?.axis ?? "z",
+                                offset: selectedProp.cutaway?.offset ?? 0,
+                              },
+                            },
+                          ])
+                        }
+                      />
+                    </div>
 
-          <div className="mh-stack" style={{ gap: 6 }}>
-            <div className="mh-between">
-              <span className="mh-label">{t.lockedPathsHeading}</span>
-              {scene.userLockedPaths.length > 0 ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() =>
-                    void patchScene([{ path: "userLockedPaths", value: [] }], { unlock: true })
-                  }
-                >
-                  <Unlock size={12} />
-                </Button>
-              ) : null}
-            </div>
-            {scene.userLockedPaths.length === 0 ? (
-              <p className="mh-muted" style={{ fontSize: 12 }}>
-                {t.noLocks}
-              </p>
-            ) : (
-              <div className="mh-row">
-                {scene.userLockedPaths.map((lp) => (
-                  <span key={lp} className="mh-badge mh-badge-info mh-mono">
-                    {lp}
-                  </span>
-                ))}
+                    <Slider
+                      label={t.explodeLabel}
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      defaultValue={0}
+                      value={selectedProp.explode01 ?? 0}
+                      onChange={() => {}}
+                      onCommit={(val) =>
+                        void patchScene([
+                          { path: `props.${effectivePropIdx}.explode01`, value: val },
+                        ])
+                      }
+                    />
+                  </div>
+                ) : null}
               </div>
-            )}
-          </div>
 
-          <hr className="mh-divider" />
-          <ProfileGrid scene={scene} />
-        </aside>
+              <div className="ms-section-divider" />
+
+              {/* Studio Mic Filter */}
+              <div className="ms-tray-group">
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                  <strong style={{ fontSize: 12.5 }}>{t.voiceMicHeading}</strong>
+                  <span className="ms-badge is-success">{t.micCleanBadge}</span>
+                </div>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void handleTestMic()}
+                  data-testid="test-mic-dsp-btn"
+                >
+                  <Mic size={14} />
+                  <span>{t.testMicDsp}</span>
+                </Button>
+                {micMetrics ? (
+                  <div
+                    style={{ display: "flex", flexDirection: "column", gap: 3 }}
+                    data-testid="mic-dsp-result"
+                  >
+                    <span style={{ fontSize: 11.5, fontWeight: 600, color: "var(--mds-success)" }}>
+                      {t.micReadyMsg}
+                    </span>
+                    <span className="ms-mono ms-help">
+                      Out {micMetrics.outputRmsDb.toFixed(1)} dB · Peak{" "}
+                      {micMetrics.peakDb.toFixed(1)} dB
+                    </span>
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          </aside>
+        ) : null}
+
+        {/* Center Main Stage: Crew Rail + Elevated Stage Card (3D Canvas + Timeline) */}
+        <main className="ms-stage-col">
+          <CrewProgressRail />
+          <div className="ms-stage-card">
+            <StageCanvas />
+            <BeatTimeline />
+          </div>
+        </main>
+
+        {/* Right Pane: Active Visual Co-Director (Camera Framing, Script & Acting Beats, Grid) */}
+        {!rightCollapsed ? (
+          <aside className="ms-panel">
+            <div className="ms-panel-head">
+              <span className="ms-panel-title">{t.coDirectorHeading}</span>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => void handleAddBeat()}
+                data-testid="add-beat-btn"
+              >
+                <Plus size={13} />
+                <span>Beat</span>
+              </Button>
+            </div>
+
+            <div className="ms-scroll-body">
+              {/* 1-Click Visual Camera Shot Selector */}
+              <div className="ms-field">
+                <span className="ms-eyebrow">{t.cameraHeading}</span>
+                <ChoiceTiles<CameraPresetShot>
+                  ariaLabel={t.cameraHeading}
+                  columns={3}
+                  value={(activeCameraShot || "establishing_wide") as CameraPresetShot}
+                  onChange={handleSelectCameraShot}
+                  testIdPrefix="camera-shot"
+                  items={[
+                    {
+                      value: "establishing_wide",
+                      label: t.cameraShots.wide,
+                      glyph: <CameraShotGlyph shot="establishing_wide" />,
+                    },
+                    {
+                      value: "medium_two_shot",
+                      label: t.cameraShots.twoShot,
+                      glyph: <CameraShotGlyph shot="medium_two_shot" />,
+                    },
+                    {
+                      value: "low_angle_close_up",
+                      label: t.cameraShots.closeUp,
+                      glyph: <CameraShotGlyph shot="low_angle_close_up" />,
+                    },
+                    {
+                      value: "over_shoulder",
+                      label: t.cameraShots.overShoulder,
+                      glyph: <CameraShotGlyph shot="over_shoulder" />,
+                    },
+                    {
+                      value: "macro_prop",
+                      label: t.cameraShots.macro,
+                      glyph: <CameraShotGlyph shot="macro_prop" />,
+                    },
+                    {
+                      value: "isometric_telephoto",
+                      label: t.cameraShots.isometric,
+                      glyph: <CameraShotGlyph shot="isometric_telephoto" />,
+                    },
+                  ]}
+                />
+              </div>
+
+              <div className="ms-section-divider" />
+
+              {/* Editable Story Beats & Per-Beat Actor Action Picker */}
+              <div className="ms-field">
+                <span className="ms-eyebrow">{t.scriptBeatsHeading}</span>
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  {scene.beats.map((beat, bIdx) => {
+                    const isEditing = editingBeatId === beat.id;
+                    const primaryActorId = beat.speaker.startsWith("actor:")
+                      ? beat.speaker.slice("actor:".length)
+                      : scene.cast[0]?.id;
+                    const currentClip = beat.actions[0]?.clip ?? "idle";
+
+                    return (
+                      <div key={beat.id} className="ms-tray-group">
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: 6,
+                          }}
+                        >
+                          <span className="ms-badge is-primary ms-mono">{beat.id}</span>
+                          <span className="ms-mono ms-help">{beat.speaker}</span>
+                        </div>
+
+                        {isEditing ? (
+                          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                            <Textarea
+                              rows={3}
+                              value={beatDraftText}
+                              onChange={(e) => setBeatDraftText(e.target.value)}
+                              testId={`edit-beat-textarea-${beat.id}`}
+                            />
+                            <div
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "space-between",
+                                gap: 6,
+                              }}
+                            >
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => setEditingBeatId(null)}
+                              >
+                                {locale === "id" ? "Batal" : "Cancel"}
+                              </Button>
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                onClick={async () => {
+                                  if (beatDraftText.trim()) {
+                                    await patchScene([
+                                      {
+                                        path: `beats.${bIdx}.rawScript`,
+                                        value: beatDraftText.trim(),
+                                      },
+                                    ]);
+                                  }
+                                  setEditingBeatId(null);
+                                }}
+                                data-testid={`save-beat-btn-${beat.id}`}
+                              >
+                                {locale === "id" ? "Simpan" : "Apply"}
+                              </Button>
+                            </div>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingBeatId(beat.id);
+                              setBeatDraftText(beat.rawScript);
+                            }}
+                            title={
+                              locale === "id"
+                                ? "Klik untuk mengedit naskah & teks layar"
+                                : "Click to edit script & dual-token captions"
+                            }
+                            style={{
+                              border: 0,
+                              background: "transparent",
+                              padding: 0,
+                              textAlign: "left",
+                              cursor: "pointer",
+                              color: "var(--mds-ink)",
+                              fontSize: 12.5,
+                              lineHeight: 1.45,
+                              overflowWrap: "anywhere",
+                            }}
+                            data-testid={`beat-script-trigger-${beat.id}`}
+                          >
+                            {beat.rawScript}
+                          </button>
+                        )}
+
+                        {primaryActorId ? (
+                          <PropertyRow label={t.actorActionLabel}>
+                            <Select
+                              compact
+                              ariaLabel={`${t.actorActionLabel} ${beat.id}`}
+                              value={currentClip}
+                              onChange={(nextClip) => {
+                                const nextActions =
+                                  nextClip === "idle"
+                                    ? []
+                                    : [
+                                        {
+                                          at: {
+                                            kind: "word" as const,
+                                            beatId: beat.id,
+                                            wordIndex: 0,
+                                            offsetSec: 0,
+                                          },
+                                          actorId: primaryActorId,
+                                          clip: nextClip,
+                                        },
+                                      ];
+                                void patchScene([
+                                  { path: `beats.${bIdx}.actions`, value: nextActions },
+                                ]);
+                              }}
+                              options={[
+                                { value: "idle", label: t.actorActions.idle },
+                                { value: "point_camera", label: t.actorActions.point_camera },
+                                { value: "hold_inspect", label: t.actorActions.hold_inspect },
+                                { value: "anxious_glance", label: t.actorActions.anxious_glance },
+                                { value: "walk", label: t.actorActions.walk },
+                                { value: "dramatic_turn", label: t.actorActions.dramatic_turn },
+                              ]}
+                            />
+                          </PropertyRow>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="ms-section-divider" />
+
+              {/* Protected Edits */}
+              <div className="ms-field">
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                  <span className="ms-eyebrow">{t.lockedPathsHeading}</span>
+                  {scene.userLockedPaths.length > 0 ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() =>
+                        void patchScene([{ path: "userLockedPaths", value: [] }], { unlock: true })
+                      }
+                    >
+                      <Unlock size={12} />
+                    </Button>
+                  ) : null}
+                </div>
+                {scene.userLockedPaths.length === 0 ? (
+                  <p className="ms-help" style={{ margin: 0 }}>
+                    {t.noLocks}
+                  </p>
+                ) : (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
+                    {scene.userLockedPaths.map((lp) => (
+                      <span key={lp} className="ms-badge is-primary ms-mono">
+                        {lp}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="ms-section-divider" />
+              <ProfileGrid scene={scene} />
+            </div>
+          </aside>
+        ) : null}
       </div>
     </div>
   );

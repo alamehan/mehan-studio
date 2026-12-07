@@ -1,5 +1,13 @@
 export type StudioLocale = "en" | "id";
 
+export interface QuickBriefStarter {
+  id: string;
+  label: string;
+  slug: string;
+  styleId: string;
+  prompt: string;
+}
+
 export interface StudioCopy {
   brandSubtitle: string;
   tabs: {
@@ -18,6 +26,23 @@ export interface StudioCopy {
     exportingMp4: (pct: number) => string;
     newFilm: string;
     showcaseLabel: string;
+    infoAria: string;
+    infoTitle: string;
+    infoTagline: string;
+    shortcutsTitle: string;
+  };
+  newFilmModal: {
+    title: string;
+    quickBriefLabel: string;
+    slugLabel: string;
+    slugPlaceholder: string;
+    styleLabel: string;
+    formatLabel: string;
+    promptLabel: string;
+    promptPlaceholder: string;
+    cancelBtn: string;
+    submitBtn: string;
+    starters: readonly QuickBriefStarter[];
   };
   crew: {
     autopilot: string;
@@ -28,6 +53,7 @@ export interface StudioCopy {
     lintReady: string;
     lintIssues: (errors: number, warns: number) => string;
     steps: readonly [string, string, string, string, string, string];
+    quickRevisions: readonly { label: string; prompt: string }[];
   };
   stage: {
     safeZone: string;
@@ -53,16 +79,47 @@ export interface StudioCopy {
   inspector: {
     sceneEntities: string;
     castHeading: string;
+    outfitLabel: string;
+    buildLabel: string;
+    builds: { slim: string; regular: string; stocky: string };
     propsHeading: string;
+    placementLabel: string;
+    placementGround: string;
+    placementSurface: string;
+    scaleLabel: string;
+    cutawayLabel: string;
+    explodeLabel: string;
     voiceMicHeading: string;
     micCleanBadge: string;
     testMicDsp: string;
     micReadyMsg: string;
+    coDirectorHeading: string;
     scriptBeatsHeading: string;
     cameraHeading: string;
+    cameraShots: {
+      wide: string;
+      twoShot: string;
+      closeUp: string;
+      overShoulder: string;
+      macro: string;
+      isometric: string;
+    };
+    actorActionLabel: string;
+    actorActions: {
+      idle: string;
+      point_camera: string;
+      hold_inspect: string;
+      anxious_glance: string;
+      walk: string;
+      dramatic_turn: string;
+    };
+    lightMoodLabel: string;
+    musicScoreLabel: string;
     profileGridHeading: string;
     lockedPathsHeading: string;
     noLocks: string;
+    toggleLeftPanel: string;
+    toggleRightPanel: string;
   };
   byoai: {
     drawerTitle: string;
@@ -76,6 +133,9 @@ export interface StudioCopy {
     applySalvageBtn: string;
     copyRepairBtn: string;
     closeBtn: string;
+    salvageOkBadge: (beats: number) => string;
+    salvageFailBadge: string;
+    pipelineDetailsLabel: string;
   };
   films: {
     heading: string;
@@ -83,36 +143,49 @@ export interface StudioCopy {
     openInStudio: string;
     activeBadge: string;
     exportCmdLabel: string;
+    emptyTitle: string;
+    emptyDesc: string;
   };
   stylesBrand: {
     stylesHeading: string;
     stylesSubtitle: string;
     activeStyleBadge: string;
     tuneLookHeading: string;
+    tuneLookHint: string;
     brandHeading: string;
+    brandHint: string;
     channelNameLabel: string;
     watermarkLabel: string;
     defaultFormatLabel: string;
     saveBrandBtn: string;
+    exportBrandBtn: string;
+    importBrandBtn: string;
+    brandImportedToast: string;
   };
   guides: {
     heading: string;
     subtitle: string;
+    freeAiDirectoryLabel: string;
     cards: readonly {
       badge: string;
       title: string;
       body: string;
+      showDirectoryLink?: boolean;
     }[];
   };
   settings: {
     heading: string;
     subtitle: string;
     securityCardTitle: string;
+    securityCardDesc: string;
     runtimeCardTitle: string;
+    runtimeCardDesc: string;
     voiceFirewallTitle: string;
+    voiceFirewallDesc: string;
     isolatedOk: string;
     localhostOk: string;
     commercialSafeOk: string;
+    technicalDetailsLabel: string;
   };
   toasts: {
     sceneUpdated: string;
@@ -139,23 +212,80 @@ export const STUDIO_COPY: Record<StudioLocale, StudioCopy> = {
       exportMp4: "Export MP4",
       exportingMp4: (pct) => `Rendering ${pct}%`,
       newFilm: "New Film",
-      showcaseLabel: "Sample Films",
+      showcaseLabel: "Films",
+      infoAria: "Studio Info & Shortcuts",
+      infoTitle: "Mehan Studio — Visual 3D Film Co-Director",
+      infoTagline:
+        "Stage deterministic 60fps 3D explainer Shorts locally with real-time camera direction, style swapping, and instant MP4 export.",
+      shortcutsTitle: "Keyboard Shortcuts",
+    },
+    newFilmModal: {
+      title: "Stage New 3D Short Film",
+      quickBriefLabel: "Quick Story Blueprints",
+      slugLabel: "Episode Title / Slug",
+      slugPlaceholder: "e.g. newton-apple-drop",
+      styleLabel: "Visual Style Pack",
+      formatLabel: "Canvas Aspect Ratio",
+      promptLabel: "Story Brief (1–2 sentences)",
+      promptPlaceholder:
+        "Example: Why did Galileo drop two spheres of unequal mass? Gravity accelerates both at 9.8 meters per second squared.",
+      cancelBtn: "Cancel",
+      submitBtn: "Stage 3D Film",
+      starters: [
+        {
+          id: "history",
+          label: "Historical Twist",
+          slug: "faraday-copper-ring",
+          styleId: "cinema-3d",
+          prompt:
+            "In [[1831|eighteen thirty one]] one spinning copper disk turned invisible magnetism into continuous electric power.",
+        },
+        {
+          id: "cutaway",
+          label: "How It Works Cutaway",
+          slug: "mechanical-watch-gear",
+          styleId: "ink-storybook",
+          prompt:
+            "Inside every mechanical watch, a tiny escapement wheel locks and releases [[28800|twenty eight thousand]] times an hour.",
+        },
+        {
+          id: "scale",
+          label: "Scale Showdown",
+          slug: "mariana-pressure-jar",
+          styleId: "pixel-diorama",
+          prompt:
+            "At [[11000|eleven thousand]] meters deep, ocean water presses like fifty jumbo jets balanced on one glass jar.",
+        },
+        {
+          id: "physics",
+          label: "Physics Lab",
+          slug: "braking-weight-transfer",
+          styleId: "whitebox-lab",
+          prompt:
+            "Under hard braking at [[100|one hundred]] km/h, front suspension compresses while seventy percent of load shifts forward.",
+        },
+      ],
     },
     crew: {
       autopilot: "Autopilot",
       buildFilm: "Build my film",
       byoaiTooltip: "Open Free Web AI (BYOAI) Handoff Drawer",
       byoaiShort: "BYOAI",
-      promptPlaceholder: "Describe your story idea or scene revision in plain words...",
+      promptPlaceholder: "Describe your story idea or scene direction in plain words...",
       lintReady: "Safe-zone & pacing clear",
       lintIssues: (e, w) => `${e} errors · ${w} warnings`,
       steps: ["Story", "Stage", "Voice", "Timing", "Camera", "Check"],
+      quickRevisions: [
+        { label: "Tighter 2-sec hook", prompt: "Sharpen beat 1 into an immediate visual hook with close-up camera framing." },
+        { label: "Dramatic golden hour", prompt: "Shift lighting to warm golden hour and add a macro reveal on the key prop." },
+        { label: "Isometric diorama cut", prompt: "Frame the scene as a crisp isometric telephoto diorama with clear physical contrast." },
+      ],
     },
     stage: {
       safeZone: "Safe Zone",
       annotate: "Sketch Note",
-      gizmoHint: "Drag orbit pad to frame camera (auto-locks path)",
-      gizmoDragLabel: "Camera Orbit Pad",
+      gizmoHint: "Drag orbit pad to frame camera",
+      gizmoDragLabel: "Orbit Camera",
       cameraLocked: "Camera Locked",
       unlockCamera: "Unlock",
       annotationNotePlaceholder: "Write what should change inside this box...",
@@ -173,18 +303,49 @@ export const STUDIO_COPY: Record<StudioLocale, StudioCopy> = {
       beatsLabel: "Story Beats",
     },
     inspector: {
-      sceneEntities: "Cast & Stage Props",
+      sceneEntities: "Stage Cast & Props",
       castHeading: "Actors",
-      propsHeading: "Props",
+      outfitLabel: "Outfit",
+      buildLabel: "Build",
+      builds: { slim: "Slim", regular: "Regular", stocky: "Stocky" },
+      propsHeading: "Stage Props",
+      placementLabel: "Mount",
+      placementGround: "Floor",
+      placementSurface: "Tabletop",
+      scaleLabel: "Prop Scale",
+      cutawayLabel: "X-Ray Cutaway",
+      explodeLabel: "Exploded View",
       voiceMicHeading: "Voice & Studio Mic",
-      micCleanBadge: "DSP Ready ($0)",
+      micCleanBadge: "Studio Filter",
       testMicDsp: "Test Clean Mic Chain",
-      micReadyMsg: "80Hz cut + compressor + de-esser verified.",
-      scriptBeatsHeading: "Script & Captions",
-      cameraHeading: "Active Camera",
+      micReadyMsg: "80Hz rumble cut, compressor & de-esser verified.",
+      coDirectorHeading: "Visual Co-Director",
+      scriptBeatsHeading: "Script & Acting Beats",
+      cameraHeading: "Camera Shot Framing",
+      cameraShots: {
+        wide: "Wide",
+        twoShot: "Two-Shot",
+        closeUp: "Close-Up",
+        overShoulder: "Shoulder",
+        macro: "Macro",
+        isometric: "Isometric",
+      },
+      actorActionLabel: "Acting",
+      actorActions: {
+        idle: "Calm Stance",
+        point_camera: "Point & Explain",
+        hold_inspect: "Inspect Close",
+        anxious_glance: "Tense Glance",
+        walk: "Walk Forward",
+        dramatic_turn: "Reveal Turn",
+      },
+      lightMoodLabel: "Light",
+      musicScoreLabel: "Score",
       profileGridHeading: "Channel Grid Preview",
       lockedPathsHeading: "Protected Edits",
-      noLocks: "No manual locks yet — AI may refine all tracks.",
+      noLocks: "All tracks unlocked for AI co-direction.",
+      toggleLeftPanel: "Toggle Cast & Props Panel",
+      toggleRightPanel: "Toggle Visual Co-Director Panel",
     },
     byoai: {
       drawerTitle: "Use Any Free Web AI (BYOAI)",
@@ -194,65 +355,81 @@ export const STUDIO_COPY: Record<StudioLocale, StudioCopy> = {
       copiedBadge: "Copied!",
       step2Title: "2. Paste AI reply back here",
       step2Desc:
-        "6-layer auto-salvage strips markdown fences, fixes quotes, protects locked camera edits, and keeps valid beats.",
-      pastePlaceholder: "Paste the AI response (even with markdown fences or extra text)...",
+        "Auto-salvage strips markdown fences, fixes quotes, protects locked camera cuts, and keeps valid story beats.",
+      pastePlaceholder: "Paste the AI response (even with markdown fences or extra commentary)...",
       applySalvageBtn: "Salvage & Apply to Stage",
       copyRepairBtn: "Copy 1-Click Repair Prompt",
       closeBtn: "Close",
+      salvageOkBadge: (beats) => `Applied · ${beats} beats`,
+      salvageFailBadge: "Needs Repair",
+      pipelineDetailsLabel: "Salvage steps applied",
     },
     films: {
-      heading: "Your Episodes",
-      subtitle: "Each episode lives in its own clean folder with deterministic 60fps replay.",
+      heading: "Your Film Episodes",
+      subtitle: "Each episode lives in its own deterministic 60fps folder ready for live remixing or MP4 export.",
       openInStudio: "Open in Studio",
-      activeBadge: "Active",
-      exportCmdLabel: "Export 60fps MP4 via CLI:",
+      activeBadge: "On Stage",
+      exportCmdLabel: "Headless CLI render command",
+      emptyTitle: "No episodes in this workspace yet",
+      emptyDesc: "Create your first 3D short film or load the built-in showcase collection.",
     },
     stylesBrand: {
       stylesHeading: "Visual Style Packs",
-      stylesSubtitle: "Switch your entire film look in one click without rebuilding geometry.",
-      activeStyleBadge: "Selected",
-      tuneLookHeading: "Fine-Tune Style Controls",
-      brandHeading: "Channel Brand Defaults",
+      stylesSubtitle: "Swap lighting, shading, and lens physics across your entire film in one click.",
+      activeStyleBadge: "Active",
+      tuneLookHeading: "Fine-Tune Active Look",
+      tuneLookHint: "Drag sliders to preview live; click reset icon to restore style defaults.",
+      brandHeading: "Channel Brand Kit",
+      brandHint: "Saved across new episodes and portable as a .mehan-brand.json preset.",
       channelNameLabel: "Channel Name",
       watermarkLabel: "Creator Handle",
       defaultFormatLabel: "Default Aspect Ratio",
       saveBrandBtn: "Save Brand Defaults",
+      exportBrandBtn: "Export .json",
+      importBrandBtn: "Import .json",
+      brandImportedToast: "Imported channel brand kit.",
     },
     guides: {
-      heading: "Creator Guides",
-      subtitle: "Make standout animated Shorts at $0 operating cost.",
+      heading: "Creator Playbook",
+      subtitle: "Four practical workflows to direct standout animated Shorts locally.",
+      freeAiDirectoryLabel: "Compare free web AI chat options on airace.lol",
       cards: [
         {
-          badge: "Path A · Autopilot",
-          title: "One-Click Film Crew inside Antigravity",
-          body: "Type a single story idea, enable Autopilot, and click Build my film. Six specialist skills research, block 3D props, align word timing, and verify safe zones.",
+          badge: "Workflow 1 · Co-Director",
+          title: "Direct Camera, Lighting & Acting Visually",
+          body: "Click any Camera Shot tile, swap outfits or props, and scrub at 60fps. Manual camera framing locks automatically so AI revisions never overwrite your shot.",
         },
         {
-          badge: "Path B · $0 BYOAI",
-          title: "Out of AI Quota? Use Any Free Web Chat",
-          body: "Click BYOAI next to Build my film to copy a ready-made scene prompt. Paste the reply back — our 6-layer salvage engine repairs formatting automatically.",
+          badge: "Workflow 2 · Free BYOAI",
+          title: "Use Any Free Web AI Without API Keys",
+          body: "Click BYOAI next to Build my film to copy a structured scene prompt. Paste the reply from any web AI back — auto-salvage cleans formatting cleanly.",
+          showDirectoryLink: true,
         },
         {
-          badge: "Path C · Voice",
-          title: "Podcast-Grade Voice on Any Laptop Mic",
-          body: "Built-in WebAudio DSP removes low rumble (80Hz), levels volume, softens harsh S sounds, and mixes your final film to -14 LUFS.",
+          badge: "Workflow 3 · Clean Voice",
+          title: "Broadcast-Clean Voice on Any Laptop Mic",
+          body: "Built-in WebAudio studio filtering cuts low desk rumble (80Hz), levels vocal dynamics, tames harsh sibilance, and balances dialogue clarity.",
         },
         {
-          badge: "Path D · Export",
-          title: "Hardware-Accelerated 60fps MP4 & Thumbnails",
-          body: "Run mstudio render <slug> to encode crisp H.264 video, verify zero black frames via Mp4Probe, and generate 3 cover thumbnails.",
+          badge: "Workflow 4 · 60fps MP4",
+          title: "One-Click Browser MP4 or CLI Batch Render",
+          body: "Click Export MP4 in the top bar for instant hardware-encoded H.264 download, or run mstudio render <slug> for automated batch rendering.",
         },
       ],
     },
     settings: {
-      heading: "Studio Health & Security",
-      subtitle: "Local-first privacy, commercial-safe licenses, and runtime diagnostics.",
-      securityCardTitle: "Localhost Security Boundary",
-      runtimeCardTitle: "Browser & Antigravity Runtime",
-      voiceFirewallTitle: "Commercial Voice License Firewall",
-      isolatedOk: "COOP/COEP Isolated (SharedArrayBuffer Ready)",
-      localhostOk: "127.0.0.1 Loopback + Closure CSRF Active",
-      commercialSafeOk: "Apache-2.0 / MIT Whitelist Enforced (CC-BY-NC Blocked)",
+      heading: "Studio Health & Privacy",
+      subtitle: "Everything runs locally on your machine with commercial-safe assets.",
+      securityCardTitle: "Local-Only Workspace Privacy",
+      securityCardDesc: "Your scripts, voice takes, and 3D scenes stay on your computer and reject cross-site requests.",
+      runtimeCardTitle: "3D & Audio Engine Status",
+      runtimeCardDesc: "Hardware WebGL stage and background audio workers ready for 60fps playback.",
+      voiceFirewallTitle: "Commercial-Safe Asset Shield",
+      voiceFirewallDesc: "Only permissive MIT, Apache-2.0, CC0, and cleanroom procedural assets are permitted.",
+      isolatedOk: "High-Precision Shared Memory Ready",
+      localhostOk: "Protected Local Loopback Active",
+      commercialSafeOk: "Commercial License Guard Active",
+      technicalDetailsLabel: "View technical diagnostics",
     },
     toasts: {
       sceneUpdated: "Scene updated cleanly.",
@@ -277,26 +454,83 @@ export const STUDIO_COPY: Record<StudioLocale, StudioCopy> = {
       exportMp4: "Ekspor MP4",
       exportingMp4: (pct) => `Merender ${pct}%`,
       newFilm: "Film Baru",
-      showcaseLabel: "Sampel Film",
+      showcaseLabel: "Film",
+      infoAria: "Info Studio & Pintasan",
+      infoTitle: "Mehan Studio — Co-Director Film 3D Visual",
+      infoTagline:
+        "Rakit video pendek 3D 60fps secara lokal dengan arahan kamera langsung, ganti gaya visual instan, dan ekspor MP4 satu klik.",
+      shortcutsTitle: "Pintasan Papan Ketik",
+    },
+    newFilmModal: {
+      title: "Rakit Film Pendek 3D Baru",
+      quickBriefLabel: "Ide Cerita Siap Pakai",
+      slugLabel: "Judul / Slug Episode",
+      slugPlaceholder: "mis. uji-gravitasi-newton",
+      styleLabel: "Paket Gaya Visual",
+      formatLabel: "Rasio Layar Video",
+      promptLabel: "Ringkasan Cerita (1–2 kalimat)",
+      promptPlaceholder:
+        "Contoh: Mengapa mobil miring tajam saat menikung cepat? Suspensi memindahkan beban ke roda luar.",
+      cancelBtn: "Batal",
+      submitBtn: "Rakit Panggung 3D",
+      starters: [
+        {
+          id: "history",
+          label: "Kisah Sejarah",
+          slug: "faraday-copper-ring",
+          styleId: "cinema-3d",
+          prompt:
+            "Pada tahun [[1831|seribu delapan ratus tiga puluh satu]] satu piringan tembaga mengubah medan magnet menjadi listrik.",
+        },
+        {
+          id: "cutaway",
+          label: "Bedah Cara Kerja",
+          slug: "mechanical-watch-gear",
+          styleId: "ink-storybook",
+          prompt:
+            "Di dalam jam mekanik, roda kecil mengunci dan melepas pegas [[28800|dua puluh delapan ribu]] kali setiap jam.",
+        },
+        {
+          id: "scale",
+          label: "Perbandingan Skala",
+          slug: "mariana-pressure-jar",
+          styleId: "pixel-diorama",
+          prompt:
+            "Di kedalaman [[11000|sebelas ribu]] meter, tekanan laut setara lima puluh pesawat jet di atas satu stoples kaca.",
+        },
+        {
+          id: "physics",
+          label: "Eksperimen Fisika",
+          slug: "braking-weight-transfer",
+          styleId: "whitebox-lab",
+          prompt:
+            "Saat pengereman mendadak dari [[100|seratus]] km/jam, tujuh puluh persen beban berpindah ke suspensi depan.",
+        },
+      ],
     },
     crew: {
       autopilot: "Otomatis",
       buildFilm: "Buat filmku",
       byoaiTooltip: "Buka Panel Web AI Gratis (BYOAI)",
       byoaiShort: "BYOAI",
-      promptPlaceholder: "Tulis ide cerita atau revisi adegan dengan bahasa santai...",
+      promptPlaceholder: "Tulis ide cerita atau arahan revisi adegan...",
       lintReady: "Zona aman & tempo rapi",
       lintIssues: (e, w) => `${e} galat · ${w} peringatan`,
       steps: ["Cerita", "Panggung", "Suara", "Tempo", "Kamera", "Cek"],
+      quickRevisions: [
+        { label: "Hook 2 detik tajam", prompt: "Pertajam adegan pertama dengan sorotan kamera dekat yang langsung memancing rasa penasaran." },
+        { label: "Cahaya senja dramatis", prompt: "Ubah pencahayaan ke senja keemasan hangat dengan sorotan makro pada properti utama." },
+        { label: "Sudut diorama isometrik", prompt: "Bingkai panggung dengan lensa telefoto isometrik ala miniatur meja yang rapi." },
+      ],
     },
     stage: {
       safeZone: "Zona Aman",
       annotate: "Coret Revisi",
-      gizmoHint: "Geser pad orbit untuk atur kamera (otomatis mengunci posisi)",
-      gizmoDragLabel: "Pad Orbit Kamera",
+      gizmoHint: "Geser tombol orbit untuk atur kamera",
+      gizmoDragLabel: "Orbit Kamera",
       cameraLocked: "Kamera Terkunci",
       unlockCamera: "Buka Kunci",
-      annotationNotePlaceholder: "Tulis revisi yang diinginkan pada area kotak ini...",
+      annotationNotePlaceholder: "Tulis perubahan yang diinginkan pada area kotak ini...",
       saveAnnotation: "Simpan Catatan",
       cancelAnnotation: "Bersihkan",
     },
@@ -313,84 +547,131 @@ export const STUDIO_COPY: Record<StudioLocale, StudioCopy> = {
     inspector: {
       sceneEntities: "Aktor & Properti Panggung",
       castHeading: "Aktor",
-      propsHeading: "Properti",
+      outfitLabel: "Kostum",
+      buildLabel: "Postur",
+      builds: { slim: "Ramping", regular: "Sedang", stocky: "Tegap" },
+      propsHeading: "Properti Panggung",
+      placementLabel: "Posisi",
+      placementGround: "Lantai",
+      placementSurface: "Atas Meja",
+      scaleLabel: "Skala Objek",
+      cutawayLabel: "Belah Penampang",
+      explodeLabel: "Urai Komponen",
       voiceMicHeading: "Suara & Mikrofon Studio",
-      micCleanBadge: "DSP Siap ($0)",
+      micCleanBadge: "Filter Studio",
       testMicDsp: "Uji Penjernih Mikrofon",
-      micReadyMsg: "Filter 80Hz + kompresor + peredam desis aktif.",
-      scriptBeatsHeading: "Naskah & Teks Layar",
-      cameraHeading: "Kamera Aktif",
+      micReadyMsg: "Pemotong dengung 80Hz, perata suara & peredam desis siap.",
+      coDirectorHeading: "Co-Director Visual",
+      scriptBeatsHeading: "Naskah & Akting Adegan",
+      cameraHeading: "Sudut Bidik Kamera",
+      cameraShots: {
+        wide: "Lebar",
+        twoShot: "Dua Aktor",
+        closeUp: "Wajah",
+        overShoulder: "Bahu",
+        macro: "Makro",
+        isometric: "Isometrik",
+      },
+      actorActionLabel: "Akting",
+      actorActions: {
+        idle: "Berdiri Tenang",
+        point_camera: "Menunjuk Jelas",
+        hold_inspect: "Amati Dekat",
+        anxious_glance: "Lirik Tegang",
+        walk: "Melangkah",
+        dramatic_turn: "Berbalik",
+      },
+      lightMoodLabel: "Cahaya",
+      musicScoreLabel: "Musik",
       profileGridHeading: "Pratinjau Grid Profil",
       lockedPathsHeading: "Editan Terkunci",
-      noLocks: "Belum ada kunci manual — AI bebas menyempurnakan adegan.",
+      noLocks: "Seluruh jalur terbuka untuk disempurnakan AI.",
+      toggleLeftPanel: "Buka/Tutup Panel Aktor & Properti",
+      toggleRightPanel: "Buka/Tutup Panel Co-Director Visual",
     },
     byoai: {
       drawerTitle: "Pakai Web AI Gratis (BYOAI)",
       step1Title: "1. Salin prompt siap pakai",
-      step1Desc: "Tempel ke Claude, ChatGPT, atau Gemini Web — tanpa biaya API.",
+      step1Desc: "Tempel ke Claude, ChatGPT, atau Gemini Web — tanpa kunci API.",
       copyPromptBtn: "Salin Prompt AI",
       copiedBadge: "Tersalin!",
       step2Title: "2. Tempel balasan AI di sini",
       step2Desc:
-        "Penyelamat 6-lapis otomatis membersihkan pagar markdown, memperbaiki tanda kutip, menjaga kunci kamera, dan menyelamatkan adegan valid.",
+        "Penyelamat otomatis membersihkan pagar markdown, merapikan kutip, menjaga kunci kamera, dan menerapkan adegan valid.",
       pastePlaceholder: "Tempel balasan AI di sini (boleh beserta teks pembuka atau pagar kode)...",
       applySalvageBtn: "Selamatkan & Terapkan ke Panggung",
       copyRepairBtn: "Salin Prompt Perbaikan 1-Klik",
       closeBtn: "Tutup",
+      salvageOkBadge: (beats) => `Diterapkan · ${beats} adegan`,
+      salvageFailBadge: "Perlu Perbaikan",
+      pipelineDetailsLabel: "Langkah pembersihan otomatis",
     },
     films: {
-      heading: "Koleksi Episode",
-      subtitle: "Setiap episode tersimpan rapi di foldernya sendiri dengan pemutaran presisi 60fps.",
+      heading: "Koleksi Episode Film",
+      subtitle: "Setiap episode tersimpan rapi dalam folder 60fps deterministik, siap diedit ulang atau diekspor ke MP4.",
       openInStudio: "Buka di Studio",
-      activeBadge: "Aktif",
-      exportCmdLabel: "Ekspor MP4 60fps lewat CLI:",
+      activeBadge: "Di Panggung",
+      exportCmdLabel: "Perintah render CLI",
+      emptyTitle: "Belum ada episode di ruang kerja ini",
+      emptyDesc: "Buat film pendek 3D pertamamu atau muat koleksi sampel bawaan.",
     },
     stylesBrand: {
       stylesHeading: "Paket Gaya Visual",
-      stylesSubtitle: "Ganti suasana visual seluruh film dalam satu klik tanpa bongkar ulang objek 3D.",
-      activeStyleBadge: "Terpilih",
-      tuneLookHeading: "Atur Detail Gaya Visual",
-      brandHeading: "Identitas Brand Kanal",
+      stylesSubtitle: "Ganti pencahayaan, tekstur, dan karakter lensa seluruh film dalam satu klik.",
+      activeStyleBadge: "Aktif",
+      tuneLookHeading: "Atur Detail Gaya Aktif",
+      tuneLookHint: "Geser slider untuk pratinjau langsung; klik ikon putar balik untuk kembali ke bawaan.",
+      brandHeading: "Kit Identitas Brand Kanal",
+      brandHint: "Otomatis dipakai pada episode baru dan bisa dibagikan lewat berkas .mehan-brand.json.",
       channelNameLabel: "Nama Kanal",
       watermarkLabel: "Handle Kreator",
       defaultFormatLabel: "Rasio Layar Bawaan",
       saveBrandBtn: "Simpan Identitas Brand",
+      exportBrandBtn: "Ekspor .json",
+      importBrandBtn: "Impor .json",
+      brandImportedToast: "Kit identitas brand berhasil diimpor.",
     },
     guides: {
       heading: "Panduan Kreator",
-      subtitle: "Bikin film animasi pendek berkelas tanpa biaya langganan bulanan ($0).",
+      subtitle: "Empat alur praktis mengarahkan video animasi pendek langsung dari perangkatmu.",
+      freeAiDirectoryLabel: "Lihat referensi layanan chat AI web gratis di airace.lol",
       cards: [
         {
-          badge: "Jalur A · Otomatis",
-          title: "Kru Film 1-Klik di Antigravity",
-          body: "Ketik satu kalimat ide cerita, nyalakan Otomatis, lalu klik Buat filmku. Enam keahlian AI menyusun riset, panggung 3D, sinkronisasi kata, hingga cek zona aman.",
+          badge: "Alur 1 · Co-Director",
+          title: "Arahkan Kamera, Cahaya & Akting Secara Visual",
+          body: "Klik ubin Sudut Bidik Kamera, ganti kostum atau properti, lalu putar di 60fps. Sudut kamera manual terkunci otomatis agar tidak tertimpa revisi AI.",
         },
         {
-          badge: "Jalur B · $0 BYOAI",
-          title: "Kuota Habis? Pakai Chat AI Web Gratis",
-          body: "Klik tombol BYOAI di samping Buat filmku untuk menyalin prompt. Tempel balasannya kembali — mesin penyelamat 6-lapis otomatis merapikan formatnya.",
+          badge: "Alur 2 · BYOAI Gratis",
+          title: "Pakai Chat AI Web Gratis Tanpa Kunci API",
+          body: "Klik BYOAI di samping Buat filmku untuk menyalin prompt adegan. Tempel balasan dari chat AI web mana pun — formatnya otomatis dirapikan.",
+          showDirectoryLink: true,
         },
         {
-          badge: "Jalur C · Suara",
-          title: "Rekaman Jernih Cukup dengan Mikrofon Laptop",
-          body: "Rangkaian DSP bawaan memotong dengung rendah (80Hz), meratakan volume vokal, menghaluskan desis huruf S, dan meracik audio akhir di -14 LUFS.",
+          badge: "Alur 3 · Suara Jernih",
+          title: "Suara Bersih Cukup dengan Mikrofon Laptop",
+          body: "Filter studio WebAudio bawaan memotong dengung meja (80Hz), meratakan dinamika vokal, dan menghaluskan desis suara secara otomatis.",
         },
         {
-          badge: "Jalur D · Ekspor",
-          title: "Render MP4 60fps & Sampul Otomatis",
-          body: "Jalankan mstudio render <slug> untuk menghasilkan video H.264 tajam, lolos pemeriksaan Mp4Probe tanpa layar hitam, plus 3 gambar sampul siap unggah.",
+          badge: "Alur 4 · MP4 60fps",
+          title: "Ekspor MP4 1-Klik di Peramban atau via CLI",
+          body: "Klik Ekspor MP4 di bilah atas untuk mengunduh video H.264 tajam secara langsung, atau jalankan mstudio render <slug> lewat terminal.",
         },
       ],
     },
     settings: {
-      heading: "Kesehatan & Keamanan Studio",
-      subtitle: "Privasi lokal penuh, perlindungan lisensi komersial, dan diagnostik mesin.",
-      securityCardTitle: "Batas Keamanan Localhost",
-      runtimeCardTitle: "Status Peramban & Jembatan Antigravity",
-      voiceFirewallTitle: "Pelindung Lisensi Suara Komersial",
-      isolatedOk: "Isolasi COOP/COEP Aktif (SharedArrayBuffer Siap)",
-      localhostOk: "Kunci 127.0.0.1 + Token CSRF Terisolasi Aktif",
-      commercialSafeOk: "Daftar Putih Apache-2.0 / MIT Aktif (CC-BY-NC Diblokir)",
+      heading: "Kesehatan & Privasi Studio",
+      subtitle: "Seluruh proses berjalan lokal di perangkatmu dengan aset aman komersial.",
+      securityCardTitle: "Privasi Ruang Kerja Lokal",
+      securityCardDesc: "Naskah, rekaman suara, dan adegan 3D tersimpan di komputermu serta menolak akses lintas situs.",
+      runtimeCardTitle: "Status Mesin 3D & Audio",
+      runtimeCardDesc: "Panggung WebGL dan pekerja audio latar belakang siap memutar animasi 60fps.",
+      voiceFirewallTitle: "Pelindung Aset Komersial",
+      voiceFirewallDesc: "Hanya aset berlisensi MIT, Apache-2.0, CC0, dan prosedural bersih yang diizinkan masuk.",
+      isolatedOk: "Memori Berbagi Presisi Tinggi Siap",
+      localhostOk: "Koneksi Lokal Terlindungi Aktif",
+      commercialSafeOk: "Perlindungan Lisensi Komersial Aktif",
+      technicalDetailsLabel: "Lihat diagnostik teknis",
     },
     toasts: {
       sceneUpdated: "Adegan berhasil diperbarui.",

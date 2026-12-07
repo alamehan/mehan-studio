@@ -1,5 +1,5 @@
-import { randomBytes, timingSafeEqual } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
@@ -90,6 +90,31 @@ function readHistoryMeta(epDir: string): UndoMeta {
   }
 }
 
+function atomicWriteUtf8Sync(targetPath: string, content: string): void {
+  const tmpPath = `${targetPath}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`;
+  writeFileSync(tmpPath, content, "utf8");
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    try {
+      renameSync(tmpPath, targetPath);
+      return;
+    } catch (err) {
+      lastErr = err;
+      const code = (err as NodeJS.ErrnoException | undefined)?.code;
+      if (code !== "EPERM" && code !== "EBUSY" && code !== "EACCES") {
+        rmSync(tmpPath, { force: true });
+        throw err;
+      }
+      const waitUntil = Date.now() + 15 * (attempt + 1);
+      while (Date.now() < waitUntil) {
+        // Brief Windows NTFS rename lock backoff
+      }
+    }
+  }
+  rmSync(tmpPath, { force: true });
+  throw lastErr;
+}
+
 function pushUndoSnapshotAndWriteScene(epDir: string, scene: SceneDocumentV1): UndoMeta {
   const historyDir = path.join(epDir, ".history");
   mkdirSync(historyDir, { recursive: true });
@@ -123,11 +148,8 @@ function pushUndoSnapshotAndWriteScene(epDir: string, scene: SceneDocumentV1): U
   }
 
   const meta: UndoMeta = { cursor: nextCursor, count: nextCursor };
-  writeFileSync(path.join(historyDir, "meta.json"), `${JSON.stringify(meta, null, 2)}\n`, "utf8");
-
-  const tmp = path.join(epDir, "scene.json.tmp");
-  writeFileSync(tmp, serialized, "utf8");
-  renameSync(tmp, path.join(epDir, "scene.json"));
+  atomicWriteUtf8Sync(path.join(historyDir, "meta.json"), `${JSON.stringify(meta, null, 2)}\n`);
+  atomicWriteUtf8Sync(path.join(epDir, "scene.json"), serialized);
   return meta;
 }
 
@@ -156,15 +178,12 @@ function stepUndoRedo(epDir: string, direction: "undo" | "redo"): {
 
   const restored = SceneDocumentV1Schema.parse(JSON.parse(readFileSync(slotPath, "utf8")));
   const serialized = `${JSON.stringify(restored, null, 2)}\n`;
-  const tmpScene = path.join(epDir, "scene.json.tmp");
-  writeFileSync(tmpScene, serialized, "utf8");
-  renameSync(tmpScene, path.join(epDir, "scene.json"));
+  atomicWriteUtf8Sync(path.join(epDir, "scene.json"), serialized);
 
   const nextMeta: UndoMeta = { cursor: targetCursor, count: meta.count };
-  writeFileSync(
+  atomicWriteUtf8Sync(
     path.join(historyDir, "meta.json"),
     `${JSON.stringify(nextMeta, null, 2)}\n`,
-    "utf8",
   );
 
   return {
@@ -505,16 +524,16 @@ export async function startStudioServer(options: {
           );
 
           try {
-            const patched = patchSceneDocument(
-              current,
-              (body.operations as ScenePatchOperation[]) ?? [],
-              {
-                baseSha256: typeof body.baseSha256 === "string" ? body.baseSha256 : undefined,
-                unlock: Boolean(body.unlock),
-              },
+            const ops = (body.operations as ScenePatchOperation[]) ?? [];
+            const patched = patchSceneDocument(current, ops, {
+              baseSha256: typeof body.baseSha256 === "string" ? body.baseSha256 : undefined,
+              unlock: Boolean(body.unlock),
+            });
+            const touchesTiming = ops.some(
+              (op) => op.path === "beats" || op.path.startsWith("beats.") || op.path === "durationMode",
             );
             const historyMeta = pushUndoSnapshotAndWriteScene(epDir, patched.document);
-            const wordMap = ensureWordMapForEpisode(epDir, patched.document);
+            const wordMap = ensureWordMapForEpisode(epDir, patched.document, touchesTiming);
             return sendJson(res, 200, {
               scene: patched.document,
               baseSha256: patched.nextSha256,
@@ -547,7 +566,7 @@ export async function startStudioServer(options: {
           }
           const dir = pathname.endsWith("/undo") ? "undo" : "redo";
           const out = stepUndoRedo(epDir, dir);
-          const wordMap = ensureWordMapForEpisode(epDir, out.scene);
+          const wordMap = ensureWordMapForEpisode(epDir, out.scene, true);
           return sendJson(res, 200, {
             scene: out.scene,
             baseSha256: out.sha256,
@@ -665,20 +684,26 @@ export async function startStudioServer(options: {
           const prompt = String(body.prompt ?? "A 60fps 3D short story about a breakthrough experiment.");
           const preferredStyleId =
             typeof body.styleId === "string" && body.styleId.length > 0 ? body.styleId : undefined;
+          const requestedFormat: "9:16" | "16:9" | "1:1" | undefined =
+            body.canvasFormat === "9:16" || body.canvasFormat === "16:9" || body.canvasFormat === "1:1"
+              ? body.canvasFormat
+              : undefined;
 
-          const newScene = buildInstantSceneFromPrompt({
+          const baseBuilt = buildInstantSceneFromPrompt({
             episodeSlug: slug,
             prompt,
             preferredStyleId,
           });
-          writeFileSync(path.join(epDir, "scene.json"), `${JSON.stringify(newScene, null, 2)}\n`, "utf8");
+          const newScene = requestedFormat
+            ? { ...baseBuilt, canvasFormat: requestedFormat }
+            : baseBuilt;
+          atomicWriteUtf8Sync(path.join(epDir, "scene.json"), `${JSON.stringify(newScene, null, 2)}\n`);
           const histDir = path.join(epDir, ".history");
           mkdirSync(histDir, { recursive: true });
-          writeFileSync(path.join(histDir, "01.json"), `${JSON.stringify(newScene, null, 2)}\n`, "utf8");
-          writeFileSync(
+          atomicWriteUtf8Sync(path.join(histDir, "01.json"), `${JSON.stringify(newScene, null, 2)}\n`);
+          atomicWriteUtf8Sync(
             path.join(histDir, "meta.json"),
             `${JSON.stringify({ cursor: 1, count: 1 }, null, 2)}\n`,
-            "utf8",
           );
           const wordMap = ensureWordMapForEpisode(epDir, newScene, true);
           return sendJson(res, 200, {

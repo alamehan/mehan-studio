@@ -1,3 +1,4 @@
+import { ExternalLink } from "lucide-react";
 import { STUDIO_COPY } from "../i18n/copy.js";
 import { useStudioStore } from "../store/studioStore.js";
 
@@ -6,22 +7,42 @@ export function GuidesTab() {
   const t = STUDIO_COPY[locale].guides;
 
   return (
-    <div className="mh-stack" data-testid="panel-guides">
-      <div>
-        <h2 className="mh-h2">{t.heading}</h2>
-        <p className="mh-muted">{t.subtitle}</p>
+    <div style={{ display: "flex", flexDirection: "column", gap: 18 }} data-testid="panel-guides">
+      <div className="ms-page-head">
+        <div>
+          <h2>{t.heading}</h2>
+          <p>{t.subtitle}</p>
+        </div>
       </div>
 
-      <div className="mh-grid-2">
+      <div className="ms-grid-2">
         {t.cards.map((card) => (
-          <div key={card.badge} className="mh-card mh-stack" style={{ gap: 10 }}>
-            <div className="mh-between">
-              <span className="mh-badge mh-badge-accent">{card.badge}</span>
+          <div key={card.badge} className="ms-panel" style={{ padding: 18, gap: 10 }}>
+            <div>
+              <span className="ms-badge is-primary">{card.badge}</span>
             </div>
-            <strong className="mh-h3">{card.title}</strong>
-            <p className="mh-muted" style={{ lineHeight: 1.55 }}>
-              {card.body}
-            </p>
+            <strong style={{ fontSize: 16, fontWeight: 750 }}>{card.title}</strong>
+            <p style={{ margin: 0, color: "var(--mds-ink-2)", lineHeight: 1.55 }}>{card.body}</p>
+            {card.showDirectoryLink ? (
+              <a
+                href="https://airace.lol"
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 5,
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  color: "var(--mds-primary-text)",
+                  textDecoration: "none",
+                  marginTop: 2,
+                }}
+              >
+                <span>{t.freeAiDirectoryLabel}</span>
+                <ExternalLink size={12} />
+              </a>
+            ) : null}
           </div>
         ))}
       </div>

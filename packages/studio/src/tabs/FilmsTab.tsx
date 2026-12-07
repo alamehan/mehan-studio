@@ -1,13 +1,15 @@
-import { Button } from "@mehan-studio/ui";
-import { Download, Play, Plus } from "lucide-react";
+import { Button, EmptyState } from "@mehan-studio/ui";
+import { Download, Play, Plus, Terminal } from "lucide-react";
 import { STUDIO_COPY } from "../i18n/copy.js";
 import { useStudioStore } from "../store/studioStore.js";
+import { FRIENDLY_EPISODE_LABELS } from "./StudioTab.js";
 
 export function FilmsTab() {
   const locale = useStudioStore((s) => s.locale);
   const episodes = useStudioStore((s) => s.episodes);
   const activeSlug = useStudioStore((s) => s.activeSlug);
   const scene = useStudioStore((s) => s.scene);
+  const stylePacks = useStudioStore((s) => s.stylePacks);
   const loadState = useStudioStore((s) => s.loadState);
   const setActiveTab = useStudioStore((s) => s.setActiveTab);
   const setNewFilmOpen = useStudioStore((s) => s.setNewFilmOpen);
@@ -16,12 +18,30 @@ export function FilmsTab() {
 
   const t = STUDIO_COPY[locale].films;
 
+  if (episodes.length === 0) {
+    return (
+      <div data-testid="panel-films">
+        <EmptyState
+          hero
+          title={t.emptyTitle}
+          description={t.emptyDesc}
+          action={
+            <Button variant="primary" onClick={() => setNewFilmOpen(true)}>
+              <Plus size={15} />
+              <span>{STUDIO_COPY[locale].topbar.newFilm}</span>
+            </Button>
+          }
+        />
+      </div>
+    );
+  }
+
   return (
-    <div className="mh-stack" data-testid="panel-films">
-      <div className="mh-between">
+    <div style={{ display: "flex", flexDirection: "column", gap: 18 }} data-testid="panel-films">
+      <div className="ms-page-head">
         <div>
-          <h2 className="mh-h2">{t.heading}</h2>
-          <p className="mh-muted">{t.subtitle}</p>
+          <h2>{t.heading}</h2>
+          <p>{t.subtitle}</p>
         </div>
         <Button variant="primary" size="sm" onClick={() => setNewFilmOpen(true)}>
           <Plus size={14} />
@@ -29,43 +49,88 @@ export function FilmsTab() {
         </Button>
       </div>
 
-      <div className="mh-grid-3">
+      <div className="ms-grid-3">
         {episodes.map((slug) => {
           const isCurrent = slug === activeSlug;
-          return (
-            <div key={slug} className="mh-card mh-stack" style={{ gap: 10 }}>
-              <div className="mh-between">
-                <strong className="mh-h3" style={{ overflowWrap: "anywhere" }}>
-                  {slug}
-                </strong>
-                {isCurrent ? (
-                  <span className="mh-badge mh-badge-accent">{t.activeBadge}</span>
-                ) : null}
-              </div>
+          const friendly = FRIENDLY_EPISODE_LABELS[slug];
+          const displayTitle = friendly
+            ? locale === "id"
+              ? friendly.id
+              : friendly.en
+            : slug.replace(/-/g, " ");
+          const inferredStyleId =
+            isCurrent && scene ? scene.styleId : (friendly?.styleId ?? "cinema-3d");
+          const packPreview = stylePacks.find((sp) => sp.id === inferredStyleId)?.previewUrl;
 
-              {isCurrent && scene ? (
-                <div className="mh-row">
-                  <span className="mh-badge">{scene.canvasFormat}</span>
-                  <span className="mh-badge">{scene.styleId}</span>
-                  <span className="mh-badge">{scene.beats.length} beats</span>
+          return (
+            <div key={slug} className="ms-panel" style={{ padding: 14, gap: 12 }}>
+              {packPreview ? (
+                <div
+                  style={{
+                    width: "100%",
+                    aspectRatio: "16 / 9",
+                    borderRadius: "var(--mds-r-md)",
+                    overflow: "hidden",
+                    background: "var(--mds-well)",
+                    position: "relative",
+                  }}
+                >
+                  <img
+                    src={packPreview}
+                    alt=""
+                    loading="lazy"
+                    style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+                  />
+                  {isCurrent ? (
+                    <span
+                      className="ms-badge is-primary"
+                      style={{ position: "absolute", top: 8, left: 8 }}
+                    >
+                      {t.activeBadge}
+                    </span>
+                  ) : null}
                 </div>
               ) : null}
 
-              <div className="mh-tray mh-stack" style={{ gap: 4 }}>
-                <span className="mh-muted" style={{ fontSize: 11.5 }}>
-                  {t.exportCmdLabel}
-                </span>
-                <code
-                  className="mh-code"
-                  style={{ display: "block", overflowWrap: "anywhere" }}
-                >
-                  mstudio render {slug}
-                </code>
+              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                  <strong style={{ fontSize: 15, fontWeight: 750 }}>
+                    {displayTitle}
+                  </strong>
+                  {!packPreview && isCurrent ? (
+                    <span className="ms-badge is-primary">{t.activeBadge}</span>
+                  ) : null}
+                </div>
+                <span className="ms-mono ms-help">{slug}</span>
               </div>
 
-              <div className="mh-row">
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
+                <span className="ms-badge">{friendly?.tag ?? inferredStyleId}</span>
+                {isCurrent && scene ? (
+                  <>
+                    <span className="ms-badge ms-mono">{scene.canvasFormat}</span>
+                    <span className="ms-badge">
+                      {scene.beats.length} {locale === "id" ? "adegan" : "beats"}
+                    </span>
+                  </>
+                ) : (
+                  <span className="ms-badge ms-mono">60fps</span>
+                )}
+              </div>
+
+              <details className="ms-details">
+                <summary style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                  <Terminal size={12} />
+                  <span>{t.exportCmdLabel}</span>
+                </summary>
+                <code className="ms-mono" style={{ display: "block", overflowWrap: "anywhere" }}>
+                  mstudio render {slug}
+                </code>
+              </details>
+
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <Button
-                  variant="secondary"
+                  variant={isCurrent ? "secondary" : "primary"}
                   size="sm"
                   onClick={async () => {
                     if (!isCurrent) {
@@ -80,7 +145,7 @@ export function FilmsTab() {
                 </Button>
                 {isCurrent ? (
                   <Button
-                    variant="ghost"
+                    variant="secondary"
                     size="sm"
                     disabled={isExportingMp4}
                     onClick={() => void exportMp4InBrowser()}

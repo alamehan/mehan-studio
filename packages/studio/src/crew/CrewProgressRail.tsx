@@ -1,4 +1,5 @@
-import { SplitButton, Switch } from "@mehan-studio/ui";
+import { SplitButton, Switch, TextField } from "@mehan-studio/ui";
+import { Sparkles } from "lucide-react";
 import { STUDIO_COPY } from "../i18n/copy.js";
 import { useStudioStore } from "../store/studioStore.js";
 
@@ -16,18 +17,30 @@ export function CrewProgressRail() {
   const t = STUDIO_COPY[locale].crew;
 
   return (
-    <div className="mh-tray mh-stack" style={{ gap: 10 }} data-testid="crew-progress-rail">
-      <div className="mh-row" style={{ width: "100%" }}>
-        <input
-          type="text"
-          className="mh-input"
-          style={{ flex: "1 1 200px", minWidth: 0 }}
-          value={crewPrompt}
-          onChange={(e) => setCrewPrompt(e.target.value)}
-          placeholder={t.promptPlaceholder}
-          data-testid="crew-prompt-input"
-        />
-        <label className="mh-row" style={{ gap: 6, fontSize: 12.5, fontWeight: 600 }}>
+    <div className="ms-crew-rail" data-testid="crew-progress-rail">
+      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", width: "100%" }}>
+        <div style={{ flex: "1 1 200px", minWidth: 0 }}>
+          <TextField
+            compact
+            value={crewPrompt}
+            onChange={(e) => setCrewPrompt(e.target.value)}
+            placeholder={t.promptPlaceholder}
+            testId="crew-prompt-input"
+          />
+        </div>
+
+        <label
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 6,
+            fontSize: 12,
+            fontWeight: 600,
+            color: "var(--mds-ink-2)",
+            cursor: "pointer",
+            flexShrink: 0,
+          }}
+        >
           <Switch
             checked={autopilot}
             onChange={setAutopilot}
@@ -36,6 +49,7 @@ export function CrewProgressRail() {
           />
           <span>{t.autopilot}</span>
         </label>
+
         <SplitButton
           primaryLabel={t.buildFilm}
           onPrimaryClick={() => void triggerCrewBuild()}
@@ -47,25 +61,50 @@ export function CrewProgressRail() {
         />
       </div>
 
-      <div className="mh-between">
-        <ol className="mh-stepper">
-          {t.steps.map((stepLabel, idx) => {
-            const stepNum = idx + 1;
-            const cls =
-              crewActiveStep > stepNum || crewActiveStep === 6
-                ? "mh-step is-done"
-                : crewActiveStep === stepNum
-                  ? "mh-step is-active"
-                  : "mh-step";
-            return (
-              <li key={stepLabel} className={cls} data-step={stepNum}>
-                {stepLabel}
-              </li>
-            );
-          })}
-        </ol>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 8,
+          flexWrap: "wrap",
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", minWidth: 0 }}>
+          <ol className="ms-crew-steps">
+            {t.steps.map((stepLabel, idx) => {
+              const stepNum = idx + 1;
+              const cls =
+                crewActiveStep > stepNum || crewActiveStep === 6
+                  ? "ms-crew-step is-done"
+                  : crewActiveStep === stepNum
+                    ? "ms-crew-step is-active"
+                    : "ms-crew-step";
+              return (
+                <li key={stepLabel} className={cls} data-step={stepNum}>
+                  <span>{stepLabel}</span>
+                </li>
+              );
+            })}
+          </ol>
+
+          <div className="ms-quick-chips ms-hide-mobile">
+            {t.quickRevisions.map((qr) => (
+              <button
+                key={qr.label}
+                type="button"
+                className="ms-chip"
+                onClick={() => setCrewPrompt(qr.prompt)}
+              >
+                <Sparkles size={10} />
+                <span>{qr.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
         <span
-          className={`mh-badge ${lintSummary.ok ? "mh-badge-success" : "mh-badge-warning"}`}
+          className={`ms-badge ${lintSummary.ok ? "is-success" : "is-warning"}`}
           data-testid="lint-status-badge"
         >
           {lintSummary.ok

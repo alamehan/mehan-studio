@@ -1,4 +1,5 @@
-import { Button, Drawer } from "@mehan-studio/ui";
+import { Button, Drawer, Textarea } from "@mehan-studio/ui";
+import { Check, Copy, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { STUDIO_COPY } from "../i18n/copy.js";
 import { useStudioStore } from "../store/studioStore.js";
@@ -66,36 +67,42 @@ export function ByoaiDrawer() {
       onClose={() => setByoaiOpen(false)}
       testId="byoai-drawer"
     >
-      <div className="mh-tray mh-stack" style={{ gap: 10 }}>
-        <div className="mh-between">
-          <strong className="mh-h3">{t.step1Title}</strong>
+      <div className="ms-tray-group">
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+          <strong style={{ fontSize: 14, fontWeight: 700 }}>{t.step1Title}</strong>
           {copiedPrompt ? (
-            <span className="mh-badge mh-badge-success" data-testid="byoai-copied-badge">
-              {t.copiedBadge}
+            <span className="ms-badge is-success" data-testid="byoai-copied-badge">
+              <Check size={11} />
+              <span>{t.copiedBadge}</span>
             </span>
           ) : null}
         </div>
-        <p className="mh-muted">{t.step1Desc}</p>
+        <p className="ms-help" style={{ margin: 0 }}>
+          {t.step1Desc}
+        </p>
         <Button
           variant="secondary"
           onClick={handleCopyPrompt}
           disabled={!scene}
           data-testid="byoai-copy-prompt-btn"
         >
-          {t.copyPromptBtn}
+          <Copy size={14} />
+          <span>{t.copyPromptBtn}</span>
         </Button>
       </div>
 
-      <div className="mh-tray mh-stack" style={{ gap: 10 }}>
-        <strong className="mh-h3">{t.step2Title}</strong>
-        <p className="mh-muted">{t.step2Desc}</p>
-        <textarea
-          className="mh-textarea mh-mono"
+      <div className="ms-tray-group">
+        <strong style={{ fontSize: 14, fontWeight: 700 }}>{t.step2Title}</strong>
+        <p className="ms-help" style={{ margin: 0 }}>
+          {t.step2Desc}
+        </p>
+        <Textarea
+          mono
           rows={7}
           value={rawPaste}
           onChange={(e) => setRawPaste(e.target.value)}
           placeholder={t.pastePlaceholder}
-          data-testid="byoai-paste-textarea"
+          testId="byoai-paste-textarea"
         />
         <Button
           variant="primary"
@@ -103,43 +110,58 @@ export function ByoaiDrawer() {
           disabled={!scene || !rawPaste.trim()}
           data-testid="byoai-salvage-apply-btn"
         >
-          {t.applySalvageBtn}
+          <Sparkles size={14} />
+          <span>{t.applySalvageBtn}</span>
         </Button>
       </div>
 
       {report ? (
         <div
-          className={report.ok ? "mh-alert" : "mh-error-summary"}
+          className="ms-tray-group"
+          style={{
+            background: report.ok ? "var(--mds-success-soft)" : "var(--mds-danger-soft)",
+          }}
           data-testid="byoai-salvage-report"
           data-salvage-ok={String(report.ok)}
         >
-          <div className="mh-stack" style={{ gap: 6, width: "100%" }}>
-            <div className="mh-row">
-              <span className={`mh-badge ${report.ok ? "mh-badge-success" : "mh-badge-danger"}`}>
-                {report.ok ? `OK · ${report.salvagedBeatCount} beats` : "Needs Repair"}
-              </span>
-              {report.appliedLayers.map((layer) => (
-                <span key={layer} className="mh-badge mh-mono">
-                  {layer}
-                </span>
-              ))}
-            </div>
-            {report.warnings.map((w, idx) => (
-              <p key={idx} style={{ fontSize: 12.5 }}>
-                {w}
-              </p>
-            ))}
-            {report.repairPrompt ? (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={handleCopyRepair}
-                data-testid="byoai-copy-repair-btn"
-              >
-                {copiedRepair ? t.copiedBadge : t.copyRepairBtn}
-              </Button>
-            ) : null}
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+            <span className={`ms-badge ${report.ok ? "is-success" : "is-danger"}`}>
+              {report.ok
+                ? t.salvageOkBadge(report.salvagedBeatCount)
+                : t.salvageFailBadge}
+            </span>
           </div>
+
+          {report.warnings.map((w, idx) => (
+            <p key={idx} style={{ margin: 0, fontSize: 12.5, lineHeight: 1.45 }}>
+              {w}
+            </p>
+          ))}
+
+          {report.appliedLayers.length > 0 ? (
+            <details className="ms-details">
+              <summary>{t.pipelineDetailsLabel}</summary>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+                {report.appliedLayers.map((layer) => (
+                  <span key={layer} className="ms-badge ms-mono">
+                    {layer}
+                  </span>
+                ))}
+              </div>
+            </details>
+          ) : null}
+
+          {report.repairPrompt ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={handleCopyRepair}
+              data-testid="byoai-copy-repair-btn"
+            >
+              <Copy size={13} />
+              <span>{copiedRepair ? t.copiedBadge : t.copyRepairBtn}</span>
+            </Button>
+          ) : null}
         </div>
       ) : null}
     </Drawer>

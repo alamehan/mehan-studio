@@ -21,10 +21,10 @@ export function ProfileGrid({ scene }: { scene: SceneDocumentV1 }) {
   ];
 
   return (
-    <div className="mh-tray mh-stack" style={{ gap: 8 }} data-testid="profile-grid-simulator">
-      <div className="mh-between">
-        <span className="mh-label">{t.profileGridHeading}</span>
-        <span className="mh-mono mh-muted">
+    <div style={{ display: "flex", flexDirection: "column", gap: 8 }} data-testid="profile-grid-simulator">
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+        <span className="ms-eyebrow">{t.profileGridHeading}</span>
+        <span className="ms-mono ms-help">
           {channelBrand?.watermarkHandle || "@mehanstudio"}
         </span>
       </div>
@@ -40,27 +40,27 @@ export function ProfileGrid({ scene }: { scene: SceneDocumentV1 }) {
             key={cell.id}
             style={{
               aspectRatio: "9 / 16",
-              borderRadius: "var(--mh-r-sm)",
-              padding: 6,
+              borderRadius: "var(--mds-r-sm)",
+              padding: 7,
               display: "flex",
               flexDirection: "column",
               justifyContent: "space-between",
               background: cell.active
-                ? "linear-gradient(160deg, var(--mh-accent-soft), var(--mh-well))"
-                : "var(--mh-well)",
+                ? "linear-gradient(160deg, var(--mds-primary-soft), var(--mds-well))"
+                : "var(--mds-well)",
               boxShadow: cell.active
-                ? "0 0 0 1.5px var(--mh-accent)"
-                : "var(--mh-shadow-well)",
+                ? "inset 0 0 0 1.5px var(--mds-primary-line)"
+                : "var(--mds-shadow-well)",
               overflow: "hidden",
               minWidth: 0,
             }}
           >
             <span
-              className="mh-mono"
+              className="ms-mono"
               style={{
-                fontSize: 10,
+                fontSize: 9.5,
                 fontWeight: 700,
-                color: cell.active ? "var(--mh-accent-text)" : "var(--mh-ink-3)",
+                color: cell.active ? "var(--mds-primary-text)" : "var(--mds-ink-3)",
               }}
             >
               {cell.views}
@@ -68,8 +68,8 @@ export function ProfileGrid({ scene }: { scene: SceneDocumentV1 }) {
             <strong
               style={{
                 fontSize: 10.5,
-                lineHeight: 1.2,
-                color: "var(--mh-ink)",
+                lineHeight: 1.22,
+                color: "var(--mds-ink)",
                 overflowWrap: "anywhere",
               }}
             >

@@ -1,4 +1,12 @@
-import { Button, Segmented } from "@mehan-studio/ui";
+import {
+  AspectRatioGlyph,
+  Button,
+  ChoiceTiles,
+  IconButton,
+  Kbd,
+  Segmented,
+  Slider,
+} from "@mehan-studio/ui";
 import { Pause, Play, RotateCcw, RotateCw, Volume2, VolumeX } from "lucide-react";
 import { useEffect } from "react";
 import { STUDIO_COPY } from "../i18n/copy.js";
@@ -25,12 +33,18 @@ export function BeatTimeline() {
   const canUndo = historyMeta.cursor > 1;
   const canRedo = historyMeta.cursor < historyMeta.count;
 
-  // Spacebar Play/Pause shortcut when not typing in inputs/textareas
+  // Spacebar Play/Pause shortcut — safely ignores inputs, buttons, custom comboboxes, sliders & radios
   useEffect(() => {
     const onKeyDown = (ev: KeyboardEvent) => {
       if (ev.code !== "Space") return;
-      const tag = (ev.target as HTMLElement | null)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      const el = ev.target as HTMLElement | null;
+      if (
+        el?.closest(
+          'input, textarea, select, button, [role="combobox"], [role="listbox"], [role="slider"], [role="radio"]',
+        )
+      ) {
+        return;
+      }
       ev.preventDefault();
       const cur = useStudioStore.getState().isPlaying;
       useStudioStore.getState().setIsPlaying(!cur);
@@ -40,118 +54,119 @@ export function BeatTimeline() {
   }, []);
 
   return (
-    <div className="mh-tray mh-stack" style={{ gap: 10 }} data-testid="beat-timeline">
-      <div className="mh-between">
-        <div className="mh-row" style={{ gap: 6 }}>
+    <div
+      style={{ flex: "none", display: "flex", flexDirection: "column", gap: 8 }}
+      data-testid="beat-timeline"
+    >
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 8,
+          flexWrap: "wrap",
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
           <Button
-            variant="secondary"
+            variant="primary"
             size="sm"
             onClick={() => setIsPlaying(!isPlaying)}
             data-testid="play-pause-btn"
           >
-            {isPlaying ? <Pause size={14} /> : <Play size={14} />}
+            {isPlaying ? <Pause size={13} /> : <Play size={13} />}
             <span>{isPlaying ? t.pause : t.play}</span>
           </Button>
 
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-label={audioMuted ? "Unmute stage audio" : "Mute stage audio"}
-            title={audioMuted ? "Unmute stage audio" : "Mute stage audio"}
+          <IconButton
+            raised
+            ariaLabel={audioMuted ? "Unmute stage audio" : "Mute stage audio"}
             onClick={() => setAudioMuted(!audioMuted)}
             data-testid="toggle-audio-mute-btn"
           >
             {audioMuted ? <VolumeX size={15} /> : <Volume2 size={15} />}
-          </Button>
+          </IconButton>
 
-          <Button
-            variant="secondary"
-            size="sm"
+          <IconButton
+            raised
+            ariaLabel={t.undo}
             onClick={() => void undo()}
             disabled={!canUndo}
             data-testid="undo-btn"
           >
-            <RotateCcw size={13} />
-            <span>{t.undo}</span>
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
+            <RotateCcw size={14} />
+          </IconButton>
+
+          <IconButton
+            raised
+            ariaLabel={t.redo}
             onClick={() => void redo()}
             disabled={!canRedo}
             data-testid="redo-btn"
           >
-            <RotateCw size={13} />
-            <span>{t.redo}</span>
-          </Button>
-          <span className="mh-badge mh-mono" data-testid="history-cursor-badge">
+            <RotateCw size={14} />
+          </IconButton>
+
+          <span className="ms-badge ms-mono" data-testid="history-cursor-badge">
             {historyMeta.cursor}/{historyMeta.count}
           </span>
         </div>
 
-        <div className="mh-row">
-          {scene ? (
-            <>
-              <Segmented
-                ariaLabel="Duration Mode"
-                value={scene.durationMode}
-                testIdPrefix="duration"
-                onChange={(mode) => void patchScene([{ path: "durationMode", value: mode }])}
-                options={[
-                  { value: "test8s", label: t.duration8s },
-                  { value: "short15s", label: t.duration15s },
-                  { value: "standard", label: t.durationStd },
-                ]}
-              />
-              <Segmented
-                ariaLabel="Canvas Format"
-                value={scene.canvasFormat}
-                testIdPrefix="format"
-                onChange={(fmt) => void patchScene([{ path: "canvasFormat", value: fmt }])}
-                options={[
-                  { value: "9:16", label: "9:16" },
-                  { value: "16:9", label: "16:9" },
-                  { value: "1:1", label: "1:1" },
-                ]}
-              />
-            </>
-          ) : null}
-        </div>
+        {scene ? (
+          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            <Segmented
+              ariaLabel="Duration Mode"
+              value={scene.durationMode}
+              testIdPrefix="duration"
+              onChange={(mode) => void patchScene([{ path: "durationMode", value: mode }])}
+              options={[
+                { value: "test8s", label: t.duration8s },
+                { value: "short15s", label: t.duration15s },
+                { value: "standard", label: t.durationStd },
+              ]}
+            />
+            <ChoiceTiles<"9:16" | "16:9" | "1:1">
+              ariaLabel="Canvas Format"
+              columns={3}
+              inline
+              value={scene.canvasFormat}
+              testIdPrefix="format"
+              onChange={(fmt) => void patchScene([{ path: "canvasFormat", value: fmt }])}
+              items={[
+                { value: "9:16", label: "9:16", glyph: <AspectRatioGlyph ratio="9:16" /> },
+                { value: "16:9", label: "16:9", glyph: <AspectRatioGlyph ratio="16:9" /> },
+                { value: "1:1", label: "1:1", glyph: <AspectRatioGlyph ratio="1:1" /> },
+              ]}
+            />
+          </div>
+        ) : null}
       </div>
 
-      {/* Tactile Mehan Recessed-Well + 3D Dome Scrubber */}
-      <div className="mh-row" style={{ gap: 10 }}>
-        <span className="mh-mono" style={{ minWidth: 88 }}>
+      {/* Tactile Porcelain Recessed-Well + 3D Ceramic Dome Scrubber */}
+      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <span className="ms-mono" style={{ fontSize: 12, color: "var(--mds-ink-2)", minWidth: 86 }}>
           {playheadSec.toFixed(2)}s / {totalSec.toFixed(2)}s
         </span>
-        <input
-          type="range"
-          className="mh-range"
-          min={0}
-          max={totalSec}
-          step={1 / 60}
-          value={Math.min(totalSec, playheadSec)}
-          onChange={(e) => {
-            setIsPlaying(false);
-            setPlayheadSec(Number(e.target.value));
-          }}
-          style={{ flex: "1 1 140px", minWidth: 0 }}
-          aria-label="Timeline Scrub"
-          data-testid="timeline-scrub-input"
-        />
-        <span className="mh-kbd ms-hide-mobile">Space</span>
+        <div style={{ flex: "1 1 140px", minWidth: 0 }}>
+          <Slider
+            ariaLabel="Timeline Scrub"
+            min={0}
+            max={totalSec}
+            step={1 / 60}
+            value={Math.min(totalSec, playheadSec)}
+            onChange={(nextSec) => {
+              setIsPlaying(false);
+              setPlayheadSec(nextSec);
+            }}
+            testId="timeline-scrub-input"
+          />
+        </div>
+        <Kbd className="ms-hide-mobile">Space</Kbd>
       </div>
 
       {/* Beat Segment Track */}
       {wordMap && wordMap.beats.length > 0 ? (
-        <div
-          style={{
-            display: "flex",
-            gap: 4,
-            width: "100%",
-            overflow: "hidden",
-          }}
-        >
+        <div style={{ display: "flex", gap: 4, width: "100%", overflow: "hidden" }}>
           {wordMap.beats.map((b) => {
             const dur = Math.max(0.2, b.endSec - b.startSec);
             const active = playheadSec >= b.startSec && playheadSec <= b.endSec;
@@ -166,22 +181,22 @@ export function BeatTimeline() {
                 style={{
                   flex: `${dur} 1 0px`,
                   minWidth: 0,
-                  height: 28,
+                  height: 26,
                   border: 0,
-                  borderRadius: "var(--mh-r-sm)",
+                  borderRadius: "var(--mds-r-sm)",
                   padding: "0 8px",
                   cursor: "pointer",
                   textAlign: "left",
                   overflow: "hidden",
                   textOverflow: "ellipsis",
                   whiteSpace: "nowrap",
-                  fontSize: 11.5,
-                  fontWeight: 600,
-                  background: active ? "var(--mh-accent-soft)" : "var(--mh-well)",
-                  color: active ? "var(--mh-accent-text)" : "var(--mh-ink-2)",
+                  fontSize: 11,
+                  fontWeight: 650,
+                  background: active ? "var(--mds-primary-soft)" : "var(--mds-well)",
+                  color: active ? "var(--mds-primary-text)" : "var(--mds-ink-2)",
                   boxShadow: active
-                    ? "inset 0 0 0 1.5px var(--mh-accent)"
-                    : "var(--mh-shadow-well)",
+                    ? "inset 0 0 0 1.5px var(--mds-primary-line)"
+                    : "var(--mds-shadow-well)",
                 }}
                 data-testid={`beat-pill-${b.beatId}`}
               >

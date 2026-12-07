@@ -42,6 +42,16 @@
     "watermarkHandle": {
       "type": "string",
       "maxLength": 40
+    },
+    "directorNotes": {
+      "default": [],
+      "maxItems": 5,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 160
+      }
     }
   },
   "required": [
@@ -50,7 +60,8 @@
     "defaultStyleId",
     "defaultCanvasFormat",
     "defaultEpisodeLang",
-    "narratorVoiceId"
+    "narratorVoiceId",
+    "directorNotes"
   ],
   "additionalProperties": false
 }

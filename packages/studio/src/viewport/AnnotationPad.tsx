@@ -1,4 +1,4 @@
-import { Button } from "@mehan-studio/ui";
+import { Button, TextField } from "@mehan-studio/ui";
 import { type PointerEvent as ReactPointerEvent, useRef, useState } from "react";
 import { STUDIO_COPY } from "../i18n/copy.js";
 import { useStudioStore } from "../store/studioStore.js";
@@ -34,7 +34,7 @@ export function AnnotationPad() {
           width: Math.max(0.04, Math.abs(endPt[0] - startPt[0])),
           height: Math.max(0.04, Math.abs(endPt[1] - startPt[1])),
         }
-      : { x: 0.25, y: 0.25, width: 0.5, height: 0.35 };
+      : { x: 0.22, y: 0.22, width: 0.56, height: 0.34 };
 
   const handleSave = async () => {
     if (!note.trim()) return;
@@ -75,7 +75,7 @@ export function AnnotationPad() {
         inset: 0,
         zIndex: 15,
         cursor: "crosshair",
-        background: "rgba(15, 23, 42, 0.14)",
+        background: "rgba(15, 23, 42, 0.22)",
       }}
     >
       <div
@@ -85,15 +85,15 @@ export function AnnotationPad() {
           top: `${box.y * 100}%`,
           width: `${Math.min(1 - box.x, box.width) * 100}%`,
           height: `${Math.min(1 - box.y, box.height) * 100}%`,
-          border: "2px dashed var(--mh-accent)",
-          borderRadius: 8,
-          background: "var(--mh-accent-muted)",
+          borderRadius: 10,
+          boxShadow: "0 0 0 2px var(--mds-primary-line)",
+          background: "color-mix(in srgb, var(--tw-blue-500) 18%, transparent)",
           pointerEvents: "none",
         }}
       />
       <div
         data-ann-form="true"
-        className="mh-card mh-stack"
+        className="ms-panel"
         style={{
           position: "absolute",
           left: 10,
@@ -102,17 +102,17 @@ export function AnnotationPad() {
           padding: 10,
           gap: 8,
           cursor: "default",
+          boxShadow: "var(--mds-shadow-float)",
         }}
       >
-        <input
-          type="text"
-          className="mh-input"
+        <TextField
+          compact
           value={note}
           onChange={(e) => setNote(e.target.value)}
           placeholder={t.annotationNotePlaceholder}
-          data-testid="annotation-note-input"
+          testId="annotation-note-input"
         />
-        <div className="mh-between">
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
           <Button
             variant="ghost"
             size="sm"
