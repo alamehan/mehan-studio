@@ -214,6 +214,7 @@ export class MehanRig {
   private readonly pupilPivotL: THREE.Group;
   private readonly pupilPivotR: THREE.Group;
   private readonly mouthMark: THREE.Mesh;
+  private readonly stickSmileArc: THREE.Group | null;
   private readonly hairSweepPivot: THREE.Group | null;
   private readonly coatSkirtPivot: THREE.Group | null;
   private readonly contactShadow: THREE.Mesh;
@@ -249,10 +250,10 @@ export class MehanRig {
 
     if (this.rigStyle === "stickman") {
       // =========================================================================
-      // PROPER STYLIZED 3D STICKMAN (`~3.7 Head-Heights`, Clean Bean Head, Slender IK Limbs)
-      // - No uncanny nose bump, no cheek blush, no boxy boots, no thick chibi tubes!
-      // - Crisp porcelain/ivory bean head (`H/W ≈ 0.94`), dark-plum `#241726` ink limbs & lidded eyes
-      //   spaced at `0.26 W`, flexible 2-segment spine, and clean role accent collar/accessory.
+      // EDITORIAL 3D STICKMAN MODERN (`~3.75 Head-Heights`, Seamless Tunic, Surface-Wrapped Face)
+      // - Seamless LatheGeometry tapered sweater/tunic + porcelain crew-neck collar (zero plumbing T-bar, zero hanging pelvis ball!)
+      // - Surface-normal-wrapped lively eyes (directional catchlight), rounded brows, curved 3D smile arc + dynamic viseme mouth
+      // - Tapered rubber-hose limbs, sculpted 3D cartoon hands with thumb silhouette, and flat-soled pill sneakers
       // =========================================================================
       this.baseHipsY = 0.88;
       const buildFactor =
@@ -267,146 +268,184 @@ export class MehanRig {
       );
 
       const headMat = pool.track(
-        options.stylePack.createMaterial("paper", { tintHex: 0xfbf8f3 }, options.styleParams),
+        options.stylePack.createMaterial("paper", { tintHex: 0xfcf9f4 }, options.styleParams),
       );
       const limbInkMat = pool.track(
-        options.stylePack.createMaterial("fabric", { tintHex: 0x221b29 }, options.styleParams),
+        options.stylePack.createMaterial("fabric", { tintHex: 0x201a28 }, options.styleParams),
       );
       const accentMat = pool.track(
         options.stylePack.createMaterial("fabric", { tintHex: accentHex }, options.styleParams),
       );
       const featureInkMat = pool.track(
-        options.stylePack.createMaterial("metal", { tintHex: 0x1e1424 }, options.styleParams),
+        options.stylePack.createMaterial("metal", { tintHex: 0x181120 }, options.styleParams),
+      );
+      const soleWhiteMat = pool.track(
+        options.stylePack.createMaterial("paper", { tintHex: 0xf1f5f9 }, options.styleParams),
+      );
+      const tongueMat = pool.track(
+        options.stylePack.createMaterial("fabric", { tintHex: 0xd96b78 }, options.styleParams),
       );
       const glassLensMat = pool.track(
         options.stylePack.createMaterial(
           "glass",
-          { tintHex: 0xdbeafe, opacity: 0.36 },
+          { tintHex: 0xdbeafe, opacity: 0.3 },
           options.styleParams,
         ),
       );
 
-      // 1. Pelvis / Hips Pivot (`y = 0.88m`, seated drops cleanly to `0.46m` chair height!)
+      // 1. Pelvis / Hips Pivot (`y = 0.88m` — tucked compact hip cup, zero dangling center ball!)
       this.hips = new THREE.Group();
       this.hips.position.set(0, this.baseHipsY, 0);
       this.root.add(this.hips);
 
-      const pelvisHub = new THREE.Mesh(
-        pool.track(new THREE.SphereGeometry(0.044 * buildFactor, 14, 12)),
+      const hipUnderCup = new THREE.Mesh(
+        pool.track(new THREE.SphereGeometry(0.068 * buildFactor, 20, 14)),
         limbInkMat,
       );
-      pelvisHub.scale.set(1.12, 0.95, 0.92);
-      pelvisHub.castShadow = true;
-      this.hips.add(pelvisHub);
+      hipUnderCup.scale.set(1.12, 0.56, 0.86);
+      hipUnderCup.position.set(0, 0.016, 0);
+      hipUnderCup.castShadow = true;
+      this.hips.add(hipUnderCup);
 
-      const lowerSpine = new THREE.Mesh(
-        pool.track(new THREE.CapsuleGeometry(0.036 * buildFactor, 0.14, 8, 16)),
-        limbInkMat,
-      );
-      lowerSpine.position.set(0, 0.085, 0);
-      lowerSpine.castShadow = true;
-      this.hips.add(lowerSpine);
-
-      // 2. Flexible Upper Spine / Chest (`0.16m -> 0.44m` above hips) + Role Accent Band/Scarf
+      // 2. Seamless Tapered Editorial Tunic (`LatheGeometry`, soft sloped shoulders, porcelain crew-neck collar)
       this.chest = new THREE.Group();
-      this.chest.position.set(0, 0.15, 0);
+      this.chest.position.set(0, 0.045, 0);
       this.hips.add(this.chest);
 
-      const upperTorsoBean = new THREE.Mesh(
-        pool.track(new THREE.CapsuleGeometry(0.056 * buildFactor, 0.21, 10, 18)),
-        accentMat,
-      );
-      upperTorsoBean.scale.set(1.06, 1.0, 0.86);
-      upperTorsoBean.position.set(0, 0.145, 0);
-      upperTorsoBean.castShadow = true;
-      upperTorsoBean.receiveShadow = true;
-      this.chest.add(upperTorsoBean);
+      const tunicProfile: THREE.Vector2[] = [
+        new THREE.Vector2(0.001, -0.014),
+        new THREE.Vector2(0.056, -0.01),
+        new THREE.Vector2(0.072, 0.014),
+        new THREE.Vector2(0.075, 0.065),
+        new THREE.Vector2(0.078, 0.135),
+        new THREE.Vector2(0.086, 0.215),
+        new THREE.Vector2(0.093, 0.285),
+        new THREE.Vector2(0.091, 0.325),
+        new THREE.Vector2(0.078, 0.352),
+        new THREE.Vector2(0.056, 0.369),
+        new THREE.Vector2(0.033, 0.376),
+        new THREE.Vector2(0.001, 0.378),
+      ];
+      const tunicGeo = pool.track(new THREE.LatheGeometry(tunicProfile, 26));
+      const tunicMesh = new THREE.Mesh(tunicGeo, accentMat);
+      tunicMesh.scale.set(1.18 * buildFactor, 1.0, 0.86 * buildFactor);
+      tunicMesh.castShadow = true;
+      tunicMesh.receiveShadow = true;
+      this.chest.add(tunicMesh);
 
-      const shoulderBar = new THREE.Mesh(
-        pool.track(new THREE.CapsuleGeometry(0.025, 0.19 * buildFactor, 8, 14)),
+      // Subtle dark-ink belt/hem piping at sweater base for crisp visual separation
+      const hemTrim = new THREE.Mesh(
+        pool.track(new THREE.TorusGeometry(0.072 * buildFactor, 0.0065, 8, 26)),
         limbInkMat,
       );
-      shoulderBar.rotation.z = Math.PI * 0.5;
-      shoulderBar.position.set(0, 0.245, 0);
-      shoulderBar.castShadow = true;
-      this.chest.add(shoulderBar);
+      hemTrim.rotation.x = Math.PI * 0.5;
+      hemTrim.scale.set(1.18, 0.86, 1.0);
+      hemTrim.position.set(0, 0.01, 0);
+      this.chest.add(hemTrim);
 
-      // Optional Tie accessory
+      // Crisp porcelain crew-neck collar ring
+      const collarRing = new THREE.Mesh(
+        pool.track(new THREE.TorusGeometry(0.036 * buildFactor, 0.0082, 10, 24)),
+        headMat,
+      );
+      collarRing.rotation.x = Math.PI * 0.5;
+      collarRing.scale.set(1.12, 0.96, 1.0);
+      collarRing.position.set(0, 0.374, 0.002);
+      collarRing.castShadow = true;
+      this.chest.add(collarRing);
+
+      // Optional Editorial Tie accessory (knot + tapered blade following chest slope)
       const accessory = options.accessory ?? "none";
       if (accessory === "tie") {
-        const tieMesh = new THREE.Mesh(
-          pool.track(new THREE.BoxGeometry(0.028, 0.16, 0.016)),
+        const tieKnot = new THREE.Mesh(
+          pool.track(new THREE.SphereGeometry(0.013, 10, 10)),
           featureInkMat,
         );
-        tieMesh.position.set(0, 0.16, 0.052 * buildFactor);
-        this.chest.add(tieMesh);
+        tieKnot.scale.set(1.05, 0.9, 0.72);
+        tieKnot.position.set(0, 0.356, 0.044 * buildFactor);
+        const tieBlade = new THREE.Mesh(
+          pool.track(new THREE.CylinderGeometry(0.008, 0.019, 0.165, 4)),
+          featureInkMat,
+        );
+        tieBlade.rotation.y = Math.PI * 0.25;
+        tieBlade.rotation.x = -0.14;
+        tieBlade.scale.set(1.0, 1.0, 0.34);
+        tieBlade.position.set(0, 0.272, 0.068 * buildFactor);
+        this.chest.add(tieKnot, tieBlade);
       }
 
       this.coatSkirtPivot = null;
       this.hairSweepPivot = null;
 
-      // 3. Neck & Clean Bean-Capsule Head (`W ≈ 0.34m`, `HH ≈ 0.32m`, `H/W = 0.94`, zero nose/ears/blush!)
+      // 3. Neck & Sculpted Porcelain Bean Head (`Rx = 0.172m, Ry = 0.157m, Rz = 0.159m`)
       this.neck = new THREE.Group();
-      this.neck.position.set(0, 0.285, 0);
+      this.neck.position.set(0, 0.374, 0);
       this.chest.add(this.neck);
 
       const neckStem = new THREE.Mesh(
-        pool.track(new THREE.CylinderGeometry(0.024, 0.028, 0.05, 12)),
+        pool.track(new THREE.CylinderGeometry(0.023, 0.027, 0.052, 14)),
         limbInkMat,
       );
-      neckStem.position.set(0, 0.02, 0);
+      neckStem.position.set(0, 0.022, 0);
       this.neck.add(neckStem);
 
       this.head = new THREE.Group();
-      this.head.position.set(0, 0.04, 0);
+      this.head.position.set(0, 0.042, 0);
       this.neck.add(this.head);
 
       const beanHead = new THREE.Mesh(
-        pool.track(new THREE.SphereGeometry(0.164, 26, 22)),
+        pool.track(new THREE.SphereGeometry(0.162, 32, 26)),
         headMat,
       );
-      // H/W = 0.94 slightly wider than tall (`characters.md` §1.1 measured ratio)
-      beanHead.scale.set(1.03, 0.97, 0.96);
+      beanHead.scale.set(1.06, 0.97, 0.98);
       beanHead.position.set(0, 0.152, 0);
       beanHead.castShadow = true;
       beanHead.receiveShadow = true;
       this.head.add(beanHead);
 
-      // Expressive Lidded Stickman Eyes (`0.26 W` spacing = `±0.044m` from center, crisp dark plum, zero toy catchlights)
-      const eyeOvalGeo = pool.track(new THREE.SphereGeometry(0.019, 14, 12));
-      const lidBarGeo = pool.track(new THREE.CapsuleGeometry(0.0055, 0.028, 6, 10));
+      // Surface-Wrapped Expressive Eyes (consistent directional catchlight, zero stacked lidLine clutter!)
+      const eyeOvalGeo = pool.track(new THREE.SphereGeometry(0.02, 16, 14));
+      const sparkleGeo = pool.track(new THREE.SphereGeometry(0.0046, 8, 8));
       const eyelidCapGeo = pool.track(
-        new THREE.SphereGeometry(0.0215, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.56),
+        new THREE.SphereGeometry(0.0225, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.56),
       );
-      const browGeo = pool.track(new THREE.CapsuleGeometry(0.0065, 0.036, 6, 10));
+      const browGeo = pool.track(new THREE.CapsuleGeometry(0.0054, 0.028, 8, 12));
 
       const buildStickEye = (side: -1 | 1) => {
         const eyeGroup = new THREE.Group();
-        eyeGroup.position.set(side * 0.044, 0.156, 0.15);
+        eyeGroup.position.set(side * 0.05, 0.148, 0.1505);
+        eyeGroup.rotation.y = side * 0.27;
+        eyeGroup.rotation.x = 0.03;
 
         const pupilPivot = new THREE.Group();
         eyeGroup.add(pupilPivot);
 
         const eyeDot = new THREE.Mesh(eyeOvalGeo, featureInkMat);
-        eyeDot.scale.set(0.84, 1.12, 0.45);
+        eyeDot.scale.set(0.82, 1.18, 0.36);
         pupilPivot.add(eyeDot);
 
-        const lidLine = new THREE.Mesh(lidBarGeo, featureInkMat);
-        lidLine.rotation.z = Math.PI * 0.5;
-        lidLine.position.set(0, 0.015, 0.004);
-        pupilPivot.add(lidLine);
+        // Directional upper-left micro-catchlight (shared light direction across both eyes)
+        const sparkle = new THREE.Mesh(sparkleGeo, headMat);
+        sparkle.scale.set(1.0, 1.0, 0.45);
+        sparkle.position.set(-0.0048, 0.0082, 0.0068);
+        pupilPivot.add(sparkle);
 
         const eyelid = new THREE.Mesh(eyelidCapGeo, headMat);
-        eyelid.scale.set(0.95, 1.18, 0.55);
+        eyelid.scale.set(0.96, 1.2, 0.52);
         eyelid.rotation.x = -1.18;
         eyeGroup.add(eyelid);
 
         this.head.add(eyeGroup);
 
+        // Surface-aligned brow carrier so dynamic `browRotZ` rotates cleanly on the forehead tangent plane
+        const browMount = new THREE.Group();
+        browMount.position.set(side * 0.05, 0.191, 0.145);
+        browMount.rotation.set(-0.18, side * 0.27, 0);
+        this.head.add(browMount);
+
         const brow = new THREE.Mesh(browGeo, featureInkMat);
         brow.rotation.z = Math.PI * 0.5;
-        brow.position.set(side * 0.046, 0.2, 0.148);
-        this.head.add(brow);
+        browMount.add(brow);
         return { brow, eyelid, pupilPivot };
       };
 
@@ -419,103 +458,202 @@ export class MehanRig {
       this.pupilPivotL = eyeL.pupilPivot;
       this.pupilPivotR = eyeR.pupilPivot;
 
-      // Optional clean silhouette accessories (`glasses`, `cap`, `headband`, `hardhat`)
+      // Surface-Fitted Editorial Accessories (`glasses` with curved wraparound temple arms, tailored `cap` / `hardhat`, `headband`)
       if (accessory === "glasses") {
-        const rimGeo = pool.track(new THREE.TorusGeometry(0.034, 0.0045, 8, 20));
-        const lensGeo = pool.track(new THREE.CircleGeometry(0.032, 18));
+        const rimGeo = pool.track(new THREE.TorusGeometry(0.032, 0.0038, 10, 26));
+        const lensGeo = pool.track(new THREE.CircleGeometry(0.03, 20));
+        const templeArcSpan = 0.86;
+        const templeArcGeo = pool.track(
+          new THREE.TorusGeometry(0.161, 0.0034, 8, 18, templeArcSpan),
+        );
+        const hingeLugGeo = pool.track(new THREE.CylinderGeometry(0.0034, 0.0034, 0.01, 8));
+
+        const templeCarrier = new THREE.Group();
+        templeCarrier.position.set(0, 0.149, 0);
+        templeCarrier.scale.set(1.074, 1.0, 1.012);
+        this.head.add(templeCarrier);
+
         for (const side of [-1, 1] as const) {
+          const rimGroup = new THREE.Group();
+          rimGroup.position.set(side * 0.05, 0.149, 0.1535);
+          rimGroup.rotation.y = side * 0.24;
           const rim = new THREE.Mesh(rimGeo, featureInkMat);
-          rim.position.set(side * 0.046, 0.156, 0.158);
           const lens = new THREE.Mesh(lensGeo, glassLensMat);
-          lens.position.set(side * 0.046, 0.156, 0.157);
-          this.head.add(rim, lens);
+          lens.position.z = -0.0005;
+          rimGroup.add(rim, lens);
+          this.head.add(rimGroup);
+
+          const phi = side === 1 ? 0.23 : Math.PI - 1.09;
+          const templeArc = new THREE.Mesh(templeArcGeo, featureInkMat);
+          templeArc.rotation.set(Math.PI * 0.5, 0, phi);
+          templeCarrier.add(templeArc);
+
+          const lug = new THREE.Mesh(hingeLugGeo, featureInkMat);
+          lug.rotation.x = Math.PI * 0.5;
+          lug.position.set(side * 0.081, 0.149, 0.145);
+          this.head.add(lug);
         }
+        const bridgeSpan = Math.PI * 0.72;
         const bridge = new THREE.Mesh(
-          pool.track(new THREE.CapsuleGeometry(0.0038, 0.02, 4, 8)),
+          pool.track(new THREE.TorusGeometry(0.0185, 0.0035, 8, 14, bridgeSpan)),
           featureInkMat,
         );
-        bridge.rotation.z = Math.PI * 0.5;
-        bridge.position.set(0, 0.16, 0.158);
+        bridge.rotation.z = Math.PI * 0.5 - bridgeSpan * 0.5;
+        bridge.position.set(0, 0.139, 0.1575);
         this.head.add(bridge);
       } else if (accessory === "cap" || accessory === "hardhat") {
+        const capGroup = new THREE.Group();
+        capGroup.position.set(0, 0.162, -0.004);
+        capGroup.rotation.x = -0.07;
+
         const dome = new THREE.Mesh(
           pool.track(
-            new THREE.SphereGeometry(0.168, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.48),
+            new THREE.SphereGeometry(0.166, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.48),
           ),
           accentMat,
         );
-        dome.position.set(0, 0.168, 0);
+        dome.scale.set(1.065, 0.95, 1.0);
         dome.castShadow = true;
+        capGroup.add(dome);
+
+        const capBtn = new THREE.Mesh(
+          pool.track(new THREE.SphereGeometry(0.012, 10, 8)),
+          limbInkMat,
+        );
+        capBtn.position.set(0, 0.158, 0);
+        capGroup.add(capBtn);
+
         const brim = new THREE.Mesh(
-          pool.track(new THREE.CylinderGeometry(0.15, 0.16, 0.018, 20, 1, false, -0.9, 1.8)),
+          pool.track(new THREE.CylinderGeometry(0.152, 0.172, 0.013, 24, 1, false, -0.82, 1.64)),
           accentMat,
         );
-        brim.position.set(0, 0.205, 0.06);
-        brim.rotation.x = 0.12;
-        this.head.add(dome, brim);
+        brim.position.set(0, 0.02, 0.056);
+        brim.rotation.x = 0.14;
+        brim.castShadow = true;
+        capGroup.add(brim);
+
+        if (accessory === "hardhat") {
+          const ridge = new THREE.Mesh(
+            pool.track(new THREE.CapsuleGeometry(0.012, 0.18, 6, 12)),
+            soleWhiteMat,
+          );
+          ridge.rotation.x = Math.PI * 0.5;
+          ridge.position.set(0, 0.148, 0.01);
+          capGroup.add(ridge);
+        }
+        this.head.add(capGroup);
       } else if (accessory === "headband") {
         const band = new THREE.Mesh(
-          pool.track(new THREE.TorusGeometry(0.161, 0.016, 8, 24)),
+          pool.track(new THREE.TorusGeometry(0.16, 0.014, 10, 28)),
           accentMat,
         );
-        band.rotation.x = Math.PI * 0.5 - 0.12;
-        band.position.set(0, 0.215, 0);
+        band.rotation.x = Math.PI * 0.5 - 0.1;
+        band.scale.set(1.065, 0.99, 1.0);
+        band.position.set(0, 0.198, 0);
         this.head.add(band);
       }
 
-      // Viseme Mouth (`jaw` + `mouthMark`)
+      // Dual-State Expressive 3D Mouth (`stickSmileArc` at rest + dynamic `mouthMark` 3D viseme cavity when speaking!)
       this.jaw = new THREE.Group();
-      this.jaw.position.set(0, 0.102, 0.092);
+      this.jaw.position.set(0, 0.108, 0.15);
       this.head.add(this.jaw);
 
-      this.mouthMark = new THREE.Mesh(
-        pool.track(new THREE.CapsuleGeometry(0.0075, 0.024, 6, 12)),
+      const mouthCarrier = new THREE.Group();
+      mouthCarrier.rotation.x = 0.25;
+      this.jaw.add(mouthCarrier);
+
+      const smileGroup = new THREE.Group();
+      const smileRadius = 0.0235;
+      const smileTube = 0.005;
+      const smileSpan = Math.PI * 0.64;
+      const smileStartAngle = -Math.PI * 0.5 - smileSpan * 0.5;
+      const smileTorus = new THREE.Mesh(
+        pool.track(new THREE.TorusGeometry(smileRadius, smileTube, 8, 20, smileSpan)),
         featureInkMat,
       );
-      this.mouthMark.rotation.z = Math.PI * 0.5;
-      this.mouthMark.position.set(0, 0, 0.064);
-      this.mouthMark.scale.set(1, 0.44, 0.5);
-      this.jaw.add(this.mouthMark);
+      smileTorus.rotation.z = smileStartAngle;
+      smileTorus.position.y = smileRadius * 0.78;
+      smileGroup.add(smileTorus);
 
-      // 4. Slender Tapered Stickman Arms (`radius ≈ 0.024m`) + Smooth Joint Spheres + Ink-Dot Hands
-      const jointSphereGeo = pool.track(new THREE.SphereGeometry(0.028, 12, 10));
-      const upperArmGeo = pool.track(new THREE.CapsuleGeometry(0.024, 0.2, 8, 14));
-      const foreArmGeo = pool.track(new THREE.CapsuleGeometry(0.022, 0.19, 8, 14));
-      const handDotGeo = pool.track(new THREE.SphereGeometry(0.033, 12, 10));
+      const smileCapGeo = pool.track(new THREE.SphereGeometry(smileTube, 8, 8));
+      for (const ang of [smileStartAngle, smileStartAngle + smileSpan]) {
+        const cap = new THREE.Mesh(smileCapGeo, featureInkMat);
+        cap.position.set(
+          Math.cos(ang) * smileRadius,
+          smileRadius * 0.78 + Math.sin(ang) * smileRadius,
+          0,
+        );
+        smileGroup.add(cap);
+      }
+      mouthCarrier.add(smileGroup);
+      this.stickSmileArc = smileGroup;
+
+      this.mouthMark = new THREE.Mesh(
+        pool.track(new THREE.SphereGeometry(0.016, 14, 12)),
+        featureInkMat,
+      );
+      this.mouthMark.scale.set(1.0, 0.52, 0.34);
+      this.mouthMark.visible = false;
+      const innerTongue = new THREE.Mesh(
+        pool.track(new THREE.SphereGeometry(0.0095, 10, 8)),
+        tongueMat,
+      );
+      innerTongue.position.set(0, -0.0055, 0.005);
+      innerTongue.scale.set(1.05, 0.62, 0.45);
+      this.mouthMark.add(innerTongue);
+      mouthCarrier.add(this.mouthMark);
+
+      // 4. Tapered Rubber-Hose Arms + Sculpted 3D Cartoon Hands with Thumb Silhouette
+      const shoulderCapGeo = pool.track(new THREE.SphereGeometry(0.0245, 12, 10));
+      const elbowCapGeo = pool.track(new THREE.SphereGeometry(0.0205, 12, 10));
+      const upperArmGeo = pool.track(new THREE.CylinderGeometry(0.0235, 0.0205, 0.22, 14));
+      const foreArmGeo = pool.track(new THREE.CylinderGeometry(0.0205, 0.0175, 0.21, 14));
+      const palmGeo = pool.track(new THREE.SphereGeometry(0.029, 14, 12));
+      const thumbGeo = pool.track(new THREE.CapsuleGeometry(0.0098, 0.02, 6, 10));
 
       const buildStickArm = (side: -1 | 1) => {
         const shoulder = new THREE.Group();
-        shoulder.position.set(side * (0.118 * buildFactor), 0.245, 0);
+        shoulder.position.set(side * (0.104 * buildFactor), 0.336, 0);
         this.chest.add(shoulder);
 
-        const sJoint = new THREE.Mesh(jointSphereGeo, limbInkMat);
+        const sJoint = new THREE.Mesh(shoulderCapGeo, limbInkMat);
         shoulder.add(sJoint);
 
         const upper = new THREE.Mesh(upperArmGeo, limbInkMat);
-        upper.position.set(0, -0.12, 0);
+        upper.position.set(0, -0.115, 0);
         upper.castShadow = true;
         shoulder.add(upper);
 
         const elbow = new THREE.Group();
-        elbow.position.set(0, -0.24, 0);
+        elbow.position.set(0, -0.228, 0);
         shoulder.add(elbow);
 
-        const eJoint = new THREE.Mesh(jointSphereGeo, limbInkMat);
+        const eJoint = new THREE.Mesh(elbowCapGeo, limbInkMat);
         elbow.add(eJoint);
 
         const fore = new THREE.Mesh(foreArmGeo, limbInkMat);
-        fore.position.set(0, -0.115, 0);
+        fore.position.set(0, -0.11, 0);
         fore.castShadow = true;
         elbow.add(fore);
 
-        const hand = new THREE.Mesh(handDotGeo, limbInkMat);
-        hand.scale.set(0.94, 1.05, 0.85);
-        hand.position.set(0, -0.235, 0.006);
-        hand.castShadow = true;
-        elbow.add(hand);
+        const handGroup = new THREE.Group();
+        handGroup.position.set(0, -0.228, 0.004);
+        elbow.add(handGroup);
+
+        const palm = new THREE.Mesh(palmGeo, limbInkMat);
+        palm.scale.set(0.74, 1.18, 0.96);
+        palm.castShadow = true;
+        handGroup.add(palm);
+
+        const thumb = new THREE.Mesh(thumbGeo, limbInkMat);
+        thumb.position.set(-side * 0.007, 0.008, 0.022);
+        thumb.rotation.x = -0.68;
+        thumb.rotation.z = side * 0.26;
+        thumb.castShadow = true;
+        handGroup.add(thumb);
 
         const gripSocket = new THREE.Group();
-        gripSocket.position.set(0, -0.245, 0.04);
+        gripSocket.position.set(0, -0.238, 0.038);
         elbow.add(gripSocket);
 
         return { shoulder, elbow, gripSocket };
@@ -530,15 +668,21 @@ export class MehanRig {
       this.elbowR = rightArm.elbow;
       this.gripSocketR = rightArm.gripSocket;
 
-      // 5. Slender Stickman Legs (`thigh 0.42m + shin 0.42m`) + Outward-Angled Capsule Feet
-      const thighGeo = pool.track(new THREE.CapsuleGeometry(0.027, 0.36, 8, 14));
-      const calfGeo = pool.track(new THREE.CapsuleGeometry(0.025, 0.36, 8, 14));
-      const footCapsuleGeo = pool.track(new THREE.CapsuleGeometry(0.028, 0.088, 8, 14));
+      // 5. Tapered Rubber-Hose Legs + Grounded Flat-Soled Pill Sneakers (`0.000m` exact floor plant!)
+      const hipCapGeo = pool.track(new THREE.SphereGeometry(0.0265, 12, 10));
+      const kneeCapGeo = pool.track(new THREE.SphereGeometry(0.0235, 12, 10));
+      const thighGeo = pool.track(new THREE.CylinderGeometry(0.0265, 0.023, 0.41, 14));
+      const calfGeo = pool.track(new THREE.CylinderGeometry(0.0225, 0.0185, 0.4, 14));
+      const shoeUpperGeo = pool.track(new THREE.CapsuleGeometry(0.028, 0.076, 10, 16));
+      const shoeSoleGeo = pool.track(new THREE.CapsuleGeometry(0.03, 0.08, 6, 14));
+      const heelTabGeo = pool.track(new THREE.BoxGeometry(0.024, 0.018, 0.012));
 
       const buildStickLeg = (side: -1 | 1) => {
         const hip = new THREE.Group();
-        hip.position.set(side * 0.064 * buildFactor, -0.02, 0);
+        hip.position.set(side * 0.058 * buildFactor, -0.015, 0);
         this.hips.add(hip);
+
+        hip.add(new THREE.Mesh(hipCapGeo, limbInkMat));
 
         const thigh = new THREE.Mesh(thighGeo, limbInkMat);
         thigh.position.set(0, -0.21, 0);
@@ -549,21 +693,39 @@ export class MehanRig {
         knee.position.set(0, -0.42, 0);
         hip.add(knee);
 
-        const kJoint = new THREE.Mesh(jointSphereGeo, limbInkMat);
-        knee.add(kJoint);
+        knee.add(new THREE.Mesh(kneeCapGeo, limbInkMat));
 
         const calf = new THREE.Mesh(calfGeo, limbInkMat);
-        calf.position.set(0, -0.21, 0);
+        calf.position.set(0, -0.205, 0);
         calf.castShadow = true;
         knee.add(calf);
 
-        const foot = new THREE.Mesh(footCapsuleGeo, limbInkMat);
-        foot.rotation.x = Math.PI * 0.5;
-        foot.rotation.z = -side * 0.14; // Subtle natural outward A-stance
-        foot.position.set(side * 0.01, -0.415, 0.036);
-        foot.castShadow = true;
-        foot.receiveShadow = true;
-        knee.add(foot);
+        // Grounded Pill Sneaker (`y = -0.445m` bottom sole = `0.88 - 0.015 - 0.42 - 0.445 = 0.000m`!)
+        const shoeGroup = new THREE.Group();
+        shoeGroup.position.set(side * 0.006, -0.42, 0.032);
+        shoeGroup.rotation.y = side * 0.14;
+        shoeGroup.rotation.z = side * 0.04; // Counter-levels outward A-stance so sole sits flat on ground
+        knee.add(shoeGroup);
+
+        const shoeUpper = new THREE.Mesh(shoeUpperGeo, limbInkMat);
+        shoeUpper.rotation.x = Math.PI * 0.5;
+        shoeUpper.scale.set(1.04, 1.0, 0.76);
+        shoeUpper.position.set(0, 0.002, 0);
+        shoeUpper.castShadow = true;
+        shoeUpper.receiveShadow = true;
+        shoeGroup.add(shoeUpper);
+
+        const shoeSole = new THREE.Mesh(shoeSoleGeo, soleWhiteMat);
+        shoeSole.rotation.x = Math.PI * 0.5;
+        shoeSole.scale.set(1.06, 1.02, 0.24);
+        shoeSole.position.set(0, -0.018, 0);
+        shoeSole.castShadow = true;
+        shoeSole.receiveShadow = true;
+        shoeGroup.add(shoeSole);
+
+        const heelTab = new THREE.Mesh(heelTabGeo, accentMat);
+        heelTab.position.set(0, 0.006, -0.062);
+        shoeGroup.add(heelTab);
 
         return { hip, knee };
       };
@@ -576,6 +738,8 @@ export class MehanRig {
       this.kneeR = legR.knee;
       return;
     }
+
+    this.stickSmileArc = null;
 
     // =========================================================================
     // LEGACY / OPTIONAL COSTUMED MANNEQUIN (`rigStyle === "mannequin"`)
@@ -962,26 +1126,26 @@ export class MehanRig {
       headRotX: -0.032 - breathe * 0.015,
       headRotY: -0.04 + swayLag * 0.05,
       headRotZ: -0.018,
-      shoulderLRotX: 0.08,
-      shoulderLRotY: 0.06,
-      shoulderLRotZ: 0.14 + breathe * 0.018,
-      elbowLRotX: -0.28,
+      shoulderLRotX: 0.04,
+      shoulderLRotY: 0.08,
+      shoulderLRotZ: -0.15 - breathe * 0.018,
+      elbowLRotX: -0.18,
       elbowLRotY: 0,
       elbowLRotZ: 0,
-      shoulderRRotX: 0.04,
-      shoulderRRotY: -0.06,
-      shoulderRRotZ: -0.14 - breathe * 0.018,
-      elbowRRotX: -0.24,
+      shoulderRRotX: 0.02,
+      shoulderRRotY: -0.08,
+      shoulderRRotZ: 0.15 + breathe * 0.018,
+      elbowRRotX: -0.16,
       elbowRRotY: 0,
       elbowRRotZ: 0,
-      hipLRotX: -0.035,
+      hipLRotX: -0.025,
       hipLRotY: 0,
-      hipLRotZ: -0.03,
-      kneeLRotX: 0.055,
-      hipRRotX: 0.03,
+      hipLRotZ: -0.046,
+      kneeLRotX: 0.045,
+      hipRRotX: 0.025,
       hipRRotY: 0,
-      hipRRotZ: 0.03,
-      kneeRRotX: 0.03,
+      hipRRotZ: 0.046,
+      kneeRRotX: 0.025,
       browLRotZ: Math.PI * 0.5 + 0.04,
       browRRotZ: Math.PI * 0.5 - 0.04,
       expressionLidBias: 0,
@@ -1018,12 +1182,13 @@ export class MehanRig {
         break;
       case "idle_relaxed": {
         p.hipsPosX = 0.035 + sway * 0.01;
-        p.hipsRotZ = -0.08 * pHips;
-        p.chestRotZ = 0.085 * pChest;
+        p.hipsRotZ = -0.07 * pHips;
+        p.chestRotZ = 0.075 * pChest;
         p.chestRotX = -0.02 + breathe * 0.03;
-        p.shoulderLRotX = 0.16 * pArm;
-        p.shoulderLRotZ = 0.36 * pArm;
-        p.elbowLRotX = -1.08 * pForearm;
+        p.shoulderLRotX = 0.08 * pArm;
+        p.shoulderLRotZ = -0.24 * pArm;
+        p.elbowLRotX = -0.36 * pForearm;
+        p.shoulderRRotZ = 0.19;
         p.headRotZ = 0.04 * pHead;
         break;
       }
@@ -1042,13 +1207,13 @@ export class MehanRig {
       }
       case "idle_arms_crossed": {
         p.chestRotX = -0.03 * pChest + breathe * 0.02;
-        p.shoulderLRotX = -0.68 * pArm;
-        p.shoulderLRotY = -0.46 * pArm;
-        p.shoulderLRotZ = -0.14 * pArm;
+        p.shoulderLRotX = -0.78 * pArm;
+        p.shoulderLRotY = -0.32 * pArm;
+        p.shoulderLRotZ = 0.18 * pArm;
         p.elbowLRotX = -1.42 * pForearm;
-        p.shoulderRRotX = -0.72 * pArm;
-        p.shoulderRRotY = 0.46 * pArm;
-        p.shoulderRRotZ = 0.14 * pArm;
+        p.shoulderRRotX = -0.82 * pArm;
+        p.shoulderRRotY = 0.32 * pArm;
+        p.shoulderRRotZ = -0.18 * pArm;
         p.elbowRRotX = -1.46 * pForearm;
         p.headRotY = 0.06 * pHead;
         p.browLRotZ = Math.PI * 0.5 - 0.06 * pHead;
@@ -1139,10 +1304,10 @@ export class MehanRig {
         p.hipRRotX = -crouch * 0.52 - air * 0.28;
         p.kneeRRotX = crouch * 0.95 + air * 0.55;
         p.shoulderLRotX = -2.1 * air + crouch * 0.35;
-        p.shoulderLRotZ = 0.32;
+        p.shoulderLRotZ = -0.34;
         p.elbowLRotX = -0.45;
         p.shoulderRRotX = -2.1 * air + crouch * 0.35;
-        p.shoulderRRotZ = -0.32;
+        p.shoulderRRotZ = 0.34;
         p.elbowRRotX = -0.45;
         p.chestRotX = crouch * 0.22 - air * 0.1;
         break;
@@ -1153,7 +1318,7 @@ export class MehanRig {
         p.headRotY = pHead * 0.3;
         p.shoulderRRotX = -0.38 * pArm;
         p.shoulderRRotY = -0.1;
-        p.shoulderRRotZ = -0.18;
+        p.shoulderRRotZ = 0.2;
         p.elbowRRotX = -0.64 * pForearm;
         p.browLRotZ = Math.PI * 0.5 - 0.18 * pHead;
         p.browRRotZ = Math.PI * 0.5 + 0.18 * pHead;
@@ -1206,10 +1371,10 @@ export class MehanRig {
           p.headRotX = -0.06;
           p.headRotZ = 0.04;
           p.shoulderLRotX = -0.18;
-          p.shoulderLRotZ = 0.24;
+          p.shoulderLRotZ = -0.22;
           p.elbowLRotX = -0.75;
           p.shoulderRRotX = -0.18;
-          p.shoulderRRotZ = -0.24;
+          p.shoulderRRotZ = 0.22;
           p.elbowRRotX = -0.75;
         } else {
           p.chestRotX = -0.04;
@@ -1217,11 +1382,11 @@ export class MehanRig {
           p.chestRotZ = 0;
           p.shoulderLRotX = -0.32;
           p.shoulderLRotY = 0.08;
-          p.shoulderLRotZ = 0.12;
+          p.shoulderLRotZ = -0.16;
           p.elbowLRotX = -0.85;
           p.shoulderRRotX = -0.32;
           p.shoulderRRotY = -0.08;
-          p.shoulderRRotZ = -0.12;
+          p.shoulderRRotZ = 0.16;
           p.elbowRRotX = -0.85;
         }
         break;
@@ -1393,10 +1558,10 @@ export class MehanRig {
         p.chestRotX = -0.18 * arch * pChest;
         p.headRotX = -0.22 * arch * pHead;
         p.shoulderLRotX = -2.65 * pArm;
-        p.shoulderLRotZ = 0.28 * pArm;
+        p.shoulderLRotZ = -0.32 * pArm;
         p.elbowLRotX = -0.28 * pForearm;
         p.shoulderRRotX = -2.65 * pArm;
-        p.shoulderRRotZ = -0.28 * pArm;
+        p.shoulderRRotZ = 0.32 * pArm;
         p.elbowRRotX = -0.28 * pForearm;
         p.expressionLidBias = 0.35 * arch;
         break;
@@ -1414,11 +1579,11 @@ export class MehanRig {
         p.chestRotX += (clipId === "explain_excited" ? 0.12 : 0.07) * pChest;
         p.shoulderRRotX = (-0.72 + beatHand) * pArm;
         p.shoulderRRotY = -0.22 * pArm;
-        p.shoulderRRotZ = -0.16;
+        p.shoulderRRotZ = 0.22;
         p.elbowRRotX = -0.88 * pForearm;
         p.shoulderLRotX = (-0.58 - beatHand) * pArm;
         p.shoulderLRotY = 0.2 * pArm;
-        p.shoulderLRotZ = 0.16;
+        p.shoulderLRotZ = -0.22;
         p.elbowLRotX = -0.82 * pForearm;
         p.browLRotZ = Math.PI * 0.5 - 0.1 * pHead;
         p.browRRotZ = Math.PI * 0.5 + 0.12 * pHead;
@@ -1436,12 +1601,12 @@ export class MehanRig {
         p.headRotX = -0.05 * pHead;
         p.shoulderRRotX = -1.24 * pArm;
         p.shoulderRRotY = sideBias * pArm;
-        p.shoulderRRotZ = -0.08;
+        p.shoulderRRotZ = 0.16;
         p.elbowRRotX = -0.22 * pForearm;
-        p.shoulderLRotX = 0.18 * pArm;
+        p.shoulderLRotX = 0.12 * pArm;
         p.shoulderLRotY = 0.08;
-        p.shoulderLRotZ = 0.2;
-        p.elbowLRotX = -0.52 * pForearm;
+        p.shoulderLRotZ = -0.2;
+        p.elbowLRotX = -0.38 * pForearm;
         p.browLRotZ = Math.PI * 0.5 - 0.14 * pHead;
         p.browRRotZ = Math.PI * 0.5 + 0.2 * pHead;
         break;
@@ -1452,10 +1617,11 @@ export class MehanRig {
         p.chestRotX = -0.06 * pChest;
         p.headRotX = -0.1 * pHead;
         p.shoulderRRotX = -2.35 * pArm;
-        p.shoulderRRotZ = -0.12;
+        p.shoulderRRotZ = 0.22;
         p.elbowRRotX = -0.32 * pForearm;
-        p.shoulderLRotX = -0.38 * pArm;
-        p.elbowLRotX = -0.92 * pForearm;
+        p.shoulderLRotX = -0.28 * pArm;
+        p.shoulderLRotZ = -0.2;
+        p.elbowLRotX = -0.78 * pForearm;
         p.browLRotZ = Math.PI * 0.5 - 0.22 * pHead;
         p.browRRotZ = Math.PI * 0.5 + 0.22 * pHead;
         break;
@@ -1467,10 +1633,11 @@ export class MehanRig {
         p.headRotY = 0.18 * pHead;
         p.shoulderRRotX = (-1.18 + sweep * 0.5) * pArm;
         p.shoulderRRotY = (-0.52 + sweep) * pArm;
-        p.shoulderRRotZ = -0.24 * pArm;
+        p.shoulderRRotZ = 0.26 * pArm;
         p.elbowRRotX = -0.36 * pForearm;
-        p.shoulderLRotX = -0.34 * pArm;
-        p.elbowLRotX = -0.78 * pForearm;
+        p.shoulderLRotX = -0.24 * pArm;
+        p.shoulderLRotZ = -0.18;
+        p.elbowLRotX = -0.62 * pForearm;
         break;
       }
       case "count_list": {
@@ -1490,10 +1657,10 @@ export class MehanRig {
         p.chestRotZ = scale * 0.18 * pChest;
         p.headRotZ = -scale * 0.22 * pHead;
         p.shoulderLRotX = (-0.72 + scale) * pArm;
-        p.shoulderLRotZ = 0.28 * pArm;
+        p.shoulderLRotZ = -0.28 * pArm;
         p.elbowLRotX = -0.92 * pForearm;
         p.shoulderRRotX = (-0.72 - scale) * pArm;
-        p.shoulderRRotZ = -0.28 * pArm;
+        p.shoulderRRotZ = 0.28 * pArm;
         p.elbowRRotX = -0.92 * pForearm;
         break;
       }
@@ -1501,11 +1668,11 @@ export class MehanRig {
         p.chestRotX = -0.05 * pChest;
         p.shoulderLRotX = -0.78 * pArm;
         p.shoulderLRotY = 0.36 * pArm;
-        p.shoulderLRotZ = 0.42 * pArm;
+        p.shoulderLRotZ = -0.46 * pArm;
         p.elbowLRotX = -0.45 * pForearm;
         p.shoulderRRotX = -0.78 * pArm;
         p.shoulderRRotY = -0.36 * pArm;
-        p.shoulderRRotZ = -0.42 * pArm;
+        p.shoulderRRotZ = 0.46 * pArm;
         p.elbowRRotX = -0.45 * pForearm;
         p.browLRotZ = Math.PI * 0.5 - 0.14 * pHead;
         p.browRRotZ = Math.PI * 0.5 + 0.14 * pHead;
@@ -1513,16 +1680,16 @@ export class MehanRig {
       }
       case "wave":
       case "celebrate": {
-        const waveOsc = Math.sin(t * 8.5) * 0.28;
+        const waveOsc = Math.sin(t * 8.5) * 0.24;
         p.hipsPosY += clipId === "celebrate" ? Math.abs(Math.sin(t * 6.5)) * 0.048 : 0;
         p.shoulderRRotX = -2.55 * pArm;
         p.shoulderRRotY = 0;
-        p.shoulderRRotZ = -0.25 + waveOsc;
+        p.shoulderRRotZ = 0.34 + waveOsc;
         p.elbowRRotX = -0.35 + waveOsc * 0.4;
         if (clipId === "celebrate") {
           p.shoulderLRotX = -2.5 * pArm;
           p.shoulderLRotY = 0;
-          p.shoulderLRotZ = 0.25 - waveOsc;
+          p.shoulderLRotZ = -0.34 - waveOsc;
           p.elbowLRotX = -0.35 - waveOsc * 0.4;
           p.chestRotX = -0.08 * pChest;
         }
@@ -1576,10 +1743,10 @@ export class MehanRig {
         p.shoulderRRotY = 0.25 * pArm;
         p.shoulderRRotZ = -0.08;
         p.elbowRRotX = -1.55 * pForearm;
-        p.shoulderLRotX = 0.15 * pArm;
-        p.shoulderLRotY = 0.1;
-        p.shoulderLRotZ = 0.42 * pArm;
-        p.elbowLRotX = -1.1 * pForearm;
+        p.shoulderLRotX = 0.1 * pArm;
+        p.shoulderLRotY = 0.08;
+        p.shoulderLRotZ = -0.24 * pArm;
+        p.elbowLRotX = -0.45 * pForearm;
         p.browLRotZ = Math.PI * 0.5 - 0.08 * pHead;
         p.browRRotZ = Math.PI * 0.5 + 0.24 * pHead;
         break;
@@ -1589,11 +1756,11 @@ export class MehanRig {
         p.headRotZ = -0.15 * pHead;
         p.headRotY = 0.1 * pHead;
         p.shoulderRRotX = -2.18 * pArm;
-        p.shoulderRRotZ = (-0.28 + scratch) * pArm;
+        p.shoulderRRotZ = (0.28 + scratch) * pArm;
         p.elbowRRotX = (-1.62 + scratch) * pForearm;
-        p.shoulderLRotX = 0.14 * pArm;
-        p.shoulderLRotZ = 0.34 * pArm;
-        p.elbowLRotX = -0.95 * pForearm;
+        p.shoulderLRotX = 0.1 * pArm;
+        p.shoulderLRotZ = -0.22 * pArm;
+        p.elbowLRotX = -0.45 * pForearm;
         p.browLRotZ = Math.PI * 0.5 + 0.18 * pHead;
         p.browRRotZ = Math.PI * 0.5 + 0.22 * pHead;
         break;
@@ -1602,10 +1769,10 @@ export class MehanRig {
         p.chestRotX = -0.04 * pChest;
         p.headRotZ = 0.13 * pHead;
         p.shoulderLRotX = -0.58 * pArm;
-        p.shoulderLRotZ = 0.52 * pArm;
+        p.shoulderLRotZ = -0.48 * pArm;
         p.elbowLRotX = -1.16 * pForearm;
         p.shoulderRRotX = -0.58 * pArm;
-        p.shoulderRRotZ = -0.52 * pArm;
+        p.shoulderRRotZ = 0.48 * pArm;
         p.elbowRRotX = -1.16 * pForearm;
         p.browLRotZ = Math.PI * 0.5 - 0.18 * pHead;
         p.browRRotZ = Math.PI * 0.5 + 0.18 * pHead;
@@ -1618,11 +1785,11 @@ export class MehanRig {
         p.headRotX = -0.14 * pHead;
         p.shoulderLRotX = -1.35 * pArm;
         p.shoulderLRotY = 0.2;
-        p.shoulderLRotZ = 0.42 * pArm;
+        p.shoulderLRotZ = -0.38 * pArm;
         p.elbowLRotX = -0.95 * pForearm;
         p.shoulderRRotX = -1.35 * pArm;
         p.shoulderRRotY = -0.2;
-        p.shoulderRRotZ = -0.42 * pArm;
+        p.shoulderRRotZ = 0.38 * pArm;
         p.elbowRRotX = -0.95 * pForearm;
         p.browLRotZ = Math.PI * 0.5 + 0.26 * pHead;
         p.browRRotZ = Math.PI * 0.5 - 0.26 * pHead;
@@ -1637,11 +1804,11 @@ export class MehanRig {
         p.headRotY = glance * pHead;
         p.shoulderRRotX = -0.54 * pArm;
         p.shoulderRRotY = -0.15;
-        p.shoulderRRotZ = -0.12;
+        p.shoulderRRotZ = 0.18;
         p.elbowRRotX = -0.92 * pForearm;
         p.shoulderLRotX = -0.24 * pArm;
         p.shoulderLRotY = 0.12;
-        p.shoulderLRotZ = 0.16;
+        p.shoulderLRotZ = -0.18;
         p.elbowLRotX = -0.5 * pForearm;
         p.browLRotZ = Math.PI * 0.5 + 0.22 * pHead;
         p.browRRotZ = Math.PI * 0.5 - 0.22 * pHead;
@@ -1668,10 +1835,11 @@ export class MehanRig {
         p.chestRotX = -0.08 * pChest + pump * 0.12;
         p.chestRotY = -0.14 * pChest;
         p.shoulderRRotX = (-1.65 + pump * 0.55) * pArm;
-        p.shoulderRRotZ = -0.16;
+        p.shoulderRRotZ = 0.22;
         p.elbowRRotX = (-1.22 - pump * 0.35) * pForearm;
-        p.shoulderLRotX = -0.45 * pArm;
-        p.elbowLRotX = -1.1 * pForearm;
+        p.shoulderLRotX = -0.35 * pArm;
+        p.shoulderLRotZ = -0.18;
+        p.elbowLRotX = -0.85 * pForearm;
         p.browLRotZ = Math.PI * 0.5 - 0.2 * pHead;
         p.browRRotZ = Math.PI * 0.5 + 0.2 * pHead;
         break;
@@ -1681,10 +1849,11 @@ export class MehanRig {
         p.headRotZ = 0.06 * pHead;
         p.shoulderRRotX = -1.08 * pArm;
         p.shoulderRRotY = -0.12 * pArm;
+        p.shoulderRRotZ = 0.18 * pArm;
         p.elbowRRotX = -0.58 * pForearm;
-        p.shoulderLRotX = 0.14 * pArm;
-        p.shoulderLRotZ = 0.32 * pArm;
-        p.elbowLRotX = -0.85 * pForearm;
+        p.shoulderLRotX = 0.08 * pArm;
+        p.shoulderLRotZ = -0.2 * pArm;
+        p.elbowLRotX = -0.45 * pForearm;
         p.browLRotZ = Math.PI * 0.5 - 0.16 * pHead;
         p.browRRotZ = Math.PI * 0.5 + 0.16 * pHead;
         break;
@@ -1730,10 +1899,10 @@ export class MehanRig {
         p.chestRotX = 0.24 * pChest;
         p.headRotX = 0.32 * pHead;
         p.shoulderLRotX = 0.16 * pArm;
-        p.shoulderLRotZ = 0.08;
+        p.shoulderLRotZ = -0.12;
         p.elbowLRotX = -0.14 * pForearm;
         p.shoulderRRotX = 0.16 * pArm;
-        p.shoulderRRotZ = -0.08;
+        p.shoulderRRotZ = 0.12;
         p.elbowRRotX = -0.14 * pForearm;
         p.browLRotZ = Math.PI * 0.5 + 0.24 * pHead;
         p.browRRotZ = Math.PI * 0.5 - 0.24 * pHead;
@@ -1745,10 +1914,10 @@ export class MehanRig {
         p.chestRotX = 0.16 * pChest;
         p.headRotX = 0.08 * pHead;
         p.shoulderLRotX = (-0.92 - jab) * pArm;
-        p.shoulderLRotZ = 0.24 * pArm;
+        p.shoulderLRotZ = -0.24 * pArm;
         p.elbowLRotX = -1.12 * pForearm;
         p.shoulderRRotX = (-0.98 - jab) * pArm;
-        p.shoulderRRotZ = -0.24 * pArm;
+        p.shoulderRRotZ = 0.24 * pArm;
         p.elbowRRotX = -1.12 * pForearm;
         p.browLRotZ = Math.PI * 0.5 - 0.3 * pHead;
         p.browRRotZ = Math.PI * 0.5 + 0.3 * pHead;
@@ -1803,15 +1972,18 @@ export class MehanRig {
         p.chestRotX = -0.04 * pChest;
         p.chestRotY = 0;
         p.headRotX = -0.04 * pHead;
-        p.shoulderRRotX = -1.72 * pArm;
-        p.shoulderRRotZ = -0.48 * pArm;
-        p.elbowRRotX = -1.86 * pForearm;
-        p.shoulderLRotX = 0.04;
-        p.shoulderLRotZ = 0.1;
+        p.shoulderRRotX = -1.62 * pArm;
+        p.shoulderRRotZ = 0.44 * pArm;
+        p.elbowRRotX = -1.62 * pForearm;
+        p.elbowRRotZ = 0.56 * pForearm;
+        p.shoulderLRotX = 0.02;
+        p.shoulderLRotZ = -0.14;
         p.elbowLRotX = -0.12;
         p.hipLRotX = 0;
+        p.hipLRotZ = -0.03;
         p.kneeLRotX = 0.02;
         p.hipRRotX = 0;
+        p.hipRRotZ = 0.03;
         p.kneeRRotX = 0.02;
         p.browLRotZ = Math.PI * 0.5 - 0.14 * pHead;
         p.browRRotZ = Math.PI * 0.5 + 0.14 * pHead;
@@ -1938,16 +2110,38 @@ export class MehanRig {
       const viseme = evaluateVisemeShape(input.speechRms01, t, input.activeWordText);
       const clampedRms = Math.min(1, input.speechRms01);
       this.jaw.rotation.x = viseme.jawRad;
-      this.mouthMark.scale.set(viseme.heightScale, viseme.widthScale, 0.58);
+      if (this.stickSmileArc) {
+        this.stickSmileArc.visible = false;
+        this.mouthMark.visible = true;
+        this.mouthMark.scale.set(
+          0.62 + viseme.widthScale * 0.62,
+          0.34 + viseme.heightScale * 0.44,
+          0.36,
+        );
+      } else {
+        this.mouthMark.scale.set(viseme.heightScale, viseme.widthScale, 0.58);
+      }
       this.head.rotation.x += Math.sin(t * 9.2) * clampedRms * 0.042;
       this.elbowL.rotation.x -= clampedRms * 0.11;
     } else if (forceOpenMouth01 > 0.04) {
       const open01 = Math.min(1, forceOpenMouth01);
       this.jaw.rotation.x = 0.24 * open01;
-      this.mouthMark.scale.set(1 + 0.75 * open01, 0.44 + 0.36 * open01, 0.5 + 0.1 * open01);
+      if (this.stickSmileArc) {
+        this.stickSmileArc.visible = false;
+        this.mouthMark.visible = true;
+        this.mouthMark.scale.set(0.75 + 0.35 * open01, 0.42 + 0.62 * open01, 0.38);
+      } else {
+        this.mouthMark.scale.set(1 + 0.75 * open01, 0.44 + 0.36 * open01, 0.5 + 0.1 * open01);
+      }
     } else {
       this.jaw.rotation.x = 0;
-      this.mouthMark.scale.set(1, 0.44, 0.5);
+      if (this.stickSmileArc) {
+        this.stickSmileArc.visible = true;
+        this.mouthMark.visible = false;
+        this.mouthMark.scale.set(1.0, 0.52, 0.34);
+      } else {
+        this.mouthMark.scale.set(1, 0.44, 0.5);
+      }
     }
 
     // Keep contact shadow anchored flat on floor (`worldY = 0.005m`) even during `clay_drop` hops or seated sockets

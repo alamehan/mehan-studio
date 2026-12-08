@@ -117,6 +117,7 @@ test("Iteration V3 E2E: 75-Prop Local Bank, 64+16 3D Audition Stage, Permanent P
         "data-audition-clip",
         "point_up_idea",
       );
+      await page.waitForTimeout(450);
 
       await page.screenshot({
         path: path.join(shotsDir, `${projectTag}-en-light-assets-characters.png`),
