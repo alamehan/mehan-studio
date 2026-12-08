@@ -366,8 +366,8 @@ export async function handleStaticStudioGet<T>(pathUrl: string): Promise<T> {
 
   if (parsed.pathname === "/__studio/api/state") {
     const slugs = Object.keys(db.episodes).sort((a, b) => {
-      if (a === "starter-nobel-jar") return -1;
-      if (b === "starter-nobel-jar") return 1;
+      if (a === "lakeside-to-horizon") return -1;
+      if (b === "lakeside-to-horizon") return 1;
       return a.localeCompare(b);
     });
     const requestedSlug = parsed.searchParams.get("slug") || slugs[0] || "";
@@ -705,9 +705,9 @@ export async function handleStaticStudioPost<T>(
     const rec = db.episodes[slug];
     if (!rec) throw new HttpErrorCtor(404, { error: "Episode not found." });
     const decoded = decodeWavToStereo(base64ToUint8(wavBase64));
-    setCustomBeatAudio(slug, beatId, decoded);
-
     const current = SceneDocumentV1Schema.parse(rec.history[rec.cursor - 1]);
+    const recordedBeat = current.beats.find((b) => b.id === beatId);
+    setCustomBeatAudio(slug, beatId, decoded, recordedBeat?.rawScript ?? "*");
     const nextDoc = SceneDocumentV1Schema.parse({
       ...current,
       beats: current.beats.map((b) =>
@@ -746,7 +746,7 @@ export async function handleStaticStudioPost<T>(
           lang: current.episodeLang,
           voiceId: chosenVoice,
         });
-        setCustomBeatAudio(slug, b.id, synth.audio);
+        setCustomBeatAudio(slug, b.id, synth.audio, b.rawScript);
         nextBeats[i] = { ...b, recordedAudioPath: `audio/${b.id}.wav` };
       } catch {
         engineUsed = "draft-fallback";
@@ -774,6 +774,14 @@ export async function handleStaticStudioPost<T>(
   }
 
   if (pathUrl === "/__studio/api/sand3d/resolve") {
+    const usdaPath =
+      typeof body.usdaPath === "string" && body.usdaPath.length > 0 ? body.usdaPath : undefined;
+    if (body.allowRemote !== true && !usdaPath) {
+      throw new HttpErrorCtor(404, {
+        ok: false,
+        error: "Static offline mode uses bundled cleanroom fallbackAssetId.",
+      });
+    }
     const query = String(body.query ?? "").trim();
     const dataset =
       typeof body.dataset === "string" && body.dataset.length > 0
@@ -781,8 +789,6 @@ export async function handleStaticStudioPost<T>(
         : undefined;
     const entryId =
       typeof body.entryId === "string" && body.entryId.length > 0 ? body.entryId : undefined;
-    const usdaPath =
-      typeof body.usdaPath === "string" && body.usdaPath.length > 0 ? body.usdaPath : undefined;
     const compiled = await resolveAndCompileSand3dAsset({
       query,
       dataset,
@@ -965,7 +971,7 @@ export async function handleStaticStudioPost<T>(
     await deleteStaticBankRecord(id);
     const allRecs = await loadStaticBankRecords();
     const entries = allRecs.map((r) => r.entry);
-    clearCustomCatalogProps();
+    clearCustomCatalogProps("local_bank");
     registerCustomCatalogProps(entries.map((e) => e.catalogEntry));
     return { ok: true, entries } as unknown as T;
   }

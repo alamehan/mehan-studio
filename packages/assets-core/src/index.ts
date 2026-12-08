@@ -36,6 +36,10 @@ export const CatalogPropEntrySchema = z.object({
   sockets: z.record(z.string(), CatalogSocketSchema).default({}),
   joints: z.array(z.string()).optional(),
   parts: z.array(z.string()).optional(),
+  nJoints: z.number().int().nonnegative().optional(),
+  frontYawOffsetDeg: z.number().optional(),
+  stageRole: z.enum(["prop", "vignette"]).optional(),
+  isBaked: z.boolean().optional(),
   vaultDomain: z.string().optional(),
   recommendedMotions: z.array(z.string()).optional(),
   sourceOrigin: z.enum(["builtin", "local_bank", "sand3d_shard"]).optional(),
@@ -1467,8 +1471,18 @@ export function getRegisteredCustomCatalogProps(): CatalogPropEntry[] {
   return [...customBankPropsMap.values()];
 }
 
-export function clearCustomCatalogProps(): void {
-  customBankPropsMap.clear();
+export function clearCustomCatalogProps(
+  originFilter?: "local_bank" | "sand3d_shard",
+): void {
+  if (!originFilter) {
+    customBankPropsMap.clear();
+    return;
+  }
+  for (const [key, entry] of customBankPropsMap) {
+    if ((entry.sourceOrigin ?? "local_bank") === originFilter) {
+      customBankPropsMap.delete(key);
+    }
+  }
 }
 
 export function getAllAvailableCatalogProps(): CatalogPropEntry[] {

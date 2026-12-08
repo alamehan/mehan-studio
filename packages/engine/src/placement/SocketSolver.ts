@@ -32,6 +32,7 @@ export interface SolvedEntityPlacement {
   visible?: boolean;
   isWalking?: boolean;
   isSeated?: boolean;
+  frontYawOffsetDeg?: number;
 }
 
 export interface SolvedSceneLayout {
@@ -53,6 +54,17 @@ function makeAabbFromBottomOrigin(
     new THREE.Vector3(pos[0] - halfW, pos[1], pos[2] - halfD),
     new THREE.Vector3(pos[0] + halfW, pos[1] + h, pos[2] + halfD),
   );
+}
+
+function isWatercraftProp(prop: PropSpec): boolean {
+  const rx = /(?:^|[-_\s])(sailboat|boat|ship|canoe|kayak|yacht|ferry|raft)(?:$|[-_\s])/i;
+  if (prop.source.type === "catalog") {
+    return rx.test(prop.source.assetId);
+  }
+  if (prop.source.type === "sand3d") {
+    return rx.test(prop.source.query) || rx.test(prop.source.entryId ?? "");
+  }
+  return rx.test(prop.id);
 }
 
 function easeInOutSine(u: number): number {
@@ -80,9 +92,16 @@ export function solveActPlacements(
     placement: SemanticPlacement,
     dims: [number, number, number],
     entityScale = 1,
+    watercraftOnCoast = false,
   ): SolvedEntityPlacement => {
     if (placement.mode === "ground") {
-      const pos: [number, number, number] = [placement.x, 0, placement.z];
+      // On `coastal_water`, seat watercraft onto the water plane (`y = -0.19m`) and clear the left grassy headland
+      const supportY = watercraftOnCoast ? -0.19 : 0;
+      const effectiveZ =
+        watercraftOnCoast && placement.x < 0.65 && placement.z > -3.7
+          ? -3.85
+          : placement.z;
+      const pos: [number, number, number] = [placement.x, supportY, effectiveZ];
       return {
         id,
         kind,
@@ -92,7 +111,7 @@ export function solveActPlacements(
         scale: entityScale,
         dimensions: dims,
         worldBox: makeAabbFromBottomOrigin(pos, dims, entityScale),
-        expectedSupportY: 0,
+        expectedSupportY: supportY,
         visible: true,
       };
     }
@@ -229,23 +248,26 @@ export function solveActPlacements(
   ): {
     dims: [number, number, number];
     sockets: Record<string, NamedSocketSpec> | undefined;
+    frontYawOffsetDeg?: number;
   } => {
     if (prop.source.type === "catalog") {
       const cat = findCatalogProp(prop.source.assetId);
+      const hydrated = getOrParseCatalogGlbTemplate(prop.source.assetId);
       if (cat) {
         return {
           dims: cat.dimensions,
           sockets: cat.sockets,
+          frontYawOffsetDeg: cat.frontYawOffsetDeg ?? hydrated?.frontYawOffsetDeg,
         };
       }
-      const hydrated = getOrParseCatalogGlbTemplate(prop.source.assetId);
       if (hydrated) {
         const w = Math.max(0.05, hydrated.boundsMax[0] - hydrated.boundsMin[0]);
         const h = Math.max(0.05, hydrated.boundsMax[1] - hydrated.boundsMin[1]);
         const d = Math.max(0.05, hydrated.boundsMax[2] - hydrated.boundsMin[2]);
         const topY = Math.max(0.05, hydrated.boundsMax[1]);
         return {
-          dims: [w, h, d],
+          dims: [w, h, d] as [number, number, number],
+          frontYawOffsetDeg: hydrated.frontYawOffsetDeg,
           sockets: {
             top_surface: { position: [0, topY, 0], rotationDeg: [0, 0, 0] },
             center: { position: [0, topY, 0], rotationDeg: [0, 0, 0] },
@@ -256,7 +278,7 @@ export function solveActPlacements(
         };
       }
       return {
-        dims: customPropDimensions.get(prop.id) ?? [0.35, 0.35, 0.35],
+        dims: customPropDimensions.get(prop.id) ?? ([0.35, 0.35, 0.35] as [number, number, number]),
         sockets: customPropSockets.get(prop.id),
       };
     }
@@ -269,7 +291,8 @@ export function solveActPlacements(
         const d = Math.max(0.05, hydrated.boundsMax[2] - hydrated.boundsMin[2]);
         const topY = Math.max(0.05, hydrated.boundsMax[1]);
         return {
-          dims: [w, h, d],
+          dims: [w, h, d] as [number, number, number],
+          frontYawOffsetDeg: hydrated.frontYawOffsetDeg,
           sockets: {
             top_surface: { position: [0, topY, 0], rotationDeg: [0, 0, 0] },
             center: { position: [0, topY, 0], rotationDeg: [0, 0, 0] },
@@ -285,6 +308,7 @@ export function solveActPlacements(
       return {
         dims: fallbackCat.dimensions,
         sockets: fallbackCat.sockets,
+        frontYawOffsetDeg: fallbackCat.frontYawOffsetDeg,
       };
     }
     return {
@@ -318,20 +342,39 @@ export function solveActPlacements(
         nextPending.push(prop);
         continue;
       }
-      const { dims } = resolvePropMeta(prop);
+      const { dims, frontYawOffsetDeg } = resolvePropMeta(prop);
       const propScale = prop.scale ?? 1;
-      entities.set(prop.id, resolvePlacement(prop.id, "prop", prop.placement, dims, propScale));
+      const watercraftOnCoast =
+        act.environment.builder === "coastal_water" && isWatercraftProp(prop);
+      const solved = resolvePlacement(
+        prop.id,
+        "prop",
+        prop.placement,
+        dims,
+        propScale,
+        watercraftOnCoast,
+      );
+      if (frontYawOffsetDeg !== undefined) solved.frontYawOffsetDeg = frontYawOffsetDeg;
+      entities.set(prop.id, solved);
       progressed = true;
     }
 
     pendingProps = nextPending;
     if (!progressed && pendingProps.length > 0) {
       for (const prop of pendingProps) {
-        const { dims } = resolvePropMeta(prop);
-        entities.set(
+        const { dims, frontYawOffsetDeg } = resolvePropMeta(prop);
+        const watercraftOnCoast =
+          act.environment.builder === "coastal_water" && isWatercraftProp(prop);
+        const solved = resolvePlacement(
           prop.id,
-          resolvePlacement(prop.id, "prop", prop.placement, dims, prop.scale ?? 1),
+          "prop",
+          prop.placement,
+          dims,
+          prop.scale ?? 1,
+          watercraftOnCoast,
         );
+        if (frontYawOffsetDeg !== undefined) solved.frontYawOffsetDeg = frontYawOffsetDeg;
+        entities.set(prop.id, solved);
       }
       break;
     }

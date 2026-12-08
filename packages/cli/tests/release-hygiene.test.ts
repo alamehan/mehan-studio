@@ -57,9 +57,9 @@ describe("Phase 7 — Source-Free pack:release, create-mehan-studio & Standalone
     expect(entries).toContain("packages/studio/dist/client/index.html");
     expect(entries).toContain("starter-workspace/_gitignore");
     expect(entries).toContain("starter-workspace/package.json");
-    expect(entries).toContain("starter-workspace/episodes/starter-nobel-jar/scene.json");
-    expect(entries).toContain("starter-workspace/episodes/starter-nobel-jar/word-map.json");
-    expect(entries).toContain("starter-workspace/episodes/starter-nobel-jar/audio/b01.wav");
+    expect(entries).toContain("starter-workspace/episodes/lakeside-to-horizon/scene.json");
+    expect(entries).toContain("starter-workspace/episodes/lakeside-to-horizon/word-map.json");
+    expect(entries).toContain("starter-workspace/episodes/lakeside-to-horizon/audio/b01.wav");
 
     // 3. Scaffold buyer workspace via create-mehan-studio from v1.0.0 bundle
     const scaffolded = await createMehanStudio({
@@ -93,7 +93,7 @@ describe("Phase 7 — Source-Free pack:release, create-mehan-studio & Standalone
     expect(catalogJson.props.some((p) => p.id === "aqua-regia-jar")).toBe(true);
 
     const lintJson = JSON.parse(
-      execFileSync(process.execPath, [standaloneBin, "lint", "starter-nobel-jar"], {
+      execFileSync(process.execPath, [standaloneBin, "lint", "lakeside-to-horizon"], {
         cwd: buyerDir,
         encoding: "utf8",
       }),
@@ -133,7 +133,7 @@ describe("Phase 7 — Source-Free pack:release, create-mehan-studio & Standalone
     mkdirSync(path.join(buyerDir, "episodes", "my-second-film"), { recursive: true });
     writeFileSync(
       path.join(buyerDir, "episodes", "my-second-film", "scene.json"),
-      readFileSync(path.join(buyerDir, "episodes", "starter-nobel-jar", "scene.json"), "utf8"),
+      readFileSync(path.join(buyerDir, "episodes", "lakeside-to-horizon", "scene.json"), "utf8"),
       "utf8",
     );
 
@@ -180,7 +180,7 @@ describe("Phase 7 — Source-Free pack:release, create-mehan-studio & Standalone
       [
         "diff",
         "--",
-        "episodes/starter-nobel-jar",
+        "episodes/lakeside-to-horizon",
         "episodes/my-second-film",
         "custom-library",
         "channel-brand.json",

@@ -83,6 +83,7 @@ export interface Sand3dVaultDomainSummary {
   titleEn: string;
   titleId: string;
   assetCount: number;
+  bakedCount?: number;
   packCount: number;
   packBytes: number;
 }
@@ -132,6 +133,9 @@ export interface Sand3dPackVaultStats {
   packsDir: string;
   shardCount: number;
   totalAssets: number;
+  bakedAssets?: number;
+  dnaAssets?: number;
+  localCompilerReady?: boolean;
   totalPackBytes: number;
   totalRawGlbBytes: number;
   shards: Sand3dPackShardSummary[];
@@ -230,7 +234,7 @@ export function classifySand3dVaultDomain(input: {
   }
 
   if (
-    /\b(washer|washing_machine|dryer|fridge|refrigerator|oven|stove|microwave|toaster|blender|kettle|coffee|tv|television|monitor|laptop|computer|keyboard|phone|camera|speaker|radio|fan|heater|printer|lamp)\b/.test(
+    /\b(washer|washing_machine|dryer|fridge|refrigerator|oven|stove|microwave|toaster|blender|kettle|coffee|espresso|tv|television|monitor|laptop|computer|keyboard|phone|camera|speaker|radio|fan|heater|printer|lamp)\b/.test(
       hay,
     )
   ) {

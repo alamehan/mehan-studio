@@ -67,7 +67,7 @@ export function runInitCommand(targetDir: string): {
   const absTarget = path.resolve(targetDir);
   scaffoldBuyerWorkspace(resolveStarterTemplateDir(absTarget), absTarget);
 
-  const starterSlug = "starter-nobel-jar";
+  const starterSlug = "lakeside-to-horizon";
   const starterEpDir = path.join(absTarget, "episodes", starterSlug);
   const scenePath = path.join(starterEpDir, "scene.json");
   const metaPath = path.join(starterEpDir, ".history", "meta.json");
@@ -473,7 +473,10 @@ export async function runUpgradeCommand(
         entry.path === "brand.config.json" ||
         entry.path === "bundle-manifest.json"
       ) {
-        const dst = path.join(vendorRoot, entry.path);
+        const dst = path.resolve(vendorRoot, entry.path);
+        if (!dst.startsWith(`${vendorRoot}${path.sep}`)) {
+          throw new Error(`Refusing tar-slip bundle path: ${entry.path}`);
+        }
         mkdirSync(path.dirname(dst), { recursive: true });
         writeFileSync(dst, entry.data);
         if (entry.path.startsWith("bin/") && entry.path.endsWith(".mjs")) {
@@ -493,7 +496,10 @@ export async function runUpgradeCommand(
           rel === "episodes/AGENTS.md" ||
           rel.startsWith(".agents/");
         if (isAllowedRefresh) {
-          const dst = path.join(absWs, rel);
+          const dst = path.resolve(absWs, rel);
+          if (!dst.startsWith(`${absWs}${path.sep}`)) {
+            throw new Error(`Refusing tar-slip starter path: ${entry.path}`);
+          }
           mkdirSync(path.dirname(dst), { recursive: true });
           writeFileSync(dst, entry.data);
         }
@@ -533,17 +539,13 @@ export async function runUpgradeCommand(
     for (const binName of ["mstudio", "short"]) {
       const posixPath = path.join(dotBinDir, binName);
       const cmdPath = path.join(dotBinDir, `${binName}.cmd`);
-      if (!existsSync(posixPath)) {
-        writeFileSync(posixPath, posixShim, "utf8");
-      }
+      writeFileSync(posixPath, posixShim, "utf8");
       try {
         chmodSync(posixPath, 0o755);
       } catch {
         // Ignore chmod on Windows filesystems
       }
-      if (!existsSync(cmdPath)) {
-        writeFileSync(cmdPath, winCmdShim, "utf8");
-      }
+      writeFileSync(cmdPath, winCmdShim, "utf8");
     }
 
     return {

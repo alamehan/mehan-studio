@@ -96,8 +96,13 @@ export const cinema3dStylePack = defineStylePack({
     const root = new THREE.Group();
     root.name = "lighting-cinema-3d";
 
+    const isDaylight = mood === "daylight";
     // Motivated cool sky zenith + warm floor bounce (`template_3d.html:145` parity)
-    const hemi = new THREE.HemisphereLight(pal.fill, new THREE.Color(0x6b5545), 1.52);
+    const hemi = new THREE.HemisphereLight(
+      pal.fill,
+      new THREE.Color(0x6b5545),
+      isDaylight ? 1.06 : 1.52,
+    );
     root.add(hemi);
 
     const azimuth = (timeOfDay01 - 0.35) * Math.PI * 0.85;
@@ -118,25 +123,29 @@ export const cinema3dStylePack = defineStylePack({
     root.add(key);
 
     // Crisp colored Rim Backlight carving character & prop silhouettes out of the background
-    const rim = new THREE.DirectionalLight(pal.rim, 2.25 * rimBoost);
+    const rim = new THREE.DirectionalLight(pal.rim, (isDaylight ? 1.38 : 2.25) * rimBoost);
     rim.position.set(-5.4, 4.9, -5.6);
     root.add(rim);
 
     // Opposite-side cool fill light so shadowed faces retain clear eye & expression detail
-    const fill = new THREE.DirectionalLight(pal.fill, 1.25);
+    const fill = new THREE.DirectionalLight(pal.fill, isDaylight ? 0.86 : 1.25);
     fill.position.set(-4.2, 3.0, 5.4);
     root.add(fill);
 
-    // Warm overhead practical pool light anchoring center stage
-    const practical = new THREE.PointLight(0xffd699, 2.2, 11.0, 1.45);
+    // Warm overhead practical pool light anchoring indoor / dusk center stage without blowing out bright daylight heads
+    const practical = new THREE.PointLight(0xffd699, isDaylight ? 0.42 : 2.2, 11.0, 1.45);
     practical.position.set(0.45, 2.35, 1.2);
     root.add(practical);
 
+    const fogColorHex = isDaylight
+      ? oklchToThreeColor(0.74, 0.08, 238).getHex()
+      : sky.horizonColor.getHex();
+
     return {
       root,
-      backgroundColor: sky.horizonColor,
+      backgroundColor: isDaylight ? oklchToThreeColor(0.72, 0.085, 238) : sky.horizonColor,
       backgroundTexture: sky.texture,
-      fog: new THREE.FogExp2(sky.horizonColor.getHex(), pal.fogDensity),
+      fog: new THREE.FogExp2(fogColorHex, pal.fogDensity),
       dispose: () => disposeShadowLights(root),
     };
   },

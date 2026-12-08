@@ -35,11 +35,8 @@ test("Closing Master Gate: 100% offline Sovereign Sand3D Lakeside Sunset (16:9 C
     runInitCommand(tmpWorkspace);
     const running = await startStudioServer({ workspaceDir: tmpWorkspace, port: 0 });
     try {
-    await page.goto(`${running.url}/?slug=style-6-lakeside-sunset`);
+    await page.goto(`${running.url}/?slug=lakeside-to-horizon`);
     await expect(page.getByTestId("stage-container")).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByTestId("factory-pipeline-stepper")).toBeVisible();
-    await expect(page.getByTestId("factory-pipeline-stepper").locator("li")).toHaveCount(6);
-    await expect(page.getByTestId("cast-empty-object-note")).toBeVisible();
 
     const assertZeroHorizontalOverflow = async (label: string) => {
       const overflowPx = await page.evaluate(() => {
@@ -52,19 +49,18 @@ test("Closing Master Gate: 100% offline Sovereign Sand3D Lakeside Sunset (16:9 C
     };
 
     // Wait briefly for local Sand3D vault hydration of washer, moss crown & fern cluster
-    await page.waitForTimeout(900);
+    await page.waitForTimeout(1000);
     expect(blockedExternalRequests).toBe(0);
 
-    // Switch preview to Ultra HD (`1920x1080`) and jump to beat b01 mid-open (`t ~ 2.2s`) for visual inspection
+    // Switch preview to Ultra HD (`1920x1080`) and jump into Scene 1 mid-open (`t ~ 2.2s`) for visual inspection
     await page.getByTestId("quality-ultra").click();
     await page.waitForTimeout(350);
 
     if (projectTag === "desktop") {
-      // Scrub timeline slider to ~20% so the washing machine door is open & clean lower-third subtitle is visible
       const timelineBox = await page.getByTestId("timeline-scrub-input").boundingBox();
       if (timelineBox) {
         await page.mouse.click(
-          timelineBox.x + timelineBox.width * 0.22,
+          timelineBox.x + timelineBox.width * 0.035,
           timelineBox.y + timelineBox.height * 0.5,
         );
         await page.waitForTimeout(250);
@@ -87,9 +83,25 @@ test("Closing Master Gate: 100% offline Sovereign Sand3D Lakeside Sunset (16:9 C
       const downloadPromise = page.waitForEvent("download");
       await page.getByTestId("hd-snapshot-btn").click();
       const download = await downloadPromise;
-      expect(download.suggestedFilename()).toContain("style-6-lakeside-sunset-hd-");
+      expect(download.suggestedFilename()).toContain("lakeside-to-horizon-hd-");
       await page.getByTestId("quality-ultra").click();
       await page.waitForTimeout(200);
+
+      // Falsifiable UI Pagination Proof on unified `Asset Library` (`1–135` -> `Load Next 60` -> `1–195`)
+      if (existsSync(repoVaultDir)) {
+        await page.getByTestId("tab-assets").click();
+        await expect(page.getByTestId("panel-assets")).toBeVisible();
+        await expect(page.getByTestId("load-more-props-btn")).toBeVisible();
+        const beforeBadge = await page.getByTestId("prop-total-count-badge").innerText();
+        await page.getByTestId("load-more-props-btn").click();
+        await expect(page.getByTestId("prop-total-count-badge")).not.toHaveText(beforeBadge);
+        await page.screenshot({
+          path: path.join(shotsDir, "desktop-en-light-paginated-116k-vault.png"),
+          fullPage: false,
+        });
+        await page.getByTestId("tab-studio").click();
+        await expect(page.getByTestId("panel-studio")).toBeVisible();
+      }
     }
 
     // 1. EN Light screenshot + 0px overflow
@@ -122,13 +134,13 @@ test("Closing Master Gate: 100% offline Sovereign Sand3D Lakeside Sunset (16:9 C
     await assertZeroHorizontalOverflow(`${projectTag}-id-light-lakeside`);
 
     if (projectTag === "desktop") {
-      // Verify cast-free `+ Scene` (`cast: []`) succeeds cleanly with 0 errors, then remove the added scene
       await page.getByTestId("add-scene-act-btn").click();
-      await expect(page.getByTestId("scene-act-pill-s02")).toBeVisible({ timeout: 25_000 });
+      await expect(page.getByTestId("scene-act-pill-s07")).toBeVisible({ timeout: 25_000 });
+      await page.getByTestId("inspector-tab-stage").click();
       await page.getByTestId("remove-scene-act-btn").click();
-      await expect(page.getByTestId("scene-act-pill-s02")).toHaveCount(0);
+      await expect(page.getByTestId("scene-act-pill-s07")).toHaveCount(0);
 
-      // Open Guided `+ New Film` Factory Dialog, select Lakeside Sunset starter & expand Director Details
+      // Open Guided `+ New Film` Factory Dialog, select Object-Only mode & expand Advanced Options
       await page.getByTestId("new-film-btn").click();
       await expect(page.getByTestId("new-film-dialog")).toBeVisible();
       await expect(page.getByTestId("new-film-pipeline-preview").locator("li")).toHaveCount(6);

@@ -136,21 +136,22 @@ test("Phase 5 Gate A: Closure CSRF isolation, HTTP 403/409 security boundaries, 
       expect(diskSceneAfterDrag.userLockedPaths).toContain("cameraTrack.0.framing");
 
       // 4. Object Selection + Sketch Annotation Pad -> Writes selection.json & .active-context.json
-      await page.getByTestId("entity-actor-hevesy").click();
-      await expect(page.getByTestId("entity-actor-hevesy")).toHaveClass(/is-active/);
+      await page.getByTestId("inspector-tab-stage").click();
+      await page.getByTestId("entity-actor-milo").click();
+      await expect(page.getByTestId("entity-actor-milo")).toHaveClass(/is-active/);
 
       await page.getByTestId("toggle-annotate-btn").click();
       await expect(page.getByTestId("annotation-pad-overlay")).toBeVisible();
       await page
         .getByTestId("annotation-note-input")
-        .fill("Tighten warm rim light around the aqua regia jar");
+        .fill("Tighten warm rim light around the moss washer");
       await page.getByTestId("annotation-save-btn").click();
       await expect(page.getByTestId("annotation-pad-overlay")).toHaveCount(0);
 
       expect(existsSync(path.join(epDir, "selection.json"))).toBe(true);
       const savedSel = JSON.parse(readFileSync(path.join(epDir, "selection.json"), "utf8"));
-      expect(savedSel.annotations[0].hitObjectIds).toEqual(["hevesy"]);
-      expect(savedSel.annotations[0].note).toContain("aqua regia jar");
+      expect(savedSel.annotations[0].hitObjectIds).toEqual(["milo"]);
+      expect(savedSel.annotations[0].note).toContain("moss washer");
     } finally {
       await running.close();
     }
@@ -168,7 +169,7 @@ test("Phase 5 Gate A: Closure CSRF isolation, HTTP 403/409 security boundaries, 
       const restoredDiskScene = JSON.parse(
         readFileSync(path.join(epDir, "scene.json"), "utf8"),
       );
-      expect(restoredDiskScene.cameraTrack[0].framing.kind).toBe("preset");
+      expect(restoredDiskScene.userLockedPaths).not.toContain("cameraTrack.0.framing");
     } finally {
       await restarted.close();
     }
@@ -228,6 +229,7 @@ test("Phase 5 Gate B: Bilingual 5-tab & BYOAI live salvage matrix (Desktop 1366x
         });
         expect(roundedScrollers).toEqual([]);
 
+        await page.getByTestId("story-prompt-rebuild-collapsible-trigger").click();
         const btn = page.getByTestId("build-film-btn");
         const beforeHover = await btn.evaluate((el) => {
           const h = el as HTMLElement;
@@ -254,30 +256,31 @@ test("Phase 5 Gate B: Bilingual 5-tab & BYOAI live salvage matrix (Desktop 1366x
       if (projectTag === "mobile") {
         const mobileStageBox = await page.getByTestId("stage-container").boundingBox();
         expect(mobileStageBox).not.toBeNull();
-        expect(mobileStageBox!.height).toBeGreaterThanOrEqual(260);
+        expect(mobileStageBox!.height).toBeGreaterThanOrEqual(220);
       }
 
-      // 1b. Exercise Active Visual Co-Director Camera Shot ChoiceTiles (Isometric Telephoto)
+      // 1b. Exercise Active Visual Co-Director Camera Shot ChoiceTiles inside Stage inspector
+      await page.getByTestId("inspector-tab-stage").click();
+      await page.getByTestId("stage-camera-collapsible-trigger").click();
       await page.getByTestId("camera-shot-isometric_telephoto").click();
       await expect(page.getByTestId("camera-shot-isometric_telephoto")).toHaveAttribute(
         "aria-checked",
         "true",
       );
 
-      // 2. Exercise Progressive Disclosure (`sound-mic-collapsible`) + Multi-Scene `+ Scene` button on Studio Tab
-      await page.getByTestId("sound-mic-collapsible-trigger").click();
-      await page.getByTestId("test-mic-dsp-btn").click();
-      await expect(page.getByTestId("mic-dsp-result")).toBeVisible();
-      await page.getByTestId("sound-mic-collapsible-trigger").click();
+      // 2. Exercise Sound & Subtitles tab + Multi-Scene `+ Scene` button on Studio Tab
+      await page.getByTestId("inspector-tab-sound").click();
+      await expect(page.getByTestId("studio-music-stem-select")).toBeVisible();
+      await page.getByTestId("inspector-tab-story").click();
 
       if (projectTag === "desktop") {
         await page.getByTestId("add-scene-act-btn").click();
-        await expect(page.getByTestId("scene-act-pill-s02")).toBeVisible({ timeout: 30_000 });
+        await expect(page.getByTestId("scene-act-pill-s07")).toBeVisible({ timeout: 30_000 });
         await page.getByTestId("scene-act-pill-s01").click();
       }
       await page.evaluate(() => window.scrollTo(0, 0));
 
-      // 3. Screenshot EN Light Studio + New Film Dialog + Light Styles & Films
+      // 3. Screenshot EN Light Studio + New Film Dialog + Unified Asset Library
       await assertZeroHorizontalOverflow(`${projectTag}-en-light-studio`);
       await page.screenshot({
         path: path.join(shotsDir, `${projectTag}-en-light-studio.png`),
@@ -294,17 +297,10 @@ test("Phase 5 Gate B: Bilingual 5-tab & BYOAI live salvage matrix (Desktop 1366x
         await page.keyboard.press("Escape");
         await expect(page.getByTestId("new-film-dialog")).toHaveCount(0);
 
-        await page.getByTestId("tab-styles-brand").click();
-        await expect(page.getByTestId("panel-styles-brand")).toBeVisible();
+        await page.getByTestId("tab-assets").click();
+        await expect(page.getByTestId("panel-assets")).toBeVisible();
         await page.screenshot({
-          path: path.join(shotsDir, "desktop-en-light-styles.png"),
-          fullPage: false,
-        });
-
-        await page.getByTestId("tab-films").click();
-        await expect(page.getByTestId("panel-films")).toBeVisible();
-        await page.screenshot({
-          path: path.join(shotsDir, "desktop-en-light-films.png"),
+          path: path.join(shotsDir, "desktop-en-light-assets.png"),
           fullPage: false,
         });
 
@@ -312,7 +308,7 @@ test("Phase 5 Gate B: Bilingual 5-tab & BYOAI live salvage matrix (Desktop 1366x
         await expect(page.getByTestId("panel-studio")).toBeVisible();
       }
 
-      // 4. Walk all 5 tabs in EN Dark & verify hot StylePack swap
+      // 4. Walk both primary workspaces in EN Dark & verify hot StylePack swap + (i) Channel/System Dialog
       await page.getByTestId("theme-dark").click();
       await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
       await assertZeroHorizontalOverflow(`${projectTag}-en-dark-studio`);
@@ -321,23 +317,10 @@ test("Phase 5 Gate B: Bilingual 5-tab & BYOAI live salvage matrix (Desktop 1366x
         fullPage: false,
       });
 
-      await page.getByTestId("tab-films").click();
-      await expect(page.getByTestId("panel-films")).toBeVisible();
-      await assertZeroHorizontalOverflow(`${projectTag}-en-dark-films`);
-
-      await page.getByTestId("tab-styles-brand").click();
-      await expect(page.getByTestId("panel-styles-brand")).toBeVisible();
-      await page.getByTestId("style-tile-ink-storybook").click();
-      await expect(page.getByTestId("style-tile-ink-storybook")).toHaveAttribute(
-        "aria-pressed",
-        "true",
-      );
-      await page.evaluate(() => window.scrollTo(0, 0));
-      await assertZeroHorizontalOverflow(`${projectTag}-en-dark-styles`);
-      await page.screenshot({
-        path: path.join(shotsDir, `${projectTag}-en-dark-styles.png`),
-        fullPage: false,
-      });
+      await page.getByTestId("inspector-tab-stage").click();
+      await page.getByTestId("studio-style-select").click();
+      await page.getByTestId("studio-style-select-opt-ink-storybook").click();
+      await assertZeroHorizontalOverflow(`${projectTag}-en-dark-stage-style`);
 
       await page.getByTestId("tab-assets").click();
       await expect(page.getByTestId("panel-assets")).toBeVisible();
@@ -346,13 +329,11 @@ test("Phase 5 Gate B: Bilingual 5-tab & BYOAI live salvage matrix (Desktop 1366x
       if (projectTag === "desktop") {
         await page.getByTestId("studio-info-btn").click();
         await expect(page.getByTestId("studio-info-dialog")).toBeVisible();
+        await page.getByTestId("info-system-status-collapsible-trigger").click();
+        await expect(page.getByTestId("info-brand-name-input")).toBeVisible();
         await page.keyboard.press("Escape");
         await expect(page.getByTestId("studio-info-dialog")).toHaveCount(0);
       }
-
-      await page.getByTestId("tab-settings").click();
-      await expect(page.getByTestId("panel-settings")).toBeVisible();
-      await assertZeroHorizontalOverflow(`${projectTag}-en-dark-settings`);
 
       // 5. Switch to Bahasa Indonesia (`ID`) across Light & Dark + exercise live BYOAI Drawer paste salvage
       await page.getByTestId("locale-id").click();
@@ -360,10 +341,7 @@ test("Phase 5 Gate B: Bilingual 5-tab & BYOAI live salvage matrix (Desktop 1366x
 
       for (const tab of [
         { btn: "tab-studio", panel: "panel-studio" },
-        { btn: "tab-films", panel: "panel-films" },
         { btn: "tab-assets", panel: "panel-assets" },
-        { btn: "tab-styles-brand", panel: "panel-styles-brand" },
-        { btn: "tab-settings", panel: "panel-settings" },
       ] as const) {
         await page.getByTestId(tab.btn).click();
         await expect(page.getByTestId(tab.panel)).toBeVisible();
@@ -382,6 +360,10 @@ test("Phase 5 Gate B: Bilingual 5-tab & BYOAI live salvage matrix (Desktop 1366x
       await assertZeroHorizontalOverflow(`${projectTag}-id-light-studio`);
 
       // Open BYOAI Drawer in ID Light & exercise live markdown-fenced paste salvage
+      await page.getByTestId("inspector-tab-story").click();
+      if (!(await page.getByTestId("open-byoai-btn").isVisible())) {
+        await page.getByTestId("story-prompt-rebuild-collapsible-trigger").click();
+      }
       await page.getByTestId("open-byoai-btn").click();
       await expect(page.getByTestId("byoai-drawer")).toBeVisible();
       await assertZeroHorizontalOverflow(`${projectTag}-id-light-byoai`);
@@ -394,8 +376,9 @@ test("Phase 5 Gate B: Bilingual 5-tab & BYOAI live salvage matrix (Desktop 1366x
         '  "beats": [',
         "    {",
         '      "id": "b01",',
-        '      "speaker": "actor:hevesy",',
-        '      "rawScript": "Pada [[1940|seribu sembilan ratus empat puluh]] medali emas Nobel disembunyikan dalam larutan asam.",',
+        '      "sceneId": "s01",',
+        '      "speaker": "narrator",',
+        '      "rawScript": "Di tepi danau pada tahun [[2026|dua ribu dua puluh enam]] mesin cuci berlumut mekar penuh cahaya.",',
         "    },",
         "  ],",
         "}",

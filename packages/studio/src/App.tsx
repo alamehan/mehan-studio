@@ -17,47 +17,39 @@ import {
   TextField,
 } from "@mehan-studio/ui";
 import {
+  type AssetAssemblyPolicy,
+  type CaptionStyle,
+  ChannelBrandSchema,
+  type SceneDocumentV1,
+} from "@mehan-studio/schema";
+import {
   Box,
   Clapperboard,
+  Cpu,
   Download,
-  ExternalLink,
-  Film,
+  FileJson,
   Info,
+  Lock,
   Moon,
-  Palette,
   Plus,
-  SlidersHorizontal,
+  ShieldCheck,
   Sparkles,
   Sun,
+  Upload,
 } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useEffect, useState } from "react";
 import { STUDIO_COPY } from "./i18n/copy.js";
-import type { AssetAssemblyPolicy, CaptionStyle, SceneDocumentV1 } from "@mehan-studio/schema";
 import {
   type CastModeChoice,
   type PromptDurationTarget,
   type StudioTabId,
   useStudioStore,
 } from "./store/studioStore.js";
-import { StudioTab } from "./tabs/StudioTab.js";
+import { AssetsTab } from "./tabs/AssetsTab.js";
+import { formatHumanEpisodeName, StudioTab } from "./tabs/StudioTab.js";
 
-const FilmsTab = lazy(async () => ({
-  default: (await import("./tabs/FilmsTab.js")).FilmsTab,
-}));
-const AssetsTab = lazy(async () => ({
-  default: (await import("./tabs/AssetsTab.js")).AssetsTab,
-}));
-const StylesBrandTab = lazy(async () => ({
-  default: (await import("./tabs/StylesBrandTab.js")).StylesBrandTab,
-}));
-const SettingsTab = lazy(async () => ({
-  default: (await import("./tabs/SettingsTab.js")).SettingsTab,
-}));
 const ByoaiDrawer = lazy(async () => ({
   default: (await import("./handoff/ByoaiDrawer.js")).ByoaiDrawer,
-}));
-const Sand3dLibraryDrawer = lazy(async () => ({
-  default: (await import("./library/Sand3dLibraryDrawer.js")).Sand3dLibraryDrawer,
 }));
 
 export function App() {
@@ -70,6 +62,8 @@ export function App() {
   const activeTab = useStudioStore((s) => s.activeTab);
   const setActiveTab = useStudioStore((s) => s.setActiveTab);
   const loadState = useStudioStore((s) => s.loadState);
+  const episodes = useStudioStore((s) => s.episodes);
+  const activeSlug = useStudioStore((s) => s.activeSlug);
   const scene = useStudioStore((s) => s.scene);
   const isExportingMp4 = useStudioStore((s) => s.isExportingMp4);
   const exportProgressPct = useStudioStore((s) => s.exportProgressPct);
@@ -77,10 +71,13 @@ export function App() {
   const newFilmOpen = useStudioStore((s) => s.newFilmOpen);
   const setNewFilmOpen = useStudioStore((s) => s.setNewFilmOpen);
   const byoaiOpen = useStudioStore((s) => s.byoaiOpen);
-  const sand3dOpen = useStudioStore((s) => s.sand3dOpen);
+  const setByoaiOpen = useStudioStore((s) => s.setByoaiOpen);
   const createNewEpisode = useStudioStore((s) => s.createNewEpisode);
   const stylePacks = useStudioStore((s) => s.stylePacks);
   const channelBrand = useStudioStore((s) => s.channelBrand);
+  const saveChannelBrand = useStudioStore((s) => s.saveChannelBrand);
+  const sand3dPackStats = useStudioStore((s) => s.sand3dPackStats);
+  const agyStatus = useStudioStore((s) => s.agyStatus);
   const toastMessage = useStudioStore((s) => s.toastMessage);
   const showToast = useStudioStore((s) => s.showToast);
   const serverBuildMismatch = useStudioStore((s) => s.serverBuildMismatch);
@@ -88,17 +85,20 @@ export function App() {
   const [newSlug, setNewSlug] = useState("");
   const [newPrompt, setNewPrompt] = useState("");
   const [newStyleId, setNewStyleId] = useState("cinema-3d");
-  const [newFormat, setNewFormat] = useState<"9:16" | "16:9" | "1:1">("9:16");
-  const [newDurationTarget, setNewDurationTarget] = useState<PromptDurationTarget>("short15s");
-  const [newAssetPolicy, setNewAssetPolicy] = useState<AssetAssemblyPolicy>("smart_hybrid");
+  const [newFormat, setNewFormat] = useState<"9:16" | "16:9" | "1:1">("16:9");
+  const [newDurationTarget, setNewDurationTarget] = useState<PromptDurationTarget>("full60s");
   const [newCastMode, setNewCastMode] = useState<CastModeChoice>("stickman");
   const [newEpisodeLang, setNewEpisodeLang] = useState<"en" | "id">("en");
   const [newLightMood, setNewLightMood] = useState<
     "auto" | SceneDocumentV1["environment"]["lightMood"]
   >("auto");
   const [newCaptionStyle, setNewCaptionStyle] = useState<CaptionStyle>("auto");
+  const [newAssetPolicy, setNewAssetPolicy] = useState<AssetAssemblyPolicy>("smart_hybrid");
   const [creatingFilm, setCreatingFilm] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
+
+  const [brandNameDraft, setBrandNameDraft] = useState("Mehan Studio");
+  const [brandWatermarkDraft, setBrandWatermarkDraft] = useState("@mehanstudio");
 
   useEffect(() => {
     setNewEpisodeLang(locale);
@@ -118,14 +118,15 @@ export function App() {
   }, [loadState]);
 
   useEffect(() => {
-    if (channelBrand?.defaultCanvasFormat) {
-      setNewFormat(channelBrand.defaultCanvasFormat);
-    }
-    if (channelBrand?.defaultStyleId) {
-      setNewStyleId(channelBrand.defaultStyleId);
-    }
-    if (channelBrand?.defaultAssetPolicy) {
-      setNewAssetPolicy(channelBrand.defaultAssetPolicy);
+    if (channelBrand) {
+      setBrandNameDraft(channelBrand.channelName || "Mehan Studio");
+      setBrandWatermarkDraft(channelBrand.watermarkHandle ?? "@mehanstudio");
+      if (channelBrand.defaultCanvasFormat) {
+        setNewFormat(channelBrand.defaultCanvasFormat);
+      }
+      if (channelBrand.defaultStyleId) {
+        setNewStyleId(channelBrand.defaultStyleId);
+      }
     }
   }, [channelBrand]);
 
@@ -135,14 +136,16 @@ export function App() {
     return () => clearTimeout(timer);
   }, [toastMessage, showToast]);
 
+  const isId = locale === "id";
   const t = STUDIO_COPY[locale];
 
   const tabItems: readonly { id: StudioTabId; label: string; icon: ReactNode }[] = [
     { id: "studio", label: t.tabs.studio, icon: <Clapperboard size={14} /> },
-    { id: "films", label: t.tabs.films, icon: <Film size={14} /> },
-    { id: "assets", label: t.tabs.assets, icon: <Box size={14} /> },
-    { id: "styles-brand", label: t.tabs.stylesBrand, icon: <Palette size={14} /> },
-    { id: "settings", label: t.tabs.settings, icon: <SlidersHorizontal size={14} /> },
+    {
+      id: "assets",
+      label: isId ? "Pustaka Aset" : "Asset Library",
+      icon: <Box size={14} />,
+    },
   ];
 
   const availableStyles =
@@ -156,6 +159,68 @@ export function App() {
           { id: "whitebox-lab", titleEn: "Crash-Test Whitebox", titleId: "Whitebox Uji Tabrak" },
         ];
 
+  const handleSaveBrand = async () => {
+    const payload = ChannelBrandSchema.parse({
+      ...(channelBrand ?? {
+        schemaVersion: 1,
+        defaultEpisodeLang: locale,
+      }),
+      channelName: brandNameDraft.trim() || "Mehan Studio",
+      watermarkHandle: brandWatermarkDraft.trim() || undefined,
+      defaultCanvasFormat: scene?.canvasFormat ?? channelBrand?.defaultCanvasFormat ?? "16:9",
+      defaultStyleId: scene?.styleId ?? channelBrand?.defaultStyleId ?? "cinema-3d",
+      defaultAssetPolicy: "smart_hybrid",
+    });
+    await saveChannelBrand(payload);
+    showToast(isId ? "Identitas channel disimpan." : "Channel identity saved.");
+  };
+
+  const handleExportBrandJson = () => {
+    const payload = ChannelBrandSchema.parse({
+      ...(channelBrand ?? {
+        schemaVersion: 1,
+        defaultEpisodeLang: locale,
+      }),
+      channelName: brandNameDraft.trim() || "Mehan Studio",
+      watermarkHandle: brandWatermarkDraft.trim() || undefined,
+      defaultCanvasFormat: scene?.canvasFormat ?? channelBrand?.defaultCanvasFormat ?? "16:9",
+      defaultStyleId: scene?.styleId ?? channelBrand?.defaultStyleId ?? "cinema-3d",
+      defaultAssetPolicy: "smart_hybrid",
+    });
+    const blob = new Blob([`${JSON.stringify(payload, null, 2)}\n`], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${(payload.channelName || "mehan-studio")
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, "-")}.mehan-brand.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const handleImportBrandJson = () => {
+    const picker = document.createElement("input");
+    picker.type = "file";
+    picker.accept = ".json,application/json";
+    picker.onchange = async () => {
+      const file = picker.files?.[0];
+      if (!file) return;
+      try {
+        const raw = await file.text();
+        const parsed = ChannelBrandSchema.parse(JSON.parse(raw));
+        setBrandNameDraft(parsed.channelName);
+        setBrandWatermarkDraft(parsed.watermarkHandle ?? "@mehanstudio");
+        await saveChannelBrand(parsed);
+        showToast(t.stylesBrand.brandImportedToast);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : String(err));
+      }
+    };
+    picker.click();
+  };
+
   return (
     <div className="ms-app">
       <header className="ms-topbar">
@@ -166,21 +231,33 @@ export function App() {
             onClick={() => setActiveTab("studio")}
             aria-label="Mehan Studio"
           >
-            <MehanStudioMark size={30} />
+            <MehanStudioMark size={28} />
             <span className="ms-brand-name">Mehan Studio</span>
           </button>
-        </div>
 
-        <nav className="ms-topbar-nav" aria-label="Primary Rooms">
-          <Tabs
-            tabs={tabItems}
-            activeId={activeTab}
-            onSelect={setActiveTab}
-            ariaLabel="Studio Navigation"
-          />
-        </nav>
+          {episodes.length > 0 ? (
+            <div style={{ width: 204, flexShrink: 0 }} className="ms-hide-mobile">
+              <Select
+                compact
+                ariaLabel={isId ? "Pilih Proyek Film" : "Switch Film Project"}
+                value={activeSlug}
+                onChange={(slug) => {
+                  if (slug !== activeSlug) void loadState(slug);
+                  if (activeTab !== "studio") setActiveTab("studio");
+                }}
+                options={episodes.map((slug) => ({
+                  value: slug,
+                  label: formatHumanEpisodeName(
+                    slug,
+                    locale,
+                    slug === activeSlug ? scene?.title : undefined,
+                  ),
+                }))}
+                testId="project-switcher-select"
+              />
+            </div>
+          ) : null}
 
-        <div className="ms-topbar-right">
           <Button
             variant="secondary"
             size="sm"
@@ -192,7 +269,18 @@ export function App() {
             <Plus size={14} />
             <span className="ms-hide-mobile">{t.topbar.newFilm}</span>
           </Button>
+        </div>
 
+        <nav className="ms-topbar-nav" aria-label="Primary Workspaces">
+          <Tabs
+            tabs={tabItems}
+            activeId={activeTab}
+            onSelect={setActiveTab}
+            ariaLabel="Studio Navigation"
+          />
+        </nav>
+
+        <div className="ms-topbar-right">
           {scene ? (
             <Button
               variant="primary"
@@ -237,7 +325,6 @@ export function App() {
           <IconButton
             ariaLabel={t.topbar.infoAria}
             onClick={() => setInfoOpen(true)}
-            className="ms-hide-mobile"
             data-testid="studio-info-btn"
           >
             <Info size={15} />
@@ -257,9 +344,9 @@ export function App() {
           }}
           data-testid="server-build-mismatch-banner"
         >
-          {locale === "id"
-            ? "Server lokal diperbarui di disk — jalankan ulang pnpm mstudio dev di terminal agar jalur audio & vault aset terbaru aktif penuh (mode cadangan browser aktif)."
-            : "Local Studio server was updated on disk — restart pnpm mstudio dev in your terminal to activate the latest audio & asset vault server routes (browser fallback active)."}
+          {isId
+            ? "Server lokal diperbarui di disk — jalankan ulang pnpm mstudio dev di terminal agar jalur audio & vault aset terbaru aktif penuh."
+            : "Local Studio server was updated on disk — restart pnpm mstudio dev in your terminal to activate the latest audio & asset vault routes."}
         </div>
       ) : null}
 
@@ -278,12 +365,7 @@ export function App() {
       ) : (
         <main className="ms-page-scroll">
           <div className="ms-page-inner">
-            <Suspense fallback={null}>
-              {activeTab === "films" ? <FilmsTab /> : null}
-              {activeTab === "assets" ? <AssetsTab /> : null}
-              {activeTab === "styles-brand" ? <StylesBrandTab /> : null}
-              {activeTab === "settings" ? <SettingsTab /> : null}
-            </Suspense>
+            <AssetsTab />
           </div>
         </main>
       )}
@@ -291,11 +373,6 @@ export function App() {
       {byoaiOpen ? (
         <Suspense fallback={null}>
           <ByoaiDrawer />
-        </Suspense>
-      ) : null}
-      {sand3dOpen ? (
-        <Suspense fallback={null}>
-          <Sand3dLibraryDrawer />
         </Suspense>
       ) : null}
 
@@ -334,29 +411,14 @@ export function App() {
           </div>
         </div>
 
-        <TextField
-          label={t.newFilmModal.slugLabel}
-          placeholder={t.newFilmModal.slugPlaceholder}
-          value={newSlug}
-          onChange={(e) => setNewSlug(e.target.value)}
-          testId="new-film-slug-input"
+        <Textarea
+          label={t.newFilmModal.promptLabel}
+          rows={3}
+          placeholder={t.newFilmModal.promptPlaceholder}
+          value={newPrompt}
+          onChange={(e) => setNewPrompt(e.target.value)}
+          testId="new-film-prompt-input"
         />
-
-        <div className="ms-field">
-          <span className="ms-label">{t.newFilmModal.styleLabel}</span>
-          <ChoiceTiles
-            ariaLabel={t.newFilmModal.styleLabel}
-            columns={2}
-            value={newStyleId}
-            onChange={setNewStyleId}
-            testIdPrefix="new-film-style"
-            items={availableStyles.map((sp) => ({
-              value: sp.id,
-              label: locale === "id" ? sp.titleId : sp.titleEn,
-              glyph: <StyleSchematicGlyph styleId={sp.id} />,
-            }))}
-          />
-        </div>
 
         <div className="ms-field">
           <span className="ms-label">{t.newFilmModal.formatLabel}</span>
@@ -377,7 +439,7 @@ export function App() {
 
         <div className="ms-field">
           <span className="ms-label">
-            {locale === "id" ? "Skala Cerita & Adegan" : "Story Scope & Scenes"}
+            {isId ? "Durasi & Skala Adegan" : "Duration & Scene Scope"}
           </span>
           <Segmented<PromptDurationTarget>
             ariaLabel="Story Scope"
@@ -387,15 +449,15 @@ export function App() {
             options={[
               {
                 value: "short15s",
-                label: locale === "id" ? "Singkat (~15d)" : "Short (~15s)",
+                label: isId ? "Singkat (~15d)" : "Short (~15s)",
               },
               {
                 value: "standard",
-                label: locale === "id" ? "3 Adegan (~35d)" : "3 Scenes (~35s)",
+                label: isId ? "3 Adegan (~35d)" : "3 Scenes (~35s)",
               },
               {
                 value: "full60s",
-                label: locale === "id" ? "Cerita Utuh (~1m)" : "Full Story (~1m)",
+                label: isId ? "Cerita Utuh (~1m)" : "Full Story (~1m)",
               },
             ]}
           />
@@ -403,65 +465,59 @@ export function App() {
 
         <div className="ms-field">
           <span className="ms-label">
-            {locale === "id" ? "Mode Pemeran Panggung" : "Stage Cast Mode"}
+            {isId ? "Mode Pemeran" : "Cast Mode"}
           </span>
           <Segmented<CastModeChoice>
-            ariaLabel={locale === "id" ? "Mode Pemeran Panggung" : "Stage Cast Mode"}
+            ariaLabel={isId ? "Mode Pemeran" : "Cast Mode"}
             value={newCastMode}
             onChange={setNewCastMode}
             testIdPrefix="new-film-cast-mode"
             options={[
               { value: "stickman", label: "Stickman 3D" },
-              { value: "mannequin", label: locale === "id" ? "Manekin" : "Mannequin" },
+              { value: "mannequin", label: isId ? "Manekin" : "Mannequin" },
               {
                 value: "object_only",
-                label: locale === "id" ? "Sinema Objek" : "Object-Only",
+                label: isId ? "Sinema Objek" : "Object-Only",
               },
             ]}
           />
         </div>
 
         <div className="ms-field">
-          <span className="ms-label">{t.assetPolicies.label}</span>
-          <Segmented<AssetAssemblyPolicy>
-            ariaLabel={t.assetPolicies.label}
-            value={newAssetPolicy}
-            onChange={setNewAssetPolicy}
-            testIdPrefix="new-film-asset-policy"
-            options={[
-              { value: "local_only", label: t.assetPolicies.localOnlyLabel },
-              { value: "smart_hybrid", label: t.assetPolicies.smartHybridLabel },
-              { value: "custom_code", label: t.assetPolicies.customCodeLabel },
-            ]}
+          <span className="ms-label">{t.newFilmModal.styleLabel}</span>
+          <ChoiceTiles
+            ariaLabel={t.newFilmModal.styleLabel}
+            columns={2}
+            value={newStyleId}
+            onChange={setNewStyleId}
+            testIdPrefix="new-film-style"
+            items={availableStyles.map((sp) => ({
+              value: sp.id,
+              label: isId ? sp.titleId : sp.titleEn,
+              glyph: <StyleSchematicGlyph styleId={sp.id} />,
+            }))}
           />
-          <span
-            className="ms-help"
-            style={{
-              color:
-                newAssetPolicy === "custom_code"
-                  ? "var(--mds-warning-text, #b45309)"
-                  : "var(--mds-ink-2)",
-            }}
-          >
-            {newAssetPolicy === "local_only"
-              ? t.assetPolicies.localOnlyDesc
-              : newAssetPolicy === "custom_code"
-                ? t.assetPolicies.customCodeWarn
-                : t.assetPolicies.smartHybridDesc}
-          </span>
         </div>
 
         <Collapsible
           title={
-            locale === "id"
-              ? "Rincian Sutradara (Bahasa Suara, Cahaya & Subtitel)"
-              : "Director Details (Voice Language, Light & Subtitles)"
+            isId
+              ? "Opsi Lanjutan (Nama File, Suara, Cahaya, Subtitel & Impor JSON)"
+              : "Advanced Options (Slug, Voice, Lighting, Subtitles & JSON Import)"
           }
           testId="new-film-director-details"
         >
-          <PropertyRow label={locale === "id" ? "Suara" : "Voice"}>
+          <TextField
+            label={t.newFilmModal.slugLabel}
+            placeholder={t.newFilmModal.slugPlaceholder}
+            value={newSlug}
+            onChange={(e) => setNewSlug(e.target.value)}
+            testId="new-film-slug-input"
+          />
+
+          <PropertyRow label={isId ? "Suara" : "Voice"}>
             <Segmented<"en" | "id">
-              ariaLabel={locale === "id" ? "Bahasa Suara" : "Voice Language"}
+              ariaLabel={isId ? "Bahasa Suara" : "Voice Language"}
               value={newEpisodeLang}
               onChange={setNewEpisodeLang}
               testIdPrefix="new-film-lang"
@@ -472,49 +528,69 @@ export function App() {
             />
           </PropertyRow>
 
-          <PropertyRow label={locale === "id" ? "Cahaya" : "Lighting"}>
+          <PropertyRow label={isId ? "Cahaya" : "Lighting"}>
             <Select
               compact
-              ariaLabel={locale === "id" ? "Suasana Cahaya" : "Light Mood"}
+              ariaLabel={isId ? "Suasana Cahaya" : "Light Mood"}
               value={newLightMood}
               onChange={(val) => setNewLightMood(val as typeof newLightMood)}
               options={[
-                { value: "auto", label: locale === "id" ? "Otomatis (Sesuai Cerita)" : "Auto (Match Story)" },
-                { value: "golden_hour", label: locale === "id" ? "Senja Emas" : "Golden Hour" },
-                { value: "daylight", label: locale === "id" ? "Siang Cerah" : "Daylight" },
-                { value: "dusk", label: locale === "id" ? "Petang Dalam" : "Deep Dusk" },
-                { value: "practical_night", label: locale === "id" ? "Malam Hangat" : "Warm Night" },
-                { value: "tense_lab", label: locale === "id" ? "Lab Dramatis" : "Tense Lab" },
+                { value: "auto", label: isId ? "Otomatis (Sesuai Cerita)" : "Auto (Match Story)" },
+                { value: "golden_hour", label: isId ? "Senja Emas" : "Golden Hour" },
+                { value: "daylight", label: isId ? "Siang Cerah" : "Daylight" },
+                { value: "dusk", label: isId ? "Petang Dalam" : "Deep Dusk" },
+                { value: "practical_night", label: isId ? "Malam Hangat" : "Warm Night" },
+                { value: "tense_lab", label: isId ? "Lab Dramatis" : "Tense Lab" },
               ]}
               testId="new-film-light-mood-select"
             />
           </PropertyRow>
 
-          <PropertyRow label={locale === "id" ? "Subtitel" : "Subtitles"}>
+          <PropertyRow label={isId ? "Subtitel" : "Subtitles"}>
             <Select
               compact
-              ariaLabel={locale === "id" ? "Gaya Subtitel" : "Subtitle Style"}
+              ariaLabel={isId ? "Gaya Subtitel" : "Subtitle Style"}
               value={newCaptionStyle}
               onChange={(val) => setNewCaptionStyle(val as CaptionStyle)}
               options={[
-                { value: "auto", label: locale === "id" ? "Otomatis (16:9 Sinema / 9:16 Shorts)" : "Auto (16:9 Cinema / 9:16 Shorts)" },
-                { value: "cinema_clean", label: locale === "id" ? "Sinema Bersih" : "Clean Cinema" },
-                { value: "karaoke_pill", label: locale === "id" ? "Shorts Karaoke" : "Shorts Karaoke" },
-                { value: "none", label: locale === "id" ? "Tanpa Subtitel" : "No Subtitles" },
+                { value: "auto", label: isId ? "Otomatis" : "Auto" },
+                { value: "cinema_clean", label: isId ? "Sinema Bersih" : "Clean Cinema" },
+                { value: "karaoke_pill", label: isId ? "Shorts Karaoke" : "Shorts Karaoke" },
+                { value: "none", label: isId ? "Tanpa Subtitel" : "No Subtitles" },
               ]}
               testId="new-film-caption-style-select"
             />
           </PropertyRow>
-        </Collapsible>
 
-        <Textarea
-          label={t.newFilmModal.promptLabel}
-          rows={3}
-          placeholder={t.newFilmModal.promptPlaceholder}
-          value={newPrompt}
-          onChange={(e) => setNewPrompt(e.target.value)}
-          testId="new-film-prompt-input"
-        />
+          <PropertyRow label={t.assetPolicies.label}>
+            <Segmented<AssetAssemblyPolicy>
+              ariaLabel={t.assetPolicies.label}
+              value={newAssetPolicy}
+              onChange={setNewAssetPolicy}
+              testIdPrefix="new-film-asset-policy"
+              options={[
+                { value: "local_only", label: t.assetPolicies.localOnlyLabel },
+                { value: "smart_hybrid", label: t.assetPolicies.smartHybridLabel },
+                { value: "custom_code", label: t.assetPolicies.customCodeLabel },
+              ]}
+            />
+          </PropertyRow>
+
+          <div style={{ display: "flex", justifyContent: "flex-end", paddingTop: 4 }}>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setNewFilmOpen(false);
+                setByoaiOpen(true);
+              }}
+              data-testid="modal-open-byoai-btn"
+            >
+              <FileJson size={13} />
+              <span>{isId ? "Impor Naskah JSON Eksternal" : "Import External AI JSON"}</span>
+            </Button>
+          </div>
+        </Collapsible>
 
         <ol className="ms-crew-steps" data-testid="new-film-pipeline-preview">
           {t.crew.steps.map((stepLabel) => (
@@ -539,9 +615,9 @@ export function App() {
                   slug: newSlug,
                   prompt:
                     newPrompt.trim() ||
-                    (locale === "id"
-                      ? "Pagi hari di kamar, Raka membuka pintu kayu lalu melangkah memulai perjalanan baru."
-                      : "In a quiet morning room, Milo opens the wooden door and steps out toward a new horizon."),
+                    (isId
+                      ? "Di tepi danau senja, sebuah taman hidup tumbuh tenang lalu melangkah menuju cakrawala malam."
+                      : "By a quiet golden lakeside, a forgotten craft awakens and journeys across the twilight horizon."),
                   styleId: newStyleId,
                   canvasFormat: newFormat,
                   durationTarget: newDurationTarget,
@@ -562,8 +638,8 @@ export function App() {
             <Clapperboard size={15} />
             <span>
               {creatingFilm
-                ? locale === "id"
-                  ? "Menyusun & Mengisi Suara..."
+                ? isId
+                  ? "Merakit & Mengisi Suara..."
                   : "Staging & Voicing..."
                 : t.newFilmModal.submitBtn}
             </span>
@@ -581,67 +657,86 @@ export function App() {
         <p style={{ margin: 0, color: "var(--mds-ink-2)", lineHeight: 1.55 }}>
           {t.topbar.infoTagline}
         </p>
+
         <div className="ms-tray-group">
           <span className="ms-eyebrow">{t.topbar.shortcutsTitle}</span>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <span>{locale === "id" ? "Putar / Jeda Panggung" : "Play / Pause Stage"}</span>
+            <span>{isId ? "Putar / Jeda Panggung" : "Play / Pause Stage"}</span>
             <Kbd>Space</Kbd>
           </div>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <span>{locale === "id" ? "Mode Panggung Fokus" : "Focus Cinema Stage"}</span>
-            <Kbd>Ctrl + \</Kbd>
-          </div>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <span>{locale === "id" ? "Tutup Panel / Dialog" : "Close Dialog or Drawer"}</span>
+            <span>{isId ? "Tutup Panel / Dialog" : "Close Dialog or Drawer"}</span>
             <Kbd>Esc</Kbd>
           </div>
         </div>
 
-        <div className="ms-tray-group" style={{ marginTop: 4 }}>
-          <span className="ms-eyebrow">{t.guides.heading}</span>
-          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            {t.guides.cards.map((card) => (
-              <div
-                key={card.badge}
-                style={{
-                  padding: "10px 12px",
-                  borderRadius: 10,
-                  border: "1px solid var(--mds-line, rgba(148,163,184,0.22))",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 4,
-                }}
-              >
-                <span className="ms-badge is-primary" style={{ alignSelf: "flex-start" }}>
-                  {card.badge}
-                </span>
-                <strong style={{ fontSize: 13 }}>{card.title}</strong>
-                <p style={{ margin: 0, fontSize: 12, color: "var(--mds-ink-2)", lineHeight: 1.45 }}>
-                  {card.body}
-                </p>
-                {card.showDirectoryLink ? (
-                  <a
-                    href="https://airace.lol"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: 4,
-                      fontSize: 11.5,
-                      fontWeight: 600,
-                      color: "var(--mds-primary-text)",
-                      textDecoration: "none",
-                    }}
-                  >
-                    <span>{t.guides.freeAiDirectoryLabel}</span>
-                    <ExternalLink size={11} />
-                  </a>
-                ) : null}
-              </div>
-            ))}
+        <Collapsible
+          title={
+            isId
+              ? "Identitas Channel & Status Sistem Lokal"
+              : "Channel Identity & Local System Status"
+          }
+          testId="info-system-status-collapsible"
+        >
+          <TextField
+            compact
+            label={isId ? "Nama Channel" : "Channel Name"}
+            value={brandNameDraft}
+            onChange={(e) => setBrandNameDraft(e.target.value)}
+            testId="info-brand-name-input"
+          />
+          <TextField
+            compact
+            label="Watermark"
+            value={brandWatermarkDraft}
+            onChange={(e) => setBrandWatermarkDraft(e.target.value)}
+            testId="info-brand-watermark-input"
+          />
+          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            <Button variant="primary" size="sm" onClick={() => void handleSaveBrand()}>
+              <span>{isId ? "Simpan" : "Save"}</span>
+            </Button>
+            <Button variant="secondary" size="sm" onClick={handleExportBrandJson}>
+              <Download size={13} />
+              <span>{isId ? "Ekspor Brand" : "Export Brand"}</span>
+            </Button>
+            <Button variant="secondary" size="sm" onClick={handleImportBrandJson}>
+              <Upload size={13} />
+              <span>{isId ? "Impor Brand" : "Import Brand"}</span>
+            </Button>
           </div>
-        </div>
+
+          <div className="ms-section-divider" />
+
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+            <span className="ms-badge is-success">
+              <Lock size={11} />
+              <span>127.0.0.1 Localhost</span>
+            </span>
+            <span className="ms-badge is-success">
+              <ShieldCheck size={11} />
+              <span>{isId ? "Lisensi Komersial Aman" : "Commercial-Safe Licenses"}</span>
+            </span>
+            <span className="ms-badge is-primary">
+              <Cpu size={11} />
+              <span>
+                {agyStatus.connected
+                  ? "Antigravity Bridge"
+                  : isId
+                    ? "Mesin Lokal Mandiri"
+                    : "Standalone Local Engine"}
+              </span>
+            </span>
+            {sand3dPackStats && sand3dPackStats.totalAssets > 0 ? (
+              <span className="ms-badge is-primary">
+                <span>
+                  Vault: {sand3dPackStats.totalAssets.toLocaleString()}{" "}
+                  {isId ? "aset lokal" : "local assets"}
+                </span>
+              </span>
+            ) : null}
+          </div>
+        </Collapsible>
       </Dialog>
 
       {toastMessage ? (

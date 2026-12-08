@@ -1,3 +1,4 @@
+import { type CatalogPropEntry, registerCustomCatalogProps } from "@mehan-studio/assets-core";
 import {
   hasRegisteredGlbAsset,
   registerExternalGlbBytes,
@@ -81,10 +82,14 @@ export async function hydrateSingleLocalBankAsset(assetId: string): Promise<bool
       id: string;
       glbBase64: string;
       proxyGlbBase64?: string;
+      catalogEntry?: CatalogPropEntry;
     }>(`/__studio/api/asset-bank/glb?id=${encodeURIComponent(assetId)}`);
     if (!res.ok || !res.glbBase64) {
       failedHydrations.add(assetId);
       return false;
+    }
+    if (res.catalogEntry) {
+      registerCustomCatalogProps([res.catalogEntry]);
     }
     const proxyBytes = res.proxyGlbBase64 ? decodeBase64ToBytes(res.proxyGlbBase64) : undefined;
     registerExternalGlbBytes(assetId, decodeBase64ToBytes(res.glbBase64), proxyBytes);

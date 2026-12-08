@@ -81,6 +81,7 @@ export interface ParsedGlbTemplate {
   rootNodes: TemplateNodeData[];
   joints: ReadonlyMap<string, ArticulatedJointSpec>;
   parts: readonly string[];
+  frontYawOffsetDeg: number;
 }
 
 export interface PropCutawayConfig {
@@ -381,6 +382,7 @@ function readIndexAccessor(
 function inferMaterialSpec(
   nodeExtras: Record<string, unknown> | undefined,
   rawMat: Record<string, unknown> | undefined,
+  hasVertexColors = false,
 ): ParsedMaterialRoleSpec {
   const matExtras =
     rawMat && typeof rawMat.extras === "object" && rawMat.extras !== null
@@ -460,22 +462,22 @@ function inferMaterialSpec(
   const alphaMode = typeof rawMat?.alphaMode === "string" ? rawMat.alphaMode : "OPAQUE";
 
   const col = new THREE.Color().setRGB(
-    baseFactor[0] ?? 0.7,
-    baseFactor[1] ?? 0.7,
-    baseFactor[2] ?? 0.7,
+    baseFactor[0] ?? (hasVertexColors ? 1 : 0.7),
+    baseFactor[1] ?? (hasVertexColors ? 1 : 0.7),
+    baseFactor[2] ?? (hasVertexColors ? 1 : 0.7),
     THREE.LinearSRGBColorSpace,
   );
   const tintHex = col.getHex();
   const opacity = typeof baseFactor[3] === "number" ? baseFactor[3] : 1;
   const pbrCommon = {
-    pbrAuthentic: Boolean(pbr),
+    pbrAuthentic: Boolean(pbr || rawMat || hasVertexColors),
     pbrBaseColorLinear: [
-      Number(baseFactor[0] ?? 0.7),
-      Number(baseFactor[1] ?? 0.7),
-      Number(baseFactor[2] ?? 0.7),
+      Number(baseFactor[0] ?? (hasVertexColors ? 1 : 0.7)),
+      Number(baseFactor[1] ?? (hasVertexColors ? 1 : 0.7)),
+      Number(baseFactor[2] ?? (hasVertexColors ? 1 : 0.7)),
     ] as [number, number, number],
-    pbrRoughness: roughness,
-    pbrMetallic: metallic,
+    pbrRoughness: pbr ? roughness : hasVertexColors ? 0.68 : roughness,
+    pbrMetallic: pbr ? metallic : 0.02,
     ...(pbrEmissiveLinear ? { pbrEmissiveLinear } : {}),
   };
 
@@ -497,23 +499,66 @@ function inferMaterialSpec(
 function parseJointSpec(raw: unknown): ArticulatedJointSpec | undefined {
   if (!raw || typeof raw !== "object") return undefined;
   const obj = raw as Record<string, unknown>;
-  if (typeof obj.id !== "string" || !obj.id) return undefined;
-  const type = obj.type === "prismatic" ? "prismatic" : obj.type === "revolute" ? "revolute" : null;
+  const jointId =
+    typeof obj.id === "string" && obj.id
+      ? obj.id
+      : typeof obj.name === "string" && obj.name
+        ? obj.name
+        : null;
+  if (!jointId) return undefined;
+  const rawType = obj.type;
+  const type =
+    rawType === "prismatic"
+      ? "prismatic"
+      : rawType === "revolute" || rawType === "continuous"
+        ? "revolute"
+        : null;
   if (!type) return undefined;
   const rawAxis = Array.isArray(obj.axis) ? obj.axis : [0, 1, 0];
   const ax = Number(rawAxis[0] ?? 0);
   const ay = Number(rawAxis[1] ?? 1);
   const az = Number(rawAxis[2] ?? 0);
   const len = Math.hypot(ax, ay, az) || 1;
-  const min = typeof obj.min === "number" ? obj.min : -3.1416;
-  const max = typeof obj.max === "number" ? obj.max : 3.1416;
-  const initial = typeof obj.initial === "number" ? obj.initial : 0;
+  const min =
+    typeof obj.min === "number"
+      ? obj.min
+      : typeof obj.lower === "number"
+        ? obj.lower
+        : rawType === "continuous"
+          ? -6.2832
+          : -3.1416;
+  const max =
+    typeof obj.max === "number"
+      ? obj.max
+      : typeof obj.upper === "number"
+        ? obj.upper
+        : rawType === "continuous"
+          ? 6.2832
+          : 3.1416;
+  const initial =
+    typeof obj.initial === "number"
+      ? obj.initial
+      : typeof obj.value === "number"
+        ? obj.value
+        : 0;
+  const mimicObj =
+    typeof obj.mimic === "object" && obj.mimic !== null
+      ? (obj.mimic as Record<string, unknown>)
+      : undefined;
   const mimicJoint =
-    typeof obj.mimicJoint === "string" && obj.mimicJoint.length > 0 ? obj.mimicJoint : undefined;
+    typeof obj.mimicJoint === "string" && obj.mimicJoint.length > 0
+      ? obj.mimicJoint
+      : typeof mimicObj?.joint === "string" && mimicObj.joint.length > 0
+        ? mimicObj.joint
+        : undefined;
   const mimicRatio =
-    typeof obj.mimicRatio === "number" && Number.isFinite(obj.mimicRatio) ? obj.mimicRatio : undefined;
+    typeof obj.mimicRatio === "number" && Number.isFinite(obj.mimicRatio)
+      ? obj.mimicRatio
+      : typeof mimicObj?.multiplier === "number" && Number.isFinite(mimicObj.multiplier)
+        ? mimicObj.multiplier
+        : undefined;
   return {
-    id: obj.id,
+    id: jointId,
     type,
     axis: [ax / len, ay / len, az / len],
     min: Math.min(min, max),
@@ -716,6 +761,7 @@ export function parseGlbToTemplateSync(glbBytes: Uint8Array, assetId = "custom")
       const matSpec = inferMaterialSpec(
         nodeExtras,
         typeof prim.material === "number" ? rawMaterials[prim.material] : undefined,
+        Boolean(geomData.colors),
       );
       out.push({
         ...geomData,
@@ -877,6 +923,70 @@ export function parseGlbToTemplateSync(glbBytes: Uint8Array, assetId = "custom")
     }
   }
 
+  let frontYawOffsetDeg = 0;
+  if (assetId.startsWith("s3d-") || assetId.startsWith("sand3d-")) {
+    let fxSum = 0;
+    let fzSum = 0;
+    let wSum = 0;
+    const frontHints = [
+      "door",
+      "front",
+      "fascia",
+      "screen",
+      "display",
+      "dial",
+      "knob",
+      "control",
+      "panel",
+      "drawer",
+      "spout",
+      "lens",
+      "lid",
+    ];
+    const tmpPos = new THREE.Vector3();
+    const tmpQuat = new THREE.Quaternion();
+    const tmpScale = new THREE.Vector3();
+    const localMat = new THREE.Matrix4();
+    const accumFront = (n: TemplateNodeData, parentWorld: THREE.Matrix4) => {
+      tmpPos.set(n.basePosition[0], n.basePosition[1], n.basePosition[2]);
+      tmpQuat.set(
+        n.baseQuaternion[0],
+        n.baseQuaternion[1],
+        n.baseQuaternion[2],
+        n.baseQuaternion[3],
+      );
+      tmpScale.set(n.baseScale[0], n.baseScale[1], n.baseScale[2]);
+      localMat.compose(tmpPos, tmpQuat, tmpScale);
+      const worldMat = parentWorld.clone().multiply(localMat);
+      const wx = worldMat.elements[12]!;
+      const wz = worldMat.elements[14]!;
+      const low = `${n.name} ${n.joint?.id ?? ""}`.toLowerCase();
+      const matched = frontHints.some((h) => low.includes(h));
+      if (n.joint || matched) {
+        const w = matched ? 3.5 : 1.0;
+        const dx = wx - cx;
+        const dz = wz - cz;
+        if (Math.abs(dx) > 0.015 || Math.abs(dz) > 0.015) {
+          fxSum += dx * w;
+          fzSum += dz * w;
+          wSum += w;
+        }
+      }
+      for (const ch of n.children) accumFront(ch, worldMat);
+    };
+    const identityMat = new THREE.Matrix4();
+    for (const rn of rootNodes) accumFront(rn, identityMat);
+    if (wSum > 0 && (Math.abs(fxSum) > 0.02 || Math.abs(fzSum) > 0.02)) {
+      if (Math.abs(fxSum) >= Math.abs(fzSum) * 1.08) {
+        frontYawOffsetDeg = fxSum > 0 ? 90 : -90;
+      } else {
+        frontYawOffsetDeg = fzSum >= 0 ? 0 : 180;
+      }
+    } else if (joints.size > 0) {
+      frontYawOffsetDeg = 90;
+    }
+  }
+
   return {
     assetId,
     boundsMin,
@@ -884,6 +994,7 @@ export function parseGlbToTemplateSync(glbBytes: Uint8Array, assetId = "custom")
     rootNodes,
     joints,
     parts: [...partsSet],
+    frontYawOffsetDeg,
   };
 }
 

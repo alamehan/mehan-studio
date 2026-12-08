@@ -346,13 +346,20 @@ body.ms-modal-open svg * {
       "brand actions"
       "nav nav";
     row-gap: 4px;
-    column-gap: 6px;
+    column-gap: 8px;
+  }
+  .ms-topbar-left {
+    gap: 6px;
   }
   .ms-brand-name {
-    font-size: 13.5px;
+    font-size: 13px;
+  }
+  .ms-topbar-left .ms-btn-sm,
+  .ms-topbar-right .ms-btn-sm {
+    padding: 0 8px;
   }
   .ms-topbar-right {
-    gap: 4px;
+    gap: 5px;
   }
   .ms-topbar-nav {
     justify-content: flex-start;
@@ -1081,34 +1088,15 @@ body.ms-modal-open svg * {
   box-shadow: 0 1px 0 var(--mds-line);
   min-width: 0;
 }
-.ms-film-strip {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  min-width: 0;
-  flex: 1 1 auto;
-}
-.ms-film-strip::-webkit-scrollbar {
-  display: none;
-}
-
 .ms-studio-grid {
   flex: 1 1 0;
   min-height: 0;
   padding: 10px 12px 12px;
   display: grid;
   gap: 12px;
-  grid-template-columns: 266px minmax(0, 1fr) 312px;
-}
-.ms-studio-grid.is-left-collapsed {
-  grid-template-columns: minmax(0, 1fr) 312px;
+  grid-template-columns: minmax(0, 1fr) 356px;
 }
 .ms-studio-grid.is-right-collapsed {
-  grid-template-columns: 266px minmax(0, 1fr);
-}
-.ms-studio-grid.is-both-collapsed {
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -1250,18 +1238,14 @@ body.ms-modal-open svg * {
   }
   .ms-studio-shell,
   .ms-studio-grid,
-  .ms-studio-grid.is-left-collapsed,
-  .ms-studio-grid.is-right-collapsed,
-  .ms-studio-grid.is-both-collapsed {
+  .ms-studio-grid.is-right-collapsed {
     flex: none;
     min-height: auto;
     display: flex;
     flex-direction: column;
   }
   .ms-studio-grid,
-  .ms-studio-grid.is-left-collapsed,
-  .ms-studio-grid.is-right-collapsed,
-  .ms-studio-grid.is-both-collapsed {
+  .ms-studio-grid.is-right-collapsed {
     padding: 8px 10px 24px;
     gap: 12px;
   }
@@ -1290,7 +1274,7 @@ body.ms-modal-open svg * {
   }
 }
 
-/* Non-Studio Room Scroll Shell (Films, Styles & Brand, Guides, Settings) */
+/* Secondary Workspace Scroll Shell (Asset Library & Empty Hero) */
 .ms-page-scroll {
   flex: 1 1 0;
   min-height: 0;
@@ -1323,6 +1307,18 @@ body.ms-modal-open svg * {
   font: 400 13.5px/1.45 var(--mds-font-ui);
   color: var(--mds-ink-3);
   margin: 0;
+}
+
+.ms-assets-split-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(350px, 0.85fr);
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 920px) {
+  .ms-assets-split-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .ms-grid-2 {
@@ -1362,17 +1358,6 @@ body.ms-modal-open svg * {
   }
 }
 
-.ms-crew-rail {
-  flex: none;
-  background: var(--mds-surface);
-  border-radius: var(--mds-r-xl);
-  box-shadow: var(--mds-shadow-panel);
-  padding: 9px 11px;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  min-width: 0;
-}
 .ms-crew-steps {
   list-style: none;
   margin: 0;

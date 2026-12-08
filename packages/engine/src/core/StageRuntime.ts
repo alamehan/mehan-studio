@@ -87,6 +87,8 @@ interface MountedActStage {
   act: ResolvedStorySceneAct;
   group: THREE.Group;
   lightingRig: LightingRigResult;
+  shadowLight?: THREE.DirectionalLight;
+  baseShadowOffset?: THREE.Vector3;
   wallBoxes: THREE.Box3[];
   updateEnvironmentAt?: (timeSec: number) => void;
   catalogProps: Map<string, BuiltCatalogProp>;
@@ -95,6 +97,29 @@ interface MountedActStage {
   baseLayoutAtZero: SolvedSceneLayout;
   hasWalkTo: boolean;
   atmosphereFx: StageAtmosphereFx;
+}
+
+function createSharedContactShadowTexture(): THREE.DataTexture {
+  const size = 64;
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y += 1) {
+    const ny = (y / (size - 1)) * 2 - 1;
+    for (let x = 0; x < size; x += 1) {
+      const nx = (x / (size - 1)) * 2 - 1;
+      const r2 = Math.min(1, nx * nx + ny * ny);
+      const falloff = Math.pow(1 - r2, 2.15);
+      const idx = (y * size + x) * 4;
+      data[idx] = 10;
+      data[idx + 1] = 14;
+      data[idx + 2] = 20;
+      data[idx + 3] = Math.round(falloff * 138);
+    }
+  }
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
 }
 
 function createProceduralStudioEnvTarget(renderer: THREE.WebGLRenderer): THREE.WebGLRenderTarget {
@@ -170,6 +195,7 @@ export class StageRuntime {
   private readonly hudCtx2d: CanvasRenderingContext2D;
   private readonly postProcessor: StylePostProcessor;
   private readonly studioEnvTarget: THREE.WebGLRenderTarget;
+  private readonly contactShadowTex: THREE.DataTexture;
   private readonly skyEnvCache = new Map<string, THREE.WebGLRenderTarget>();
   private readonly scenePool = new DisposablePool();
   private readonly takePlayer = new TakePlayer();
@@ -219,6 +245,7 @@ export class StageRuntime {
     this.renderer.autoClear = false;
 
     this.studioEnvTarget = createProceduralStudioEnvTarget(this.renderer);
+    this.contactShadowTex = createSharedContactShadowTexture();
     this.camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 165);
     this.scene3d.add(this.takePlayer.root);
 
@@ -352,6 +379,7 @@ export class StageRuntime {
     this.scene3d.fog = activeStage.lightingRig.fog;
     if (scene.styleId === "ink-storybook" || scene.styleId === "illustrated-2d") {
       this.scene3d.environment = null;
+      this.scene3d.environmentIntensity = 1.0;
     } else if (
       scene.styleId === "cinema-3d" &&
       activeStage.act.environment.builder !== "interior_room" &&
@@ -362,8 +390,14 @@ export class StageRuntime {
         activeStage.act.environment.lightMood,
         activeStage.act.environment.timeOfDay01,
       );
+      this.scene3d.environmentIntensity =
+        activeStage.act.environment.lightMood === "daylight" ||
+        activeStage.act.environment.lightMood === "studio_bright"
+          ? 0.34
+          : 0.62;
     } else {
       this.scene3d.environment = this.studioEnvTarget.texture;
+      this.scene3d.environmentIntensity = 0.75;
     }
     activeStage.updateEnvironmentAt?.(this.currentTimeSec);
     this.activeWallBoxes = activeStage.wallBoxes;
@@ -838,6 +872,23 @@ export class StageRuntime {
     this.camera.lookAt(camPose.target);
     this.camera.updateMatrixWorld(true);
 
+    // 6b. Dynamically focus directional sun shadow frustum around active shot target for crisp close-up/medium shadows
+    const shotDist = camPose.position.distanceTo(camPose.target);
+    if (activeStage.shadowLight && activeStage.baseShadowOffset) {
+      const sl = activeStage.shadowLight;
+      sl.target.position.set(camPose.target.x, 0, camPose.target.z);
+      sl.target.updateMatrixWorld(true);
+      sl.position.copy(sl.target.position).add(activeStage.baseShadowOffset);
+      sl.updateMatrixWorld(true);
+      const halfExt = Math.max(3.6, Math.min(9.0, shotDist * 1.22));
+      const scam = sl.shadow.camera;
+      scam.left = -halfExt;
+      scam.right = halfExt;
+      scam.top = halfExt;
+      scam.bottom = -halfExt;
+      scam.updateProjectionMatrix();
+    }
+
     // 7. Project any targeted `hudOverlays` into normalized 2D screen coordinates & draw HUD canvas
     const projVec = new THREE.Vector3();
     const resolvedOverlays: ResolvedHudOverlayItem[] = this.activeHudOverlays.map((ov) => {
@@ -913,7 +964,21 @@ export class StageRuntime {
   }
 
   private configureCinemaSkyDome(sky: Sky, mood: LightMood, timeOfDay01: number): void {
-    const uniforms = (sky.material as THREE.ShaderMaterial).uniforms;
+    const skyMat = sky.material as THREE.ShaderMaterial;
+    const uniforms = skyMat.uniforms;
+    if (!uniforms.uMsSkyExposure) {
+      uniforms.uMsSkyExposure = { value: 1.0 };
+      skyMat.fragmentShader = skyMat.fragmentShader
+        .replace(
+          "uniform float showSunDisc;",
+          "uniform float showSunDisc;\n\t\tuniform float uMsSkyExposure;",
+        )
+        .replace(
+          "gl_FragColor = vec4( texColor, 1.0 );",
+          "gl_FragColor = vec4( texColor * uMsSkyExposure, 1.0 );",
+        );
+      skyMat.needsUpdate = true;
+    }
     uniforms.showSunDisc!.value = 0;
 
     let elevationDeg = 24;
@@ -921,6 +986,10 @@ export class StageRuntime {
     let rayleigh = 1.45;
     let mieCoefficient = 0.005;
     let mieDirectionalG = 0.82;
+    let skyExposure = 0.96;
+    let cloudCoverage = 0.16;
+    let cloudDensity = 0.28;
+    let cloudElevation = 0.46;
 
     if (mood === "golden_hour") {
       elevationDeg = 2.4;
@@ -928,37 +997,65 @@ export class StageRuntime {
       rayleigh = 2.85;
       mieCoefficient = 0.0095;
       mieDirectionalG = 0.86;
+      skyExposure = 0.96;
+      cloudCoverage = 0.16;
+      cloudDensity = 0.26;
     } else if (mood === "dusk" || mood === "ember") {
       elevationDeg = 0.8;
       turbidity = 8.0;
       rayleigh = 3.35;
       mieCoefficient = 0.012;
       mieDirectionalG = 0.89;
+      skyExposure = 0.96;
+      cloudCoverage = 0.14;
+      cloudDensity = 0.24;
     } else if (mood === "practical_night" || mood === "tense_lab" || mood === "foggy_blue") {
       elevationDeg = -4.0;
       turbidity = 2.0;
       rayleigh = 0.65;
       mieCoefficient = 0.003;
+      skyExposure = 0.85;
+      cloudCoverage = 0.0;
     } else if (mood === "overcast_storm") {
       elevationDeg = 16.0;
       turbidity = 9.5;
       rayleigh = 0.85;
       mieCoefficient = 0.02;
+      skyExposure = 0.36;
+      cloudCoverage = 0.58;
+      cloudDensity = 0.44;
     } else {
-      elevationDeg = 14 + Math.sin(Math.max(0.05, Math.min(0.95, timeOfDay01)) * Math.PI) * 32;
-      turbidity = 2.6;
-      rayleigh = 1.25;
+      elevationDeg = 18 + Math.sin(Math.max(0.05, Math.min(0.95, timeOfDay01)) * Math.PI) * 12;
+      turbidity = 2.0;
+      rayleigh = 3.15;
+      mieCoefficient = 0.0012;
+      mieDirectionalG = 0.76;
+      skyExposure = 0.21;
+      cloudCoverage = 0.25;
+      cloudDensity = 0.34;
     }
 
     const phi = THREE.MathUtils.degToRad(90 - elevationDeg);
-    // Keep horizon sun in front of camera (-Z hemisphere: 152°..208°) for natural lakeside backlight & water specular path
-    const theta = THREE.MathUtils.degToRad(152 + Math.max(0, Math.min(1, timeOfDay01)) * 56);
+    // Keep low golden/dusk sun in front (-Z hemisphere: 152°..208°) for lake sunset backlight,
+    // while placing bright daylight sun off-axis (66°..106°) so it never blows out the -Z sky behind subjects!
+    const isHorizonBacklight =
+      mood === "golden_hour" || mood === "dusk" || mood === "ember";
+    const theta = isHorizonBacklight
+      ? THREE.MathUtils.degToRad(152 + Math.max(0, Math.min(1, timeOfDay01)) * 56)
+      : THREE.MathUtils.degToRad(66 + Math.max(0, Math.min(1, timeOfDay01)) * 40);
     const sunPos = new THREE.Vector3().setFromSphericalCoords(1, phi, theta);
     (uniforms.sunPosition!.value as THREE.Vector3).copy(sunPos);
     uniforms.turbidity!.value = turbidity;
     uniforms.rayleigh!.value = rayleigh;
     uniforms.mieCoefficient!.value = mieCoefficient;
     uniforms.mieDirectionalG!.value = mieDirectionalG;
+    uniforms.uMsSkyExposure!.value = skyExposure;
+    if (uniforms.cloudCoverage) {
+      uniforms.cloudCoverage.value = cloudCoverage;
+      if (uniforms.cloudDensity) uniforms.cloudDensity.value = cloudDensity;
+      if (uniforms.cloudElevation) uniforms.cloudElevation.value = cloudElevation;
+      if (uniforms.cloudScale) uniforms.cloudScale.value = 0.00018;
+    }
   }
 
   private getOrBakeCinemaSkyEnvTexture(mood: LightMood, timeOfDay01: number): THREE.Texture {
@@ -1034,6 +1131,24 @@ export class StageRuntime {
         ? null
         : this.studioEnvTarget.texture;
 
+    const useContactShadows = scene.styleId !== "whitebox-lab";
+    const contactPlaneGeo = useContactShadows
+      ? this.scenePool.track(new THREE.PlaneGeometry(1, 1))
+      : null;
+    const contactPlaneMat = useContactShadows
+      ? this.scenePool.track(
+          new THREE.MeshBasicMaterial({
+            map: this.contactShadowTex,
+            transparent: true,
+            opacity: scene.styleId === "cinema-3d" ? 0.62 : 0.44,
+            depthWrite: false,
+            polygonOffset: true,
+            polygonOffsetFactor: -1,
+            polygonOffsetUnits: -1,
+          }),
+        )
+      : null;
+
     // 1. Build Persistent Cast Rigs (shared across all StorySceneActs in the film!)
     for (const actorSpec of scene.cast) {
       const rig = new MehanRig({
@@ -1048,6 +1163,14 @@ export class StageRuntime {
         styleParams: scene.styleParams,
         pool: this.scenePool,
       });
+      if (contactPlaneGeo && contactPlaneMat) {
+        const actorContact = new THREE.Mesh(contactPlaneGeo, contactPlaneMat);
+        actorContact.rotation.x = -Math.PI * 0.5;
+        actorContact.position.set(0, 0.005, 0);
+        actorContact.scale.set(0.62, 0.48, 1);
+        actorContact.renderOrder = -1;
+        rig.root.add(actorContact);
+      }
       this.actors.set(actorSpec.id, rig);
       this.scene3d.add(rig.root);
     }
@@ -1066,6 +1189,18 @@ export class StageRuntime {
         scene.styleParams,
       );
       actGroup.add(lightingRig.root);
+
+      let shadowLight: THREE.DirectionalLight | undefined;
+      let baseShadowOffset: THREE.Vector3 | undefined;
+      lightingRig.root.traverse((obj) => {
+        if (!shadowLight && (obj as THREE.DirectionalLight).isDirectionalLight && obj.castShadow) {
+          shadowLight = obj as THREE.DirectionalLight;
+          baseShadowOffset = shadowLight.position.clone();
+        }
+      });
+      if (shadowLight) {
+        actGroup.add(shadowLight.target);
+      }
 
       const env = buildEnvironmentWorld({
         environment: act.environment,
@@ -1113,6 +1248,19 @@ export class StageRuntime {
             pool: this.scenePool,
           });
           catalogProps.set(propSpec.id, built);
+          if (contactPlaneGeo && contactPlaneMat && propSpec.placement.mode === "ground") {
+            const solvedP = baseLayoutAtZero.entities.get(propSpec.id);
+            if ((solvedP?.expectedSupportY ?? 0) >= -0.05) {
+              const pw = solvedP ? solvedP.dimensions[0] : 0.7;
+              const pd = solvedP ? solvedP.dimensions[2] : 0.7;
+              const disc = new THREE.Mesh(contactPlaneGeo, contactPlaneMat);
+              disc.rotation.x = -Math.PI * 0.5;
+              disc.position.set(0, 0.005, 0);
+              disc.scale.set(Math.max(0.28, pw * 1.24), Math.max(0.28, pd * 1.24), 1);
+              disc.renderOrder = -1;
+              built.root.add(disc);
+            }
+          }
           actGroup.add(built.root);
         } else if (propSpec.source.type === "sand3d") {
           const runtimeId = resolveSand3dRuntimeAssetId(propSpec.source);
@@ -1131,6 +1279,19 @@ export class StageRuntime {
             pool: this.scenePool,
           });
           catalogProps.set(propSpec.id, built);
+          if (contactPlaneGeo && contactPlaneMat && propSpec.placement.mode === "ground") {
+            const solvedP = baseLayoutAtZero.entities.get(propSpec.id);
+            if ((solvedP?.expectedSupportY ?? 0) >= -0.05) {
+              const pw = solvedP ? solvedP.dimensions[0] : 0.7;
+              const pd = solvedP ? solvedP.dimensions[2] : 0.7;
+              const disc = new THREE.Mesh(contactPlaneGeo, contactPlaneMat);
+              disc.rotation.x = -Math.PI * 0.5;
+              disc.position.set(0, 0.005, 0);
+              disc.scale.set(Math.max(0.28, pw * 1.24), Math.max(0.28, pd * 1.24), 1);
+              disc.renderOrder = -1;
+              built.root.add(disc);
+            }
+          }
           actGroup.add(built.root);
         } else {
           const def =
@@ -1189,6 +1350,7 @@ export class StageRuntime {
         act,
         group: actGroup,
         lightingRig,
+        ...(shadowLight ? { shadowLight, baseShadowOffset } : {}),
         wallBoxes: env.wallBoxes,
         ...(env.updateAt ? { updateEnvironmentAt: env.updateAt } : {}),
         catalogProps,
@@ -1311,6 +1473,7 @@ export class StageRuntime {
     }
     this.skyEnvCache.clear();
     this.studioEnvTarget.dispose();
+    this.contactShadowTex.dispose();
     this.postProcessor.dispose();
     this.renderer.dispose();
   }

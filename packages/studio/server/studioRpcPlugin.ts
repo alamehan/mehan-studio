@@ -34,6 +34,7 @@ import {
   computeSand3dRuntimeAssetId,
   convertSand3dUsdaToGlb,
   decodeWavToStereo,
+  ensureSand3dVaultAssetBakedAsync,
   extractSand3dPackAssetGlbSync,
   extractSand3dPackAssetProxyOnlySync,
   extractSand3dPackRecordGlbSync,
@@ -173,19 +174,28 @@ async function prehydrateSceneSand3dPropsOnDisk(
   const vaultStats = getSand3dPackVaultStatsSync(workspaceDir);
   const allProps = [...scene.props, ...scene.scenes.flatMap((s) => s.props)];
   for (const prop of allProps) {
+    if (prop.source.type === "catalog" && prop.source.assetId.startsWith("s3d-")) {
+      const baked = await ensureSand3dVaultAssetBakedAsync(workspaceDir, {
+        assetId: prop.source.assetId,
+      });
+      if (baked) {
+        registerCustomCatalogProps([baked.catalogEntry]);
+      }
+      continue;
+    }
     if (prop.source.type !== "sand3d") continue;
     const runtimeId = computeSand3dRuntimeAssetId(prop.source);
     const glbPath = path.join(cacheDir, `${runtimeId}.glb`);
     if (existsSync(glbPath)) continue;
 
     if (prop.source.dataset && prop.source.entryId) {
-      const shardRec = findSand3dPackEntryByOriginSync(
-        workspaceDir,
-        prop.source.dataset,
-        prop.source.entryId,
-      );
-      if (shardRec) {
-        writeFileSync(glbPath, extractSand3dPackRecordGlbSync(shardRec));
+      const bakedOrigin = await ensureSand3dVaultAssetBakedAsync(workspaceDir, {
+        dataset: prop.source.dataset,
+        entryId: prop.source.entryId,
+      });
+      if (bakedOrigin) {
+        writeFileSync(glbPath, bakedOrigin.glbBytes);
+        registerCustomCatalogProps([bakedOrigin.catalogEntry]);
         continue;
       }
     }
@@ -193,36 +203,23 @@ async function prehydrateSceneSand3dPropsOnDisk(
     const vaultHit = searchSand3dPackVaultSync(workspaceDir, {
       query: prop.source.query,
       dataset: prop.source.dataset as Sand3dDatasetShortId | undefined,
+      stageRole: "prop",
       limit: 1,
     });
     if (vaultHit.items.length > 0) {
-      const vaultGlb = extractSand3dPackAssetGlbSync(workspaceDir, vaultHit.items[0]!.id);
-      if (vaultGlb) {
-        writeFileSync(glbPath, vaultGlb);
+      const bakedVault = await ensureSand3dVaultAssetBakedAsync(workspaceDir, {
+        assetId: vaultHit.items[0]!.id,
+      });
+      if (bakedVault) {
+        writeFileSync(glbPath, bakedVault.glbBytes);
+        registerCustomCatalogProps([bakedVault.catalogEntry]);
         continue;
       }
     }
 
-    // Sovereign Local Vault Gate: 0 automatic HuggingFace calls when local vault is populated
-    if (vaultStats.totalAssets > 0) continue;
-
-    try {
-      const compiled = await resolveAndCompileSand3dAsset({
-        query: prop.source.query,
-        dataset: prop.source.dataset as Sand3dDatasetShortId | undefined,
-        entryId: prop.source.entryId,
-        timeoutMs: 6500,
-      });
-      if (compiled) {
-        writeFileSync(path.join(cacheDir, `${compiled.runtimeAssetId}.glb`), compiled.conversion.glbBytes);
-        if (compiled.runtimeAssetId !== runtimeId) {
-          writeFileSync(glbPath, compiled.conversion.glbBytes);
-        }
-        recordSand3dAttribution(workspaceDir, compiled.attribution);
-      }
-    } catch {
-      // Offline resilient: engine renders `fallbackAssetId` cleanroom archetype seamlessly
-    }
+    // Sovereign Offline Default: never trigger automatic remote HuggingFace downloads during scene hydration;
+    // when local `sand3d-vault` is absent, `StageRuntime` renders the bundled cleanroom `fallbackAssetId` in 0ms.
+    void vaultStats;
   }
 }
 
@@ -774,7 +771,11 @@ export async function startStudioServer(options: {
             ? readdirSync(episodesDir, { withFileTypes: true })
                 .filter((d) => d.isDirectory() && existsSync(path.join(episodesDir, d.name, "scene.json")))
                 .map((d) => d.name)
-                .sort((a, b) => a.localeCompare(b))
+                .sort((a, b) => {
+                  if (a === "lakeside-to-horizon") return -1;
+                  if (b === "lakeside-to-horizon") return 1;
+                  return a.localeCompare(b);
+                })
             : [];
 
           const requestedSlug = parsedUrl.searchParams.get("slug") ?? slugs[0] ?? "";
@@ -1204,7 +1205,8 @@ export async function startStudioServer(options: {
 
           const shardMatchedCatalog = searchSand3dPackVaultSync(workspaceDir, {
             query: prompt,
-            limit: 24,
+            stageRole: "prop",
+            limit: 32,
           }).items;
           if (shardMatchedCatalog.length > 0) {
             registerCustomCatalogProps(shardMatchedCatalog);
@@ -1231,9 +1233,7 @@ export async function startStudioServer(options: {
             ? { ...baseBuilt, canvasFormat: requestedFormat }
             : baseBuilt;
           const { scene: newScene } = await synthesizeEpisodeHumanVoices(epDir, rawScene);
-          if (effectivePolicy !== "local_only") {
-            await prehydrateSceneSand3dPropsOnDisk(workspaceDir, newScene);
-          }
+          await prehydrateSceneSand3dPropsOnDisk(workspaceDir, newScene);
           atomicWriteUtf8Sync(path.join(epDir, "scene.json"), `${JSON.stringify(newScene, null, 2)}\n`);
           const histDir = path.join(epDir, ".history");
           mkdirSync(histDir, { recursive: true });
@@ -1330,7 +1330,8 @@ export async function startStudioServer(options: {
                 : undefined;
             const crewShardMatchedCatalog = searchSand3dPackVaultSync(workspaceDir, {
               query: promptText,
-              limit: 24,
+              stageRole: "prop",
+              limit: 32,
             }).items;
             if (crewShardMatchedCatalog.length > 0) {
               registerCustomCatalogProps(crewShardMatchedCatalog);
@@ -1367,9 +1368,7 @@ export async function startStudioServer(options: {
               }
             }
             const { scene: voicedCrewDoc } = await synthesizeEpisodeHumanVoices(epDir, nextDoc);
-            if (effectivePolicy !== "local_only") {
-              await prehydrateSceneSand3dPropsOnDisk(workspaceDir, voicedCrewDoc);
-            }
+            await prehydrateSceneSand3dPropsOnDisk(workspaceDir, voicedCrewDoc);
             const historyMeta = pushUndoSnapshotAndWriteScene(epDir, voicedCrewDoc);
             const wordMap = ensureWordMapForEpisode(epDir, voicedCrewDoc, true);
             return sendJson(res, 200, {
@@ -1491,6 +1490,9 @@ export async function startStudioServer(options: {
           const domain: Sand3dVaultDomainId | "all" = validDomains.has(domRaw)
             ? (domRaw as Sand3dVaultDomainId)
             : "all";
+          const stageRoleRaw = (parsedUrl.searchParams.get("stageRole") ?? "all").trim();
+          const stageRole: "prop" | "vignette" | "all" =
+            stageRoleRaw === "prop" || stageRoleRaw === "vignette" ? stageRoleRaw : "all";
           const articulatedOnly = parsedUrl.searchParams.get("articulated") === "1";
           const limit = Number.parseInt(parsedUrl.searchParams.get("limit") ?? "60", 10) || 60;
           const offset = Number.parseInt(parsedUrl.searchParams.get("offset") ?? "0", 10) || 0;
@@ -1499,6 +1501,7 @@ export async function startStudioServer(options: {
             category,
             domain,
             articulatedOnly,
+            stageRole,
             limit,
             offset,
           });
@@ -1631,23 +1634,24 @@ export async function startStudioServer(options: {
           }
 
           if (dataset && entryId) {
-            const shardRec = findSand3dPackEntryByOriginSync(workspaceDir, dataset, entryId);
-            if (shardRec) {
-              const glbBytes = extractSand3dPackRecordGlbSync(shardRec);
-              const proxyBytes = extractSand3dPackAssetProxyOnlySync(
-                workspaceDir,
-                shardRec.entry.catalogEntry.id,
-              );
+            const bakedOrigin = await ensureSand3dVaultAssetBakedAsync(workspaceDir, {
+              dataset,
+              entryId,
+            });
+            if (bakedOrigin) {
+              registerCustomCatalogProps([bakedOrigin.catalogEntry]);
               return sendJson(res, 200, {
                 ok: true,
                 cached: true,
-                fromLocalShard: shardRec.shardId,
+                fromLocalShard: bakedOrigin.catalogEntry.vaultDomain ?? "sand3d-vault",
                 runtimeAssetId: requestedRuntimeId,
                 requestedRuntimeId,
-                glbBase64: Buffer.from(glbBytes).toString("base64"),
-                ...(proxyBytes ? { proxyGlbBase64: Buffer.from(proxyBytes).toString("base64") } : {}),
-                dimensions: shardRec.entry.catalogEntry.dimensions,
-                triangleCount: shardRec.entry.triangleCount,
+                glbBase64: Buffer.from(bakedOrigin.glbBytes).toString("base64"),
+                ...(bakedOrigin.proxyBytes
+                  ? { proxyGlbBase64: Buffer.from(bakedOrigin.proxyBytes).toString("base64") }
+                  : {}),
+                dimensions: bakedOrigin.catalogEntry.dimensions,
+                catalogEntry: bakedOrigin.catalogEntry,
               });
             }
           }
@@ -1656,31 +1660,37 @@ export async function startStudioServer(options: {
           const vaultQuerySearch = searchSand3dPackVaultSync(workspaceDir, {
             query,
             dataset,
+            stageRole: "prop",
             limit: 1,
           });
           if (vaultQuerySearch.items.length > 0) {
             const matchedItem = vaultQuerySearch.items[0]!;
-            const glbBytes = extractSand3dPackAssetGlbSync(workspaceDir, matchedItem.id);
-            const proxyBytes = extractSand3dPackAssetProxyOnlySync(workspaceDir, matchedItem.id);
-            if (glbBytes) {
+            const bakedMatch = await ensureSand3dVaultAssetBakedAsync(workspaceDir, {
+              assetId: matchedItem.id,
+            });
+            if (bakedMatch) {
+              registerCustomCatalogProps([bakedMatch.catalogEntry]);
               return sendJson(res, 200, {
                 ok: true,
                 cached: true,
-                fromLocalShard: matchedItem.vaultDomain ?? "sand3d-vault",
+                fromLocalShard: bakedMatch.catalogEntry.vaultDomain ?? "sand3d-vault",
                 runtimeAssetId: requestedRuntimeId,
                 requestedRuntimeId,
-                glbBase64: Buffer.from(glbBytes).toString("base64"),
-                ...(proxyBytes ? { proxyGlbBase64: Buffer.from(proxyBytes).toString("base64") } : {}),
-                dimensions: matchedItem.dimensions,
+                glbBase64: Buffer.from(bakedMatch.glbBytes).toString("base64"),
+                ...(bakedMatch.proxyBytes
+                  ? { proxyGlbBase64: Buffer.from(bakedMatch.proxyBytes).toString("base64") }
+                  : {}),
+                dimensions: bakedMatch.catalogEntry.dimensions,
+                catalogEntry: bakedMatch.catalogEntry,
               });
             }
           }
 
-          // Sovereign Local Vault Gate: 0 automatic HuggingFace fallback calls when local vault is populated
-          if (vaultQuerySearch.totalVaultAssets > 0 && body.allowRemote !== true) {
+          // Sovereign Offline Default: 0 automatic HuggingFace fallback calls unless `allowRemote: true` or local `usdaPath` is provided
+          if (body.allowRemote !== true && !usdaPath) {
             return sendJson(res, 404, {
               ok: false,
-              error: "Asset unmatched in local sand3d-vault (remote fallback disabled for sovereign local mode).",
+              error: "Asset unmatched in local sand3d-vault (offline sovereign mode uses bundled fallbackAssetId).",
             });
           }
 
@@ -1732,20 +1742,34 @@ export async function startStudioServer(options: {
             return sendJson(res, 403, { error: "Invalid Local Asset Bank id." });
           }
           const bank = loadWorkspaceAssetBankSync(workspaceDir);
-          const bytes =
+          let bytes =
             bank.glbBytesById.get(id) ??
             extractSand3dPackAssetGlbSync(workspaceDir, id, { preferProxy: preferProxyOnly });
+          let proxyBytes = !preferProxyOnly
+            ? extractSand3dPackAssetProxyOnlySync(workspaceDir, id)
+            : null;
+          let bakedCatalogEntry: ReturnType<typeof findCatalogProp> | undefined;
+
+          if (!bytes && id.startsWith("s3d-")) {
+            const baked = await ensureSand3dVaultAssetBakedAsync(workspaceDir, { assetId: id });
+            if (baked) {
+              registerCustomCatalogProps([baked.catalogEntry]);
+              bakedCatalogEntry = baked.catalogEntry;
+              bytes =
+                preferProxyOnly && baked.proxyBytes ? baked.proxyBytes : baked.glbBytes;
+              proxyBytes = !preferProxyOnly && baked.proxyBytes ? baked.proxyBytes : null;
+            }
+          }
+
           if (!bytes) {
             return sendJson(res, 404, { ok: false, error: "Local Asset Bank GLB not found." });
           }
-          const proxyBytes = !preferProxyOnly
-            ? extractSand3dPackAssetProxyOnlySync(workspaceDir, id)
-            : null;
           return sendJson(res, 200, {
             ok: true,
             id,
             glbBase64: Buffer.from(bytes).toString("base64"),
             ...(proxyBytes ? { proxyGlbBase64: Buffer.from(proxyBytes).toString("base64") } : {}),
+            ...(bakedCatalogEntry ? { catalogEntry: bakedCatalogEntry } : {}),
           });
         }
 
@@ -1974,7 +1998,11 @@ export async function startStudioServer(options: {
           if (!holder) {
             return sendJson(res, 404, { ok: false, error: "Unknown render streamId." });
           }
-          const writeOffset = Math.max(0, Number(req.headers["x-write-offset"] ?? "0") || 0);
+          const rawOffset = Number(req.headers["x-write-offset"] ?? "0");
+          if (!Number.isSafeInteger(rawOffset) || rawOffset < 0 || rawOffset > 4 * 1024 * 1024 * 1024) {
+            return sendJson(res, 400, { ok: false, error: "Invalid x-write-offset." });
+          }
+          const writeOffset = rawOffset;
           const buf = await readRawBody(req);
           writeSync(holder.fd, buf, 0, buf.byteLength, writeOffset);
           holder.maxEnd = Math.max(holder.maxEnd, writeOffset + buf.byteLength);
@@ -2058,7 +2086,7 @@ export async function startStudioServer(options: {
           const body = await readJsonBody(req);
           const id = String(body.id ?? "").trim();
           const nextManifest = removeEntryFromWorkspaceAssetBankSync(workspaceDir, id);
-          clearCustomCatalogProps();
+          clearCustomCatalogProps("local_bank");
           registerCustomCatalogProps(nextManifest.entries.map((e) => e.catalogEntry));
           return sendJson(res, 200, { ok: true, entries: nextManifest.entries });
         }
@@ -2108,8 +2136,11 @@ export async function startStudioServer(options: {
       }
 
       const assetFile = path.resolve(clientDistDir, cleanRel);
+      const clientDistPrefix = clientDistDir.endsWith(path.sep)
+        ? clientDistDir
+        : `${clientDistDir}${path.sep}`;
       if (
-        assetFile.startsWith(clientDistDir) &&
+        assetFile.startsWith(clientDistPrefix) &&
         existsSync(assetFile) &&
         statSync(assetFile).isFile() &&
         cleanRel !== "index.html"

@@ -1,3 +1,0 @@
-# word-digest (starter-nobel-jar | 12.34s)
-[b01 | actor:hevesy | 0.00s..7.15s] 0:In@0.03 1:1940@0.13 2:de@1.34 3:Hevesy@1.46 4:hid@2.23 5:two@2.42 6:golden@2.63 7:Nobel@3.03 8:medals@3.48 9:inside@4.32 10:HCl : HNO3@4.80
-[b02 | narrator | 7.35s..12.09s] 0:After@7.38 1:the@7.57 2:war@7.78 3:he@8.07 4:precipitated@8.44 5:the@9.46 6:pure@9.70 7:gold@9.92 8:back@10.56 9:out@10.66 10:and@10.84 11:recast@11.21 12:both@11.47 13:medals.@11.80

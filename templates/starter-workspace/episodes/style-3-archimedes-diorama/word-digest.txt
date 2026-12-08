@@ -1,3 +1,0 @@
-# word-digest (style-3-archimedes-diorama | 12.32s)
-[b01 | actor:host | 0.00s..5.69s] 0:In@0.03 1:250 BC@0.19 2:one@2.19 3:overflowing@2.56 4:bath@3.63 5:exposed@3.74 6:a@3.90 7:royal@4.22 8:gold@4.66 9:fraud.@5.15
-[b02 | narrator | 5.89s..12.07s] 0:Pure@5.93 1:gold@6.25 2:packs@6.50 3:19.3 g/cm3@6.80 4:so@9.79 5:fake@9.91 6:silver@10.16 7:spilled@10.34 8:more@11.03 9:water.@11.34

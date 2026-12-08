@@ -1,4 +1,12 @@
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -46,7 +54,18 @@ export function buildExpectedGeminiMirror(agentsMdContent: string): string {
 
 async function buildFlagshipStarterEpisodes(repoRoot: string, starterDir: string): Promise<void> {
   const templates = buildFlagshipShowcaseTemplates({ includeRecordedWavPaths: true });
+  const activeSlugs = new Set(templates.map((t) => t.slug));
   const showcaseAudioRoot = path.join(repoRoot, "packages", "assets-core", "showcase-audio");
+  const episodesRoot = path.join(starterDir, "episodes");
+
+  for (const dirToPrune of [episodesRoot, showcaseAudioRoot]) {
+    if (!existsSync(dirToPrune)) continue;
+    for (const entry of readdirSync(dirToPrune, { withFileTypes: true })) {
+      if (entry.isDirectory() && !activeSlugs.has(entry.name)) {
+        rmSync(path.join(dirToPrune, entry.name), { recursive: true, force: true });
+      }
+    }
+  }
 
   for (const tpl of templates) {
     const epDir = path.join(starterDir, "episodes", tpl.slug);
@@ -212,6 +231,8 @@ custom-library/sand3d-vault/
 custom-library/sand3d-packs/
 **/*.s3dpack
 **/*.s3didx
+**/*.s3ddna
+**/*.s3dcat
 **/*.s3dsrc
 **/*.s3dthumb
 **/*.whl
@@ -344,7 +365,7 @@ ${stepsList}
     );
   }
 
-  // 4. Pre-bake all 6 interactive 60fps Flagship Showcase Episodes (incl. ~60s 5-scene story) with real Kokoro-82M human voices + word-map
+  // 4. Pre-bake the ~60s 6-Scene Gold Master Starter Film (`lakeside-to-horizon`) with real Kokoro-82M human voices + word-map
   await buildFlagshipStarterEpisodes(repoRoot, starterDir);
 
   const estimatedAlwaysOnTokens = Math.ceil(alwaysOnBytes / 4);

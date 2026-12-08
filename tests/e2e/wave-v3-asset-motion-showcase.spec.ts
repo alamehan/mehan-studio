@@ -96,6 +96,7 @@ test("Iteration V3 E2E: 75-Prop Local Bank, 64+16 3D Audition Stage, Permanent P
         .toBeGreaterThan(0);
 
       // 2. Audition Character Motions (`Standing` -> `Seated` + fuzzy bilingual search + `Apply to Beat`)
+      await page.getByTestId("assets-subview-characters").click();
       await page.getByTestId("audition-posture-seated").click();
       await expect(page.getByTestId("audition-webgl-canvas")).toHaveAttribute(
         "data-audition-seated",
@@ -130,7 +131,9 @@ test("Iteration V3 E2E: 75-Prop Local Bank, 64+16 3D Audition Stage, Permanent P
       const sceneAfterClip = JSON.parse(readFileSync(path.join(epDir, "scene.json"), "utf8"));
       expect(sceneAfterClip.beats[0].actions[0].clip).toBe("point_up_idea");
 
-      // 3. Switch to `Local 3D Props (75+)` & test 16 Universal Object Motion Formulas + `+ Add to Active Scene`
+      // 3. Return to `Asset Library` (`3D Objects`) & test 16 Universal Object Motion Formulas + `+ Add to Active Scene`
+      await page.getByTestId("tab-assets").click();
+      await expect(page.getByTestId("panel-assets")).toBeVisible();
       await page.getByTestId("assets-subview-props").click();
       await expect(page.getByTestId("audition-webgl-canvas")).toHaveAttribute(
         "data-audition-mode",
@@ -144,6 +147,7 @@ test("Iteration V3 E2E: 75-Prop Local Bank, 64+16 3D Audition Stage, Permanent P
         "trophy-cup",
       );
 
+      await page.getByTestId("audition-advanced-prop-collapsible-trigger").click();
       await page.getByTestId("audition-object-motion-drop_bounce").click();
       await expect(page.getByTestId("audition-object-motion-drop_bounce")).toHaveClass(
         /is-active/,
@@ -176,7 +180,11 @@ test("Iteration V3 E2E: 75-Prop Local Bank, 64+16 3D Audition Stage, Permanent P
       await expect(page.getByTestId("panel-studio")).toBeVisible();
 
       const sceneAfterAddProp = JSON.parse(readFileSync(path.join(epDir, "scene.json"), "utf8"));
-      const addedTrophy = sceneAfterAddProp.props.find(
+      const stagePropsAfterAdd =
+        Array.isArray(sceneAfterAddProp.scenes) && sceneAfterAddProp.scenes.length > 0
+          ? sceneAfterAddProp.scenes[0].props
+          : sceneAfterAddProp.props;
+      const addedTrophy = stagePropsAfterAdd.find(
         (p: { source?: { type?: string; assetId?: string } }) =>
           p.source?.type === "catalog" && p.source?.assetId === "trophy-cup",
       );
@@ -227,11 +235,11 @@ test("Iteration V3 E2E: 75-Prop Local Bank, 64+16 3D Audition Stage, Permanent P
           ),
         ).toBe(true);
 
-        // Reload page -> verify pinned asset appears under `Saved Bank (1)` offline!
+        // Reload page -> verify pinned asset appears under `Built-in & Saved` offline!
         await page.reload();
         await page.getByTestId("tab-assets").click();
         await page.getByTestId("assets-subview-props").click();
-        await page.getByTestId("prop-filter-local_bank").click();
+        await page.getByTestId("prop-filter-builtin").click();
         await expect(page.getByTestId("prop-bank-card-bank-concert-violin")).toBeVisible();
 
         // Create a new film under `Local Bank Only` (`local_only`) mentioning violin, sofa & helicopter
@@ -244,6 +252,8 @@ test("Iteration V3 E2E: 75-Prop Local Bank, 64+16 3D Audition Stage, Permanent P
 
         await page.getByTestId("new-film-btn").click();
         await expect(page.getByTestId("new-film-dialog")).toBeVisible();
+        await page.getByTestId("new-film-duration-short15s").click();
+        await page.getByTestId("new-film-director-details-trigger").click();
         await page.getByTestId("new-film-slug-input").fill("offline-bank-story");
         await page.getByTestId("new-film-asset-policy-local_only").click();
         await page
@@ -260,14 +270,18 @@ test("Iteration V3 E2E: 75-Prop Local Bank, 64+16 3D Audition Stage, Permanent P
             "utf8",
           ),
         );
+        const offlineProps =
+          Array.isArray(offlineFilmScene.scenes) && offlineFilmScene.scenes.length > 0
+            ? offlineFilmScene.scenes.flatMap((s: { props: unknown[] }) => s.props)
+            : offlineFilmScene.props;
         expect(offlineFilmScene.assetPolicy).toBe("local_only");
         expect(
-          offlineFilmScene.props.every(
+          offlineProps.every(
             (p: { source?: { type?: string } }) => p.source?.type === "catalog",
           ),
         ).toBe(true);
         expect(
-          offlineFilmScene.props.some(
+          offlineProps.some(
             (p: { source?: { assetId?: string } }) =>
               p.source?.assetId === "bank-concert-violin",
           ),

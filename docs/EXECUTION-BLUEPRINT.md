@@ -16,7 +16,7 @@
   - **3D, Physics & Media:** **Single pinned `three` (`^0.179.0`+)** satisfying both `three-bvh-csg` (`>=0.179.0`) and `@dgreenheck/ez-tree` (`>=0.167.0`) with zero duplicate `THREE` instances; `jolt-physics` (`wasm-compat`, `MIT`); `mediabunny` (`MPL-2.0`).
   - **UI & Design Authority:** `React ^19.1.0`, `Zustand ^5.x`, `lucide-react`, and vendored **Mehan Design System** (`v1.1` *Tactile Depth* `design-system.css` + SIL OFL `Bricolage Grotesque`, `Figtree`, `Fraunces`, `Geist Mono` WOFF2 fonts).
   - **Verification:** `Vitest ^3.1.3` (`30s` timeout) and `@playwright/test` (`1366×900` Desktop & `375×812` Mobile Light/Dark E2E, `3×3` `contact-sheet`, & WebCodecs headless runner).
-  - **Zero-Tolerance Legal & Runtime Ban:** `0` Python runtime, `0` external FFmpeg binary/WASM (`0` `GPL` and `0` `LGPL-2.1`), `0` Blender dependency, `0` `AGPL`/`SUL`/`PolyForm-NC` code, `0` `CC-BY-NC` voice weights, and `0` Adobe Mixamo `Xbot.glb` redistribution.
+  - **Zero-Tolerance Legal & Runtime Ban (`release/*.tgz` & `@mehan-studio/*`):** `0` bundled Python runtime, `0` external FFmpeg binary/WASM (`0` bundled `GPL` and `0` `LGPL-2.1`), `0` required/bundled Blender dependency (an optional, unshipped workstation `.venv` inside git-ignored `custom-library/sand3d-vault/toolchain/` may run as an isolated `stdio` child process via `scripts/sand3d-local-compiler.py` solely for local Sand3D DNA->GLB vault baking while `75` cleanroom `.glb` props work `100%` standalone without Python), `0` `AGPL`/`SUL`/`PolyForm-NC` code, `0` `CC-BY-NC` voice weights, and `0` Adobe Mixamo `Xbot.glb` redistribution.
 
 ### 1.2 Commercial Release & Upgrade Packaging (`pnpm pack:release`)
 To uphold the **Commercial Single-Seat Engine License** without publishing proprietary TypeScript source (`src/`) to public npm:
@@ -58,6 +58,8 @@ mehan-studio/
 │   ├── build-readme-banners.ts             # Generates assets/readme-header-{light,dark}.svg from local WOFF2 fonts
 │   ├── build-skill-pack.ts                 # Generates GEMINI.md, federation.manifest.json & starter-workspace from skills-src/
 │   ├── build-web.ts                        # Builds 100% static GitHub Pages Studio bundle in dist-web/ (`pnpm build:web`)
+│   ├── sync-sand3d-vault.ts                # Orchestrates local 12-domain `custom-library/sand3d-vault/` sync & Core Story pre-baking (`pnpm sync:sand3d`)
+│   ├── sand3d-local-compiler.py            # Optional workstation stdio helper for Columnar Parquet DNA mirroring & offline vertex-color `.glb` baking
 │   ├── pack-release.ts                     # Builds minified dist-only commercial release tarball + standalone bin/mstudio.mjs (0 *.ts, sourcemap: false)
 │   └── spikes/                             # Phase-0 runtime verification spikes (U-01 .. U-06)
 ├── tools/
@@ -100,7 +102,7 @@ mehan-studio/
 │   │   ├── catalog-index.json              # [GENERATED] Bounding boxes, semantic sockets & tags for 75 props, 8 costumes, stems & SFX
 │   │   ├── glb/                            # [GENERATED] 75 offline Sand3D & articulated everyday .glb prop binaries (0 Mixamo files)
 │   │   ├── src/motionBank.ts               # 64 categorized character motion presets + 16 universal object motion formulas + fuzzy bilingual resolver
-│   │   └── showcase-audio/                 # Pre-baked Kokoro-82M neural human .wav voiceovers for all 6 flagship showcase films (incl. ~60s 5-scene story)
+│   │   └── showcase-audio/                 # Pre-baked Kokoro-82M neural human .wav voiceovers for the ~60s 6-scene Gold Master starter film (`lakeside-to-horizon`)
 │   ├── engine/                             # @mehan-studio/engine — Deterministic Vanilla Three.js Stage
 │   │   └── src/
 │   │       ├── core/StageRuntime.ts        # init(), seek(t)/renderAt(t), resize(), setStyle(), setQuality(), dispose()
@@ -125,24 +127,22 @@ mehan-studio/
 │   │       ├── audio/SoundKitSynth.ts      # Frame-accurate FFT/STFT whoosh, impact, riser, shimmer, splash, tick & ambient tone
 │   │       ├── audio/AutoSoundDirector.ts  # Zero-config hit-point SFX & ambient tone planner with manual override support
 │   │       ├── audio/OfflineMixer.ts       # -14 LUFS EBU R128 normalizer, vocal EQ carving, 0.25s Silence Drop & 3D stereo pan
-│   │       ├── sand3d/                     # Pure-TS #usda 1.0 -> articulated .glb compiler + 100K HuggingFace Sand3D (CC-BY-4.0) client
+│   │       ├── sand3d/                     # Pure-TS #usda 1.0 -> .glb compiler, 12-domain Sand3dPackCodec/Sand3dPackVault & Sand3dLocalCompilerBridge
 │   │       ├── asset-bank/                 # Isomorphic LocalAssetBank + Node LocalAssetBankFs (`custom-library/asset-bank/` permanent Sand3D pinning)
-│   │       ├── showcase/                   # 6 flagship showcase films (incl. ~60s 5-scene story) + 3-mode `assetPolicy` multi-scene Prompt-to-Scene Director
+│   │       ├── showcase/                   # Single ~60s 6-scene Gold Master film (`lakeside-to-horizon`) + 3-mode `assetPolicy` multi-scene Prompt-to-Scene Director
 │   │       ├── physics/JoltBaker.ts        # Seeded deterministic jolt-physics WASM baker (physics-spec.json -> takes/*.f32.bin)
 │   │       └── lint/                       # MathSafeZoneLinter (<25ms), AstGate (<15ms), RetentionGate (<5ms)
-│   ├── studio/                             # @mehan-studio/studio — Local Bilingual 5-Tab Visual Studio
+│   ├── studio/                             # @mehan-studio/studio — Local Bilingual 2-Workspace Visual Studio
 │   │   ├── src/
 │   │   │   ├── store/studioStore.ts        # Zustand store + persisted .history/meta.json + 01..20.json ring + baseSha256 sync
 │   │   │   ├── security/studioRpcClient.ts # Reads & removes <meta name="ms-csrf"> into private closure before custom code runs
 │   │   │   ├── workers/phonon.worker.ts    # Client-side WebGPU/WASM blixt/phonon (phonon-31m-en) native word-timing worker
 │   │   │   ├── audio/                      # WYSIWYG StageAudioPlayer, BeatVoiceStore auto-Kokoro & MicDspProcessor
-│   │   │   ├── library/Sand3dLibraryDrawer.tsx # Live 100K Sand3D (CC-BY-4.0) search, 1-click stage swapper & `Save Local` pinning
-│   │   │   ├── tabs/                       # StudioTab, FilmsTab, AssetsTab (Single-Context 60fps 3D Audition Stage), StylesBrandTab, SettingsTab
+│   │   │   ├── tabs/                       # StudioTab (Hero Stage + Scene Strip + Story/Stage/Sound Contextual Sheet) & AssetsTab (Unified Paginated 12-Domain Library + 60fps 3D Preview)
 │   │   │   ├── viewport/StageCanvas.tsx    # Ultra HD 4x-MSAA / Draft 60fps stage + Orbit Gizmo + Safe-Zone overlay
 │   │   │   ├── viewport/AnnotationPad.tsx  # Object click (.active-context.json) + freehand/box sketch -> selection.json
 │   │   │   ├── handoff/ByoaiDrawer.tsx     # 1-Click Web-Chat Prompt Builder + 6-Layer JSON Salvage & Repair Importer (§3.5)
-│   │   │   ├── timeline/BeatTimeline.tsx   # Canvas keyframe scrubber + duration pills (8s | 15s | Standard)
-│   │   │   ├── crew/CrewProgressRail.tsx   # Autopilot toggle + Build button + live Antigravity ConversationService status
+│   │   │   ├── timeline/BeatTimeline.tsx   # Canvas keyframe scrubber + aspect-ratio switcher + scene-aware beat pills
 │   │   │   └── publish/ProfileGrid.tsx     # 3-column social profile cover simulator for thumbnail candidates
 │   │   └── server/
 │   │       ├── studioRpcPlugin.ts          # 127.0.0.1 bind, X-Studio-Token, baseSha256 lock, Sand3D API & Kokoro synthesis
@@ -172,9 +172,7 @@ mehan-studio/
         │   └── styles/                     # Drop-in user or expansion StylePack folders (compiled through AstGate)
         ├── episodes/
         │   ├── AGENTS.md                   # Directory-scoped Antigravity rules (<24 KB) active only inside episodes/
-        │   ├── starter-nobel-jar/          # Complete 15s 60fps Starter Episode (pre-baked .wav audio + word-map.json)
-        │   ├── story-morning-to-horizon/   # Complete ~60s 5-Scene Multi-Location Stickman + Sand3D Story (`s01..s05`)
-        │   └── style-2..5-*/               # 4 additional pre-voiced showcase episodes (1 per Launch StylePack)
+        │   └── lakeside-to-horizon/        # Complete ~60s 6-Scene 16:9 Gold Master Starter Film (`s01..s06`, pre-baked Kokoro-82M .wav audio + word-map.json)
         └── .agents/
             ├── rules/                      # trigger: model_decision rules (scene-schema-guard.md, sandbox-ast-guard.md)
             └── skills/                     # 6 progressive skills (mstudio-router, ideate, voice, stage, custom-fx, qa-export)
@@ -201,6 +199,9 @@ mehan-studio/
 - `pnpm spike:all` — Executes Phase-0 runtime spikes `U-01..U-06` and writes `.ops/spike-report.json`.
 - `pnpm build:assets` — Normalizes procedural/`CC0` catalogs into `packages/assets-core/catalog-index.json`.
 - `pnpm build:skills` — Synchronizes `GEMINI.md` and compiles `templates/starter-workspace/.agents/**`, `AGENTS.md`, `episodes/AGENTS.md`, and `mcp_config.json` from `brand.config.json` + `skills-src/`.
+- `pnpm dev` / `pnpm mstudio` — Launches the local `127.0.0.1` 2-workspace Studio UI or executes `mstudio` CLI subcommands directly.
+- `pnpm build:banners` — Generates `assets/readme-header-{light,dark}.svg` from local vendored WOFF2 fonts.
+- `pnpm sync:sand3d` — Syncs or offline-bakes `custom-library/sand3d-vault/` (`--starter`, `--full`, `--bake-only`).
 - `pnpm build` — Builds all `@mehan-studio/*` workspace packages in topological order and runs `build:assets` + `build:skills`.
 - `pnpm build:web` — Builds the pure static serverless Studio bundle in `dist-web/`.
 - `pnpm typecheck` — Runs `tsc --noEmit` across every package and test suite.
@@ -639,16 +640,16 @@ Every phase holds equal engineering rigor; **no phase advances until its falsifi
   1. Rendering a `60s` `60fps` (`3,600`-frame, `1080×1920`) episode keeps Node RSS `<600 MB`, writes valid seek-patched `moov` headers via `X-Write-Offset`, exhibits `<17ms` (`<=1` frame) A/V duration delta, and promotes `publish-pack/short.mp4` + `thumbnail-01..03.png`.
   2. `Mp4Probe` rejects test streams injected with 2 black frames or 10 frozen frames (`exit 1`).
 
-### Phase 5 · `@mehan-studio/studio`: Bilingual 5-Tab Mehan DS UI, Mic DSP, BYOAI & Antigravity Bridge
-- **Deliverables:** `@mehan-studio/ui` primitives + 5-tab bilingual (`EN`/`ID`) Studio (`Studio | Films | Assets | Styles & Brand | Settings` + Topbar `studio-info-dialog` workflow guides), Single-Context `60fps` `AssetsTab` 3D Audition Stage + `LocalAssetBank` pinning, `studioRpcClient` closure CSRF isolation, `MicDspProcessor`, `StageCanvas` (`Draft 60fps` gizmos + `baseSha256` + `.history/meta.json` & `01..20.json`), `AnnotationPad` (`selection.json`), 6-layer `ByoaiDrawer`, `BeatTimeline`, `CrewProgressRail` + `agyBridge`, `ProfileGrid`, and `studioRpcPlugin`.
+### Phase 5 · `@mehan-studio/studio`: Bilingual 2-Workspace Mehan DS UI, Mic DSP, BYOAI & Antigravity Bridge
+- **Deliverables:** `@mehan-studio/ui` primitives + calm 2-workspace bilingual (`EN`/`ID`) Studio (`Studio | Asset Library` + topbar Project Switcher, `+ New Film` Guided 6-Stage Factory Dialog, and `(i)` `studio-info-dialog` Channel & System Status), Single-Context `60fps` paginated 12-domain `AssetsTab` 3D Preview Stage + `LocalAssetBank` pinning, `studioRpcClient` closure CSRF isolation, `MicDspProcessor`, `StageCanvas` (`Draft 60fps` gizmos + `baseSha256` + `.history/meta.json` & `01..20.json`), `AnnotationPad` (`selection.json`), 6-layer `ByoaiDrawer`, `BeatTimeline`, `agyBridge`, `ProfileGrid`, and `studioRpcPlugin`.
 - **Falsifiable Gate (`Playwright` Security, Responsive & Visual QA):**
   1. Mutating RPC requests missing `X-Studio-Token`, carrying foreign `Origin`, attempting `../` path traversal, or sending stale `baseSha256` return HTTP `403` / `409`, and `window` exposes `0` CSRF token properties to custom beat scripts.
   2. Dragging a camera gizmo updates `scene.json` + `userLockedPaths` + `.history/meta.json` with `0` WebGL reloads, and Undo cursor survives server restart.
   3. Real-browser screenshots inspected across Desktop (`1366×900`) and Mobile (`375×812`) in **Light & Dark** themes and **`EN` & `ID`** locales verify `0 px` horizontal overflow and `0.00 px` hover layout shift.
 
 ### Phase 6 · Antigravity Skill Pack, `Starter Episode` & End-to-End Lifecycle Proof
-- **Deliverables:** `build-skill-pack.ts` generating `starter-workspace` (`_gitignore`, `AGENTS.md`, `episodes/AGENTS.md`, `mcp_config.json`, `.agents/rules/`, 6 `.agents/skills/`), pre-voiced `starter-nobel-jar` (`<3s` interactive `60fps` boot), and full 1-sentence-to-`publish-pack/` E2E test.
-- **Falsifiable Gate:** Always-on workspace rule/skill-header token count measures `<1,500` tokens; cold offline boot renders frame `0` of `starter-nobel-jar` at `60fps` in `<3.0s` with `0` external network requests.
+- **Deliverables:** `build-skill-pack.ts` generating `starter-workspace` (`_gitignore`, `AGENTS.md`, `episodes/AGENTS.md`, `mcp_config.json`, `.agents/rules/`, 6 `.agents/skills/`), pre-voiced ~60s 6-scene Gold Master starter `lakeside-to-horizon` (`<3s` interactive `60fps` boot), and full 1-sentence-to-`publish-pack/` E2E test.
+- **Falsifiable Gate:** Always-on workspace rule/skill-header token count measures `<1,500` tokens; cold offline boot renders frame `0` of `lakeside-to-horizon` at `60fps` in `<3.0s` with `0` external network requests.
 
 ### Phase 7 · `create-mehan-studio`, Source-Free `pnpm pack:release`, `mstudio upgrade` & Isolated `0%`-Memory Release Audit
 - **Deliverables:** `packages/create-mehan-studio`, `scripts/pack-release.ts` (`release/mehan-studio-bundle-v<X.Y.Z>.tgz` containing `0` `src/` files and `0` sourcemaps), `mstudio upgrade` test (`1.0.0` $\rightarrow$ `1.0.1`), bilingual `README.md` & `README.id.md`, `Portfolio V5` federation metadata hook, and isolated `0%`-memory cold release audit.

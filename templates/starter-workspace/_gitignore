@@ -7,6 +7,8 @@ custom-library/sand3d-vault/
 custom-library/sand3d-packs/
 **/*.s3dpack
 **/*.s3didx
+**/*.s3ddna
+**/*.s3dcat
 **/*.s3dsrc
 **/*.s3dthumb
 **/*.whl

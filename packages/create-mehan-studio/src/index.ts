@@ -44,7 +44,7 @@ async function loadBundleBuffer(bundlePathOrUrl: string): Promise<Buffer> {
 }
 
 function seedStarterHistoryIfNeeded(workspaceDir: string): void {
-  const starterEpDir = path.join(workspaceDir, "episodes", "starter-nobel-jar");
+  const starterEpDir = path.join(workspaceDir, "episodes", "lakeside-to-horizon");
   const scenePath = path.join(starterEpDir, "scene.json");
   const metaPath = path.join(starterEpDir, ".history", "meta.json");
   if (existsSync(scenePath) && !existsSync(metaPath)) {
@@ -122,7 +122,10 @@ export async function createMehanStudio(
         entry.path === "brand.config.json" ||
         entry.path === "bundle-manifest.json"
       ) {
-        const dst = path.join(vendorDir, entry.path);
+        const dst = path.resolve(vendorDir, entry.path);
+        if (!dst.startsWith(`${vendorDir}${path.sep}`)) {
+          throw new Error(`Refusing tar-slip bundle path: ${entry.path}`);
+        }
         mkdirSync(path.dirname(dst), { recursive: true });
         writeFileSync(dst, entry.data);
         if (entry.path.startsWith("bin/")) {
@@ -138,7 +141,10 @@ export async function createMehanStudio(
         const rel = entry.path.slice("starter-workspace/".length);
         if (!rel) continue;
         const mappedRel = rel === "_gitignore" ? ".gitignore" : rel;
-        const dst = path.join(absTarget, mappedRel);
+        const dst = path.resolve(absTarget, mappedRel);
+        if (!dst.startsWith(`${absTarget}${path.sep}`)) {
+          throw new Error(`Refusing tar-slip starter path: ${entry.path}`);
+        }
         if (!existsSync(dst)) {
           mkdirSync(path.dirname(dst), { recursive: true });
           writeFileSync(dst, entry.data);
@@ -170,7 +176,7 @@ export async function createMehanStudio(
       installedVersion,
       bundleSha256,
       gitignoreInitialized: existsSync(path.join(absTarget, ".gitignore")),
-      starterEpisodeSlug: "starter-nobel-jar",
+      starterEpisodeSlug: "lakeside-to-horizon",
     };
   }
 
@@ -197,7 +203,7 @@ export async function createMehanStudio(
     installedVersion: "0.1.0-local",
     bundleSha256: null,
     gitignoreInitialized: existsSync(path.join(absTarget, ".gitignore")),
-    starterEpisodeSlug: "starter-nobel-jar",
+    starterEpisodeSlug: "lakeside-to-horizon",
   };
 }
 

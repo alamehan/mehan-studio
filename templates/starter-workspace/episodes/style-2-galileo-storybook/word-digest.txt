@@ -1,3 +1,0 @@
-# word-digest (style-2-galileo-storybook | 9.94s)
-[b01 | actor:galileo | 0.00s..4.95s] 0:In@0.03 1:1589@0.19 2:one@2.22 3:drop@2.75 4:shattered@2.82 5:2,000@3.07 6:years@4.08 7:of@4.42 8:Aristotle.@4.64
-[b02 | narrator | 5.15s..9.69s] 0:Heavy@5.20 1:lead@5.48 2:and@5.62 3:light@5.83 4:oak@6.01 5:fall@6.41 6:together@6.51 7:at@7.05 8:9.8 m/s2@7.26

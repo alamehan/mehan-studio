@@ -838,14 +838,23 @@ export function buildEnvironmentWorld(options: {
       );
       nameplate.position.set(0, -1.22, 3.96);
 
-      // Stylized low-poly boulders & glowing camp lantern post
-      const rockGeo = pool.track(new THREE.DodecahedronGeometry(0.32, 0));
+      // Smooth organic river boulders & glowing camp lantern post
+      const rockGeo = pool.track(new THREE.IcosahedronGeometry(0.32, 2));
+      const rPos = rockGeo.attributes.position!;
+      for (let vi = 0; vi < rPos.count; vi += 1) {
+        const vx = rPos.getX(vi);
+        const vy = rPos.getY(vi);
+        const vz = rPos.getZ(vi);
+        const n = 1 + 0.16 * Math.sin(vx * 9.3 + vz * 7.1) + 0.09 * Math.cos(vy * 11.4 - vx * 5.7);
+        rPos.setXYZ(vi, vx * n, Math.max(-0.18, vy * 0.78 * n), vz * n);
+      }
+      rockGeo.computeVertexNormals();
       const r1 = new THREE.Mesh(rockGeo, stoneStrataMat);
-      r1.position.set(1.25, 0.14, -1.7);
+      r1.position.set(1.25, 0.12, -1.7);
       r1.castShadow = true;
       const r2 = new THREE.Mesh(rockGeo, stoneStrataMat);
       r2.scale.setScalar(0.68);
-      r2.position.set(2.95, 0.1, -0.9);
+      r2.position.set(2.95, 0.08, -0.9);
 
       root.add(grass, hillLedge, stream, soil, bedrock, basePlinth, nameplate, r1, r2);
       break;
@@ -1132,18 +1141,33 @@ export function buildEnvironmentWorld(options: {
       });
       root.add(forestGrass);
 
-      const trunkGeo = pool.track(new THREE.CylinderGeometry(0.18, 0.26, 3.6, 10));
-      const crownGeo = pool.track(new THREE.ConeGeometry(1.45, 3.4, 10));
+      const trunkGeo = pool.track(new THREE.CylinderGeometry(0.14, 0.25, 3.4, 12));
+      const crownGeo = pool.track(new THREE.IcosahedronGeometry(1.38, 2));
+      const cPos = crownGeo.attributes.position!;
+      for (let vi = 0; vi < cPos.count; vi += 1) {
+        const vx = cPos.getX(vi);
+        const vy = cPos.getY(vi);
+        const vz = cPos.getZ(vi);
+        const lump = 1 + 0.18 * Math.sin(vx * 3.1 + vy * 2.7) * Math.cos(vz * 3.3 - vy * 2.1);
+        cPos.setXYZ(vi, vx * lump * 1.12, vy * lump * 0.86, vz * lump * 1.08);
+      }
+      crownGeo.computeVertexNormals();
+      const canopyLightMat = pool.track(
+        stylePack.createMaterial("fabric", { tintHex: 0x256c3a }, styleParams),
+      );
       for (let i = 0; i < 9; i += 1) {
         const ang = -Math.PI * 0.85 + (i / 8) * Math.PI * 0.85 * 2;
         const rad = 7.5 + (i % 3) * 2.8;
         const tx = Math.sin(ang) * rad;
         const tz = -Math.abs(Math.cos(ang) * rad) - 3.5;
         const trunk = new THREE.Mesh(trunkGeo, trunkMat);
-        trunk.position.set(tx, 1.8, tz);
-        const crown = new THREE.Mesh(crownGeo, canopyMat);
-        crown.position.set(tx, 4.1, tz);
-        root.add(trunk, crown);
+        trunk.position.set(tx, 1.7, tz);
+        const crown = new THREE.Mesh(crownGeo, i % 2 === 0 ? canopyMat : canopyLightMat);
+        crown.position.set(tx, 3.65, tz);
+        const topTuft = new THREE.Mesh(crownGeo, canopyLightMat);
+        topTuft.scale.set(0.66, 0.58, 0.66);
+        topTuft.position.set(tx + (i % 2 === 0 ? 0.35 : -0.35), 4.45, tz + 0.2);
+        root.add(trunk, crown, topTuft);
       }
       break;
     }
@@ -1730,7 +1754,16 @@ export function buildCatalogPropObject(options: {
         canopyPivot.add(limb);
       }
 
-      const tuftGeo = pool.track(new THREE.IcosahedronGeometry(0.56, 1));
+      const tuftGeo = pool.track(new THREE.IcosahedronGeometry(0.56, 2));
+      const tPos = tuftGeo.attributes.position!;
+      for (let vi = 0; vi < tPos.count; vi += 1) {
+        const vx = tPos.getX(vi);
+        const vy = tPos.getY(vi);
+        const vz = tPos.getZ(vi);
+        const f = 1 + 0.16 * Math.sin(vx * 6.8 + vy * 5.2) + 0.1 * Math.cos(vz * 7.4 - vx * 4.9);
+        tPos.setXYZ(vi, vx * f, vy * f, vz * f);
+      }
+      tuftGeo.computeVertexNormals();
       const tufts: ReadonlyArray<[number, number, number, number, THREE.Material]> = [
         [0, 1.05, 0, 1.35, leafDeepMat],
         [-0.86, 0.72, 0.26, 0.96, leafMidMat],

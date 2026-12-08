@@ -44,22 +44,25 @@ describe("@mehan-studio/pipeline — Guided DirectorBrief, Cast-Free Object Cine
     expect(retention.ok).toBe(true);
   });
 
-  it("includes style-6-lakeside-sunset flagship showcase with sovereign Sand3D entries, articulated joints, and 0 lint errors", () => {
+  it("ships lakeside-to-horizon as the sole ~60s 6-scene Gold Master starter film with sovereign Sand3D entries, articulated joints, and 0 lint errors", () => {
     const templates = buildFlagshipShowcaseTemplates({ includeRecordedWavPaths: true });
-    const lakeside = templates.find((t) => t.slug === "style-6-lakeside-sunset");
-    expect(lakeside).toBeDefined();
+    expect(templates).toHaveLength(1);
+    const lakeside = templates[0]!;
+    expect(lakeside.slug).toBe("lakeside-to-horizon");
 
-    const scene = lakeside!.scene;
-    expect(scene.cast).toEqual([]);
+    const scene = lakeside.scene;
+    expect(scene.scenes).toHaveLength(6);
+    expect(scene.beats).toHaveLength(12);
     expect(scene.canvasFormat).toBe("16:9");
     expect(scene.captionStyle).toBe("cinema_clean");
     expect(scene.styleId).toBe("cinema-3d");
     expect(scene.environment.builder).toBe("coastal_water");
     expect(scene.environment.lightMood).toBe("golden_hour");
     expect(scene.beats[0]?.recordedAudioPath).toBe("audio/b01.wav");
-    expect(scene.beats[1]?.recordedAudioPath).toBe("audio/b02.wav");
+    expect(scene.beats[11]?.recordedAudioPath).toBe("audio/b12.wav");
 
-    const washer = scene.props.find((p) => p.id === "lakeside-washer");
+    const s01Props = scene.scenes[0]!.props;
+    const washer = s01Props.find((p) => p.id === "s01-washer");
     expect(washer?.source.type).toBe("sand3d");
     if (washer?.source.type === "sand3d") {
       expect(washer.source.entryId).toBe(

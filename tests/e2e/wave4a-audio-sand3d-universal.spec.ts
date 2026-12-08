@@ -78,58 +78,26 @@ test("Wave 4A Gate: De-biased universal prompt staging, automatic Kokoro-82M hum
         expect(audioResp.headers.get("content-type")).toContain("audio/wav");
       }
 
-      // 2. Verify Auto + Manual Sound Design (`sound_kit`) interactive controls via Progressive Disclosure
-      await page.getByTestId("sound-mic-collapsible-trigger").click();
-      await expect(page.getByTestId("sound-director-card")).toBeVisible();
+      // 2. Verify Sound & Subtitles tab controls
+      await page.getByTestId("inspector-tab-sound").click();
+      await expect(page.getByTestId("studio-music-stem-select")).toBeVisible();
+      await expect(page.getByTestId("ambient-tone-select")).toBeVisible();
+      await expect(page.getByTestId("auto-sfx-switch")).toBeVisible();
 
-      await page.getByTestId("beat-audio-toggle-b01").click();
-      await expect(page.getByTestId("beat-audio-panel-b01")).toBeVisible();
-      await page.getByTestId("add-sfx-b01-splash").click();
-      await expect(page.getByTestId("remove-sfx-b01-0")).toBeVisible();
-
-      // Remove manual cue cleanly and verify counter state change before next action
-      await page.getByTestId("remove-sfx-b01-0").click();
-      await expect(page.getByTestId("remove-sfx-b01-0")).toHaveCount(0);
-
-      // 3. Open 100K Sand3D Library Drawer, wait for live search results & thumbnails, and import onto stage
+      // 3. Open unified Asset Library from Stage inspector, search for lamp, and stage onto active scene
+      await page.getByTestId("inspector-tab-stage").click();
       await page.getByTestId("open-sand3d-library-btn").click();
-      await expect(page.getByTestId("sand3d-library-drawer")).toBeVisible();
+      await expect(page.getByTestId("panel-assets")).toBeVisible();
 
-      const searchResp = await fetch(`${running.url}/__studio/api/sand3d/search?q=lamp`);
-      expect(searchResp.status).toBe(200);
-      const searchJson = (await searchResp.json()) as {
-        ok: boolean;
-        hits: Array<{ entryId: string; dataset: string; title: string }>;
-      };
-      expect(searchJson.ok).toBe(true);
+      await page.getByTestId("local-prop-search-input").fill("lamp");
+      await expect(page.getByTestId("prop-bank-card-sand3d-lamp")).toBeVisible();
+      await page.getByTestId("prop-bank-card-sand3d-lamp").click();
+      await page.screenshot({
+        path: path.join(qaShotsDir, "07-wave4a-unified-assets-light-en.png"),
+      });
 
-      if (searchJson.hits.length > 0) {
-        const firstImportBtn = page
-          .getByTestId("sand3d-results-list")
-          .locator("button")
-          .first();
-        await expect(firstImportBtn).toBeVisible({ timeout: 25_000 });
-        await page.screenshot({
-          path: path.join(qaShotsDir, "07-wave4a-sand3d-drawer-light-en.png"),
-        });
-
-        await firstImportBtn.click();
-        await expect(page.getByTestId("sand3d-library-drawer")).toHaveCount(0, {
-          timeout: 35_000,
-        });
-
-        const sandCacheDir = path.join(tmpWorkspace, "custom-library", "sand3d");
-        expect(existsSync(path.join(sandCacheDir, "attribution.json"))).toBe(true);
-      } else {
-        await page.screenshot({
-          path: path.join(qaShotsDir, "07-wave4a-sand3d-drawer-light-en.png"),
-        });
-        await page
-          .getByTestId("sand3d-library-drawer")
-          .locator("button")
-          .first()
-          .click();
-      }
+      await page.getByTestId("audition-add-prop-btn").click();
+      await expect(page.getByTestId("panel-studio")).toBeVisible();
 
       // 4. Verify Indonesian (`ID`) + Dark mode layout with 0px horizontal overflow
       await page.getByTestId("locale-id").click();

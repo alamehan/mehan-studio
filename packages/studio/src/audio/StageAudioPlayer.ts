@@ -80,11 +80,14 @@ export function warmEpisodeMasterAudio(
   if (!slug || !scene || !wordMap || typeof window === "undefined") return;
   if (pendingWarmTimer !== null) {
     clearTimeout(pendingWarmTimer);
+    pendingWarmTimer = null;
   }
+  // Keep 60fps UI editing jank-free on long multi-scene films (>20s): mix on demand when Play/Export is clicked
+  if (wordMap.totalDurationSec > 20) return;
   pendingWarmTimer = setTimeout(() => {
     pendingWarmTimer = null;
     void buildEpisodeStereoPcmAsync(slug, scene, wordMap, baseSha256).catch(() => {});
-  }, 350);
+  }, 1800);
 }
 
 class LiveStageAudioController {

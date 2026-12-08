@@ -32,7 +32,7 @@ export const CLIENT_STUDIO_BUILD_STAMP = "iteration-v3.0";
 export type PromptDurationTarget = "short15s" | "standard" | "full60s";
 export type CastModeChoice = "stickman" | "mannequin" | "object_only";
 
-export type StudioTabId = "studio" | "films" | "assets" | "styles-brand" | "settings";
+export type StudioTabId = "studio" | "assets";
 export type StudioTheme = "light" | "dark";
 export type MehanAtmosphere = "porcelain" | "confectionery" | "stone" | "matcha" | "obsidian";
 export type MehanAccent = "blueberry" | "tangerine" | "strawberry" | "mint" | "grape" | "teal";
@@ -125,7 +125,6 @@ export interface StudioStoreState {
   crewActiveStep: number;
   byoaiOpen: boolean;
   newFilmOpen: boolean;
-  sand3dOpen: boolean;
   sand3dTargetPropId: string | null;
   sand3dHydrationTick: number;
   serverBuildMismatch: boolean;
@@ -249,7 +248,6 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
   crewActiveStep: 0,
   byoaiOpen: false,
   newFilmOpen: false,
-  sand3dOpen: false,
   sand3dTargetPropId: null,
   sand3dHydrationTick: 0,
   serverBuildMismatch: false,
@@ -358,9 +356,18 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
   setCrewCastMode: (crewCastMode) => set({ crewCastMode }),
   setByoaiOpen: (byoaiOpen) => set({ byoaiOpen }),
   setNewFilmOpen: (newFilmOpen) => set({ newFilmOpen }),
-  openSand3dLibrary: (targetPropId = null) =>
-    set({ sand3dOpen: true, sand3dTargetPropId: targetPropId ?? null }),
-  closeSand3dLibrary: () => set({ sand3dOpen: false, sand3dTargetPropId: null }),
+  openSand3dLibrary: (targetPropId = null) => {
+    stageAudioPlayer.stop();
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0 });
+    }
+    set({
+      activeTab: "assets",
+      isPlaying: false,
+      sand3dTargetPropId: targetPropId ?? null,
+    });
+  },
+  closeSand3dLibrary: () => set({ sand3dTargetPropId: null }),
   bumpSand3dHydrationTick: () => set((s) => ({ sand3dHydrationTick: s.sand3dHydrationTick + 1 })),
   showToast: (toastMessage) => set({ toastMessage }),
 
@@ -569,7 +576,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
         "/__studio/api/asset-bank/remove",
         { id: assetId },
       );
-      clearCustomCatalogProps();
+      clearCustomCatalogProps("local_bank");
       registerCustomCatalogProps((res.entries ?? []).map((e) => e.catalogEntry));
       set((s) => ({
         localAssetBank: res.entries ?? s.localAssetBank.filter((e) => e.catalogEntry.id !== assetId),

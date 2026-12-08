@@ -79,6 +79,15 @@ export function selectKokoroVoiceForBeat(
   if (explicit === "kokoro-am-fenrir" || explicit === "am_fenrir") return "am_fenrir";
   if (explicit === "kokoro-bm-george" || explicit === "bm_george") return "bm_george";
 
+  const nameHint = `${actor?.id ?? ""} ${actor?.displayName ?? ""}`.toLowerCase();
+  if (
+    /\b(nora|sora|maya|sari|dina|putri|ayu|lara|emma|claire|sarah|elena|hana|rani|nina|lisa|tara|nadia|alya)\b/.test(
+      nameHint,
+    )
+  ) {
+    return "bf_emma";
+  }
+
   const costume = actor?.costumeId ?? "";
   if (costume === "lab-coat-1940" || costume === "scholar-suit") return "bm_george";
   if (costume === "casual-hoodie") return "am_michael";

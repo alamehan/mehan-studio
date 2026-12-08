@@ -18,7 +18,7 @@ afterEach(() => {
 });
 
 describe("@mehan-studio/cli — Workspace Init, Upgrade Safety, Path Traversal & MCP Server", () => {
-  it("scaffolds buyer workspace (.gitignore + starter-nobel-jar), executes MCP tools, and upgrades with 0 episode diffs", async () => {
+  it("scaffolds buyer workspace (.gitignore + lakeside-to-horizon), executes MCP tools, and upgrades with 0 episode diffs", async () => {
     const ws = mkdtempSync(path.join(os.tmpdir(), "ms-cli-ws-"));
     tempDirs.push(ws);
 
@@ -26,7 +26,7 @@ describe("@mehan-studio/cli — Workspace Init, Upgrade Safety, Path Traversal &
     const initRes = runInitCommand(ws);
     expect(existsSync(path.join(ws, ".gitignore"))).toBe(true);
     expect(existsSync(path.join(ws, "_gitignore"))).toBe(false);
-    expect(initRes.createdStarterEpisode).toBe("starter-nobel-jar");
+    expect(initRes.createdStarterEpisode).toBe("lakeside-to-horizon");
 
     // 2. Reject path traversal slugs
     expect(() => resolveEpisodeDir(ws, "../outside")).toThrow(/Invalid episode slug/);
@@ -43,7 +43,7 @@ describe("@mehan-studio/cli — Workspace Init, Upgrade Safety, Path Traversal &
         jsonrpc: "2.0",
         id: 3,
         method: "tools/call",
-        params: { name: "align_episode", arguments: { slug: "starter-nobel-jar" } },
+        params: { name: "align_episode", arguments: { slug: "lakeside-to-horizon" } },
       },
       ws,
     );
@@ -54,7 +54,7 @@ describe("@mehan-studio/cli — Workspace Init, Upgrade Safety, Path Traversal &
         jsonrpc: "2.0",
         id: 4,
         method: "tools/call",
-        params: { name: "lint_episode", arguments: { slug: "starter-nobel-jar" } },
+        params: { name: "lint_episode", arguments: { slug: "lakeside-to-horizon" } },
       },
       ws,
     );
@@ -66,7 +66,7 @@ describe("@mehan-studio/cli — Workspace Init, Upgrade Safety, Path Traversal &
     writeFileSync(path.join(ws, "channel-brand.json"), customChannelJson, "utf8");
     const customPropText = "// user custom prop\n";
     writeFileSync(path.join(ws, "custom-library", "props", "my-prop.ts"), customPropText, "utf8");
-    const beforeSceneBytes = readFileSync(path.join(ws, "episodes", "starter-nobel-jar", "scene.json"), "utf8");
+    const beforeSceneBytes = readFileSync(path.join(ws, "episodes", "lakeside-to-horizon", "scene.json"), "utf8");
 
     // Simulate stale .agents rule and run upgrade
     writeFileSync(path.join(ws, "AGENTS.md"), "stale router", "utf8");
@@ -75,6 +75,6 @@ describe("@mehan-studio/cli — Workspace Init, Upgrade Safety, Path Traversal &
     expect(readFileSync(path.join(ws, "AGENTS.md"), "utf8")).not.toBe("stale router");
     expect(readFileSync(path.join(ws, "channel-brand.json"), "utf8")).toBe(customChannelJson);
     expect(readFileSync(path.join(ws, "custom-library", "props", "my-prop.ts"), "utf8")).toBe(customPropText);
-    expect(readFileSync(path.join(ws, "episodes", "starter-nobel-jar", "scene.json"), "utf8")).toBe(beforeSceneBytes);
+    expect(readFileSync(path.join(ws, "episodes", "lakeside-to-horizon", "scene.json"), "utf8")).toBe(beforeSceneBytes);
   });
 });

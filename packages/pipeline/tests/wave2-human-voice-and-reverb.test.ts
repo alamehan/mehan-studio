@@ -1,9 +1,9 @@
+import { SceneDocumentV1Schema } from "@mehan-studio/schema";
 import { describe, expect, it } from "vitest";
 import {
   alignBeatAudioWords,
   alignEpisodeBeats,
   auditVoiceClipPcm,
-  buildFlagshipShowcaseTemplates,
   renderOfflineMix,
   synthesizeKokoroNeuralNode,
 } from "../src/index.js";
@@ -62,7 +62,62 @@ describe("@mehan-studio/pipeline — Wave 2 Human Neural TTS, Clause-Island Alig
   it(
     "aligns multi-clause human Kokoro speech monotonically and mixes Schroeder-reverb acoustic score + modal Foley to -14.0 ± 0.5 LUFS with <= -48 dBFS Silence Drop",
     async () => {
-      const nobel = buildFlagshipShowcaseTemplates({ includeRecordedWavPaths: true })[0]!.scene;
+      const nobel = SceneDocumentV1Schema.parse({
+        schemaVersion: 1,
+        episodeSlug: "aqua-regia-mix-fixture",
+        episodeLang: "en",
+        storyGenre: "factual",
+        canvasFormat: "16:9",
+        durationMode: "short15s",
+        maxDurationSec: 15,
+        styleId: "cinema-3d",
+        seed: 1940,
+        environment: {
+          builder: "interior_room",
+          lightMood: "tense_lab",
+          timeOfDay01: 0.38,
+        },
+        cast: [],
+        props: [],
+        beats: [
+          {
+            id: "b01",
+            speaker: "narrator",
+            rawScript:
+              "In [[1940|nineteen forty]] de Hevesy hid two golden Nobel medals inside [[HCl : HNO3|hydrochloric and nitric acid]].",
+            sfxCues: [
+              { at: { kind: "word", beatId: "b01", wordIndex: 2 }, sfxId: "glass-clink", gainDb: -4 },
+              { at: { kind: "word", beatId: "b01", wordIndex: 6 }, sfxId: "acid-fizz", gainDb: -2 },
+            ],
+          },
+          {
+            id: "b02",
+            speaker: "narrator",
+            rawScript:
+              "After the war he precipitated the pure gold back out and recast both medals.",
+            silenceDropBeforeWordIndex: 7,
+            sfxCues: [
+              { at: { kind: "word", beatId: "b02", wordIndex: 7 }, sfxId: "sub-drop", gainDb: -3 },
+            ],
+          },
+        ],
+        cameraTrack: [
+          {
+            id: "cam-01",
+            at: { kind: "sec", sec: 0 },
+            framing: {
+              kind: "manual",
+              position: [0, 1.3, 3.2],
+              target: [0, 0.7, -0.5],
+              fovDeg: 35,
+            },
+          },
+        ],
+        music: {
+          stemPackId: "acoustic-tension-01",
+          climaxAt: { kind: "word", beatId: "b02", wordIndex: 7 },
+        },
+      });
 
       const b01 = await synthesizeKokoroNeuralNode({
         rawScript: nobel.beats[0]!.rawScript,

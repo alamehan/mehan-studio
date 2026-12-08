@@ -404,11 +404,14 @@ function hashPromptSeed(text: string): number {
 }
 
 function detectLanguage(prompt: string): "en" | "id" {
-  return /\b(yang|dan|dengan|dalam|untuk|kenapa|bagaimana|sebuah|seorang|cerita|adegan|menit|perahu|mercusuar|tanaman|roket|kamar|jalan|taman|pantai|rumah|sepeda)\b/i.test(
-    prompt,
-  )
-    ? "id"
-    : "en";
+  if (
+    /\b(yang|dengan|dalam|untuk|kenapa|bagaimana|sebuah|seorang|cerita|adegan|menit|perahu|mercusuar|tanaman|roket|kamar|jalan|taman|pantai|rumah|sepeda|danau|senja|bangku)\b/i.test(
+      prompt,
+    )
+  ) {
+    return "id";
+  }
+  return /\bdan\b/.test(prompt) ? "id" : "en";
 }
 
 function classifyWorldAndMood(prompt: string, styleId: string): WorldClassification {
@@ -679,13 +682,50 @@ function extractPropsFromText(
     "acoustic",
   ]);
 
-  const findDirectCatalogProp = (word: string): CatalogPropEntry | undefined => {
+  const stageableLocalProps = availableLocalProps.filter((p) => p.stageRole !== "vignette");
+
+  const findDirectCatalogProp = (word: string, nextWord?: string): CatalogPropEntry | undefined => {
     const singular = word.endsWith("s") && word.length > 3 ? word.slice(0, -1) : word;
-    // Prefer pinned Local Asset Bank entries + 75 bundled offline `.glb` props first!
-    return (
-      availableLocalProps.find((p) => p.id === word || p.id === singular) ??
-      availableLocalProps.find((p) => p.tags.includes(word) || p.tags.includes(singular))
+    if (nextWord && nextWord.length >= 3 && !STOPWORDS.has(nextWord)) {
+      const nextSing = nextWord.endsWith("s") && nextWord.length > 3 ? nextWord.slice(0, -1) : nextWord;
+      const bigram = `${singular} ${nextSing}`;
+      const bigramHits = stageableLocalProps.filter((p) => {
+        const tLow = p.titleEn.toLowerCase();
+        return tLow.includes(bigram) || p.id.includes(`${singular}-${nextSing}`);
+      });
+      if (bigramHits.length > 0) {
+        bigramHits.sort(
+          (a, b) =>
+            ((b.nJoints ?? b.joints?.length ?? 0) > 0 ? 10 : 0) +
+            (b.isBaked !== false ? 4 : 0) -
+            (((a.nJoints ?? a.joints?.length ?? 0) > 0 ? 10 : 0) + (a.isBaked !== false ? 4 : 0)),
+        );
+        return bigramHits[0];
+      }
+    }
+    const exactBuiltIn =
+      stageableLocalProps.find((p) => p.id === word || p.id === singular) ??
+      stageableLocalProps.find(
+        (p) =>
+          p.sourceOrigin !== "sand3d_shard" &&
+          (p.tags.includes(word) || p.tags.includes(singular)),
+      );
+    if (exactBuiltIn) return exactBuiltIn;
+
+    const wordRx = new RegExp(`\\b(${word}|${singular})\\b`, "i");
+    const vaultHits = stageableLocalProps.filter(
+      (p) => p.tags.includes(word) || p.tags.includes(singular) || wordRx.test(p.titleEn),
     );
+    if (vaultHits.length > 0) {
+      vaultHits.sort(
+        (a, b) =>
+          ((b.nJoints ?? b.joints?.length ?? 0) > 0 ? 10 : 0) +
+          (b.isBaked !== false ? 4 : 0) -
+          (((a.nJoints ?? a.joints?.length ?? 0) > 0 ? 10 : 0) + (a.isBaked !== false ? 4 : 0)),
+      );
+      return vaultHits[0];
+    }
+    return undefined;
   };
 
   for (let ti = 0; ti < normalizedTokens.length; ti += 1) {
@@ -700,17 +740,26 @@ function extractPropsFromText(
       continue;
     }
 
-    // Tier 1 (Asset-First): Local offline 75 cleanroom/Sand3D `.glb`s + pinned `LocalAssetBank`
-    const directProp = findDirectCatalogProp(tok);
+    // Tier 1 (Asset-First): Local offline 75 cleanroom/Sand3D `.glb`s + pinned `LocalAssetBank` + Sovereign Sand3D Vault
+    const directProp = findDirectCatalogProp(tok, nextTok);
     if (directProp && !usedCatalogIds.has(directProp.id)) {
       usedCatalogIds.add(directProp.id);
       chosen.push(makeCatalogCandidate(directProp, chosen.length));
+      if (
+        nextTok &&
+        directProp.titleEn.toLowerCase().includes(`${tok.replace(/s$/, "")} ${nextTok.replace(/s$/, "")}`)
+      ) {
+        ti += 1;
+      }
       continue;
     }
 
     // Tier 2: Under `local_only`, resolve strictly to the closest offline Local Bank archetype (0 network calls).
     // Under `smart_hybrid` or `custom_code`, query 100K `Sandflow/sand3d-*` HuggingFace Hub with offline fallback.
-    const singular = tok.endsWith("s") && tok.length > 4 ? tok.slice(0, -1) : tok;
+    const singular =
+      tok.endsWith("s") && !tok.endsWith("ss") && !tok.endsWith("us") && tok.length > 4
+        ? tok.slice(0, -1)
+        : tok;
     if (
       (SAND3D_PHYSICAL_NOUN_HINTS.has(tok) || SAND3D_PHYSICAL_NOUN_HINTS.has(singular)) &&
       !usedQueries.has(singular)
@@ -886,11 +935,13 @@ function stageExtractedPropsForAct(
       cand.catalogFallback.dimensions,
       cand.isSurfaceCarrier || cand.isSeatCarrier,
     );
-    const gyaw = cand.isSeatCarrier
+    const desiredWorldFacingDeg = cand.isSeatCarrier
       ? 8
       : cand.isSurfaceCarrier
         ? -14
         : (groundAnchorAngles[groundSlotIdx++] ?? -14);
+    const frontOffset = cand.catalogFallback.frontYawOffsetDeg ?? 0;
+    const gyaw = desiredWorldFacingDeg - frontOffset;
     return {
       id: cand.id,
       source: cand.source,
@@ -1519,6 +1570,7 @@ export function buildUniversalSceneFromPrompt(
     });
 
     const firstBeatIdOfChapter = `b${String(globalBeatCounter + 1).padStart(2, "0")}`;
+    const secondBeatIdOfChapter = `b${String(globalBeatCounter + 2).padStart(2, "0")}`;
 
     for (let bLocal = 0; bLocal < chap.beatLines.length; bLocal += 1) {
       globalBeatCounter += 1;
@@ -1561,7 +1613,9 @@ export function buildUniversalSceneFromPrompt(
           focalProp.source.type === "catalog" &&
           focalProp.catalogFallback.joints &&
           focalProp.catalogFallback.joints.length > 0
-            ? focalProp.catalogFallback.joints[0]
+            ? (focalProp.catalogFallback.joints.find((j) =>
+                /door|lid|gate|hood|drawer|slide|lever|arm|tilt|turn|spin/i.test(j),
+              ) ?? focalProp.catalogFallback.joints[0])
             : undefined;
 
         if (jointCfg) {
@@ -1573,12 +1627,14 @@ export function buildUniversalSceneFromPrompt(
             durationSec: jointCfg.durationSec,
           });
         } else if (customBankJoint) {
+          const isSlide = /slide|drawer|rail|push|lift|extend/i.test(customBankJoint);
+          const isDoorOrLid = /door|lid|gate|hood|flap|cover/i.test(customBankJoint);
           propActions.push({
             at: { kind: "word", beatId, wordIndex: 0, offsetSec: 0 },
             propId: focalProp.id,
             joint: customBankJoint,
-            target: 0.45,
-            durationSec: 0.9,
+            target: isSlide ? 0.22 : isDoorOrLid ? 1.28 : 0.65,
+            durationSec: isDoorOrLid ? 1.25 : 0.95,
           });
         } else if (!focalProp.isSurfaceCarrier && !focalProp.isSeatCarrier) {
           // Zero-token Universal Object Motion Formula for static props (even static Sand3D meshes!)
@@ -1639,7 +1695,7 @@ export function buildUniversalSceneFromPrompt(
     });
 
     if (chap.beatLines.length >= 2) {
-      const secondBeatId = `b${String(globalBeatCounter).padStart(2, "0")}`;
+      const secondBeatId = secondBeatIdOfChapter;
       globalCamCounter += 1;
       const canMacroFocal =
         (isObjectOnly || plannedChapters.length === 1) &&

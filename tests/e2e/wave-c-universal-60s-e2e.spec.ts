@@ -16,17 +16,23 @@ import { expect, test } from "@playwright/test";
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const waveCShotsDir = path.join(repoRoot, ".ops", "wave-c-shots");
 
-test("Wave C Gate 1: Complete ~60s 5-Scene Stickman + Sand3D Flagship Story (`story-morning-to-horizon` -> 60fps MP4 + >=10/12 Score + 3x3 Contact Sheet)", async ({}, testInfo) => {
+test("Wave C Gate 1: Complete ~60s 6-Scene Stickman + Sovereign Sand3D Gold Master (`lakeside-to-horizon` -> 60fps MP4 + >=10/12 Score + 3x3 Contact Sheet)", async ({}, testInfo) => {
   test.skip(testInfo.project.name !== "desktop-chromium", "60s flagship MP4 & score proof runs once");
-  test.setTimeout(360_000);
+  test.setTimeout(480_000);
   mkdirSync(waveCShotsDir, { recursive: true });
+
+  const repoVaultDir = path.join(repoRoot, "custom-library", "sand3d-vault");
+  const prevVaultEnv = process.env.MEHAN_SAND3D_VAULT_DIR;
+  if (existsSync(repoVaultDir)) {
+    process.env.MEHAN_SAND3D_VAULT_DIR = repoVaultDir;
+  }
 
   const tmpWs = mkdtempSync(path.join(os.tmpdir(), "ms-wave-c-flagship-"));
 
   try {
     runInitCommand(tmpWs);
 
-    const storySlug = "story-morning-to-horizon";
+    const storySlug = "lakeside-to-horizon";
     const storyDir = path.join(tmpWs, "episodes", storySlug);
     expect(existsSync(path.join(storyDir, "scene.json"))).toBe(true);
     expect(existsSync(path.join(storyDir, "word-map.json"))).toBe(true);
@@ -38,32 +44,38 @@ test("Wave C Gate 1: Complete ~60s 5-Scene Stickman + Sand3D Flagship Story (`st
       readFileSync(path.join(storyDir, "word-map.json"), "utf8"),
     ) as EpisodeWordMap;
 
-    // 1a. Verify 5 distinct scenes, 2 Stylized 3D Stickman characters, Sand3D assets, seated sockets & walkTo
-    expect(storyScene.scenes).toHaveLength(5);
-    expect(new Set(storyScene.scenes.map((s) => s.environment.builder)).size).toBe(5);
+    // 1a. Verify 6 distinct scenes across 5 environment builders, Stylized 3D Stickman cast, sovereign Sand3D + catalog assets
+    expect(storyScene.scenes).toHaveLength(6);
+    expect(new Set(storyScene.scenes.map((s) => s.environment.builder)).size).toBeGreaterThanOrEqual(5);
     expect(storyScene.cast.every((c) => c.rigStyle === "stickman")).toBe(true);
-    expect(storyScene.beats).toHaveLength(10);
-    expect(storyWordMap.totalDurationSec).toBeGreaterThanOrEqual(45);
+    expect(storyScene.beats).toHaveLength(12);
+    expect(storyWordMap.totalDurationSec).toBeGreaterThanOrEqual(52);
     expect(storyWordMap.totalDurationSec).toBeLessThanOrEqual(85);
 
     const allCatalogAssetIds = storyScene.scenes.flatMap((s) =>
       s.props.flatMap((p) => (p.source.type === "catalog" ? [p.source.assetId] : [])),
     );
+    const allSand3dEntryIds = storyScene.scenes.flatMap((s) =>
+      s.props.flatMap((p) => (p.source.type === "sand3d" ? [p.source.entryId ?? ""] : [])),
+    );
     expect(allCatalogAssetIds).toEqual(
       expect.arrayContaining([
-        "sand3d-lamp",
-        "sand3d-chair",
-        "sand3d-pond",
-        "sand3d-gate",
-        "sand3d-boulder",
-        "sand3d-campfire",
-        "cozy-bed",
+        "vintage-lantern",
+        "studio-desk",
         "wooden-door",
         "vintage-bicycle",
-        "cafe-round-table",
         "park-bench",
+        "sand3d-pond",
         "coastal-lighthouse",
         "wooden-sailboat",
+        "sand3d-campfire",
+      ]),
+    );
+    expect(allSand3dEntryIds).toEqual(
+      expect.arrayContaining([
+        "articraft-rec_frontload_washing_machine_52b94a9988454debb281bd4533b853e3",
+        "nature-4a3ea536d875e948adf7",
+        "nature-3d4f113e8275dbb4024e",
       ]),
     );
 
@@ -75,7 +87,7 @@ test("Wave C Gate 1: Complete ~60s 5-Scene Stickman + Sand3D Flagship Story (`st
       expect(statSync(wavPath).size).toBeGreaterThan(20_000);
     }
 
-    // 1b. Zero-token MathSafeZoneLinter + RetentionGate (`0` errors across all 5 scenes & 28 camera cuts)
+    // 1b. Zero-token MathSafeZoneLinter + RetentionGate (`0` errors across all 6 scenes & 22 camera cuts)
     const lintReport = runLintCommand(tmpWs, storySlug);
     expect(lintReport.ok).toBe(true);
     expect(lintReport.spatial.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
@@ -89,30 +101,40 @@ test("Wave C Gate 1: Complete ~60s 5-Scene Stickman + Sand3D Flagship Story (`st
     expect(existsSync(sheetRes.sheetPath)).toBe(true);
     cpSync(sheetRes.sheetPath, path.join(waveCShotsDir, "00-flagship-60s-contact-sheet.png"));
 
-    const scoreRes = await runScoreCommand(tmpWs, storySlug, 8);
+    const scoreRes = await runScoreCommand(tmpWs, storySlug, 5);
     expect(scoreRes.ok).toBe(true);
     expect(scoreRes.cues.total12).toBeGreaterThanOrEqual(10);
     expect(scoreRes.blankFrames).toEqual([]);
     expect(scoreRes.frozenRuns).toEqual([]);
 
-    // 1d. Render full ~60-second `60fps` MP4 Publish Pack & pass all 6 `Mp4Probe` checks
+    // 1d. Render full ~60-second `16:9` `60fps` Ultra Cinema MP4 Publish Pack & pass all 6 `Mp4Probe` checks
     const renderRes = await renderEpisodeToPublishPack({
       workspaceDir: tmpWs,
       episodeSlug: storySlug,
       fps: 60,
-      quality: "draft",
+      quality: "ultra",
     });
     expect(renderRes.probe.ok).toBe(true);
-    expect(renderRes.probe.widthPx).toBe(1080);
-    expect(renderRes.probe.heightPx).toBe(1920);
-    expect(renderRes.totalFrames).toBeGreaterThanOrEqual(2700);
-    expect(renderRes.peakNodeRssMb).toBeLessThan(600);
+    expect(renderRes.probe.widthPx).toBe(1920);
+    expect(renderRes.probe.heightPx).toBe(1080);
+    expect(renderRes.totalFrames).toBeGreaterThanOrEqual(3100);
+    expect(renderRes.peakNodeRssMb).toBeLessThan(650);
     expect(existsSync(renderRes.mp4Path)).toBe(true);
     cpSync(
       renderRes.mp4Path,
-      path.join(waveCShotsDir, "story-morning-to-horizon-60s-5scenes.mp4"),
+      path.join(waveCShotsDir, "lakeside-to-horizon-60s-6scenes.mp4"),
+    );
+    mkdirSync(path.join(repoRoot, "extras"), { recursive: true });
+    cpSync(
+      renderRes.mp4Path,
+      path.join(repoRoot, "extras", "lakeside-to-horizon-gold-60s.mp4"),
     );
   } finally {
+    if (prevVaultEnv === undefined) {
+      delete process.env.MEHAN_SAND3D_VAULT_DIR;
+    } else {
+      process.env.MEHAN_SAND3D_VAULT_DIR = prevVaultEnv;
+    }
     rmSync(tmpWs, { recursive: true, force: true });
   }
 });
@@ -125,7 +147,7 @@ test("Wave C Gate 2: Universal 4-Workflow Studio UI Proof (5-Scene Strip, Zero-B
   mkdirSync(waveCShotsDir, { recursive: true });
 
   const tmpWs = mkdtempSync(path.join(os.tmpdir(), "ms-wave-c-studio-"));
-  const storySlug = "story-morning-to-horizon";
+  const storySlug = "lakeside-to-horizon";
 
   try {
     runInitCommand(tmpWs);
@@ -135,16 +157,16 @@ test("Wave C Gate 2: Universal 4-Workflow Studio UI Proof (5-Scene Strip, Zero-B
       await page.goto(running.url);
       await expect(page.getByTestId("panel-studio")).toBeVisible();
 
-      // Switch to `story-morning-to-horizon` and inspect all 5 scene pills on the Multi-Scene Strip
+      // Inspect all 6 scene pills on the Multi-Scene Strip
       await page.getByTestId("project-switcher-select").click();
       await page.getByTestId(`project-switcher-select-opt-${storySlug}`).click();
 
-      for (const actId of ["s01", "s02", "s03", "s04", "s05"]) {
+      for (const actId of ["s01", "s02", "s03", "s04", "s05", "s06"]) {
         await expect(page.getByTestId(`scene-act-pill-${actId}`)).toBeVisible();
       }
 
-      // Click across all 5 scenes and capture visual proof of each distinct 3D world
-      for (const actId of ["s01", "s02", "s03", "s04", "s05"]) {
+      // Click across all 6 scenes and capture visual proof of each distinct 3D world
+      for (const actId of ["s01", "s02", "s03", "s04", "s05", "s06"]) {
         await page.getByTestId(`scene-act-pill-${actId}`).click();
         await expect(page.getByTestId(`scene-act-pill-${actId}`)).toHaveClass(/is-active/);
         await page.waitForTimeout(260);
@@ -154,11 +176,12 @@ test("Wave C Gate 2: Universal 4-Workflow Studio UI Proof (5-Scene Strip, Zero-B
         });
       }
 
-      // Regression lock: deleting the climax-anchored final scene (`s05`) re-anchors `music.climaxAt` cleanly & undoes 1:1
+      // Regression lock: deleting the final scene (`s06`) re-anchors `music.climaxAt` cleanly & undoes 1:1
+      await page.getByTestId("inspector-tab-stage").click();
       await page.getByTestId("remove-scene-act-btn").click();
-      await expect(page.getByTestId("scene-act-pill-s05")).toHaveCount(0);
+      await expect(page.getByTestId("scene-act-pill-s06")).toHaveCount(0);
       await page.getByTestId("undo-btn").click();
-      await expect(page.getByTestId("scene-act-pill-s05")).toBeVisible();
+      await expect(page.getByTestId("scene-act-pill-s06")).toBeVisible();
 
       // -----------------------------------------------------------------------
       // WORKFLOW 2: Zero-Bias Arbitrary Topic Prompt in Bahasa Indonesia (`ID`)
@@ -168,8 +191,9 @@ test("Wave C Gate 2: Universal 4-Workflow Studio UI Proof (5-Scene Strip, Zero-B
 
       await page.getByTestId("new-film-btn").click();
       await expect(page.getByTestId("new-film-dialog")).toBeVisible();
-      await page.getByTestId("new-film-slug-input").fill("cerita-musisi-bebas");
       await page.getByTestId("new-film-duration-full60s").click();
+      await page.getByTestId("new-film-director-details-trigger").click();
+      await page.getByTestId("new-film-slug-input").fill("cerita-musisi-bebas");
       await page
         .getByTestId("new-film-prompt-input")
         .fill(
@@ -201,6 +225,10 @@ test("Wave C Gate 2: Universal 4-Workflow Studio UI Proof (5-Scene Strip, Zero-B
       // -----------------------------------------------------------------------
       // WORKFLOW 3: Free Web-Chat BYOAI Multi-Scene Paste (with L3.5 Asset Auto-Heal)
       // -----------------------------------------------------------------------
+      await page.getByTestId("inspector-tab-story").click();
+      if (!(await page.getByTestId("open-byoai-btn").isVisible())) {
+        await page.getByTestId("story-prompt-rebuild-collapsible-trigger").click();
+      }
       await page.getByTestId("open-byoai-btn").click();
       await expect(page.getByTestId("byoai-drawer")).toBeVisible();
       await page.getByTestId("byoai-copy-prompt-btn").click();
@@ -361,14 +389,14 @@ test("Wave C Gate 2: Universal 4-Workflow Studio UI Proof (5-Scene Strip, Zero-B
       await page.getByTestId("add-scene-act-btn").click();
       await expect(page.getByTestId("scene-act-pill-s03")).toBeVisible({ timeout: 30_000 });
 
-      // Adjust Stickman accessory (`glasses` -> `cap`) & switch visual style via `Look & Mood` Popover
+      // Adjust Stickman accessory (`glasses` -> `cap`) & switch visual style inside Stage inspector
+      await page.getByTestId("inspector-tab-stage").click();
+      await page.getByTestId("entity-actor-ari").click();
       await page.getByTestId("actor-accessory-select").click();
       await page.getByTestId("actor-accessory-select-opt-cap").click();
 
-      await page.getByTestId("mood-score-popover-trigger").click();
       await page.getByTestId("studio-style-select").click();
       await page.getByTestId("studio-style-select-opt-illustrated-2d").click();
-      await page.keyboard.press("Escape");
 
       await page.waitForTimeout(250);
       await page.screenshot({

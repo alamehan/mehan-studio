@@ -160,7 +160,15 @@ export function BeatTimeline() {
 
       {/* Scene-Aware Beat Segment Track */}
       {wordMap && wordMap.beats.length > 0 ? (
-        <div style={{ display: "flex", gap: 4, width: "100%", overflow: "hidden" }}>
+        <div
+          style={{
+            display: "flex",
+            gap: 4,
+            width: "100%",
+            overflowX: "auto",
+            scrollbarWidth: "none",
+          }}
+        >
           {wordMap.beats.map((b) => {
             const dur = Math.max(0.2, b.endSec - b.startSec);
             const active = playheadSec >= b.startSec && playheadSec <= b.endSec;
@@ -175,7 +183,8 @@ export function BeatTimeline() {
                 }}
                 style={{
                   flex: `${dur} 1 0px`,
-                  minWidth: 0,
+                  minWidth: 46,
+                  flexShrink: 0,
                   height: 26,
                   border: 0,
                   borderRadius: "var(--mds-r-sm)",

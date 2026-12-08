@@ -44,24 +44,15 @@ test("Overhaul Gate: Monorepo-root zero-blank boot (4 Showcase Films) + Pure Sta
     await expect(page.getByTestId("panel-studio")).toBeVisible();
     await expect(page.getByTestId("panel-studio-empty")).toHaveCount(0);
 
-    // Confirm all 5 Flagship Showcase Films are present in the clean Project Switcher combobox
+    // Confirm the single ~60s Gold Master starter film is present in the clean Project Switcher combobox
     const switcher = page.getByTestId("project-switcher-select");
     await expect(switcher).toBeVisible();
     await switcher.click();
-    for (const slug of [
-      "starter-nobel-jar",
-      "style-5-harbor-dawn",
-      "style-2-galileo-storybook",
-      "style-3-archimedes-diorama",
-      "style-4-rage-whitebox",
-    ]) {
-      await expect(page.getByTestId(`project-switcher-select-opt-${slug}`)).toBeVisible();
-    }
+    await expect(page.getByTestId("project-switcher-select-opt-lakeside-to-horizon")).toBeVisible();
     await page.keyboard.press("Escape");
 
-    // Seek past `clay_drop` intro (to beat b02) so all sculpted `.glb` props sit settled on stage
     await page.getByTestId("beat-pill-b02").click();
-    await page.waitForTimeout(250);
+    await page.waitForTimeout(350);
 
     await page.screenshot({
       path: path.join(qaShotsDir, "01-root-studio-cinema3d-light.png"),
@@ -70,63 +61,38 @@ test("Overhaul Gate: Monorepo-root zero-blank boot (4 Showcase Films) + Pure Sta
 
     // Verify `/__studio/api/episode-audio` serves real pre-baked human Kokoro-82M `.wav` audio
     const audioRes = await fetch(
-      `${running.url}/__studio/api/episode-audio?slug=starter-nobel-jar&file=audio/b01.wav`,
+      `${running.url}/__studio/api/episode-audio?slug=lakeside-to-horizon&file=audio/b01.wav`,
     );
     expect(audioRes.status).toBe(200);
     expect(audioRes.headers.get("content-type")).toContain("audio/wav");
     const audioBytes = await audioRes.arrayBuffer();
     expect(audioBytes.byteLength).toBeGreaterThan(40_000);
 
-    // Export fast CI smoke `starter-nobel-jar` MP4 in Draft 60fps mode (after capturing full Ultra HD screenshot above), then restore Ultra HD!
-    await page.getByTestId("quality-draft").click();
-    const nobelDownloadPromise = page.waitForEvent("download", { timeout: 120_000 });
-    await page.getByTestId("export-mp4-btn").click();
-    const nobelDownload = await nobelDownloadPromise;
-    const nobelMp4Path = path.join(qaShotsDir, "starter-nobel-jar-wave2-human-voice.mp4");
-    await nobelDownload.saveAs(nobelMp4Path);
-    expect(statSync(nobelMp4Path).size).toBeGreaterThan(50_000);
-    await page.getByTestId("quality-ultra").click();
+    // Hot-swap across StylePacks inside the calm Stage inspector & capture visual proof
+    await page.getByTestId("inspector-tab-stage").click();
+    for (const [styleId, shotName] of [
+      ["illustrated-2d", "01b-showcase-lakeside-illustrated2d.png"],
+      ["ink-storybook", "02-showcase-lakeside-storybook.png"],
+      ["pixel-diorama", "03-showcase-lakeside-diorama.png"],
+      ["whitebox-lab", "04-showcase-lakeside-whitebox.png"],
+    ] as const) {
+      await page.getByTestId("studio-style-select").click();
+      await page.getByTestId(`studio-style-select-opt-${styleId}`).click();
+      await page.waitForTimeout(250);
+      await page.screenshot({
+        path: path.join(qaShotsDir, shotName),
+        fullPage: false,
+      });
+    }
+    await page.getByTestId("studio-style-select").click();
+    await page.getByTestId("studio-style-select-opt-cinema-3d").click();
 
-    // Switch across the other 4 Flagship Showcase Films via `project-switcher-select` & capture visual proof of each world/style
-    const switchProject = async (slug: string) => {
-      await switcher.click();
-      await page.getByTestId(`project-switcher-select-opt-${slug}`).click();
-    };
-
-    await switchProject("style-5-harbor-dawn");
+    // Capture unified Asset Library & verify progressive pagination (`Load Next 60`)
+    await page.getByTestId("tab-assets").click();
+    await expect(page.getByTestId("panel-assets")).toBeVisible();
     await page.waitForTimeout(350);
     await page.screenshot({
-      path: path.join(qaShotsDir, "01b-showcase-harbor-dawn-illustrated2d.png"),
-      fullPage: false,
-    });
-
-    await switchProject("style-2-galileo-storybook");
-    await page.waitForTimeout(350);
-    await page.screenshot({
-      path: path.join(qaShotsDir, "02-showcase-galileo-storybook.png"),
-      fullPage: false,
-    });
-
-    await switchProject("style-3-archimedes-diorama");
-    await page.waitForTimeout(350);
-    await page.screenshot({
-      path: path.join(qaShotsDir, "03-showcase-archimedes-diorama.png"),
-      fullPage: false,
-    });
-
-    await switchProject("style-4-rage-whitebox");
-    await page.waitForTimeout(350);
-    await page.screenshot({
-      path: path.join(qaShotsDir, "04-showcase-rage-whitebox.png"),
-      fullPage: false,
-    });
-
-    // Capture upgraded Styles & Brand 4-card gallery
-    await page.getByTestId("tab-styles-brand").click();
-    await expect(page.getByTestId("panel-styles-brand")).toBeVisible();
-    await page.waitForTimeout(250);
-    await page.screenshot({
-      path: path.join(qaShotsDir, "05-upgraded-styles-gallery.png"),
+      path: path.join(qaShotsDir, "05-unified-asset-library.png"),
       fullPage: false,
     });
   } finally {
@@ -139,9 +105,9 @@ test("Overhaul Gate: Monorepo-root zero-blank boot (4 Showcase Films) + Pure Sta
   expect(existsSync(path.join(distWebDir, ".nojekyll"))).toBe(true);
   expect(existsSync(path.join(distWebDir, "previews", "cinema-3d.webp"))).toBe(true);
   expect(existsSync(path.join(distWebDir, "previews", "illustrated-2d.webp"))).toBe(true);
-  expect(existsSync(path.join(distWebDir, "glb", "aqua-regia-jar.glb"))).toBe(true);
+  expect(existsSync(path.join(distWebDir, "glb", "washing-machine.glb"))).toBe(true);
   expect(
-    existsSync(path.join(distWebDir, "showcase-audio", "starter-nobel-jar", "b01.wav")),
+    existsSync(path.join(distWebDir, "showcase-audio", "lakeside-to-horizon", "b01.wav")),
   ).toBe(true);
 
   const staticServer = http.createServer((req, res) => {
@@ -172,26 +138,30 @@ test("Overhaul Gate: Monorepo-root zero-blank boot (4 Showcase Films) + Pure Sta
     const staticSwitcher = page.getByTestId("project-switcher-select");
     await expect(staticSwitcher).toBeVisible();
     await staticSwitcher.click();
-    await expect(page.getByTestId("project-switcher-select-opt-starter-nobel-jar")).toBeVisible();
+    await expect(page.getByTestId("project-switcher-select-opt-lakeside-to-horizon")).toBeVisible();
     await page.keyboard.press("Escape");
 
-    // Exercise Wave 3 live `.glb` X-Ray Cutaway + Exploded View + Macro Prop camera on `aqua-regia-jar` via Progressive Disclosure
+    // Exercise live `.glb` X-Ray Cutaway + Exploded View + Macro Prop camera on `s01-fern` via Progressive Disclosure
     await page.getByTestId("beat-pill-b02").click();
-    await page.getByTestId("entity-prop-jar").click();
+    await page.getByTestId("inspector-tab-stage").click();
+    await page.getByTestId("entity-prop-s01-fern").click();
     await page.getByTestId("prop-advanced-collapsible-trigger").click();
     await expect(page.getByTestId("prop-socket-select")).toBeVisible();
+    await page.getByTestId("stage-camera-collapsible-trigger").click();
     await page.getByTestId("camera-shot-macro_prop").click();
     await page.getByTestId("prop-cutaway-switch").click();
     await page.getByTestId("prop-explode-slider").focus();
     await page.keyboard.press("Shift+ArrowRight");
     await page.waitForTimeout(250);
     await page.screenshot({
-      path: path.join(qaShotsDir, "06-wave3-jar-cutaway-exploded.png"),
+      path: path.join(qaShotsDir, "06-wave3-fern-cutaway-exploded.png"),
       fullPage: false,
     });
 
     // Create a brand-new short film inside static GitHub Pages mode (persisted in localStorage, 0 backend!)
     await page.getByTestId("new-film-btn").click();
+    await page.getByTestId("new-film-duration-short15s").click();
+    await page.getByTestId("new-film-director-details-trigger").click();
     await page.getByTestId("new-film-slug-input").fill("web-quick-test");
     await page
       .getByTestId("new-film-prompt-input")

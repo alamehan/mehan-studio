@@ -1,3 +1,0 @@
-# word-digest (style-4-rage-whitebox | 9.80s)
-[b01 | actor:tester | 0.00s..3.44s] 0:Why@0.04 1:did@0.17 2:GTA IV@0.40 3:cars@1.20 4:lean@1.37 5:like@1.61 6:real@1.98 7:steel@2.30 8:in@2.83 9:corners?@3.18
-[b02 | narrator | 3.64s..9.55s] 0:Soft@3.68 1:15 N/mm@4.02 2:springs@5.77 3:transfer@6.35 4:load@6.74 5:onto@7.28 6:outer@7.72 7:rubber@8.54 8:before@8.76 9:grip@9.00 10:breaks.@9.25

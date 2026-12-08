@@ -16,7 +16,7 @@ import { measureStarterWorkspaceIdleTokens } from "../../scripts/build-skill-pac
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-test("Phase 6 Gate: <1,500-token idle skill footprint, <3.0s offline 60fps starter-nobel-jar cold boot & full 1-sentence-to-publish-pack lifecycle", async ({
+test("Phase 6 Gate: <1,500-token idle skill footprint, <3.0s offline 60fps lakeside-to-horizon cold boot & full 1-sentence-to-publish-pack lifecycle", async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop-chromium", "Lifecycle & cold-boot timing runs once");
@@ -29,11 +29,12 @@ test("Phase 6 Gate: <1,500-token idle skill footprint, <3.0s offline 60fps start
   const tmpWorkspace = mkdtempSync(path.join(os.tmpdir(), "ms-phase6-e2e-"));
   try {
     runInitCommand(tmpWorkspace);
-    const starterDir = path.join(tmpWorkspace, "episodes", "starter-nobel-jar");
+    const starterDir = path.join(tmpWorkspace, "episodes", "lakeside-to-horizon");
     expect(existsSync(path.join(starterDir, "audio", "b01.wav"))).toBe(true);
+    expect(existsSync(path.join(starterDir, "audio", "b12.wav"))).toBe(true);
     expect(existsSync(path.join(starterDir, "word-map.json"))).toBe(true);
 
-    // 2. Measure cold offline boot of starter-nobel-jar (<3.0s, 0 external network requests)
+    // 2. Measure cold offline boot of lakeside-to-horizon (<3.0s, 0 external network requests)
     const externalRequests: string[] = [];
     page.on("request", (req) => {
       const url = req.url();

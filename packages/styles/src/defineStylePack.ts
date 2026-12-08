@@ -176,12 +176,12 @@ export function resolveMoodPalette(mood: LightMood): {
     case "daylight":
     default:
       return {
-        bg: oklchToThreeColor(0.82, 0.05, 232),
-        key: oklchToThreeColor(0.98, 0.04, 84),
-        fill: oklchToThreeColor(0.78, 0.06, 238),
-        rim: oklchToThreeColor(0.96, 0.07, 74),
-        keyIntensity: 2.9,
-        fogDensity: 0.008,
+        bg: oklchToThreeColor(0.72, 0.085, 238),
+        key: oklchToThreeColor(0.97, 0.045, 84),
+        fill: oklchToThreeColor(0.74, 0.07, 238),
+        rim: oklchToThreeColor(0.95, 0.075, 74),
+        keyIntensity: 2.18,
+        fogDensity: 0.0045,
       };
   }
 }

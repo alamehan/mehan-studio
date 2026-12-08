@@ -57,14 +57,14 @@ describe("Wave 5 — Antigravity Lazy ACP Bridge Security, MCP Job Queue & Score
     }
 
     // 2. Write active context & selection sketch note, then trigger build -> falls back cleanly to `.studio-job-queue.json`
-    const epDir = path.join(ws, "episodes", "starter-nobel-jar");
+    const epDir = path.join(ws, "episodes", "lakeside-to-horizon");
     writeFileSync(
       path.join(epDir, ".active-context.json"),
       JSON.stringify({
         schemaVersion: 1,
-        episodeSlug: "starter-nobel-jar",
+        episodeSlug: "lakeside-to-horizon",
         playheadSec: 3.4,
-        selectedObjectId: "jar",
+        selectedObjectId: "s01-washer",
         activeStyleId: "cinema-3d",
       }),
       "utf8",
@@ -73,7 +73,7 @@ describe("Wave 5 — Antigravity Lazy ACP Bridge Security, MCP Job Queue & Score
       path.join(epDir, "selection.json"),
       JSON.stringify({
         schemaVersion: 1,
-        episodeSlug: "starter-nobel-jar",
+        episodeSlug: "lakeside-to-horizon",
         updatedAtIso: "2026-12-07T00:00:00.000Z",
         annotations: [
           {
@@ -82,7 +82,7 @@ describe("Wave 5 — Antigravity Lazy ACP Bridge Security, MCP Job Queue & Score
             kind: "box",
             boundsNormalized: { x: 0.2, y: 0.2, width: 0.3, height: 0.3 },
             points: [],
-            hitObjectIds: ["jar"],
+            hitObjectIds: ["s01-washer"],
             note: "Zoom closer on the golden reaction jar",
           },
         ],
@@ -92,12 +92,12 @@ describe("Wave 5 — Antigravity Lazy ACP Bridge Security, MCP Job Queue & Score
 
     const queued = await triggerAntigravityFilmBuild({
       workspaceDir: ws,
-      episodeSlug: "starter-nobel-jar",
+      episodeSlug: "lakeside-to-horizon",
       prompt: "Make the camera reveal more dramatic",
       autopilot: true,
     });
     expect(queued.mode).toBe("job_queue_fallback");
-    expect(queued.cliCommandHint).toContain("mstudio score starter-nobel-jar");
+    expect(queued.cliCommandHint).toContain("mstudio score lakeside-to-horizon");
 
     const queueJson = JSON.parse(readFileSync(path.join(ws, ".studio-job-queue.json"), "utf8"));
     expect(queueJson.jobs).toHaveLength(1);

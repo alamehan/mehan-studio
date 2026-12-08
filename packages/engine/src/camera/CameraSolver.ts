@@ -43,7 +43,8 @@ function solveRawKeyframePose(
       ? new THREE.Vector3(...solved.position)
       : new THREE.Vector3(0, 0, 0);
   const height = solved ? solved.dimensions[1] * solved.scale : 1.6;
-  const baseYawRad = solved ? (solved.rotationDeg[1] * Math.PI) / 180 : 0;
+  const frontOffsetDeg = solved?.kind === "prop" ? (solved.frontYawOffsetDeg ?? 0) : 0;
+  const baseYawRad = solved ? ((solved.rotationDeg[1] + frontOffsetDeg) * Math.PI) / 180 : 0;
   const orbitRad = baseYawRad + (kf.framing.orbitDeg * Math.PI) / 180;
 
   // Narrower `34°` cinematic lens (`template_3d.html:88` parity) when default `38°` is used,
@@ -236,6 +237,16 @@ export function evaluateCameraAt(options: {
       poseA.position.x += (shotProgress - 0.5) * 0.14 * driftSign;
     }
   }
+  // Match `entryB` initial `shotProgress = 0` lateral offset so `alpha -> 1` blends seamlessly with 0cm pop at cut!
+  if (
+    idxB !== idxA &&
+    entryB.kf.framing.kind === "preset" &&
+    scene.canvasFormat === "16:9" &&
+    entryB.kf.framing.shot !== "top_down"
+  ) {
+    const driftSignB = entryB.kf.framing.orbitDeg >= 0 ? 1 : -1;
+    poseB.position.x += -0.5 * 0.14 * driftSignB;
+  }
 
   let alpha = 0;
   const span = entryB.sec - entryA.sec;
@@ -260,7 +271,9 @@ export function evaluateCameraAt(options: {
   // so MathSafeZoneLinter can catch manual cameras deliberately placed behind walls!
   // When pulling a telephoto/isometric preset camera inside an enclosed room, widen FOV proportionally
   // so the framed vertical stage height remains constant instead of zooming into the floor.
-  if (entryA.kf.framing.kind === "preset" && autoPullIn) {
+  const usesPresetFraming =
+    entryA.kf.framing.kind === "preset" || (alpha > 0 && entryB.kf.framing.kind === "preset");
+  if (usesPresetFraming && autoPullIn) {
     const origDist = position.distanceTo(target);
     position = pullInCameraAgainstWalls(target, position, wallBoxes, true);
     const pulledDist = position.distanceTo(target);

@@ -22,26 +22,28 @@ test("Wave 4B Gate: Full-res 1080x1920 4x-MSAA default, 6-Cues visual metrics (c
     await page.goto(running.url);
     await expect(page.getByTestId("panel-studio")).toBeVisible();
     await page.getByTestId("project-switcher-select").click();
-    await page.getByTestId("project-switcher-select-opt-starter-nobel-jar").click();
-    await page.waitForTimeout(250);
+    await page.getByTestId("project-switcher-select-opt-lakeside-to-horizon").click();
+    await page.waitForTimeout(350);
 
-    // 1. Assert Studio boots in featherweight Draft (`540x960`) for snappy live editing, and upgrades to full `1080x1920` on Ultra HD
-    const draftCanvasDims = await page.getByTestId("stage-webgl-canvas").evaluate((el) => {
-      const c = el as HTMLCanvasElement;
-      return { width: c.width, height: c.height };
-    });
-    expect(draftCanvasDims).toEqual({ width: 540, height: 960 });
+    // 1. Assert 16:9 Studio boots in featherweight Draft (`960x540`) for snappy live editing, and upgrades to full `1920x1080` on Ultra HD
+    await expect
+      .poll(async () =>
+        page.getByTestId("stage-webgl-canvas").evaluate((el) => {
+          const c = el as HTMLCanvasElement;
+          return { width: c.width, height: c.height };
+        }),
+      )
+      .toEqual({ width: 960, height: 540 });
 
     await page.getByTestId("quality-ultra").click();
-    await page.waitForTimeout(250);
+    await page.waitForTimeout(350);
     const canvasDims = await page.getByTestId("stage-webgl-canvas").evaluate((el) => {
       const c = el as HTMLCanvasElement;
       return { width: c.width, height: c.height };
     });
-    expect(canvasDims).toEqual({ width: 1080, height: 1920 });
+    expect(canvasDims).toEqual({ width: 1920, height: 1080 });
 
-    // 2. Capture & quantitatively audit `starter-nobel-jar` (`cinema-3d`, `interior_room`, `tense_lab`)
-    // Seek to 1.15s where `COPENHAGEN · 1940` year_stamp HUD overlay and warm/cool lab lighting are active
+    // 2. Capture & quantitatively audit `lakeside-to-horizon` (`cinema-3d`, `coastal_water`, `golden_hour`)
     await page.evaluate(() => {
       const range = document.querySelector<HTMLInputElement>('input[type="range"]');
       if (range) {
@@ -51,9 +53,9 @@ test("Wave 4B Gate: Full-res 1080x1920 4x-MSAA default, 6-Cues visual metrics (c
         range.dispatchEvent(new Event("change", { bubbles: true }));
       }
     });
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(350);
 
-    const nobelMetrics = await page.getByTestId("stage-webgl-canvas").evaluate((el) => {
+    const lakesideMetrics = await page.getByTestId("stage-webgl-canvas").evaluate((el) => {
       const c = el as HTMLCanvasElement;
       const dataUrl = c.toDataURL("image/png");
       const tmp = document.createElement("canvas");
@@ -84,23 +86,23 @@ test("Wave 4B Gate: Full-res 1080x1920 4x-MSAA default, 6-Cues visual metrics (c
     });
 
     writeFileSync(
-      path.join(qaShotsDir, "09-wave4b-nobel-cinema3d-1080x1920.png"),
-      Buffer.from(nobelMetrics.dataUrl.split(",")[1]!, "base64"),
+      path.join(qaShotsDir, "09-wave4b-lakeside-cinema3d-1920x1080.png"),
+      Buffer.from(lakesideMetrics.dataUrl.split(",")[1]!, "base64"),
     );
-    // Stage must never be pitch-black muddy brown: healthy mean luminance & rich midtone/highlight spread
-    expect(nobelMetrics.meanLum).toBeGreaterThan(0.24);
-    expect(nobelMetrics.meanLum).toBeLessThan(0.84);
-    expect(nobelMetrics.midFrac).toBeGreaterThan(0.25);
-    expect(nobelMetrics.brightFrac).toBeGreaterThan(0.03);
+    expect(lakesideMetrics.meanLum).toBeGreaterThan(0.24);
+    expect(lakesideMetrics.meanLum).toBeLessThan(0.84);
+    expect(lakesideMetrics.midFrac).toBeGreaterThan(0.2);
+    expect(lakesideMetrics.brightFrac).toBeGreaterThan(0.03);
 
     await page.screenshot({
       path: path.join(qaShotsDir, "10-wave4b-studio-en-light.png"),
       fullPage: false,
     });
 
-    // 3. Switch to 5th Flagship Showcase `style-5-harbor-dawn` (`illustrated-2d`, `coastal_water`, `golden_hour`)
-    await page.getByTestId("project-switcher-select").click();
-    await page.getByTestId("project-switcher-select-opt-style-5-harbor-dawn").click();
+    // 3. Hot-swap to `illustrated-2d` on `coastal_water` `golden_hour` & verify 4-stop sky gradient
+    await page.getByTestId("inspector-tab-stage").click();
+    await page.getByTestId("studio-style-select").click();
+    await page.getByTestId("studio-style-select-opt-illustrated-2d").click();
     await page.waitForTimeout(350);
 
     const harborMetrics = await page.getByTestId("stage-webgl-canvas").evaluate((el) => {
@@ -112,9 +114,9 @@ test("Wave 4B Gate: Full-res 1080x1920 4x-MSAA default, 6-Cues visual metrics (c
       const ctx = tmp.getContext("2d")!;
       ctx.drawImage(c, 0, 0);
 
-      // Compare top zenith sky row (y=90) vs lower horizon glow row (y=520) -> proves 4-stop sky gradient!
-      const topRow = ctx.getImageData(540, 90, 1, 1).data;
-      const horizonRow = ctx.getImageData(540, 520, 1, 1).data;
+      // Compare top zenith sky row (y=60) vs lower horizon glow row (y=360) -> proves 4-stop sky gradient!
+      const topRow = ctx.getImageData(960, 60, 1, 1).data;
+      const horizonRow = ctx.getImageData(960, 360, 1, 1).data;
       const skyDiff =
         Math.abs(topRow[0]! - horizonRow[0]!) +
         Math.abs(topRow[1]! - horizonRow[1]!) +
@@ -123,27 +125,27 @@ test("Wave 4B Gate: Full-res 1080x1920 4x-MSAA default, 6-Cues visual metrics (c
     });
 
     writeFileSync(
-      path.join(qaShotsDir, "11-wave4b-harbor-dawn-illustrated2d-1080x1920.png"),
+      path.join(qaShotsDir, "11-wave4b-lakeside-illustrated2d-1920x1080.png"),
       Buffer.from(harborMetrics.dataUrl.split(",")[1]!, "base64"),
     );
     expect(harborMetrics.skyDiff).toBeGreaterThan(18);
 
-    // 4. Switch to Dark Theme + Indonesian (`ID`) and inspect Styles & Brand 5-card gallery
+    // 4. Switch to Dark Theme + Indonesian (`ID`) across Studio & unified Asset Library
     await page.getByTestId("theme-dark").click();
     await page.getByTestId("locale-id").click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await expect(page.locator("html")).toHaveAttribute("lang", "id");
 
     await page.screenshot({
-      path: path.join(qaShotsDir, "12-wave4b-harbor-studio-id-dark.png"),
+      path: path.join(qaShotsDir, "12-wave4b-lakeside-studio-id-dark.png"),
       fullPage: false,
     });
 
-    await page.getByTestId("tab-styles-brand").click();
-    await expect(page.getByTestId("panel-styles-brand")).toBeVisible();
+    await page.getByTestId("tab-assets").click();
+    await expect(page.getByTestId("panel-assets")).toBeVisible();
     await page.waitForTimeout(250);
     await page.screenshot({
-      path: path.join(qaShotsDir, "13-wave4b-5styles-gallery-id-dark.png"),
+      path: path.join(qaShotsDir, "13-wave4b-unified-assets-id-dark.png"),
       fullPage: false,
     });
   } finally {

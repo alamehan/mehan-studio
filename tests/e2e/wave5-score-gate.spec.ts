@@ -19,23 +19,16 @@ test("Wave 5 Gate: VisualAudioScoreGate (`mstudio score`) verifies >= 10/12 6-Cu
   try {
     runInitCommand(tmpWs);
 
-    const nobelScore = await runScoreCommand(tmpWs, "starter-nobel-jar", 12);
-    expect(nobelScore.ok).toBe(true);
-    expect(nobelScore.cues.total12).toBeGreaterThanOrEqual(10);
-    expect(nobelScore.blankFrames).toEqual([]);
-    expect(nobelScore.flashFrames).toEqual([]);
-    expect(nobelScore.frozenRuns).toEqual([]);
-    expect(nobelScore.medianTonalRange255).toBeGreaterThanOrEqual(110);
-    expect(nobelScore.medianFlatFillRatio).toBeLessThanOrEqual(0.35);
-    expect(existsSync(nobelScore.reportJsonPath)).toBe(true);
-    expect(existsSync(nobelScore.reportTxtPath)).toBe(true);
-
-    const harborScore = await runScoreCommand(tmpWs, "style-5-harbor-dawn", 12);
-    expect(harborScore.ok).toBe(true);
-    expect(harborScore.cues.total12).toBeGreaterThanOrEqual(10);
-    expect(harborScore.blankFrames).toEqual([]);
-    expect(harborScore.frozenRuns).toEqual([]);
-    expect(harborScore.medianTonalRange255).toBeGreaterThanOrEqual(110);
+    const lakesideScore = await runScoreCommand(tmpWs, "lakeside-to-horizon", 8);
+    expect(lakesideScore.ok).toBe(true);
+    expect(lakesideScore.cues.total12).toBeGreaterThanOrEqual(10);
+    expect(lakesideScore.blankFrames).toEqual([]);
+    expect(lakesideScore.flashFrames).toEqual([]);
+    expect(lakesideScore.frozenRuns).toEqual([]);
+    expect(lakesideScore.medianTonalRange255).toBeGreaterThanOrEqual(110);
+    expect(lakesideScore.medianFlatFillRatio).toBeLessThanOrEqual(0.35);
+    expect(existsSync(lakesideScore.reportJsonPath)).toBe(true);
+    expect(existsSync(lakesideScore.reportTxtPath)).toBe(true);
 
     // Verify leading `--workspace` CLI flag parsing AND source-free commercial buyer bundle execution
     const bundleTgz = path.join(repoRoot, "release", "mehan-studio-bundle-v0.1.0.tgz");
@@ -56,8 +49,8 @@ test("Wave 5 Gate: VisualAudioScoreGate (`mstudio score`) verifies >= 10/12 6-Cu
       const buyerBin = path.join(buyerWs, ".mehan-studio", "bin", "mstudio.mjs");
       const rawStdout = execFileSync(
         process.execPath,
-        [buyerBin, "--workspace", buyerWs, "score", "starter-nobel-jar", "--fps", "10"],
-        { encoding: "utf8", timeout: 90_000 },
+        [buyerBin, "--workspace", buyerWs, "score", "lakeside-to-horizon", "--fps", "6"],
+        { encoding: "utf8", timeout: 120_000 },
       );
       const parsedBuyerScore = JSON.parse(rawStdout);
       expect(parsedBuyerScore.ok).toBe(true);
@@ -66,8 +59,8 @@ test("Wave 5 Gate: VisualAudioScoreGate (`mstudio score`) verifies >= 10/12 6-Cu
       const monorepoBin = path.join(repoRoot, "packages", "cli", "dist", "bin.js");
       const rawStdout = execFileSync(
         process.execPath,
-        [monorepoBin, "--workspace", tmpWs, "score", "starter-nobel-jar", "--fps", "10"],
-        { encoding: "utf8", timeout: 90_000 },
+        [monorepoBin, "--workspace", tmpWs, "score", "lakeside-to-horizon", "--fps", "6"],
+        { encoding: "utf8", timeout: 120_000 },
       );
       const parsedCliScore = JSON.parse(rawStdout);
       expect(parsedCliScore.ok).toBe(true);

@@ -26,6 +26,8 @@ packages/*/dist/
 **/custom-library/sand3d-vault/
 *.s3dpack
 *.s3didx
+*.s3ddna
+*.s3dcat
 *.s3dsrc
 *.s3dthumb
 *.whl

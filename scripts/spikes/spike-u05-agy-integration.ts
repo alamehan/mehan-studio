@@ -47,7 +47,7 @@ export async function runSpikeU05(): Promise<SpikeReceipt> {
   const tempQueuePath = path.join(opsDir, ".spike-job-queue.test.json");
   writeFileSync(
     tempQueuePath,
-    JSON.stringify({ schemaVersion: 1, jobs: [{ id: "job-01", slug: "starter-nobel-jar", stage: "ideate" }] }),
+    JSON.stringify({ schemaVersion: 1, jobs: [{ id: "job-01", slug: "lakeside-to-horizon", stage: "ideate" }] }),
     "utf8",
   );
   const queueRoundtripOk = existsSync(tempQueuePath);

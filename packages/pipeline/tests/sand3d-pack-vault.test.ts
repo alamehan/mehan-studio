@@ -279,15 +279,28 @@ describe("Sand3D Single-File Binary Shard Pack (.s3dpack) Codec & Vault", () => 
     if (!existsSync(vaultPacks) && !existsSync(legacyShard0)) return;
 
     const stats = getSand3dPackVaultStatsSync(repoRoot);
-    expect(stats.totalAssets).toBeGreaterThanOrEqual(1000);
+    if ((stats.dnaAssets ?? 0) > 0) {
+      expect(stats.totalAssets).toBeGreaterThanOrEqual(116_000);
+    } else {
+      expect(stats.totalAssets).toBeGreaterThanOrEqual(1_000);
+    }
+
+    // Falsifiable pagination regression lock: offset=0 & offset=60 return 60 distinct items each
+    const page1 = searchSand3dPackVaultSync(repoRoot, { offset: 0, limit: 60 });
+    const page2 = searchSand3dPackVaultSync(repoRoot, { offset: 60, limit: 60 });
+    expect(page1.items).toHaveLength(60);
+    expect(page2.items).toHaveLength(60);
+    const page1Ids = new Set(page1.items.map((it) => it.id));
+    expect(page2.items.every((it) => !page1Ids.has(it.id))).toBe(true);
 
     // Warm up global vault index once before timing random-access extractions
     const initialPage = searchSand3dPackVaultSync(repoRoot, { limit: 12 });
-    expect(initialPage.items.length).toBeGreaterThan(0);
-    const warmGlb = extractSand3dPackAssetGlbSync(repoRoot, initialPage.items[0]!.id);
+    const bakedItems = initialPage.items.filter((it) => it.isBaked !== false);
+    expect(bakedItems.length).toBeGreaterThan(0);
+    const warmGlb = extractSand3dPackAssetGlbSync(repoRoot, bakedItems[0]!.id);
     expect(warmGlb).not.toBeNull();
 
-    const sampleItems = initialPage.items.slice(0, 10);
+    const sampleItems = bakedItems.slice(0, 10);
     const t0 = performance.now();
     for (const item of sampleItems) {
       const glb = extractSand3dPackAssetGlbSync(repoRoot, item.id);
