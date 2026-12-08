@@ -24,6 +24,7 @@ export interface ShowcaseEpisodeTemplate {
  * 4. `style-2-galileo-storybook` (`ink-storybook` — Ink & Painted Storybook)
  * 5. `style-3-archimedes-diorama` (`pixel-diorama` — Crisp Pixel-3D Diorama)
  * 6. `style-4-rage-whitebox` (`whitebox-lab` — Architectural Crash-Test Whitebox)
+ * 7. `style-6-lakeside-sunset` (`cinema-3d` — 16:9 Cast-Free Sovereign Sand3D Lakeside Showcase)
  */
 export function buildFlagshipShowcaseTemplates(options?: {
   includeRecordedWavPaths?: boolean;
@@ -1536,6 +1537,203 @@ export function buildFlagshipShowcaseTemplates(options?: {
       scriptMd: `# RAGE Suspension Telemetry\n\n- **Style:** \`whitebox-lab\`\n- **b01:** ${rageWhiteboxScene.beats[0]!.rawScript}\n- **b02:** ${rageWhiteboxScene.beats[1]!.rawScript}\n`,
       scene: rageWhiteboxScene,
     },
+    (() => {
+      const lakesideScene = SceneDocumentV1Schema.parse({
+        schemaVersion: 1,
+        episodeSlug: "style-6-lakeside-sunset",
+        title: "Lakeside Sunset: The Moss Washer",
+        episodeLang: "en",
+        storyGenre: "fiction",
+        canvasFormat: "16:9",
+        durationMode: "standard",
+        maxDurationSec: 25,
+        captionStyle: "cinema_clean",
+        styleId: "cinema-3d",
+        seed: 2026,
+        introTransition: "none",
+        loopBridge: "none",
+        environment: {
+          builder: "coastal_water",
+          lightMood: "golden_hour",
+          timeOfDay01: 0.78,
+        },
+        cast: [],
+        props: [
+          {
+            id: "lakeside-washer",
+            source: {
+              type: "sand3d",
+              query: "builtin undercounter washing machine",
+              dataset: "sand3d-articraft",
+              entryId: "articraft-rec_frontload_washing_machine_52b94a9988454debb281bd4533b853e3",
+              fallbackAssetId: "washing-machine",
+            },
+            placement: { mode: "ground", x: -1.12, z: -0.16, yawDeg: -74 },
+            scale: 1.08,
+            explode01: 0,
+          },
+          {
+            id: "moss-crown",
+            source: {
+              type: "sand3d",
+              query: "moss vignette",
+              dataset: "sand3d-nature",
+              entryId: "nature-4a3ea536d875e948adf7",
+              fallbackAssetId: "sand3d-moss-mound",
+            },
+            placement: {
+              mode: "surface",
+              targetId: "lakeside-washer",
+              socket: "top_surface",
+              align: "center",
+              offsetXZ: [0, 0],
+            },
+            scale: 1.42,
+            explode01: 0,
+          },
+          {
+            id: "fern-terrarium",
+            source: {
+              type: "sand3d",
+              query: "fern cluster",
+              dataset: "sand3d-nature",
+              entryId: "nature-3d4f113e8275dbb4024e",
+              fallbackAssetId: "potted-monstera",
+            },
+            placement: {
+              mode: "surface",
+              targetId: "lakeside-washer",
+              socket: "interior",
+              align: "center",
+              offsetXZ: [0.16, 0.02],
+            },
+            scale: 0.56,
+            explode01: 0,
+          },
+          {
+            id: "drum-lantern",
+            source: { type: "catalog", assetId: "vintage-lantern" },
+            placement: {
+              mode: "surface",
+              targetId: "lakeside-washer",
+              socket: "interior",
+              align: "center",
+              offsetXZ: [-0.08, -0.06],
+            },
+            scale: 0.5,
+            explode01: 0,
+          },
+          {
+            id: "shore-oak",
+            source: { type: "catalog", assetId: "oak-tree" },
+            placement: { mode: "ground", x: -0.14, z: -2.45, yawDeg: -16 },
+            scale: 0.68,
+            explode01: 0,
+          },
+          {
+            id: "fg-moss-rock",
+            source: { type: "catalog", assetId: "sand3d-boulder" },
+            placement: { mode: "ground", x: -0.22, z: 0.78, yawDeg: 24 },
+            scale: 0.46,
+            explode01: 0,
+          },
+          {
+            id: "bank-moss-rock",
+            source: { type: "catalog", assetId: "sand3d-boulder" },
+            placement: { mode: "ground", x: -0.62, z: -1.16, yawDeg: -34 },
+            scale: 0.48,
+            explode01: 0,
+          },
+        ],
+        beats: [
+          {
+            id: "b01",
+            speaker: "narrator",
+            rawScript:
+              "At the quiet edge of the lake, a forgotten washing machine slowly turns into a living moss garden.",
+            ...(withWav ? { recordedAudioPath: "audio/b01.wav" } : {}),
+            propActions: [
+              {
+                at: { kind: "sec", sec: 0.05 },
+                propId: "lakeside-washer",
+                joint: "body_to_door",
+                target: 1.78,
+                durationSec: 1.25,
+              },
+              {
+                at: { kind: "word", beatId: "b01", wordIndex: 9, offsetSec: 0 },
+                propId: "fern-terrarium",
+                motion: "tilt_reveal",
+                durationSec: 1.8,
+              },
+            ],
+          },
+          {
+            id: "b02",
+            speaker: "narrator",
+            rawScript:
+              "As golden twilight settles across the wooden pier, warm light and wild ferns bloom where steel once spun.",
+            ...(withWav ? { recordedAudioPath: "audio/b02.wav" } : {}),
+            propActions: [
+              {
+                at: { kind: "word", beatId: "b02", wordIndex: 0, offsetSec: 0 },
+                propId: "lakeside-washer",
+                joint: "body_to_drum",
+                target: 0.32,
+                durationSec: 1.4,
+              },
+              {
+                at: { kind: "word", beatId: "b02", wordIndex: 9, offsetSec: 0 },
+                propId: "drum-lantern",
+                motion: "wobble_alert",
+                durationSec: 1.8,
+              },
+            ],
+          },
+        ],
+        cameraTrack: [
+          {
+            id: "cam-01",
+            at: { kind: "sec", sec: 0 },
+            framing: {
+              kind: "manual",
+              position: [0.16, 0.86, 3.06],
+              target: [0.04, 0.52, -0.62],
+              fovDeg: 34,
+            },
+            shakePreset: "handheld_subtle",
+          },
+          {
+            id: "cam-02",
+            at: { kind: "word", beatId: "b02", wordIndex: 0, offsetSec: 0 },
+            framing: {
+              kind: "preset",
+              shot: "macro_prop",
+              subjectId: "lakeside-washer",
+              orbitDeg: 16,
+              fovDeg: 32,
+            },
+            shakePreset: "handheld_subtle",
+          },
+        ],
+        music: {
+          stemPackId: "storybook-warm-01",
+          climaxAt: { kind: "word", beatId: "b02", wordIndex: 0 },
+          autoSfx: true,
+          ambientTone: "auto",
+        },
+        userLockedPaths: [],
+      });
+
+      return {
+        slug: "style-6-lakeside-sunset",
+        titleEn: "Lakeside Sunset: The Moss Washer (16:9 Cinema)",
+        titleId: "Senja Danau: Mesin Cuci Berlumut (Sinema 16:9)",
+        styleBadge: "16:9 Sand3D Cinema",
+        scriptMd: `# Lakeside Sunset: The Moss Washer\n\n- **Style:** \`cinema-3d\` (\`16:9\` Cast-Free Sovereign Sand3D Showcase)\n- **b01:** ${lakesideScene.beats[0]!.rawScript}\n- **b02:** ${lakesideScene.beats[1]!.rawScript}\n`,
+        scene: lakesideScene,
+      };
+    })(),
   ];
 }
 
@@ -1551,6 +1749,11 @@ export function buildInstantSceneFromPrompt(options: {
   assetPolicy?: AssetAssemblyPolicy;
   extraLocalCatalogProps?: readonly CatalogPropEntry[];
   durationTarget?: "test8s" | "short15s" | "standard" | "full60s";
+  castMode?: "stickman" | "mannequin" | "object_only";
+  episodeLang?: "en" | "id";
+  canvasFormat?: "9:16" | "16:9" | "1:1";
+  lightMood?: SceneDocumentV1["environment"]["lightMood"];
+  captionStyle?: SceneDocumentV1["captionStyle"];
   multiScene?: boolean;
   baseScene?: SceneDocumentV1 | null;
 }): SceneDocumentV1 {
@@ -1561,6 +1764,11 @@ export function buildInstantSceneFromPrompt(options: {
     assetPolicy: options.assetPolicy,
     extraLocalCatalogProps: options.extraLocalCatalogProps,
     durationTarget: options.durationTarget,
+    castMode: options.castMode,
+    episodeLang: options.episodeLang,
+    canvasFormat: options.canvasFormat,
+    lightMood: options.lightMood,
+    captionStyle: options.captionStyle,
     multiScene: options.multiScene,
     baseScene: options.baseScene ?? undefined,
   });

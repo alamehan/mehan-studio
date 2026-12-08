@@ -20,10 +20,15 @@ packages/*/dist/
 /.tsbuildinfo/
 *.tsbuildinfo
 
-# User episode transient state, undo ring-buffers & active render chunks
+# User episode transient state, sovereign local Sand3D vault, undo ring-buffers & active render chunks
 **/custom-library/sand3d/
 **/custom-library/sand3d-packs/
+**/custom-library/sand3d-vault/
 *.s3dpack
+*.s3didx
+*.s3dsrc
+*.s3dthumb
+*.whl
 **/.history/
 **/.active-context.json
 **/.studio-job-queue.json

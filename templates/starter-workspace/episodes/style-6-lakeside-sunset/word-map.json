@@ -1,0 +1,311 @@
+{
+  "schemaVersion": 1,
+  "episodeSlug": "style-6-lakeside-sunset",
+  "totalDurationSec": 12.4285,
+  "beats": [
+    {
+      "beatId": "b01",
+      "speaker": "narrator",
+      "startSec": 0,
+      "endSec": 5.6987,
+      "words": [
+        {
+          "index": 0,
+          "display": "At",
+          "spoken": "At",
+          "spokenWordCount": 1,
+          "startSec": 0.03,
+          "endSec": 0.065
+        },
+        {
+          "index": 1,
+          "display": "the",
+          "spoken": "the",
+          "spokenWordCount": 1,
+          "startSec": 0.065,
+          "endSec": 0.1
+        },
+        {
+          "index": 2,
+          "display": "quiet",
+          "spoken": "quiet",
+          "spokenWordCount": 1,
+          "startSec": 0.14,
+          "endSec": 0.19
+        },
+        {
+          "index": 3,
+          "display": "edge",
+          "spoken": "edge",
+          "spokenWordCount": 1,
+          "startSec": 0.36,
+          "endSec": 0.5104
+        },
+        {
+          "index": 4,
+          "display": "of",
+          "spoken": "of",
+          "spokenWordCount": 1,
+          "startSec": 0.5184,
+          "endSec": 0.6568
+        },
+        {
+          "index": 5,
+          "display": "the",
+          "spoken": "the",
+          "spokenWordCount": 1,
+          "startSec": 0.6648,
+          "endSec": 0.7914
+        },
+        {
+          "index": 6,
+          "display": "lake,",
+          "spoken": "lake",
+          "spokenWordCount": 1,
+          "startSec": 0.7994,
+          "endSec": 1.2
+        },
+        {
+          "index": 7,
+          "display": "a",
+          "spoken": "a",
+          "spokenWordCount": 1,
+          "startSec": 1.71,
+          "endSec": 1.8569
+        },
+        {
+          "index": 8,
+          "display": "forgotten",
+          "spoken": "forgotten",
+          "spokenWordCount": 1,
+          "startSec": 1.8649,
+          "endSec": 2.2792
+        },
+        {
+          "index": 9,
+          "display": "washing",
+          "spoken": "washing",
+          "spokenWordCount": 1,
+          "startSec": 2.2872,
+          "endSec": 2.6193
+        },
+        {
+          "index": 10,
+          "display": "machine",
+          "spoken": "machine",
+          "spokenWordCount": 1,
+          "startSec": 2.6273,
+          "endSec": 3.17
+        },
+        {
+          "index": 11,
+          "display": "slowly",
+          "spoken": "slowly",
+          "spokenWordCount": 1,
+          "startSec": 3.31,
+          "endSec": 3.6097
+        },
+        {
+          "index": 12,
+          "display": "turns",
+          "spoken": "turns",
+          "spokenWordCount": 1,
+          "startSec": 3.6177,
+          "endSec": 3.88
+        },
+        {
+          "index": 13,
+          "display": "into",
+          "spoken": "into",
+          "spokenWordCount": 1,
+          "startSec": 3.94,
+          "endSec": 4.1998
+        },
+        {
+          "index": 14,
+          "display": "a",
+          "spoken": "a",
+          "spokenWordCount": 1,
+          "startSec": 4.2078,
+          "endSec": 4.3429
+        },
+        {
+          "index": 15,
+          "display": "living",
+          "spoken": "living",
+          "spokenWordCount": 1,
+          "startSec": 4.3509,
+          "endSec": 4.7356
+        },
+        {
+          "index": 16,
+          "display": "moss",
+          "spoken": "moss",
+          "spokenWordCount": 1,
+          "startSec": 4.7436,
+          "endSec": 4.8722
+        },
+        {
+          "index": 17,
+          "display": "garden.",
+          "spoken": "garden",
+          "spokenWordCount": 1,
+          "startSec": 4.8802,
+          "endSec": 5.36
+        }
+      ]
+    },
+    {
+      "beatId": "b02",
+      "speaker": "narrator",
+      "startSec": 5.8987,
+      "endSec": 12.1785,
+      "words": [
+        {
+          "index": 0,
+          "display": "As",
+          "spoken": "As",
+          "spokenWordCount": 1,
+          "startSec": 5.9287,
+          "endSec": 6.0552
+        },
+        {
+          "index": 1,
+          "display": "golden",
+          "spoken": "golden",
+          "spokenWordCount": 1,
+          "startSec": 6.0632,
+          "endSec": 6.4116
+        },
+        {
+          "index": 2,
+          "display": "twilight",
+          "spoken": "twilight",
+          "spokenWordCount": 1,
+          "startSec": 6.4196,
+          "endSec": 6.8587
+        },
+        {
+          "index": 3,
+          "display": "settles",
+          "spoken": "settles",
+          "spokenWordCount": 1,
+          "startSec": 6.9187,
+          "endSec": 7.3287
+        },
+        {
+          "index": 4,
+          "display": "across",
+          "spoken": "across",
+          "spokenWordCount": 1,
+          "startSec": 7.3987,
+          "endSec": 8.2287
+        },
+        {
+          "index": 5,
+          "display": "the",
+          "spoken": "the",
+          "spokenWordCount": 1,
+          "startSec": 8.7587,
+          "endSec": 8.8918
+        },
+        {
+          "index": 6,
+          "display": "wooden",
+          "spoken": "wooden",
+          "spokenWordCount": 1,
+          "startSec": 8.8998,
+          "endSec": 9.1455
+        },
+        {
+          "index": 7,
+          "display": "pier,",
+          "spoken": "pier",
+          "spokenWordCount": 1,
+          "startSec": 9.1535,
+          "endSec": 9.3687
+        },
+        {
+          "index": 8,
+          "display": "warm",
+          "spoken": "warm",
+          "spokenWordCount": 1,
+          "startSec": 9.5787,
+          "endSec": 9.7085
+        },
+        {
+          "index": 9,
+          "display": "light",
+          "spoken": "light",
+          "spokenWordCount": 1,
+          "startSec": 9.7165,
+          "endSec": 9.8762
+        },
+        {
+          "index": 10,
+          "display": "and",
+          "spoken": "and",
+          "spokenWordCount": 1,
+          "startSec": 9.8842,
+          "endSec": 10.0687
+        },
+        {
+          "index": 11,
+          "display": "wild",
+          "spoken": "wild",
+          "spokenWordCount": 1,
+          "startSec": 10.1287,
+          "endSec": 10.2427
+        },
+        {
+          "index": 12,
+          "display": "ferns",
+          "spoken": "ferns",
+          "spokenWordCount": 1,
+          "startSec": 10.2507,
+          "endSec": 10.4087
+        },
+        {
+          "index": 13,
+          "display": "bloom",
+          "spoken": "bloom",
+          "spokenWordCount": 1,
+          "startSec": 10.4987,
+          "endSec": 10.6672
+        },
+        {
+          "index": 14,
+          "display": "where",
+          "spoken": "where",
+          "spokenWordCount": 1,
+          "startSec": 10.6752,
+          "endSec": 11.0568
+        },
+        {
+          "index": 15,
+          "display": "steel",
+          "spoken": "steel",
+          "spokenWordCount": 1,
+          "startSec": 11.0648,
+          "endSec": 11.2925
+        },
+        {
+          "index": 16,
+          "display": "once",
+          "spoken": "once",
+          "spokenWordCount": 1,
+          "startSec": 11.3005,
+          "endSec": 11.6787
+        },
+        {
+          "index": 17,
+          "display": "spun.",
+          "spoken": "spun",
+          "spokenWordCount": 1,
+          "startSec": 11.7387,
+          "endSec": 11.8787
+        }
+      ]
+    }
+  ]
+}

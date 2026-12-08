@@ -1,5 +1,9 @@
 import type { MaterialRole } from "@mehan-studio/schema";
-import type { StylePackDefinition } from "@mehan-studio/styles";
+import {
+  getProceduralSurfaceMaps,
+  type StylePackDefinition,
+  type StyleQualityTier,
+} from "@mehan-studio/styles";
 import * as THREE from "three";
 import { deterministicWave, type DisposablePool } from "../math/DeterministicRng.js";
 import { GENERATED_CATALOG_GLB_BASE64 } from "./generatedGlbBundle.js";
@@ -15,12 +19,34 @@ export interface ArticulatedJointSpec {
   mimicRatio?: number;
 }
 
+export interface PartTransformOverride {
+  rotateDeg?: [number, number, number];
+  translate?: [number, number, number];
+  scale?: [number, number, number];
+  visible?: boolean;
+  tintHex?: number;
+}
+
+export interface ParsedPracticalLightSpec {
+  colorHex: number;
+  intensity: number;
+  distance: number;
+}
+
 export interface ParsedMaterialRoleSpec {
   role: MaterialRole;
   tintHex?: number;
   emissiveIntensity?: number;
   opacity?: number;
   flatShading?: boolean;
+  pbrAuthentic?: boolean;
+  pbrBaseColorLinear?: [number, number, number];
+  pbrRoughness?: number;
+  pbrMetallic?: number;
+  pbrClearcoat?: number;
+  pbrClearcoatRoughness?: number;
+  pbrIor?: number;
+  pbrEmissiveLinear?: [number, number, number];
 }
 
 export interface TemplatePrimitiveData {
@@ -28,12 +54,14 @@ export interface TemplatePrimitiveData {
   positions: Float32Array;
   normals: Float32Array | null;
   uvs: Float32Array | null;
+  colors: Float32Array | null;
   indices: Uint16Array | Uint32Array | null;
   material: ParsedMaterialRoleSpec;
 }
 
 export interface TemplateNodeData {
   name: string;
+  partId?: string;
   basePosition: [number, number, number];
   baseQuaternion: [number, number, number, number];
   baseScale: [number, number, number];
@@ -41,6 +69,7 @@ export interface TemplateNodeData {
   receiveShadow: boolean;
   explodeVec: [number, number, number];
   joint?: ArticulatedJointSpec;
+  practicalLight?: ParsedPracticalLightSpec;
   primitives: TemplatePrimitiveData[];
   children: TemplateNodeData[];
 }
@@ -51,6 +80,7 @@ export interface ParsedGlbTemplate {
   boundsMax: [number, number, number];
   rootNodes: TemplateNodeData[];
   joints: ReadonlyMap<string, ArticulatedJointSpec>;
+  parts: readonly string[];
 }
 
 export interface PropCutawayConfig {
@@ -64,9 +94,12 @@ export interface ArticulatedGlbInstance {
   assetId: string;
   root: THREE.Group;
   jointIds: readonly string[];
+  partIds: readonly string[];
   getJointInitialValue(jointId: string): number;
   resetJoints(): void;
   setJointValue(jointId: string, value: number): void;
+  resetParts(): void;
+  setPartOverride(partId: string, override: PartTransformOverride): void;
   setExplode01(explode01: number): void;
   setCutaway(cutaway: PropCutawayConfig | undefined, centerHeightY: number): void;
   updateAmbientAt(timeSec: number, seed: number): void;
@@ -86,6 +119,8 @@ const VALID_ROLES = new Set<MaterialRole>([
 
 const parsedTemplateCache = new Map<string, ParsedGlbTemplate>();
 const externalGlbBytesRegistry = new Map<string, Uint8Array>();
+const parsedProxyTemplateCache = new Map<string, ParsedGlbTemplate>();
+const externalGlbProxyBytesRegistry = new Map<string, Uint8Array>();
 
 function decodeBase64Sync(b64: string): Uint8Array {
   if (typeof Buffer !== "undefined") {
@@ -101,22 +136,57 @@ function decodeBase64Sync(b64: string): Uint8Array {
 }
 
 /**
+ * Registers or overrides a lightweight `LOD_PROXY` `.glb` binary for fast Draft viewport scrubbing.
+ */
+export function registerExternalGlbProxyBytes(
+  assetId: string,
+  proxyGlbBytes: Uint8Array,
+): ParsedGlbTemplate {
+  const copy = new Uint8Array(proxyGlbBytes.byteLength);
+  copy.set(proxyGlbBytes);
+  externalGlbProxyBytesRegistry.set(assetId, copy);
+  const parsed = parseGlbToTemplateSync(copy, assetId);
+  parsedProxyTemplateCache.set(assetId, parsed);
+  return parsed;
+}
+
+/**
  * Registers or overrides a catalog/custom `.glb` asset binary at runtime (e.g. external `sand3d` `.glb` drops).
  */
-export function registerExternalGlbBytes(assetId: string, glbBytes: Uint8Array): ParsedGlbTemplate {
+export function registerExternalGlbBytes(
+  assetId: string,
+  glbBytes: Uint8Array,
+  proxyGlbBytes?: Uint8Array,
+): ParsedGlbTemplate {
   const copy = new Uint8Array(glbBytes.byteLength);
   copy.set(glbBytes);
   externalGlbBytesRegistry.set(assetId, copy);
   const parsed = parseGlbToTemplateSync(copy, assetId);
   parsedTemplateCache.set(assetId, parsed);
+  if (proxyGlbBytes && proxyGlbBytes.byteLength >= 20) {
+    registerExternalGlbProxyBytes(assetId, proxyGlbBytes);
+  }
   return parsed;
 }
 
 export function hasRegisteredGlbAsset(assetId: string): boolean {
   return (
     externalGlbBytesRegistry.has(assetId) ||
+    externalGlbProxyBytesRegistry.has(assetId) ||
     Object.prototype.hasOwnProperty.call(GENERATED_CATALOG_GLB_BASE64, assetId)
   );
+}
+
+/**
+ * Retrieves raw `.glb` binary bytes for a built-in catalog asset or registered external asset
+ * (used by Custom Asset Foundry non-destructive part-to-joint forks).
+ */
+export function getRawGlbBytesForAssetSync(assetId: string): Uint8Array | undefined {
+  const ext = externalGlbBytesRegistry.get(assetId);
+  if (ext) return ext;
+  const b64 = GENERATED_CATALOG_GLB_BASE64[assetId];
+  if (b64) return decodeBase64Sync(b64);
+  return externalGlbProxyBytesRegistry.get(assetId);
 }
 
 function sanitizeSand3dSegment(raw: string): string {
@@ -147,7 +217,21 @@ export function resolveSand3dRuntimeAssetId(source: {
   return `sand3d--q--${sanitizeSand3dSegment(source.query)}`;
 }
 
-export function getOrParseCatalogGlbTemplate(assetId: string): ParsedGlbTemplate | undefined {
+export function getOrParseCatalogGlbTemplate(
+  assetId: string,
+  preferProxy = false,
+): ParsedGlbTemplate | undefined {
+  if (preferProxy) {
+    const cachedProxy = parsedProxyTemplateCache.get(assetId);
+    if (cachedProxy) return cachedProxy;
+    const proxyBytes = externalGlbProxyBytesRegistry.get(assetId);
+    if (proxyBytes) {
+      const tpl = parseGlbToTemplateSync(proxyBytes, assetId);
+      parsedProxyTemplateCache.set(assetId, tpl);
+      return tpl;
+    }
+  }
+
   const cached = parsedTemplateCache.get(assetId);
   if (cached) return cached;
 
@@ -155,6 +239,13 @@ export function getOrParseCatalogGlbTemplate(assetId: string): ParsedGlbTemplate
   if (extBytes) {
     const tpl = parseGlbToTemplateSync(extBytes, assetId);
     parsedTemplateCache.set(assetId, tpl);
+    return tpl;
+  }
+
+  const proxyFallback = externalGlbProxyBytesRegistry.get(assetId);
+  if (proxyFallback) {
+    const tpl = parseGlbToTemplateSync(proxyFallback, assetId);
+    parsedProxyTemplateCache.set(assetId, tpl);
     return tpl;
   }
 
@@ -304,47 +395,103 @@ function inferMaterialSpec(
   const rawOpacity = (nodeExtras?.opacity ?? matExtras?.opacity) as number | undefined;
   const rawFlat = Boolean(nodeExtras?.flatShading ?? matExtras?.flatShading);
 
+  const pbr =
+    rawMat && typeof rawMat.pbrMetallicRoughness === "object" && rawMat.pbrMetallicRoughness !== null
+      ? (rawMat.pbrMetallicRoughness as Record<string, unknown>)
+      : undefined;
+  const emissiveFactor = Array.isArray(rawMat?.emissiveFactor)
+    ? (rawMat.emissiveFactor as number[])
+    : [0, 0, 0];
+  const pbrEmissiveLinear: [number, number, number] | undefined =
+    (emissiveFactor[0] ?? 0) + (emissiveFactor[1] ?? 0) + (emissiveFactor[2] ?? 0) > 0.01
+      ? [
+          Number(emissiveFactor[0] ?? 0),
+          Number(emissiveFactor[1] ?? 0),
+          Number(emissiveFactor[2] ?? 0),
+        ]
+      : undefined;
+
   if (rawRole && VALID_ROLES.has(rawRole as MaterialRole)) {
+    const isAuthentic = matExtras?.pbrAuthentic === true;
+    const rawBaseLin = Array.isArray(matExtras?.pbrBaseColorLinear)
+      ? (matExtras.pbrBaseColorLinear as number[])
+      : undefined;
     return {
       role: rawRole as MaterialRole,
       tintHex: typeof rawTint === "number" ? rawTint : undefined,
       emissiveIntensity: typeof rawEmissive === "number" ? rawEmissive : undefined,
       opacity: typeof rawOpacity === "number" ? rawOpacity : undefined,
       flatShading: rawFlat || undefined,
+      ...(isAuthentic
+        ? {
+            pbrAuthentic: true,
+            ...(rawBaseLin && rawBaseLin.length >= 3
+              ? {
+                  pbrBaseColorLinear: [
+                    Number(rawBaseLin[0] ?? 0.7),
+                    Number(rawBaseLin[1] ?? 0.7),
+                    Number(rawBaseLin[2] ?? 0.7),
+                  ] as [number, number, number],
+                }
+              : {}),
+            pbrRoughness:
+              typeof matExtras?.pbrRoughness === "number" ? matExtras.pbrRoughness : 0.55,
+            pbrMetallic:
+              typeof matExtras?.pbrMetallic === "number" ? matExtras.pbrMetallic : 0.04,
+            pbrClearcoat:
+              typeof matExtras?.pbrClearcoat === "number" ? matExtras.pbrClearcoat : 0,
+            pbrClearcoatRoughness:
+              typeof matExtras?.pbrClearcoatRoughness === "number"
+                ? matExtras.pbrClearcoatRoughness
+                : 0.14,
+            pbrIor: typeof matExtras?.pbrIor === "number" ? matExtras.pbrIor : 1.5,
+            ...(pbrEmissiveLinear ? { pbrEmissiveLinear } : {}),
+          }
+        : {}),
     };
   }
 
   // Fallback PBR material role inference for external `sand3d` / Blender `.glb` drops
-  const pbr =
-    rawMat && typeof rawMat.pbrMetallicRoughness === "object" && rawMat.pbrMetallicRoughness !== null
-      ? (rawMat.pbrMetallicRoughness as Record<string, unknown>)
-      : undefined;
   const baseFactor = Array.isArray(pbr?.baseColorFactor)
     ? (pbr.baseColorFactor as number[])
     : [0.65, 0.65, 0.68, 1];
   const metallic = typeof pbr?.metallicFactor === "number" ? pbr.metallicFactor : 0;
+  const roughness = typeof pbr?.roughnessFactor === "number" ? pbr.roughnessFactor : 0.55;
   const alphaMode = typeof rawMat?.alphaMode === "string" ? rawMat.alphaMode : "OPAQUE";
-  const emissiveFactor = Array.isArray(rawMat?.emissiveFactor)
-    ? (rawMat.emissiveFactor as number[])
-    : [0, 0, 0];
 
-  const col = new THREE.Color(baseFactor[0] ?? 0.7, baseFactor[1] ?? 0.7, baseFactor[2] ?? 0.7);
+  const col = new THREE.Color().setRGB(
+    baseFactor[0] ?? 0.7,
+    baseFactor[1] ?? 0.7,
+    baseFactor[2] ?? 0.7,
+    THREE.LinearSRGBColorSpace,
+  );
   const tintHex = col.getHex();
   const opacity = typeof baseFactor[3] === "number" ? baseFactor[3] : 1;
+  const pbrCommon = {
+    pbrAuthentic: Boolean(pbr),
+    pbrBaseColorLinear: [
+      Number(baseFactor[0] ?? 0.7),
+      Number(baseFactor[1] ?? 0.7),
+      Number(baseFactor[2] ?? 0.7),
+    ] as [number, number, number],
+    pbrRoughness: roughness,
+    pbrMetallic: metallic,
+    ...(pbrEmissiveLinear ? { pbrEmissiveLinear } : {}),
+  };
 
   if (
     (emissiveFactor[0] ?? 0) + (emissiveFactor[1] ?? 0) + (emissiveFactor[2] ?? 0) >
     0.15
   ) {
-    return { role: "emissive", tintHex, emissiveIntensity: 1.5 };
+    return { role: "emissive", tintHex, emissiveIntensity: 1.5, ...pbrCommon };
   }
   if (alphaMode === "BLEND" || opacity < 0.92) {
-    return { role: "glass", tintHex, opacity };
+    return { role: "glass", tintHex, opacity, ...pbrCommon };
   }
   if (metallic >= 0.45) {
-    return { role: "metal", tintHex };
+    return { role: "metal", tintHex, ...pbrCommon };
   }
-  return { role: "wood", tintHex };
+  return { role: "wood", tintHex, ...pbrCommon };
 }
 
 function parseJointSpec(raw: unknown): ArticulatedJointSpec | undefined {
@@ -494,6 +641,22 @@ export function parseGlbToTemplateSync(glbBytes: Uint8Array, assetId = "custom")
 
   const decodedPrimitiveCache = new Map<string, Omit<TemplatePrimitiveData, "material">>();
   const joints = new Map<string, ArticulatedJointSpec>();
+  const partsSet = new Set<string>();
+
+  const parsePracticalLight = (raw: unknown): ParsedPracticalLightSpec | undefined => {
+    if (!raw || typeof raw !== "object") return undefined;
+    const obj = raw as Record<string, unknown>;
+    const colorHex = typeof obj.colorHex === "number" ? obj.colorHex : 0xffe4b5;
+    const intensity =
+      typeof obj.intensity === "number" && Number.isFinite(obj.intensity)
+        ? Math.max(0.1, Math.min(3.0, obj.intensity))
+        : 1.1;
+    const distance =
+      typeof obj.distance === "number" && Number.isFinite(obj.distance)
+        ? Math.max(0.5, Math.min(16, obj.distance))
+        : 3.2;
+    return { colorHex, intensity, distance };
+  };
 
   const decodeMeshPrimitives = (
     meshIdx: number,
@@ -524,12 +687,29 @@ export function parseGlbToTemplateSync(glbBytes: Uint8Array, assetId = "custom")
             ? readFloatAccessor(rawAccessors[attrs.TEXCOORD_0]!, rawViews, binChunk)
             : null;
         const uvs = rawUvs ?? computeTriplanarBoxUvs(positions, normals);
+
+        let colors: Float32Array | null = null;
+        if (attrs.COLOR_0 !== undefined && rawAccessors[attrs.COLOR_0]) {
+          const colAcc = rawAccessors[attrs.COLOR_0]!;
+          const rawCols = readFloatAccessor(colAcc, rawViews, binChunk);
+          if (colAcc.type === "VEC3" && rawCols.length === colAcc.count * 3) {
+            colors = rawCols;
+          } else if (colAcc.type === "VEC4" && rawCols.length === colAcc.count * 4) {
+            colors = new Float32Array(colAcc.count * 3);
+            for (let ci = 0; ci < colAcc.count; ci += 1) {
+              colors[ci * 3] = rawCols[ci * 4]!;
+              colors[ci * 3 + 1] = rawCols[ci * 4 + 1]!;
+              colors[ci * 3 + 2] = rawCols[ci * 4 + 2]!;
+            }
+          }
+        }
+
         const indices =
           typeof prim.indices === "number" && rawAccessors[prim.indices]
             ? readIndexAccessor(rawAccessors[prim.indices]!, rawViews, binChunk)
             : null;
 
-        geomData = { meshCacheId: cacheId, positions, normals, uvs, indices };
+        geomData = { meshCacheId: cacheId, positions, normals, uvs, colors, indices };
         decodedPrimitiveCache.set(cacheId, geomData);
       }
 
@@ -601,6 +781,11 @@ export function parseGlbToTemplateSync(glbBytes: Uint8Array, assetId = "custom")
     if (joint) {
       joints.set(joint.id, joint);
     }
+    const practicalLight = parsePracticalLight(extras?.s3d_light);
+    const explicitPartId =
+      typeof extras?.s3d_part === "string" && extras.s3d_part.trim().length > 0
+        ? extras.s3d_part.trim()
+        : undefined;
 
     const explodeVec: [number, number, number] =
       Array.isArray(extras?.explodeVec) && extras.explodeVec.length >= 3
@@ -632,8 +817,15 @@ export function parseGlbToTemplateSync(glbBytes: Uint8Array, assetId = "custom")
     const childIndices = Array.isArray(raw.children) ? (raw.children as number[]) : [];
     const children = childIndices.map((ci) => buildNode(ci, worldMatrix));
 
+    const partId =
+      explicitPartId ?? (!practicalLight && (primitives.length > 0 || children.length > 0) ? name : undefined);
+    if (partId) {
+      partsSet.add(partId);
+    }
+
     return {
       name,
+      ...(partId ? { partId } : {}),
       basePosition,
       baseQuaternion,
       baseScale,
@@ -641,6 +833,7 @@ export function parseGlbToTemplateSync(glbBytes: Uint8Array, assetId = "custom")
       receiveShadow: extras?.receiveShadow !== undefined ? Boolean(extras.receiveShadow) : true,
       explodeVec,
       joint,
+      ...(practicalLight ? { practicalLight } : {}),
       primitives,
       children,
     };
@@ -690,17 +883,21 @@ export function parseGlbToTemplateSync(glbBytes: Uint8Array, assetId = "custom")
     boundsMax,
     rootNodes,
     joints,
+    parts: [...partsSet],
   };
 }
 
 interface LiveNodeBinding {
   group: THREE.Group;
+  meshes: Array<{ mesh: THREE.Mesh; baseMaterial: THREE.Material; baseRole: MaterialRole }>;
   basePosition: THREE.Vector3;
   baseQuaternion: THREE.Quaternion;
+  baseScale: THREE.Vector3;
   explodeVec: THREE.Vector3;
   joint?: ArticulatedJointSpec;
   jointAxisVec: THREE.Vector3;
   currentJointValue: number;
+  partOverride: PartTransformOverride | null;
 }
 
 /**
@@ -772,9 +969,11 @@ export function instantiateArticulatedGlb(options: {
   template: ParsedGlbTemplate;
   stylePack: StylePackDefinition;
   styleParams?: Record<string, string | number | boolean>;
+  quality?: StyleQualityTier;
   pool: DisposablePool;
 }): ArticulatedGlbInstance {
-  const { propId, template, stylePack, styleParams, pool } = options;
+  const { propId, template, stylePack, styleParams, quality = "ultra", pool } = options;
+  const isCinemaStyle = stylePack.manifest.id === "cinema-3d";
   const root = new THREE.Group();
   root.name = `prop-${propId}`;
 
@@ -782,7 +981,13 @@ export function instantiateArticulatedGlb(options: {
   const matCache = new Map<string, THREE.Material>();
   const bindings: LiveNodeBinding[] = [];
   const jointBindings = new Map<string, LiveNodeBinding[]>();
+  const partBindings = new Map<string, LiveNodeBinding[]>();
+  const normalizedPartBindings = new Map<string, LiveNodeBinding[]>();
   const namedGroups = new Map<string, THREE.Group>();
+  let mountedPracticalLights = 0;
+
+  const normalizePartLookupKey = (key: string): string =>
+    key.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
 
   const getOrCreateGeometry = (prim: TemplatePrimitiveData): THREE.BufferGeometry => {
     const existing = geoCache.get(prim.meshCacheId);
@@ -796,6 +1001,9 @@ export function instantiateArticulatedGlb(options: {
     if (prim.uvs) {
       geo.setAttribute("uv", new THREE.BufferAttribute(prim.uvs, 2));
     }
+    if (prim.colors) {
+      geo.setAttribute("color", new THREE.BufferAttribute(prim.colors, 3));
+    }
     if (prim.indices) {
       geo.setIndex(new THREE.BufferAttribute(prim.indices, 1));
     }
@@ -807,10 +1015,91 @@ export function instantiateArticulatedGlb(options: {
     return geo;
   };
 
-  const getOrCreateMaterial = (spec: ParsedMaterialRoleSpec): THREE.Material => {
-    const key = `${spec.role}|${spec.tintHex ?? "def"}|${spec.opacity ?? "def"}|${spec.emissiveIntensity ?? "def"}|${spec.flatShading ? 1 : 0}`;
+  const getOrCreateMaterial = (
+    spec: ParsedMaterialRoleSpec,
+    hasVertexColors: boolean,
+  ): THREE.Material => {
+    const useAuthenticCinemaPbr = isCinemaStyle && spec.pbrAuthentic === true;
+    const key = useAuthenticCinemaPbr
+      ? `pbr|${spec.role}|${spec.tintHex ?? "def"}|${spec.pbrRoughness ?? 0.55}|${spec.pbrMetallic ?? 0}|${spec.pbrClearcoat ?? 0}|${spec.pbrIor ?? 1.5}|${spec.opacity ?? 1}|${hasVertexColors ? 1 : 0}`
+      : `sty|${spec.role}|${spec.tintHex ?? "def"}|${spec.opacity ?? "def"}|${spec.emissiveIntensity ?? "def"}|${spec.flatShading ? 1 : 0}|${hasVertexColors ? 1 : 0}`;
     const existing = matCache.get(key);
     if (existing) return existing;
+
+    if (useAuthenticCinemaPbr) {
+      const surf = getProceduralSurfaceMaps(spec.role, "realistic");
+      const baseColor = spec.pbrBaseColorLinear
+        ? new THREE.Color().setRGB(
+            spec.pbrBaseColorLinear[0],
+            spec.pbrBaseColorLinear[1],
+            spec.pbrBaseColorLinear[2],
+            THREE.LinearSRGBColorSpace,
+          )
+        : spec.tintHex !== undefined
+          ? new THREE.Color(spec.tintHex)
+          : new THREE.Color(0xd4d6dc);
+      const opacity = spec.opacity ?? 1;
+      const roughness = Math.max(0.04, Math.min(1, spec.pbrRoughness ?? 0.55));
+      const metalness = Math.max(0, Math.min(1, spec.pbrMetallic ?? 0.04));
+      const clearcoat = Math.max(0, Math.min(1, spec.pbrClearcoat ?? 0));
+      const isTransparent = opacity < 0.985 || spec.role === "glass";
+      const emissiveColor = spec.pbrEmissiveLinear
+        ? new THREE.Color().setRGB(
+            spec.pbrEmissiveLinear[0],
+            spec.pbrEmissiveLinear[1],
+            spec.pbrEmissiveLinear[2],
+            THREE.LinearSRGBColorSpace,
+          )
+        : spec.role === "emissive"
+          ? baseColor.clone()
+          : undefined;
+
+      const mat =
+        clearcoat > 0.02 || isTransparent
+          ? new THREE.MeshPhysicalMaterial({
+              color: hasVertexColors ? new THREE.Color(0xffffff) : baseColor,
+              vertexColors: hasVertexColors,
+              roughness,
+              metalness,
+              clearcoat,
+              clearcoatRoughness: spec.pbrClearcoatRoughness ?? 0.14,
+              ior: spec.pbrIor ?? 1.5,
+              ...(isTransparent
+                ? {
+                    transparent: true,
+                    opacity: Math.max(0.18, opacity),
+                    transmission: spec.role === "glass" ? Math.max(0.35, 1 - opacity * 0.72) : 0,
+                  }
+                : {}),
+              bumpMap: surf.bumpMap,
+              bumpScale: surf.bumpScale * 0.35,
+              ...(emissiveColor
+                ? {
+                    emissive: emissiveColor,
+                    emissiveIntensity: spec.emissiveIntensity ?? 1.25,
+                  }
+                : {}),
+              flatShading: Boolean(spec.flatShading),
+            })
+          : new THREE.MeshStandardMaterial({
+              color: hasVertexColors ? new THREE.Color(0xffffff) : baseColor,
+              vertexColors: hasVertexColors,
+              roughness,
+              metalness,
+              bumpMap: surf.bumpMap,
+              bumpScale: surf.bumpScale * 0.38,
+              ...(emissiveColor
+                ? {
+                    emissive: emissiveColor,
+                    emissiveIntensity: spec.emissiveIntensity ?? 1.25,
+                  }
+                : {}),
+              flatShading: Boolean(spec.flatShading),
+            });
+      pool.track(mat);
+      matCache.set(key, mat);
+      return mat;
+    }
 
     const mat = pool.track(
       stylePack.createMaterial(
@@ -826,6 +1115,10 @@ export function instantiateArticulatedGlb(options: {
         styleParams,
       ),
     );
+    if (hasVertexColors && "vertexColors" in mat) {
+      (mat as THREE.MeshStandardMaterial).vertexColors = true;
+      mat.needsUpdate = true;
+    }
     matCache.set(key, mat);
     return mat;
   };
@@ -837,27 +1130,51 @@ export function instantiateArticulatedGlb(options: {
 
     const basePos = new THREE.Vector3(...nodeData.basePosition);
     const baseQuat = new THREE.Quaternion(...nodeData.baseQuaternion);
+    const baseScl = new THREE.Vector3(...nodeData.baseScale);
     group.position.copy(basePos);
     group.quaternion.copy(baseQuat);
-    group.scale.set(...nodeData.baseScale);
+    group.scale.copy(baseScl);
 
+    if (
+      nodeData.practicalLight &&
+      isCinemaStyle &&
+      quality !== "draft" &&
+      mountedPracticalLights < 2
+    ) {
+      const pl = new THREE.PointLight(
+        nodeData.practicalLight.colorHex,
+        nodeData.practicalLight.intensity,
+        nodeData.practicalLight.distance,
+        1.6,
+      );
+      pl.castShadow = false;
+      group.add(pl);
+      mountedPracticalLights += 1;
+    }
+
+    const mountedMeshes: LiveNodeBinding["meshes"] = [];
     for (const prim of nodeData.primitives) {
-      const mesh = new THREE.Mesh(getOrCreateGeometry(prim), getOrCreateMaterial(prim.material));
+      const baseMaterial = getOrCreateMaterial(prim.material, prim.colors !== null);
+      const mesh = new THREE.Mesh(getOrCreateGeometry(prim), baseMaterial);
       mesh.castShadow = nodeData.castShadow;
       mesh.receiveShadow = nodeData.receiveShadow;
       group.add(mesh);
+      mountedMeshes.push({ mesh, baseMaterial, baseRole: prim.material.role });
     }
 
     const binding: LiveNodeBinding = {
       group,
+      meshes: mountedMeshes,
       basePosition: basePos,
       baseQuaternion: baseQuat,
+      baseScale: baseScl,
       explodeVec: new THREE.Vector3(...nodeData.explodeVec),
       joint: nodeData.joint,
       jointAxisVec: nodeData.joint
         ? new THREE.Vector3(...nodeData.joint.axis).normalize()
         : new THREE.Vector3(0, 1, 0),
       currentJointValue: nodeData.joint?.initial ?? 0,
+      partOverride: null,
     };
     bindings.push(binding);
 
@@ -865,6 +1182,27 @@ export function instantiateArticulatedGlb(options: {
       const list = jointBindings.get(nodeData.joint.id) ?? [];
       list.push(binding);
       jointBindings.set(nodeData.joint.id, list);
+    }
+
+    const registerPartKey = (pKey: string): void => {
+      if (!pKey) return;
+      const list = partBindings.get(pKey) ?? [];
+      if (!list.includes(binding)) list.push(binding);
+      partBindings.set(pKey, list);
+
+      const norm = normalizePartLookupKey(pKey);
+      if (norm) {
+        const nList = normalizedPartBindings.get(norm) ?? [];
+        if (!nList.includes(binding)) nList.push(binding);
+        normalizedPartBindings.set(norm, nList);
+      }
+    };
+
+    if (nodeData.partId) {
+      registerPartKey(nodeData.partId);
+    }
+    if (nodeData.name && !nodeData.practicalLight) {
+      registerPartKey(nodeData.name);
     }
 
     for (const childData of nodeData.children) {
@@ -880,27 +1218,78 @@ export function instantiateArticulatedGlb(options: {
 
   let currentExplode01 = 0;
   const qDelta = new THREE.Quaternion();
+  const qPartDelta = new THREE.Quaternion();
+  const eulerPartTmp = new THREE.Euler(0, 0, 0, "XYZ");
   const clipPlane = new THREE.Plane();
   const originalMaterialSides = new Map<THREE.Material, THREE.Side>();
 
   const syncBindingTransform = (b: LiveNodeBinding): void => {
     b.group.position.copy(b.basePosition);
+    b.group.scale.copy(b.baseScale);
     if (currentExplode01 !== 0) {
       b.group.position.addScaledVector(b.explodeVec, currentExplode01);
     }
 
     if (!b.joint) {
       b.group.quaternion.copy(b.baseQuaternion);
+    } else {
+      const clamped = Math.max(b.joint.min, Math.min(b.joint.max, b.currentJointValue));
+      if (b.joint.type === "prismatic") {
+        b.group.position.addScaledVector(b.jointAxisVec, clamped);
+        b.group.quaternion.copy(b.baseQuaternion);
+      } else {
+        qDelta.setFromAxisAngle(b.jointAxisVec, clamped);
+        b.group.quaternion.copy(b.baseQuaternion).multiply(qDelta);
+      }
+    }
+
+    const ov = b.partOverride;
+    if (!ov) {
+      b.group.visible = true;
+      for (const m of b.meshes) {
+        if (m.mesh.material !== m.baseMaterial) {
+          m.mesh.material = m.baseMaterial;
+        }
+      }
       return;
     }
 
-    const clamped = Math.max(b.joint.min, Math.min(b.joint.max, b.currentJointValue));
-    if (b.joint.type === "prismatic") {
-      b.group.position.addScaledVector(b.jointAxisVec, clamped);
-      b.group.quaternion.copy(b.baseQuaternion);
+    b.group.visible = ov.visible ?? true;
+    if (ov.translate) {
+      b.group.position.x += ov.translate[0];
+      b.group.position.y += ov.translate[1];
+      b.group.position.z += ov.translate[2];
+    }
+    if (ov.rotateDeg) {
+      eulerPartTmp.set(
+        (ov.rotateDeg[0] * Math.PI) / 180,
+        (ov.rotateDeg[1] * Math.PI) / 180,
+        (ov.rotateDeg[2] * Math.PI) / 180,
+        "XYZ",
+      );
+      qPartDelta.setFromEuler(eulerPartTmp);
+      b.group.quaternion.multiply(qPartDelta);
+    }
+    if (ov.scale) {
+      b.group.scale.set(
+        b.baseScale.x * ov.scale[0],
+        b.baseScale.y * ov.scale[1],
+        b.baseScale.z * ov.scale[2],
+      );
+    }
+    if (ov.tintHex !== undefined) {
+      for (const m of b.meshes) {
+        m.mesh.material = getOrCreateMaterial(
+          { role: m.baseRole, tintHex: ov.tintHex },
+          false,
+        );
+      }
     } else {
-      qDelta.setFromAxisAngle(b.jointAxisVec, clamped);
-      b.group.quaternion.copy(b.baseQuaternion).multiply(qDelta);
+      for (const m of b.meshes) {
+        if (m.mesh.material !== m.baseMaterial) {
+          m.mesh.material = m.baseMaterial;
+        }
+      }
     }
   };
 
@@ -909,6 +1298,25 @@ export function instantiateArticulatedGlb(options: {
       if (b.joint) {
         b.currentJointValue = b.joint.initial;
       }
+      syncBindingTransform(b);
+    }
+  };
+
+  const resetParts = (): void => {
+    for (const b of bindings) {
+      if (b.partOverride !== null) {
+        b.partOverride = null;
+        syncBindingTransform(b);
+      }
+    }
+  };
+
+  const setPartOverride = (partId: string, override: PartTransformOverride): void => {
+    const targets =
+      partBindings.get(partId) ?? normalizedPartBindings.get(normalizePartLookupKey(partId));
+    if (!targets) return;
+    for (const b of targets) {
+      b.partOverride = override;
       syncBindingTransform(b);
     }
   };
@@ -970,11 +1378,14 @@ export function instantiateArticulatedGlb(options: {
     assetId: template.assetId,
     root,
     jointIds: [...jointBindings.keys()],
+    partIds: template.parts,
     getJointInitialValue(jointId: string): number {
       return template.joints.get(jointId)?.initial ?? 0;
     },
     resetJoints,
     setJointValue,
+    resetParts,
+    setPartOverride,
     setExplode01,
     setCutaway,
     updateAmbientAt,

@@ -259,7 +259,8 @@ export function runMathSafeZoneLinter(
               entId === subjectId ||
               ent.mode === "hold" ||
               ent.visible === false ||
-              entId === subj.carrierId
+              entId === subj.carrierId ||
+              ent.carrierId === subjectId
             ) {
               continue;
             }
@@ -285,10 +286,13 @@ export function runMathSafeZoneLinter(
   }
 
   // 4. Pixel-exact Safe-Zone Caption Overlap Check (across 9:16, 16:9, 1:1 & Indonesian long words)
-  const chunks = computeCaptionChunks(wordMap, {
-    canvasFormat: scene.canvasFormat,
-    overrideMaxInnerWidthPx: options.overrideMaxCaptionInnerWidthPx,
-  });
+  const chunks =
+    scene.captionStyle === "none"
+      ? []
+      : computeCaptionChunks(wordMap, {
+          canvasFormat: scene.canvasFormat,
+          overrideMaxInnerWidthPx: options.overrideMaxCaptionInnerWidthPx,
+        });
 
   for (const chunk of chunks) {
     const box = chunk.boundingBoxPx;

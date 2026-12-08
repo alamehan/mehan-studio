@@ -185,7 +185,7 @@ export function Sand3dLibraryDrawer() {
   return (
     <Drawer
       open={open}
-      title={isId ? "Pustaka 100K Aset 3D Open-Source (Sand3D)" : "100K Open-Source 3D Library (Sand3D)"}
+      title={isId ? "Vault Aset 3D Sand3D Lokal" : "Sovereign Sand3D 3D Vault"}
       closeLabel={isId ? "Tutup" : "Close"}
       onClose={closeSand3dLibrary}
       testId="sand3d-library-drawer"
@@ -193,8 +193,8 @@ export function Sand3dLibraryDrawer() {
       <div className="ms-tray-group">
         <p className="ms-help" style={{ margin: 0 }}>
           {isId
-            ? "Cari langsung dari 100.000+ objek 3D Sandflow/sand3d (CC-BY-4.0). Otomatis dikonversi dari USDA ke GLB berartikulasi tanpa bangun dari nol."
-            : "Search 100,000+ Sandflow/sand3d 3D models (CC-BY-4.0). Compiled directly from USDA into articulated GLB in <15ms with zero manual modeling."}
+            ? "Cari dari vault lokal Sandflow/sand3d (CC-BY-4.0) yang terorganisir dalam 12 domain semantik. Siap dipakai instan dalam format GLB bersendi & PBR."
+            : "Search the local Sandflow/sand3d vault (CC-BY-4.0) organized across 12 semantic domains. Ready instantly as articulated PBR GLB props."}
         </p>
 
         {targetPropId ? (
@@ -259,10 +259,10 @@ export function Sand3dLibraryDrawer() {
               void runSearch(query, nextDs, articulatedOnly);
             }}
             options={[
-              { value: "all", label: isId ? "Semua Koleksi (100K+)" : "All Collections (100K+)" },
-              { value: "sand3d-articraft", label: "Articraft (9.2K Articulated)" },
-              { value: "sand3d-objaverse", label: "Objaverse (66.8K Props)" },
-              { value: "sand3d-nature", label: "Nature (10K Flora & Rocks)" },
+              { value: "all", label: isId ? "Semua Koleksi Vault" : "All Vault Collections" },
+              { value: "sand3d-articraft", label: "Articraft (Articulated)" },
+              { value: "sand3d-objaverse", label: "Objaverse (Everyday Props)" },
+              { value: "sand3d-nature", label: "Nature (Flora & Rocks)" },
               { value: "sand3d-simready", label: "SimReady (Physics Props)" },
               { value: "sand3d-cad", label: "CAD (Mechanical)" },
             ]}

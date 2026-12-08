@@ -5,6 +5,10 @@ export interface QuickBriefStarter {
   label: string;
   slug: string;
   styleId: string;
+  canvasFormat?: "9:16" | "16:9" | "1:1";
+  castMode?: "stickman" | "mannequin" | "object_only";
+  lightMood?: string;
+  captionStyle?: "auto" | "cinema_clean" | "karaoke_pill" | "none";
   durationTarget?: "short15s" | "standard" | "full60s";
   prompt: string;
 }
@@ -233,9 +237,9 @@ export const STUDIO_COPY: Record<StudioLocale, StudioCopy> = {
     assetPolicies: {
       label: "Asset Assembly Policy",
       localOnlyLabel: "Local Bank Only",
-      localOnlyDesc: "Fastest · 100% Offline & 0 Asset Tokens (75+ Local .glb Bank)",
+      localOnlyDesc: "Fastest · 100% Offline & 0 Asset Tokens (Local .glb Asset Bank)",
       smartHybridLabel: "Smart Hybrid ★",
-      smartHybridDesc: "Recommended · Local Bank first, pulls 100K Sand3D only when needed",
+      smartHybridDesc: "Recommended · Local Asset Bank + Sovereign Local Sand3D Vault",
       customCodeLabel: "From Scratch",
       customCodeDesc: "Allows bespoke procedural codegen (Not Recommended · Token Heavy)",
       customCodeWarn:
@@ -278,6 +282,18 @@ export const STUDIO_COPY: Record<StudioLocale, StudioCopy> = {
             "At golden dawn, a stone lighthouse guides a wooden sailboat across the harbor. Watch the beacon sweep into focus right as the sail catches wind.",
         },
         {
+          id: "lakeside",
+          label: "Lakeside Sunset",
+          slug: "lakeside-moss-washer",
+          styleId: "cinema-3d",
+          canvasFormat: "16:9",
+          castMode: "object_only",
+          lightMood: "golden_hour",
+          captionStyle: "cinema_clean",
+          prompt:
+            "At a golden-hour lake pier, a forgotten washing machine covered in lush moss opens its glass door to reveal glowing wild ferns by the water.",
+        },
+        {
           id: "mars",
           label: "Orbital Explorer",
           slug: "mars-rocket-discovery",
@@ -311,7 +327,14 @@ export const STUDIO_COPY: Record<StudioLocale, StudioCopy> = {
       promptPlaceholder: "Describe any story idea or multi-scene script...",
       lintReady: "Stage clear",
       lintIssues: (e, w) => `${e} errors · ${w} warnings`,
-      steps: ["Story", "Stage", "Voice", "Timing", "Camera", "Check"],
+      steps: [
+        "1. Script & Scenes",
+        "2. 3D Stage & Vault",
+        "3. Neural Voice",
+        "4. Foley & -14 LUFS",
+        "5. Camera & Subtitles",
+        "6. Safe-Zone QA",
+      ],
       quickRevisions: [
         { label: "Full 1-minute story", prompt: "Create a complete 1-minute multi-scene story starting in a cozy morning bedroom, cycling down the city street, pausing on a quiet park bench with a guitar, and arriving at a coastal lighthouse at sunset." },
         { label: "Two-friend cafe chat", prompt: "Two friends meet at a corner cafe table with laptops and coffee, then step outside to sketch their big idea on a whiteboard." },
@@ -501,9 +524,9 @@ export const STUDIO_COPY: Record<StudioLocale, StudioCopy> = {
     assetPolicies: {
       label: "Mode Perakitan Aset",
       localOnlyLabel: "Hanya Lokal",
-      localOnlyDesc: "Tercepat · 100% Offline & 0 Token Aset (75+ Bank .glb Lokal)",
+      localOnlyDesc: "Tercepat · 100% Offline & 0 Token Aset (Bank .glb Lokal)",
       smartHybridLabel: "Pintar / Hybrid ★",
-      smartHybridDesc: "Disarankan · Utamakan Bank Lokal, ambil 100K Sand3D hanya jika perlu",
+      smartHybridDesc: "Disarankan · Bank Aset Lokal + Vault Sand3D Lokal Berdaulat",
       customCodeLabel: "Buat Baru",
       customCodeDesc: "Izinkan kode aset dari nol (Tidak Disarankan · Boros Kuota AI)",
       customCodeWarn:
@@ -546,6 +569,18 @@ export const STUDIO_COPY: Record<StudioLocale, StudioCopy> = {
             "Saat fajar keemasan, mercusuar batu menuntun perahu layar kayu melintasi pelabuhan. Perhatikan sorot lampu berputar tepat saat layar menangkap angin.",
         },
         {
+          id: "lakeside",
+          label: "Senja Tepi Danau",
+          slug: "lakeside-moss-washer",
+          styleId: "cinema-3d",
+          canvasFormat: "16:9",
+          castMode: "object_only",
+          lightMood: "golden_hour",
+          captionStyle: "cinema_clean",
+          prompt:
+            "Di dermaga kayu tepi danau saat senja keemasan, mesin cuci tua berselimut lumut membuka pintunya menampilkan pakis liar yang bercahaya hangat.",
+        },
+        {
           id: "mars",
           label: "Penjelajah Mars",
           slug: "mars-rocket-discovery",
@@ -579,7 +614,14 @@ export const STUDIO_COPY: Record<StudioLocale, StudioCopy> = {
       promptPlaceholder: "Tulis ide cerita apa saja atau naskah beberapa adegan...",
       lintReady: "Panggung rapi",
       lintIssues: (e, w) => `${e} galat · ${w} peringatan`,
-      steps: ["Cerita", "Panggung", "Suara", "Tempo", "Kamera", "Cek"],
+      steps: [
+        "1. Naskah & Adegan",
+        "2. Panggung & Vault 3D",
+        "3. Suara Neural",
+        "4. Foley & -14 LUFS",
+        "5. Kamera & Subtitel",
+        "6. Cek Zona Aman",
+      ],
       quickRevisions: [
         { label: "Cerita utuh 1 menit", prompt: "Cerita utuh 1 menit tentang Raka yang bangun pagi di kamar, bersepeda melewati jalan kota, duduk bermain gitar di bangku taman, lalu tiba di mercusuar pantai saat senja." },
         { label: "Obrolan 2 sahabat", prompt: "Dua sahabat bertemu di meja kafe membahas ide baru, lalu menyusun rencana bersama di papan tulis ruang kerja." },

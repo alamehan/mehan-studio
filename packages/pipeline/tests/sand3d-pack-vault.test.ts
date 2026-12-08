@@ -14,7 +14,9 @@ import {
   findSand3dPackEntryByOriginSync,
   getSand3dPackVaultStatsSync,
   readSand3dPackTocFromFileSync,
+  SAND3D_VAULT_DOMAINS,
   searchSand3dPackVaultSync,
+  writeSand3dGlobalIndexFileSync,
   writeSand3dPackFileAtomicSync,
 } from "../src/index.js";
 
@@ -186,35 +188,114 @@ describe("Sand3D Single-File Binary Shard Pack (.s3dpack) Codec & Vault", () => 
     }
   });
 
-  it("verifies local 1,000-asset shard-000.s3dpack integrity & sub-millisecond random access when present", () => {
+  it("supports 12-domain sand3d-vault hierarchy, Dual-LOD proxy extraction, and Brotli vault-index.s3didx", () => {
+    const tmpWs = mkdtempSync(path.join(os.tmpdir(), "ms-s3dvault-12dom-"));
+    try {
+      const domainDir = path.join(tmpWs, "custom-library", "sand3d-vault", "packs", "01-articulated");
+      mkdirSync(domainDir, { recursive: true });
+
+      const runtimeId = computeSand3dRuntimeAssetId({
+        query: "hinged_washer",
+        dataset: "sand3d-articraft",
+        entryId: "washer-001",
+      });
+      const conversion = convertSand3dUsdaToGlb(SAMPLE_ARTICULATED_LAMP_USDA, {
+        assetId: runtimeId,
+      });
+      const item = compileSand3dBundleToPackItem(
+        {
+          runtimeAssetId: runtimeId,
+          hit: {
+            dataset: "sand3d-articraft",
+            entryId: "washer-001",
+            title: "hinged_washer",
+            family: "washing_machine",
+            usdaPath: "usda/washer-001.usda",
+            usdaBytes: SAMPLE_ARTICULATED_LAMP_USDA.length,
+            nJoints: conversion.joints.length,
+            nParts: 2,
+            fScore: 0.99,
+            relevanceScore: 100,
+            license: "CC-BY-4.0",
+            datasetUrl: "https://huggingface.co/datasets/Sandflow/sand3d-articraft",
+            usdaDownloadUrl: "https://huggingface.co/datasets/Sandflow/sand3d-articraft",
+          },
+          conversion: {
+            ...conversion,
+            // Attach explicit proxy payload to verify Dual-LOD pack extraction
+            glbProxyBytes: conversion.glbBytes,
+            proxyTriangleCount: conversion.triangleCount,
+          },
+          attribution: {
+            runtimeAssetId: runtimeId,
+            dataset: "sand3d-articraft",
+            entryId: "washer-001",
+            title: "hinged_washer",
+            license: "CC-BY-4.0",
+            citation: "Sand3D — CC-BY-4.0",
+            sourceUrl: "https://huggingface.co/datasets/Sandflow/sand3d-articraft",
+          },
+        },
+        { vaultDomain: "01-articulated", usdaSha256: "abc123sha256" },
+      );
+
+      const packPath = path.join(domainDir, "01-articulated-pack-000.s3dpack");
+      const encoded = encodeSand3dPackBuffer({
+        shardIndex: 0,
+        shardId: "01-articulated-pack-000",
+        vaultDomain: "01-articulated",
+        items: [item],
+      });
+      writeSand3dPackFileAtomicSync(packPath, encoded.buffer);
+
+      const idxFile = writeSand3dGlobalIndexFileSync(tmpWs);
+      expect(existsSync(idxFile)).toBe(true);
+
+      const stats = getSand3dPackVaultStatsSync(tmpWs);
+      expect(stats.totalAssets).toBe(1);
+      expect(stats.domains?.length).toBe(SAND3D_VAULT_DOMAINS.length);
+      expect(stats.domains?.find((d) => d.domain === "01-articulated")?.assetCount).toBe(1);
+
+      const domSearch = searchSand3dPackVaultSync(tmpWs, {
+        domain: "01-articulated",
+        query: "washer",
+      });
+      expect(domSearch.totalMatches).toBe(1);
+
+      const proxyGlb = extractSand3dPackAssetGlbSync(tmpWs, item.catalogEntry.id, {
+        preferProxy: true,
+      });
+      expect(proxyGlb).not.toBeNull();
+      expect(parseGlbToTemplateSync(proxyGlb!, item.catalogEntry.id).joints.size).toBe(1);
+    } finally {
+      rmSync(tmpWs, { recursive: true, force: true });
+    }
+  });
+
+  it("verifies local sovereign sand3d-vault integrity & sub-millisecond random access when present", () => {
     const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
-    const realShard0 = path.join(repoRoot, "custom-library", "sand3d-packs", "shard-000.s3dpack");
-    if (!existsSync(realShard0)) return;
+    const vaultPacks = path.join(repoRoot, "custom-library", "sand3d-vault", "packs");
+    const legacyShard0 = path.join(repoRoot, "custom-library", "sand3d-packs", "shard-000.s3dpack");
+    if (!existsSync(vaultPacks) && !existsSync(legacyShard0)) return;
 
-    const header = readSand3dPackTocFromFileSync(realShard0);
-    expect(header.toc.entries.length).toBe(1000);
+    const stats = getSand3dPackVaultStatsSync(repoRoot);
+    expect(stats.totalAssets).toBeGreaterThanOrEqual(1000);
 
-    const uniqueIds = new Set(header.toc.entries.map((e) => e.catalogEntry.id));
-    expect(uniqueIds.size).toBe(1000);
-
-    // Warm up vault TOC index once before timing random-access extractions
-    const warmGlb = extractSand3dPackAssetGlbSync(
-      repoRoot,
-      header.toc.entries[0]!.catalogEntry.id,
-    );
+    // Warm up global vault index once before timing random-access extractions
+    const initialPage = searchSand3dPackVaultSync(repoRoot, { limit: 12 });
+    expect(initialPage.items.length).toBeGreaterThan(0);
+    const warmGlb = extractSand3dPackAssetGlbSync(repoRoot, initialPage.items[0]!.id);
     expect(warmGlb).not.toBeNull();
 
-    // Random-access extract 10 entries distributed across start, middle, and end of the 1,000-asset file
-    const sampleIndices = [0, 7, 111, 250, 399, 512, 640, 777, 888, 999];
+    const sampleItems = initialPage.items.slice(0, 10);
     const t0 = performance.now();
-    for (const idx of sampleIndices) {
-      const entry = header.toc.entries[idx]!;
-      const glb = extractSand3dPackAssetGlbSync(repoRoot, entry.catalogEntry.id);
+    for (const item of sampleItems) {
+      const glb = extractSand3dPackAssetGlbSync(repoRoot, item.id);
       expect(glb).not.toBeNull();
-      const tpl = parseGlbToTemplateSync(glb!, entry.catalogEntry.id);
+      const tpl = parseGlbToTemplateSync(glb!, item.id);
       expect(tpl.rootNodes.length).toBeGreaterThan(0);
     }
-    const avgExtractAndParseMs = (performance.now() - t0) / sampleIndices.length;
+    const avgExtractAndParseMs = (performance.now() - t0) / sampleItems.length;
     expect(avgExtractAndParseMs).toBeLessThan(40);
   });
 });

@@ -14,10 +14,12 @@ import type { BeatModuleDefinition, PropModuleDefinition } from "@mehan-studio/s
 import {
   defaultStyleRegistry,
   type LightingRigResult,
+  type LightMood,
   type StylePackRegistry,
   type StyleQualityTier,
 } from "@mehan-studio/styles";
 import * as THREE from "three";
+import { Sky } from "three/examples/jsm/objects/Sky.js";
 import { evaluateCameraAt } from "../camera/CameraSolver.js";
 import { StageAtmosphereFx } from "../fx/StageAtmosphereFx.js";
 import {
@@ -86,6 +88,7 @@ interface MountedActStage {
   group: THREE.Group;
   lightingRig: LightingRigResult;
   wallBoxes: THREE.Box3[];
+  updateEnvironmentAt?: (timeSec: number) => void;
   catalogProps: Map<string, BuiltCatalogProp>;
   customProps: MountedCustomProp[];
   customSocketsMap: Map<string, Record<string, NamedSocketSpec>>;
@@ -167,6 +170,7 @@ export class StageRuntime {
   private readonly hudCtx2d: CanvasRenderingContext2D;
   private readonly postProcessor: StylePostProcessor;
   private readonly studioEnvTarget: THREE.WebGLRenderTarget;
+  private readonly skyEnvCache = new Map<string, THREE.WebGLRenderTarget>();
   private readonly scenePool = new DisposablePool();
   private readonly takePlayer = new TakePlayer();
 
@@ -215,7 +219,7 @@ export class StageRuntime {
     this.renderer.autoClear = false;
 
     this.studioEnvTarget = createProceduralStudioEnvTarget(this.renderer);
-    this.camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 140);
+    this.camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 165);
     this.scene3d.add(this.takePlayer.root);
 
     this.hudCanvas = document.createElement("canvas");
@@ -230,7 +234,7 @@ export class StageRuntime {
       width,
       height,
       this.hudCanvas,
-      this.quality === "ultra" ? 4 : 0,
+      this.quality === "ultra" ? 2 : 0,
     );
   }
 
@@ -295,7 +299,7 @@ export class StageRuntime {
   setQuality(quality: StyleQualityTier): void {
     if (this.quality === quality) return;
     this.quality = quality;
-    this.postProcessor.setMultisampleCount(quality === "ultra" ? 4 : 0);
+    this.postProcessor.setMultisampleCount(quality === "ultra" ? 2 : 0);
     if (this.activeLoad) {
       this.rebuildSceneGraph();
       this.renderAt(this.currentTimeSec);
@@ -335,11 +339,33 @@ export class StageRuntime {
     const activeStage =
       this.actStages.get(activeAct.id) ?? this.actStages.values().next().value!;
     for (const [actId, stage] of this.actStages) {
-      stage.group.visible = actId === activeStage.act.id;
+      const isActActive = actId === activeStage.act.id;
+      stage.group.visible = isActActive;
+      stage.lightingRig.root.traverse((obj) => {
+        if ((obj as THREE.Light).isLight && (obj as THREE.DirectionalLight).shadow) {
+          (obj as THREE.DirectionalLight).castShadow = isActActive;
+        }
+      });
     }
     this.scene3d.background =
       activeStage.lightingRig.backgroundTexture ?? activeStage.lightingRig.backgroundColor;
     this.scene3d.fog = activeStage.lightingRig.fog;
+    if (scene.styleId === "ink-storybook" || scene.styleId === "illustrated-2d") {
+      this.scene3d.environment = null;
+    } else if (
+      scene.styleId === "cinema-3d" &&
+      activeStage.act.environment.builder !== "interior_room" &&
+      activeStage.act.environment.builder !== "editorial_cyclorama" &&
+      activeStage.act.environment.builder !== "whitebox_arena"
+    ) {
+      this.scene3d.environment = this.getOrBakeCinemaSkyEnvTexture(
+        activeStage.act.environment.lightMood,
+        activeStage.act.environment.timeOfDay01,
+      );
+    } else {
+      this.scene3d.environment = this.studioEnvTarget.texture;
+    }
+    activeStage.updateEnvironmentAt?.(this.currentTimeSec);
     this.activeWallBoxes = activeStage.wallBoxes;
     this.activeLayout = activeStage.hasWalkTo
       ? solveActPlacements(
@@ -392,6 +418,16 @@ export class StageRuntime {
         durationSec: number;
         target: number;
       }> = [];
+      const partActionsForProp: Array<{
+        part: string;
+        startSec: number;
+        durationSec: number;
+        rotateDeg?: [number, number, number];
+        translate?: [number, number, number];
+        scale?: [number, number, number];
+        visible?: boolean;
+        tintHex?: number;
+      }> = [];
       const objectMotionsForProp: ScheduledObjectActionMotion[] = [];
 
       for (const beat of scene.beats) {
@@ -406,6 +442,18 @@ export class StageRuntime {
               startSec,
               durationSec,
               target: pa.target,
+            });
+          }
+          if (pa.part) {
+            partActionsForProp.push({
+              part: pa.part,
+              startSec,
+              durationSec,
+              ...(pa.rotateDeg ? { rotateDeg: pa.rotateDeg } : {}),
+              ...(pa.translate ? { translate: pa.translate } : {}),
+              ...(typeof pa.scale === "number" ? { scale: [pa.scale, pa.scale, pa.scale] } : {}),
+              ...(pa.visible !== undefined ? { visible: pa.visible } : {}),
+              ...(typeof pa.tintHex === "number" ? { tintHex: pa.tintHex } : {}),
             });
           }
           if (pa.motion) {
@@ -483,6 +531,63 @@ export class StageRuntime {
           }
           for (const [jointId, val] of jointValues) {
             builtCat.setJointValue(jointId, val);
+          }
+        }
+      }
+
+      // Stateless deterministic Level-2 named sub-part (`s3d_part`) actuation via `beat.propActions`
+      if (builtCat?.resetParts) {
+        builtCat.resetParts();
+        if (builtCat.setPartOverride && partActionsForProp.length > 0) {
+          partActionsForProp.sort((a, b) => a.startSec - b.startSec);
+          const partStates = new Map<
+            string,
+            {
+              rotateDeg: [number, number, number];
+              translate: [number, number, number];
+              scale: [number, number, number];
+              visible: boolean;
+              tintHex?: number;
+            }
+          >();
+          for (const act of partActionsForProp) {
+            if (this.currentTimeSec < act.startSec) continue;
+            const prev = partStates.get(act.part) ?? {
+              rotateDeg: [0, 0, 0] as [number, number, number],
+              translate: [0, 0, 0] as [number, number, number],
+              scale: [1, 1, 1] as [number, number, number],
+              visible: true,
+            };
+            const u = Math.min(
+              1,
+              Math.max(0, (this.currentTimeSec - act.startSec) / act.durationSec),
+            );
+            const eased = u * u * (3 - 2 * u);
+            const lerpTuple = (
+              from: [number, number, number],
+              to: [number, number, number] | undefined,
+            ): [number, number, number] =>
+              to
+                ? [
+                    from[0] + (to[0] - from[0]) * eased,
+                    from[1] + (to[1] - from[1]) * eased,
+                    from[2] + (to[2] - from[2]) * eased,
+                  ]
+                : from;
+            partStates.set(act.part, {
+              rotateDeg: lerpTuple(prev.rotateDeg, act.rotateDeg),
+              translate: lerpTuple(prev.translate, act.translate),
+              scale: lerpTuple(prev.scale, act.scale),
+              visible: act.visible !== undefined ? (u >= 0.5 ? act.visible : prev.visible) : prev.visible,
+              ...(act.tintHex !== undefined
+                ? { tintHex: act.tintHex }
+                : prev.tintHex !== undefined
+                  ? { tintHex: prev.tintHex }
+                  : {}),
+            });
+          }
+          for (const [partId, st] of partStates) {
+            builtCat.setPartOverride(partId, st);
           }
         }
       }
@@ -627,6 +732,42 @@ export class StageRuntime {
         }
       }
 
+      // Auto Eye-Line bias: if no explicit `lookAtId` is active, glance naturally toward any prop currently executing a `propAction`
+      if (!lookAtWorldPos) {
+        let activePropTargetId: string | undefined;
+        let latestPropStart = -Infinity;
+        for (const beat of scene.beats) {
+          for (const pa of beat.propActions) {
+            const paStart = resolveTimeAnchor(pa.at, wordMap).sec;
+            const paDur = Math.max(0.25, pa.durationSec ?? 0.6);
+            if (
+              this.currentTimeSec >= paStart - 0.15 &&
+              this.currentTimeSec <= paStart + paDur + 0.9 &&
+              paStart >= latestPropStart
+            ) {
+              latestPropStart = paStart;
+              activePropTargetId = pa.propId;
+            }
+          }
+        }
+        if (activePropTargetId) {
+          const liveCatProp = activeStage.catalogProps.get(activePropTargetId)?.root;
+          const liveCustomProp = activeStage.customProps.find(
+            (cp) => cp.id === activePropTargetId,
+          )?.root;
+          const lookTarget = this.activeLayout.entities.get(activePropTargetId);
+          if (liveCatProp || liveCustomProp) {
+            const grp = (liveCatProp ?? liveCustomProp)!;
+            const hOff = lookTarget ? lookTarget.dimensions[1] * 0.58 : 0.35;
+            lookAtWorldPos = new THREE.Vector3(
+              grp.position.x,
+              grp.position.y + hOff,
+              grp.position.z,
+            );
+          }
+        }
+      }
+
       // Automatic locomotion stride while `walkTo` moves the actor across the stage
       if (solved.isWalking && activeClip !== "carry") {
         activeClip = "walk";
@@ -751,20 +892,99 @@ export class StageRuntime {
           : undefined,
       theme: stylePack.captionTheme,
       canvasFormat: scene.canvasFormat,
+      captionStyle: scene.captionStyle,
+      styleId: scene.styleId,
       timeSec: this.currentTimeSec,
       previousStateKey: this.lastHudStateKey,
     });
     this.lastHudStateKey = hudUpdate.stateKey;
 
     const postConfig = stylePack.resolvePostConfig(this.quality, scene.styleParams);
+    const focusDistanceM = camPose.position.distanceTo(camPose.target);
     this.postProcessor.render({
       renderer: this.renderer,
       scene: this.scene3d,
       camera: this.camera,
       postConfig,
       timeSec: this.currentTimeSec,
+      focusDistanceM,
       hudDirty: hudUpdate.didRedraw,
     });
+  }
+
+  private configureCinemaSkyDome(sky: Sky, mood: LightMood, timeOfDay01: number): void {
+    const uniforms = (sky.material as THREE.ShaderMaterial).uniforms;
+    uniforms.showSunDisc!.value = 0;
+
+    let elevationDeg = 24;
+    let turbidity = 3.2;
+    let rayleigh = 1.45;
+    let mieCoefficient = 0.005;
+    let mieDirectionalG = 0.82;
+
+    if (mood === "golden_hour") {
+      elevationDeg = 2.4;
+      turbidity = 6.8;
+      rayleigh = 2.85;
+      mieCoefficient = 0.0095;
+      mieDirectionalG = 0.86;
+    } else if (mood === "dusk" || mood === "ember") {
+      elevationDeg = 0.8;
+      turbidity = 8.0;
+      rayleigh = 3.35;
+      mieCoefficient = 0.012;
+      mieDirectionalG = 0.89;
+    } else if (mood === "practical_night" || mood === "tense_lab" || mood === "foggy_blue") {
+      elevationDeg = -4.0;
+      turbidity = 2.0;
+      rayleigh = 0.65;
+      mieCoefficient = 0.003;
+    } else if (mood === "overcast_storm") {
+      elevationDeg = 16.0;
+      turbidity = 9.5;
+      rayleigh = 0.85;
+      mieCoefficient = 0.02;
+    } else {
+      elevationDeg = 14 + Math.sin(Math.max(0.05, Math.min(0.95, timeOfDay01)) * Math.PI) * 32;
+      turbidity = 2.6;
+      rayleigh = 1.25;
+    }
+
+    const phi = THREE.MathUtils.degToRad(90 - elevationDeg);
+    // Keep horizon sun in front of camera (-Z hemisphere: 152°..208°) for natural lakeside backlight & water specular path
+    const theta = THREE.MathUtils.degToRad(152 + Math.max(0, Math.min(1, timeOfDay01)) * 56);
+    const sunPos = new THREE.Vector3().setFromSphericalCoords(1, phi, theta);
+    (uniforms.sunPosition!.value as THREE.Vector3).copy(sunPos);
+    uniforms.turbidity!.value = turbidity;
+    uniforms.rayleigh!.value = rayleigh;
+    uniforms.mieCoefficient!.value = mieCoefficient;
+    uniforms.mieDirectionalG!.value = mieDirectionalG;
+  }
+
+  private getOrBakeCinemaSkyEnvTexture(mood: LightMood, timeOfDay01: number): THREE.Texture {
+    const quantTime = Math.round(Math.max(0, Math.min(1, timeOfDay01)) * 20);
+    const cacheKey = `${mood}:${quantTime}`;
+    const cached = this.skyEnvCache.get(cacheKey);
+    if (cached) return cached.texture;
+
+    const skyScene = new THREE.Scene();
+    const sky = new Sky();
+    // Scale 60 sits safely inside PMREMGenerator.fromScene default CubeCamera far=100
+    sky.scale.setScalar(60);
+    this.configureCinemaSkyDome(sky, mood, timeOfDay01);
+    skyScene.add(sky);
+
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    pmrem.compileCubemapShader();
+    const target = pmrem.fromScene(skyScene, 0.03, 0.1, 100);
+    this.renderer.autoClear = false;
+
+    sky.geometry.dispose();
+    (sky.material as THREE.Material).dispose();
+    pmrem.dispose();
+
+    this.skyEnvCache.set(cacheKey, target);
+    return target.texture;
   }
 
   getMemoryStats(): StageMemoryStats {
@@ -851,6 +1071,7 @@ export class StageRuntime {
         environment: act.environment,
         stylePack,
         styleParams: scene.styleParams,
+        quality: this.quality,
         pool: this.scenePool,
       });
       actGroup.add(env.root);
@@ -887,6 +1108,8 @@ export class StageRuntime {
             seed: scene.seed,
             stylePack,
             styleParams: scene.styleParams,
+            preferProxy: this.quality === "draft",
+            quality: this.quality,
             pool: this.scenePool,
           });
           catalogProps.set(propSpec.id, built);
@@ -903,6 +1126,8 @@ export class StageRuntime {
             seed: scene.seed,
             stylePack,
             styleParams: scene.styleParams,
+            preferProxy: this.quality === "draft",
+            quality: this.quality,
             pool: this.scenePool,
           });
           catalogProps.set(propSpec.id, built);
@@ -936,12 +1161,36 @@ export class StageRuntime {
       });
       actGroup.add(atmosphereFx.root);
 
+      if (
+        scene.styleId === "cinema-3d" &&
+        act.environment.builder !== "interior_room" &&
+        act.environment.builder !== "editorial_cyclorama" &&
+        act.environment.builder !== "whitebox_arena"
+      ) {
+        const visibleSky = new Sky();
+        // Scale 130 keeps corners (65 * sqrt(3) = 112.6) safely inside camera.far = 165
+        visibleSky.scale.setScalar(130);
+        this.configureCinemaSkyDome(
+          visibleSky,
+          act.environment.lightMood,
+          act.environment.timeOfDay01,
+        );
+        const skyMat = visibleSky.material as THREE.ShaderMaterial;
+        skyMat.fog = false;
+        skyMat.depthWrite = false;
+        visibleSky.renderOrder = -10;
+        this.scenePool.track(visibleSky.geometry);
+        this.scenePool.track(skyMat);
+        actGroup.add(visibleSky);
+      }
+
       this.scene3d.add(actGroup);
       this.actStages.set(act.id, {
         act,
         group: actGroup,
         lightingRig,
         wallBoxes: env.wallBoxes,
+        ...(env.updateAt ? { updateEnvironmentAt: env.updateAt } : {}),
         catalogProps,
         customProps: mountedCustomProps,
         customSocketsMap,
@@ -998,8 +1247,24 @@ export class StageRuntime {
     }
 
     // 8. Precompute language-aware caption chunks & resolved `hudOverlays` using real 2D canvas font metrics
-    const fontSizePx = scene.canvasFormat === "16:9" ? 46 : 52;
-    this.hudCtx2d.font = `700 ${fontSizePx}px "${stylePack.captionTheme.fontFamily}", sans-serif`;
+    const effectiveCaptionMode =
+      scene.captionStyle === "none"
+        ? "none"
+        : scene.captionStyle === "cinema_clean" ||
+            (scene.captionStyle !== "karaoke_pill" &&
+              scene.canvasFormat === "16:9" &&
+              scene.styleId === "cinema-3d")
+          ? "cinema_clean"
+          : "karaoke_pill";
+    const fontSizePx =
+      effectiveCaptionMode === "cinema_clean"
+        ? scene.canvasFormat === "16:9"
+          ? 40
+          : 46
+        : scene.canvasFormat === "16:9"
+          ? 46
+          : 52;
+    this.hudCtx2d.font = `${effectiveCaptionMode === "cinema_clean" ? 600 : 700} ${fontSizePx}px "${stylePack.captionTheme.fontFamily}", sans-serif`;
     this.lastHudStateKey = "";
     this.activeCaptionChunks = computeCaptionChunks(wordMap, {
       canvasFormat: scene.canvasFormat,
@@ -1023,16 +1288,28 @@ export class StageRuntime {
         });
       }
     }
-    // Disable per-mesh camera-frustum lazy upload on compact stage dioramas so all active geometries upload on frame 0
-    this.scene3d.traverse((obj) => {
-      obj.frustumCulled = false;
-    });
-    this.renderer.compile(this.scene3d, this.camera);
+    // In Ultra HD mode, disable frustum lazy upload so frame-0 offscreen casts are pre-warmed;
+    // in featherweight Draft mode, keep frustum culling active on inactive acts to save VRAM & draw work.
+    if (this.quality !== "draft") {
+      this.scene3d.traverse((obj) => {
+        obj.frustumCulled = false;
+      });
+      this.renderer.compile(this.scene3d, this.camera);
+    } else if (firstStage) {
+      firstStage.group.traverse((obj) => {
+        obj.frustumCulled = false;
+      });
+      this.renderer.compile(firstStage.group, this.camera);
+    }
   }
 
   dispose(): void {
     this.clearSceneGraphResources();
     this.scene3d.environment = null;
+    for (const target of this.skyEnvCache.values()) {
+      target.dispose();
+    }
+    this.skyEnvCache.clear();
     this.studioEnvTarget.dispose();
     this.postProcessor.dispose();
     this.renderer.dispose();

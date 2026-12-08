@@ -6,6 +6,7 @@
   "canvasFormat": "9:16",
   "durationMode": "short15s",
   "maxDurationSec": 15,
+  "captionStyle": "auto",
   "styleId": "ink-storybook",
   "styleParams": {},
   "seed": 1589,

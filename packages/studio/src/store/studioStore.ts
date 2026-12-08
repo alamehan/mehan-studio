@@ -1,4 +1,8 @@
-import { type CatalogPropEntry, registerCustomCatalogProps } from "@mehan-studio/assets-core";
+import {
+  type CatalogPropEntry,
+  clearCustomCatalogProps,
+  registerCustomCatalogProps,
+} from "@mehan-studio/assets-core";
 import { registerExternalGlbBytes } from "@mehan-studio/engine";
 import type {
   LocalAssetBankEntry,
@@ -16,7 +20,6 @@ import type { StyleQualityTier } from "@mehan-studio/styles";
 import { create } from "zustand";
 import { invalidateEpisodeVoiceCache } from "../audio/BeatVoiceStore.js";
 import { stageAudioPlayer, warmEpisodeMasterAudio } from "../audio/StageAudioPlayer.js";
-import { exportEpisodeMp4InBrowser } from "../export/BrowserMp4Exporter.js";
 import { STUDIO_COPY, type StudioLocale } from "../i18n/copy.js";
 import {
   isStaticWebStudioMode,
@@ -27,6 +30,7 @@ import {
 
 export const CLIENT_STUDIO_BUILD_STAMP = "iteration-v3.0";
 export type PromptDurationTarget = "short15s" | "standard" | "full60s";
+export type CastModeChoice = "stickman" | "mannequin" | "object_only";
 
 export type StudioTabId = "studio" | "films" | "assets" | "styles-brand" | "settings";
 export type StudioTheme = "light" | "dark";
@@ -108,6 +112,7 @@ export interface StudioStoreState {
   exportProgressPct: number;
 
   quality: StyleQualityTier;
+  userChoseDraftExport: boolean;
   safeZoneVisible: boolean;
   annotationMode: boolean;
   selectedEntityId: string | null;
@@ -116,6 +121,7 @@ export interface StudioStoreState {
   crewPrompt: string;
   crewDurationTarget: PromptDurationTarget;
   crewAssetPolicy: AssetAssemblyPolicy;
+  crewCastMode: CastModeChoice;
   crewActiveStep: number;
   byoaiOpen: boolean;
   newFilmOpen: boolean;
@@ -141,6 +147,7 @@ export interface StudioStoreState {
   setCrewPrompt: (text: string) => void;
   setCrewDurationTarget: (target: PromptDurationTarget) => void;
   setCrewAssetPolicy: (policy: AssetAssemblyPolicy) => void;
+  setCrewCastMode: (mode: CastModeChoice) => void;
   setByoaiOpen: (open: boolean) => void;
   setNewFilmOpen: (open: boolean) => void;
   openSand3dLibrary: (targetPropId?: string | null) => void;
@@ -156,6 +163,10 @@ export interface StudioStoreState {
     canvasFormat?: "9:16" | "16:9" | "1:1";
     durationTarget?: PromptDurationTarget;
     assetPolicy?: AssetAssemblyPolicy;
+    castMode?: CastModeChoice;
+    episodeLang?: "en" | "id";
+    lightMood?: SceneDocumentV1["environment"]["lightMood"];
+    captionStyle?: SceneDocumentV1["captionStyle"];
   }) => Promise<void>;
   pinSand3dToLocalBank: (input: {
     query?: string;
@@ -168,6 +179,12 @@ export interface StudioStoreState {
     customTitleEn?: string;
     customTitleId?: string;
   }) => Promise<LocalAssetBankEntry | null>;
+  promotePartToJointInLocalBank: (input: {
+    sourceAssetId: string;
+    partName: string;
+    jointType?: "revolute" | "prismatic";
+    axis?: [number, number, number];
+  }) => Promise<{ entry: LocalAssetBankEntry; jointId: string } | null>;
   removeLocalBankAsset: (assetId: string) => Promise<void>;
   exportMp4InBrowser: () => Promise<void>;
   selectEntity: (entityId: string | null) => Promise<void>;
@@ -218,7 +235,8 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
   isExportingMp4: false,
   exportProgressPct: 0,
 
-  quality: "ultra",
+  quality: "draft",
+  userChoseDraftExport: false,
   safeZoneVisible: false,
   annotationMode: false,
   selectedEntityId: null,
@@ -227,6 +245,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
   crewPrompt: "",
   crewDurationTarget: "standard",
   crewAssetPolicy: "smart_hybrid",
+  crewCastMode: "stickman",
   crewActiveStep: 0,
   byoaiOpen: false,
   newFilmOpen: false,
@@ -325,13 +344,18 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
   },
 
   setBrowserSpeechVoice: (browserSpeechVoice) => set({ browserSpeechVoice }),
-  setQuality: (quality) => set({ quality }),
+  setQuality: (quality) =>
+    set({
+      quality,
+      userChoseDraftExport: quality === "draft",
+    }),
   setSafeZoneVisible: (safeZoneVisible) => set({ safeZoneVisible }),
   setAnnotationMode: (annotationMode) => set({ annotationMode }),
   setAutopilot: (autopilot) => set({ autopilot }),
   setCrewPrompt: (crewPrompt) => set({ crewPrompt }),
   setCrewDurationTarget: (crewDurationTarget) => set({ crewDurationTarget }),
   setCrewAssetPolicy: (crewAssetPolicy) => set({ crewAssetPolicy }),
+  setCrewCastMode: (crewCastMode) => set({ crewCastMode }),
   setByoaiOpen: (byoaiOpen) => set({ byoaiOpen }),
   setNewFilmOpen: (newFilmOpen) => set({ newFilmOpen }),
   openSand3dLibrary: (targetPropId = null) =>
@@ -377,6 +401,13 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
           payload.scene?.assetPolicy ??
           payload.channelBrand?.defaultAssetPolicy ??
           "smart_hybrid",
+        crewCastMode: payload.scene
+          ? payload.scene.cast.length === 0
+            ? "object_only"
+            : payload.scene.cast[0]?.rigStyle === "mannequin"
+              ? "mannequin"
+              : "stickman"
+          : "stickman",
         stylePacks: payload.stylePacks,
         agyStatus: payload.agyStatus,
         serverBuildMismatch,
@@ -399,6 +430,10 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
     canvasFormat,
     durationTarget,
     assetPolicy,
+    castMode,
+    episodeLang,
+    lightMood,
+    captionStyle,
   }) => {
     stageAudioPlayer.stop();
     try {
@@ -418,6 +453,10 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
         canvasFormat,
         assetPolicy: effectivePolicy,
         ...(durationTarget ? { durationTarget } : {}),
+        ...(castMode ? { castMode } : {}),
+        ...(episodeLang ? { episodeLang } : {}),
+        ...(lightMood ? { lightMood } : {}),
+        ...(captionStyle ? { captionStyle } : {}),
       });
 
       const nextEpisodes = Array.from(new Set([...get().episodes, res.slug]));
@@ -434,6 +473,12 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
         wordMap: res.wordMap,
         ...(res.lintSummary ? { lintSummary: res.lintSummary } : {}),
         crewAssetPolicy: res.scene.assetPolicy ?? effectivePolicy,
+        crewCastMode:
+          res.scene.cast.length === 0
+            ? "object_only"
+            : res.scene.cast[0]?.rigStyle === "mannequin"
+              ? "mannequin"
+              : "stickman",
         playheadSec: restingPlayhead,
         isPlaying: false,
         newFilmOpen: false,
@@ -483,12 +528,48 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
     }
   },
 
+  promotePartToJointInLocalBank: async (input) => {
+    try {
+      const res = await studioPostJson<{
+        ok: boolean;
+        jointId: string;
+        entry: LocalAssetBankEntry;
+        entries: LocalAssetBankEntry[];
+        glbBase64: string;
+      }>("/__studio/api/asset-bank/promote-part-joint", input);
+      if (!res.ok || !res.entry) return null;
+
+      if (res.glbBase64) {
+        const bin = atob(res.glbBase64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i += 1) {
+          bytes[i] = bin.charCodeAt(i);
+        }
+        registerExternalGlbBytes(res.entry.catalogEntry.id, bytes);
+      }
+      registerCustomCatalogProps((res.entries ?? [res.entry]).map((e) => e.catalogEntry));
+      set((s) => ({
+        localAssetBank: res.entries ?? [res.entry, ...s.localAssetBank],
+        sand3dHydrationTick: s.sand3dHydrationTick + 1,
+        toastMessage:
+          s.locale === "id"
+            ? `Bagian '${input.partName}' kini punya sendi '${res.jointId}' di Bank Lokal.`
+            : `Promoted part '${input.partName}' to joint '${res.jointId}' in Local Bank.`,
+      }));
+      return { entry: res.entry, jointId: res.jointId };
+    } catch (err) {
+      set({ toastMessage: err instanceof Error ? err.message : String(err) });
+      return null;
+    }
+  },
+
   removeLocalBankAsset: async (assetId) => {
     try {
       const res = await studioPostJson<{ ok: boolean; entries: LocalAssetBankEntry[] }>(
         "/__studio/api/asset-bank/remove",
         { id: assetId },
       );
+      clearCustomCatalogProps();
       registerCustomCatalogProps((res.entries ?? []).map((e) => e.catalogEntry));
       set((s) => ({
         localAssetBank: res.entries ?? s.localAssetBank.filter((e) => e.catalogEntry.id !== assetId),
@@ -503,16 +584,19 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
   },
 
   exportMp4InBrowser: async () => {
-    const { scene, wordMap, quality, isExportingMp4, locale } = get();
+    const { scene, wordMap, userChoseDraftExport, isExportingMp4, locale } = get();
     if (!scene || !wordMap || isExportingMp4) return;
+    const effectiveExportQuality: StyleQualityTier = userChoseDraftExport ? "draft" : "ultra";
     stageAudioPlayer.stop();
     set({ isPlaying: false, isExportingMp4: true, exportProgressPct: 1 });
     try {
+      const { exportEpisodeMp4InBrowser } = await import("../export/BrowserMp4Exporter.js");
+      const exportFps = effectiveExportQuality === "draft" ? 30 : 60;
       const out = await exportEpisodeMp4InBrowser({
         scene,
         wordMap,
-        quality,
-        fps: 60,
+        quality: effectiveExportQuality,
+        fps: exportFps,
         onProgress: (pct) => set({ exportProgressPct: pct }),
       });
       const mb = (out.byteLength / (1024 * 1024)).toFixed(2);
@@ -521,8 +605,8 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
         exportProgressPct: 0,
         toastMessage:
           locale === "id"
-            ? `Video ${out.fileName} (${mb} MB, 60fps) berhasil diunduh.`
-            : `Downloaded ${out.fileName} (${mb} MB, 60fps MP4).`,
+            ? `Video ${out.fileName} (${mb} MB, ${exportFps}fps) berhasil diunduh.`
+            : `Downloaded ${out.fileName} (${mb} MB, ${exportFps}fps MP4).`,
       });
     } catch (err) {
       set({
@@ -623,13 +707,16 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
     const out = await studioPostJson<PatchOrUndoResponse>("/__studio/api/scene/undo", {
       slug: activeSlug,
     });
+    invalidateEpisodeVoiceCache(activeSlug);
     set({
       scene: out.scene,
       baseSha256: out.baseSha256,
       historyMeta: out.historyMeta,
       wordMap: out.wordMap,
+      ...(out.lintSummary ? { lintSummary: out.lintSummary } : {}),
       isPlaying: false,
     });
+    warmEpisodeMasterAudio(activeSlug, out.scene, out.wordMap, out.baseSha256);
   },
 
   redo: async () => {
@@ -639,13 +726,16 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
     const out = await studioPostJson<PatchOrUndoResponse>("/__studio/api/scene/redo", {
       slug: activeSlug,
     });
+    invalidateEpisodeVoiceCache(activeSlug);
     set({
       scene: out.scene,
       baseSha256: out.baseSha256,
       historyMeta: out.historyMeta,
       wordMap: out.wordMap,
+      ...(out.lintSummary ? { lintSummary: out.lintSummary } : {}),
       isPlaying: false,
     });
+    warmEpisodeMasterAudio(activeSlug, out.scene, out.wordMap, out.baseSha256);
   },
 
   saveAnnotationNote: async ({ kind, boundsNormalized, points, note }) => {
@@ -685,8 +775,15 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
   },
 
   triggerCrewBuild: async () => {
-    const { activeSlug, crewPrompt, crewDurationTarget, crewAssetPolicy, autopilot, locale } =
-      get();
+    const {
+      activeSlug,
+      crewPrompt,
+      crewDurationTarget,
+      crewAssetPolicy,
+      crewCastMode,
+      autopilot,
+      locale,
+    } = get();
     if (!activeSlug) return;
     stageAudioPlayer.stop();
     set({ crewActiveStep: 1, isPlaying: false });
@@ -704,6 +801,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
         prompt: crewPrompt.trim() || "Polish visual pacing and camera framing",
         durationTarget: crewDurationTarget,
         assetPolicy: crewAssetPolicy,
+        castMode: crewCastMode,
         autopilot,
       });
 

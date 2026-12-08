@@ -25,7 +25,15 @@ test("Wave 4B Gate: Full-res 1080x1920 4x-MSAA default, 6-Cues visual metrics (c
     await page.getByTestId("project-switcher-select-opt-starter-nobel-jar").click();
     await page.waitForTimeout(250);
 
-    // 1. Assert Studio defaults to razor-sharp full-resolution Ultra (`1080x1920`) instead of blurry 540x960 Draft
+    // 1. Assert Studio boots in featherweight Draft (`540x960`) for snappy live editing, and upgrades to full `1080x1920` on Ultra HD
+    const draftCanvasDims = await page.getByTestId("stage-webgl-canvas").evaluate((el) => {
+      const c = el as HTMLCanvasElement;
+      return { width: c.width, height: c.height };
+    });
+    expect(draftCanvasDims).toEqual({ width: 540, height: 960 });
+
+    await page.getByTestId("quality-ultra").click();
+    await page.waitForTimeout(250);
     const canvasDims = await page.getByTestId("stage-webgl-canvas").evaluate((el) => {
       const c = el as HTMLCanvasElement;
       return { width: c.width, height: c.height };

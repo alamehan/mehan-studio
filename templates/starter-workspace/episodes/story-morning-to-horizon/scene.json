@@ -7,6 +7,7 @@
   "canvasFormat": "9:16",
   "durationMode": "standard",
   "maxDurationSec": 90,
+  "captionStyle": "auto",
   "styleId": "cinema-3d",
   "styleParams": {},
   "seed": 2026,

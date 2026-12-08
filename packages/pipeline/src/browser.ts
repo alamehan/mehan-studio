@@ -13,6 +13,15 @@ export {
   sanitizeLocalBankAssetId,
 } from "./asset-bank/LocalAssetBank.js";
 export {
+  compileDeclarativeFoundrySpecToBankRecord,
+  type DeclarativeFoundryNode,
+  DeclarativeFoundryNodeSchema,
+  type DeclarativeFoundrySpec,
+  DeclarativeFoundrySpecSchema,
+  type PromotePartToJointOptions,
+  promoteAssetPartToJoint,
+} from "./foundry/CustomAssetFoundry.js";
+export {
   deriveEffectiveSoundPlan,
   type EffectiveSoundPlan,
   type PlannedSoundCue,
@@ -89,10 +98,15 @@ export {
   type UsdaToGlbConvertOptions,
 } from "./sand3d/UsdaToGlbConverter.js";
 export {
+  classifySand3dVaultDomain,
+  mapSand3dDomainToCatalogCategory,
+  SAND3D_VAULT_DOMAINS,
   type Sand3dPackEntryMeta,
   type Sand3dPackShardSummary,
   type Sand3dPackTocV1,
   type Sand3dPackVaultStats,
+  type Sand3dVaultDomainId,
+  type Sand3dVaultDomainSummary,
   sanitizeSand3dShardAssetId,
 } from "./sand3d/Sand3dPackTypes.js";
 export {
@@ -107,12 +121,14 @@ export {
 export { synthesizeDeterministicDraftSpeech } from "./tts/DraftSpeechSynth.js";
 export { synthesizeKokoroNeuralInBrowser } from "./tts/KokoroBrowserTts.js";
 export {
+  KOKORO_VOICES,
+  type KokoroVoiceId,
+  selectKokoroVoiceForBeat,
+} from "./tts/kokoroVoices.js";
+export {
   expandRawScriptToSpokenText,
   KOKORO_VOCAB,
-  KOKORO_VOICES,
   type KokoroPhonemizedChunk,
-  type KokoroVoiceId,
   phonemesToKokoroTokenIds,
   phonemizeScriptForKokoro,
-  selectKokoroVoiceForBeat,
 } from "./tts/KokoroG2p.js";

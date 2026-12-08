@@ -1,7 +1,7 @@
 import { getCanvasSafeZoneSpec, StageRuntime } from "@mehan-studio/engine";
 import { resolveTimeAnchor } from "@mehan-studio/schema";
 import { Button, Segmented } from "@mehan-studio/ui";
-import { Orbit, PenTool, ShieldCheck, Unlock } from "lucide-react";
+import { Camera, Orbit, PenTool, ShieldCheck, Unlock } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { STUDIO_COPY } from "../i18n/copy.js";
 import { useStudioStore } from "../store/studioStore.js";
@@ -42,6 +42,8 @@ export function StageCanvas() {
   const setAnnotationMode = useStudioStore((s) => s.setAnnotationMode);
   const patchScene = useStudioStore((s) => s.patchScene);
   const sand3dHydrationTick = useStudioStore((s) => s.sand3dHydrationTick);
+  const isExportingMp4 = useStudioStore((s) => s.isExportingMp4);
+  const showToast = useStudioStore((s) => s.showToast);
 
   const wellRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -95,10 +97,10 @@ export function StageCanvas() {
     };
   }, []);
 
-  // 2. Hot-reload scene graph / style / quality without recreating WebGLRenderer
+  // 2. Hot-reload scene graph / style / quality without recreating WebGLRenderer (hibernated during MP4 export)
   useEffect(() => {
     const runtime = stageRef.current;
-    if (!runtime || !scene || !wordMap) return;
+    if (!runtime || !scene || !wordMap || isExportingMp4) return;
 
     runtime.setQuality(quality);
     runtime.loadEpisode({ scene, wordMap });
@@ -111,7 +113,7 @@ export function StageCanvas() {
 
     let cancelled = false;
     void ensureSceneSand3dAssetsHydrated(scene).then((didHydrate) => {
-      if (!cancelled && didHydrate && stageRef.current) {
+      if (!cancelled && didHydrate && stageRef.current && !useStudioStore.getState().isExportingMp4) {
         stageRef.current.refreshHydratedAssets();
         if (useStudioStore.getState().quality === "draft") {
           const [dw, dh] = draftResolutionFor(scene.canvasFormat);
@@ -124,14 +126,14 @@ export function StageCanvas() {
     return () => {
       cancelled = true;
     };
-  }, [scene, wordMap, quality, sand3dHydrationTick]);
+  }, [scene, wordMap, quality, sand3dHydrationTick, isExportingMp4]);
 
-  // 3. Deterministic seek on playhead updates
+  // 3. Deterministic seek on playhead updates (hibernated during MP4 export)
   useEffect(() => {
     const runtime = stageRef.current;
-    if (!runtime || !scene || !wordMap) return;
+    if (!runtime || !scene || !wordMap || isExportingMp4) return;
     runtime.renderAt(playheadSec);
-  }, [playheadSec, scene, wordMap]);
+  }, [playheadSec, scene, wordMap, isExportingMp4]);
 
   // 4. 60fps RAF playback loop
   useEffect(() => {
@@ -275,22 +277,58 @@ export function StageCanvas() {
     window.addEventListener("pointerup", onUp);
   };
 
+  const handleCaptureHdSnapshot = () => {
+    const runtime = stageRef.current;
+    if (!runtime || !scene || !wordMap) return;
+    const wasDraft = quality === "draft";
+    if (wasDraft) {
+      runtime.setQuality("ultra");
+      runtime.resizeToFormat(scene.canvasFormat);
+    }
+    runtime.renderAt(playheadSec);
+    const dataUrl = runtime.canvas.toDataURL("image/png");
+    if (wasDraft) {
+      runtime.setQuality("draft");
+      const [dw, dh] = draftResolutionFor(scene.canvasFormat);
+      runtime.resize(dw, dh);
+      runtime.renderAt(playheadSec);
+    }
+    const a = document.createElement("a");
+    a.href = dataUrl;
+    a.download = `${scene.episodeSlug}-hd-${playheadSec.toFixed(2)}s.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    showToast(
+      locale === "id"
+        ? "Frame Cinema HD 1080p berhasil disimpan (.png)."
+        : "Saved 1080p Cinema HD frame snapshot (.png).",
+    );
+  };
+
   const handleUnlockCamera = () => {
     if (!scene) return;
     const firstScenePropId = scene.scenes.flatMap((s) => s.props)[0]?.id;
     const firstCastOrProp =
-      scene.cast[0]?.id ?? scene.props[0]?.id ?? firstScenePropId ?? "narrator";
+      scene.cast[0]?.id ?? scene.props[0]?.id ?? firstScenePropId ?? null;
     void patchScene(
       [
         {
           path: `cameraTrack.${activeCamIdx}.framing`,
-          value: {
-            kind: "preset",
-            shot: "establishing_wide",
-            subjectId: firstCastOrProp,
-            orbitDeg: 0,
-            fovDeg: 38,
-          },
+          value: firstCastOrProp
+            ? {
+                kind: "preset",
+                shot: "establishing_wide",
+                subjectId: firstCastOrProp,
+                orbitDeg: 0,
+                fovDeg: 38,
+              }
+            : {
+                kind: "manual",
+                position: [0, 1.35, 3.4],
+                target: [0, 0.55, -0.5],
+                fovDeg: 38,
+              },
           lockPath: false,
         },
       ],
@@ -329,6 +367,20 @@ export function StageCanvas() {
               { value: "ultra", label: tTop.qualityUltra },
             ]}
           />
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={handleCaptureHdSnapshot}
+            title={
+              locale === "id"
+                ? "Render & unduh 1 frame Cinema HD 1080p penuh"
+                : "Render & save 1 full 1080p Cinema HD frame"
+            }
+            data-testid="hd-snapshot-btn"
+          >
+            <Camera size={13} />
+            <span>{locale === "id" ? "Foto HD" : "HD Frame"}</span>
+          </Button>
           <Button
             variant={safeZoneVisible ? "secondary" : "ghost"}
             size="sm"

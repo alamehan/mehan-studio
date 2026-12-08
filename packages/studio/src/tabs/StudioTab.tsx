@@ -8,6 +8,7 @@ import {
 } from "@mehan-studio/assets-core";
 import { KOKORO_VOICES } from "@mehan-studio/pipeline/browser";
 import {
+  type CaptionStyle,
   type CastAccessory,
   type CastRigStyle,
   type ObjectIdleMotion,
@@ -103,6 +104,12 @@ export const FRIENDLY_EPISODE_LABELS: Record<
     id: "Telemetri Fisika RAGE",
     tag: "Whitebox",
     styleId: "whitebox-lab",
+  },
+  "style-6-lakeside-sunset": {
+    en: "Lakeside Sunset Terrarium",
+    id: "Terarium Senja Tepi Danau",
+    tag: "16:9 Cinema",
+    styleId: "cinema-3d",
   },
 };
 
@@ -483,14 +490,16 @@ export function StudioTab() {
           sceneId: nextActId,
           speaker: scene.cast[0] ? `actor:${leadId}` : "narrator",
           rawScript: isId ? preset.scriptId : preset.scriptEn,
-          actions: [
-            {
-              at: { kind: "word" as const, beatId: nextBeatId, wordIndex: 0, offsetSec: 0 },
-              actorId: leadId,
-              clip: "explain",
-              ...(newActProps[0] ? { lookAtId: newActProps[0].id } : {}),
-            },
-          ],
+          actions: scene.cast[0]
+            ? [
+                {
+                  at: { kind: "word" as const, beatId: nextBeatId, wordIndex: 0, offsetSec: 0 },
+                  actorId: scene.cast[0].id,
+                  clip: "explain",
+                  ...(newActProps[0] ? { lookAtId: newActProps[0].id } : {}),
+                },
+              ]
+            : [],
           hudOverlays: [],
           propActions: [],
           sfxCues: [],
@@ -505,7 +514,7 @@ export function StudioTab() {
           framing: {
             kind: "preset" as const,
             shot: "establishing_wide" as const,
-            subjectId: leadId,
+            subjectId: scene.cast[0]?.id ?? newActProps[0]?.id ?? "stage",
             orbitDeg: nextActNum % 2 === 0 ? -8 : 8,
             fovDeg: 35,
           },
@@ -574,11 +583,30 @@ export function StudioTab() {
       sfxCues: b.sfxCues.map((sfx) => ({ ...sfx, at: reanchorToOwnBeat(sfx.at, b.id) })),
     }));
 
-    const safeCameras = scene.cameraTrack.filter((kf) =>
-      kf.at.kind === "word" ? keptBeatIds.has(kf.at.beatId) : true,
-    );
+    const validEntityIds = new Set<string>([
+      ...scene.cast.map((c) => c.id),
+      ...keptPropIds,
+    ]);
     const fallbackSubjectId =
-      scene.cast[0]?.id ?? remainingScenes[0]?.props[0]?.id ?? scene.props[0]?.id ?? "lead";
+      scene.cast[0]?.id ?? remainingScenes[0]?.props[0]?.id ?? scene.props[0]?.id ?? null;
+    const safeCameras = scene.cameraTrack
+      .filter((kf) => (kf.at.kind === "word" ? keptBeatIds.has(kf.at.beatId) : true))
+      .map((kf) => {
+        if (kf.framing.kind === "preset" && !validEntityIds.has(kf.framing.subjectId)) {
+          return fallbackSubjectId
+            ? { ...kf, framing: { ...kf.framing, subjectId: fallbackSubjectId } }
+            : {
+                ...kf,
+                framing: {
+                  kind: "manual" as const,
+                  position: [0, 1.35, 3.4] as [number, number, number],
+                  target: [0, 0.55, -0.5] as [number, number, number],
+                  fovDeg: 35,
+                },
+              };
+        }
+        return kf;
+      });
     const finalCameraTrack =
       safeCameras.length > 0
         ? safeCameras
@@ -586,13 +614,20 @@ export function StudioTab() {
             {
               id: "cam-01",
               at: { kind: "sec" as const, sec: 0 },
-              framing: {
-                kind: "preset" as const,
-                shot: "establishing_wide" as const,
-                subjectId: fallbackSubjectId,
-                orbitDeg: 0,
-                fovDeg: 35,
-              },
+              framing: fallbackSubjectId
+                ? {
+                    kind: "preset" as const,
+                    shot: "establishing_wide" as const,
+                    subjectId: fallbackSubjectId,
+                    orbitDeg: 0,
+                    fovDeg: 35,
+                  }
+                : {
+                    kind: "manual" as const,
+                    position: [0, 1.35, 3.4] as [number, number, number],
+                    target: [0, 0.55, -0.5] as [number, number, number],
+                    fovDeg: 35,
+                  },
               shakePreset: "handheld_subtle" as const,
             },
           ];
@@ -655,22 +690,163 @@ export function StudioTab() {
   const handleRemoveSelectedProp = async () => {
     if (!selectedProp) return;
     const removedId = selectedProp.id;
-    const nextProps = activePropsList.filter((p) => p.id !== removedId);
+    const nextProps = activePropsList
+      .filter((p) => p.id !== removedId)
+      .map((p) =>
+        p.placement.mode === "surface" && p.placement.targetId === removedId
+          ? { ...p, placement: { mode: "ground" as const, x: 0, z: -0.85, yawDeg: 0 } }
+          : p,
+      );
     const ops: ScenePatchOperation[] = [{ path: propsPathPrefix, value: nextProps }];
-    const touchesBeatPropAction = scene.beats.some((b) =>
-      b.propActions.some((pa) => pa.propId === removedId),
+    const touchesBeatPropAction = scene.beats.some(
+      (b) =>
+        b.propActions.some((pa) => pa.propId === removedId) ||
+        b.actions.some((a) => a.lookAtId === removedId) ||
+        b.hudOverlays.some((h) => h.targetId === removedId),
     );
     if (touchesBeatPropAction) {
       ops.push({
         path: "beats",
         value: scene.beats.map((b) => ({
           ...b,
+          actions: b.actions.map((a) =>
+            a.lookAtId === removedId ? { ...a, lookAtId: undefined } : a,
+          ),
+          hudOverlays: b.hudOverlays.map((h) =>
+            h.targetId === removedId ? { ...h, targetId: undefined } : h,
+          ),
           propActions: b.propActions.filter((pa) => pa.propId !== removedId),
         })),
       });
     }
+    const touchesCam = scene.cameraTrack.some(
+      (kf) => kf.framing.kind === "preset" && kf.framing.subjectId === removedId,
+    );
+    if (touchesCam) {
+      const otherScenePropId = isMultiSceneDoc
+        ? scene.scenes.flatMap((sc, idx) => (idx === activeActIdx ? nextProps : sc.props))[0]?.id
+        : undefined;
+      const fallbackSubj = scene.cast[0]?.id ?? nextProps[0]?.id ?? otherScenePropId ?? null;
+      ops.push({
+        path: "cameraTrack",
+        value: scene.cameraTrack.map((kf) => {
+          if (kf.framing.kind === "preset" && kf.framing.subjectId === removedId) {
+            return fallbackSubj
+              ? { ...kf, framing: { ...kf.framing, subjectId: fallbackSubj } }
+              : {
+                  ...kf,
+                  framing: {
+                    kind: "manual" as const,
+                    position: [0, 1.35, 3.4] as [number, number, number],
+                    target: [0, 0.55, -0.5] as [number, number, number],
+                    fovDeg: 35,
+                  },
+                };
+          }
+          return kf;
+        }),
+      });
+    }
     await patchScene(ops, { unlock: true });
     await selectEntity(nextProps[0]?.id ?? scene.cast[0]?.id ?? null);
+  };
+
+  const handleAddCharacter = async () => {
+    const existingIds = new Set(scene.cast.map((c) => c.id));
+    const candidateIds = ["lead", "cohost", "guest", "scout"];
+    let nextId = candidateIds.find((id) => !existingIds.has(id));
+    let n = scene.cast.length + 1;
+    while (!nextId || existingIds.has(nextId)) {
+      nextId = `actor-${n}`;
+      n += 1;
+    }
+    const defaultNames = isId ? ["Raka", "Naya", "Bima", "Sari"] : ["Milo", "Nora", "Aria", "Leo"];
+    const slot = scene.cast.length;
+    const xPos = slot % 2 === 0 ? -0.72 : 0.72;
+    const yaw = slot % 2 === 0 ? 18 : -18;
+    const newActor = {
+      id: nextId,
+      displayName: defaultNames[slot % defaultNames.length]!,
+      rigStyle: "stickman" as const,
+      costumeId: UPSTREAM_COSTUMES[slot % UPSTREAM_COSTUMES.length]?.id ?? "studio-casual",
+      voiceProfileId: slot % 2 === 0 ? "bm_george" : "af_heart",
+      bodyBuild: "regular" as const,
+      accessory: "none" as const,
+      initialPlacement: { mode: "ground" as const, x: xPos, z: -0.25, yawDeg: yaw },
+    };
+    const ops: ScenePatchOperation[] = [{ path: "cast", value: [...scene.cast, newActor] }];
+    if (isMultiSceneDoc) {
+      ops.push({
+        path: "scenes",
+        value: scene.scenes.map((sc) => ({
+          ...sc,
+          castPlacements: [
+            ...sc.castPlacements,
+            {
+              actorId: nextId,
+              placement: { mode: "ground" as const, x: xPos, z: -0.25, yawDeg: yaw },
+              visible: true,
+            },
+          ],
+        })),
+      });
+    }
+    const ok = await patchScene(ops, { unlock: true });
+    if (ok) {
+      await selectEntity(nextId);
+    }
+  };
+
+  const handleRemoveSelectedActor = async () => {
+    if (!selectedActor) return;
+    const removedId = selectedActor.id;
+    const remainingCast = scene.cast.filter((c) => c.id !== removedId);
+    const fallbackSubject =
+      remainingCast[0]?.id ??
+      activePropsList[0]?.id ??
+      scene.props[0]?.id ??
+      scene.scenes.flatMap((s) => s.props)[0]?.id ??
+      null;
+    const ops: ScenePatchOperation[] = [
+      { path: "cast", value: remainingCast },
+      {
+        path: "beats",
+        value: scene.beats.map((b) => ({
+          ...b,
+          speaker: b.speaker === `actor:${removedId}` ? "narrator" : b.speaker,
+          actions: b.actions.filter((a) => a.actorId !== removedId),
+        })),
+      },
+      {
+        path: "cameraTrack",
+        value: scene.cameraTrack.map((kf) =>
+          kf.framing.kind === "preset" && kf.framing.subjectId === removedId
+            ? fallbackSubject
+              ? { ...kf, framing: { ...kf.framing, subjectId: fallbackSubject } }
+              : {
+                  ...kf,
+                  framing: {
+                    kind: "manual" as const,
+                    position: [0, 1.35, 3.4] as [number, number, number],
+                    target: [0, 0.55, -0.5] as [number, number, number],
+                    fovDeg: 35,
+                  },
+                }
+            : kf,
+        ),
+      },
+    ];
+    if (isMultiSceneDoc) {
+      ops.push({
+        path: "scenes",
+        value: scene.scenes.map((sc) => ({
+          ...sc,
+          castPlacements: sc.castPlacements.filter((cp) => cp.actorId !== removedId),
+        })),
+      });
+    }
+    await patchScene(ops, { unlock: true });
+    await selectEntity(remainingCast[0]?.id ?? activePropsList[0]?.id ?? null);
   };
 
   const handleAddBeat = async () => {
@@ -906,6 +1082,24 @@ export function StudioTab() {
                 testId="studio-music-stem-select"
               />
             </PropertyRow>
+
+            <PropertyRow label={isId ? "Subtitel" : "Subtitles"}>
+              <Select
+                compact
+                ariaLabel={isId ? "Gaya Subtitel" : "Subtitle Style"}
+                value={scene.captionStyle ?? "auto"}
+                onChange={(nextCap) =>
+                  void patchScene([{ path: "captionStyle", value: nextCap as CaptionStyle }])
+                }
+                options={[
+                  { value: "auto", label: isId ? "Otomatis" : "Auto" },
+                  { value: "cinema_clean", label: isId ? "Sinema Bersih" : "Clean Cinema" },
+                  { value: "karaoke_pill", label: isId ? "Shorts Karaoke" : "Shorts Karaoke" },
+                  { value: "none", label: isId ? "Tanpa Subtitel" : "Off" },
+                ]}
+                testId="studio-caption-style-select"
+              />
+            </PropertyRow>
           </Popover>
 
           <PanelToggleButton
@@ -978,9 +1172,45 @@ export function StudioTab() {
 
               <div className="ms-section-divider" />
 
-              {/* Group 2: Cast (3D Stickman Default on Surface, Voice/Costume inside Tier-3 Collapsible) */}
+              {/* Group 2: Cast (3D Stickman / Mannequin / Cast-Free Object Cinema) */}
               <div className="ms-field">
-                <span className="ms-eyebrow">{t.castHeading}</span>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 6,
+                  }}
+                >
+                  <span className="ms-eyebrow">{t.castHeading}</span>
+                  <div style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                    {selectedActor ? (
+                      <IconButton
+                        ariaLabel={isId ? "Hapus pemeran terpilih" : "Remove selected actor"}
+                        onClick={() => void handleRemoveSelectedActor()}
+                        data-testid="remove-selected-actor-btn"
+                      >
+                        <Trash2 size={12} />
+                      </IconButton>
+                    ) : null}
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => void handleAddCharacter()}
+                      data-testid="add-character-btn"
+                    >
+                      <Plus size={12} />
+                      <span>{isId ? "Karakter" : "Actor"}</span>
+                    </Button>
+                  </div>
+                </div>
+                {scene.cast.length === 0 ? (
+                  <p className="ms-help" style={{ margin: 0 }} data-testid="cast-empty-object-note">
+                    {isId
+                      ? "Mode Sinema Objek aktif (panggung fokus pada objek & narator)."
+                      : "Object-Only Cinema mode active (stage focused on props & narrator)."}
+                  </p>
+                ) : null}
                 <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                   {scene.cast.map((actor) => {
                     const active = selectedEntityId === actor.id;
@@ -1122,11 +1352,12 @@ export function StudioTab() {
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "space-between",
+                    flexWrap: "wrap",
                     gap: 6,
                   }}
                 >
                   <span className="ms-eyebrow">{t.propsHeading}</span>
-                  <div style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                  <div style={{ display: "inline-flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
                     <Button
                       variant="ghost"
                       size="sm"
@@ -1134,7 +1365,7 @@ export function StudioTab() {
                       data-testid="jump-to-assets-tab-btn"
                     >
                       <Box size={12} />
-                      <span>{isId ? "Bank 75+" : "Bank 75+"}</span>
+                      <span>{isId ? "Bank Aset" : "Asset Bank"}</span>
                     </Button>
                     <Button
                       variant="secondary"
@@ -1143,7 +1374,7 @@ export function StudioTab() {
                       data-testid="open-sand3d-library-btn"
                     >
                       <Library size={12} />
-                      <span>100K Sand3D</span>
+                      <span>Sand3D Vault</span>
                     </Button>
                   </div>
                 </div>
@@ -1228,7 +1459,7 @@ export function StudioTab() {
                         data-testid="swap-prop-sand3d-btn"
                       >
                         <RefreshCw size={12} />
-                        <span>{isId ? "Ganti (100K)" : "Swap (100K)"}</span>
+                        <span>{isId ? "Ganti (Vault)" : "Swap (Vault)"}</span>
                       </Button>
 
                       <IconButton

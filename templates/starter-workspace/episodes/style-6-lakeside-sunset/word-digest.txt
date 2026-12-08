@@ -1,0 +1,3 @@
+# word-digest (style-6-lakeside-sunset | 12.43s)
+[b01 | narrator | 0.00s..5.70s] 0:At@0.03 1:the@0.07 2:quiet@0.14 3:edge@0.36 4:of@0.52 5:the@0.66 6:lake,@0.80 7:a@1.71 8:forgotten@1.86 9:washing@2.29 10:machine@2.63 11:slowly@3.31 12:turns@3.62 13:into@3.94 14:a@4.21 15:living@4.35 16:moss@4.74 17:garden.@4.88
+[b02 | narrator | 5.90s..12.18s] 0:As@5.93 1:golden@6.06 2:twilight@6.42 3:settles@6.92 4:across@7.40 5:the@8.76 6:wooden@8.90 7:pier,@9.15 8:warm@9.58 9:light@9.72 10:and@9.88 11:wild@10.13 12:ferns@10.25 13:bloom@10.50 14:where@10.68 15:steel@11.06 16:once@11.30 17:spun.@11.74

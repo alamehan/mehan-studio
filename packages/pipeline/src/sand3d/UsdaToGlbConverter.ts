@@ -23,18 +23,30 @@ export interface UsdaToGlbConvertOptions {
    * Defaults to `6.5` metres (`minMajorDim = 0.05` metres).
    */
   maxStageDimensionM?: number;
+  /**
+   * Optional triangle budget cap for `LOD_CINEMA` on ultra-dense organic megameshes (defaults to `24000`).
+   */
+  maxCinemaTriangles?: number;
+  /**
+   * Emit a lightweight `<= 1,400`-triangle `glbProxyBytes` when `triangleCount > 2500` (defaults to `true`).
+   */
+  generateLodProxy?: boolean;
 }
 
 export interface UsdaToGlbConversionResult {
   assetId: string;
   defaultPrim: string;
   glbBytes: Uint8Array;
+  glbProxyBytes?: Uint8Array;
+  proxyTriangleCount?: number;
   dimensions: [number, number, number];
   boundsMin: [number, number, number];
   boundsMax: [number, number, number];
   triangleCount: number;
   materialCount: number;
   joints: ConvertedSand3dJointInfo[];
+  parts: string[];
+  embeddedLightsCount: number;
   sockets: Record<string, { position: [number, number, number]; rotationDeg: [number, number, number] }>;
 }
 
@@ -46,6 +58,8 @@ interface ParsedUsdaLook {
   metallic: number;
   opacity: number;
   clearcoat: number;
+  clearcoatRoughness: number;
+  ior: number;
   emissiveLinear: [number, number, number];
   role: MaterialRole;
   tintHex: number;
@@ -58,6 +72,15 @@ interface ParsedUsdaMesh {
   faceVertexIndices: Int32Array;
   points: Float32Array; // 3 floats per point
   normals: Float32Array; // 3 floats per corner (faceVarying) or per vertex
+  uvs: Float32Array; // optional 2 floats per corner or per vertex
+  displayColors: Float32Array; // optional 3 floats (constant, per vertex, or faceVarying)
+}
+
+interface ParsedUsdaLight {
+  name: string;
+  translateUsd: [number, number, number];
+  colorLinear: [number, number, number];
+  intensityRaw: number;
 }
 
 interface ParsedUsdaLink {
@@ -452,6 +475,7 @@ export function convertSand3dUsdaToGlb(
   const lines = usdaText.split(/\r?\n/);
   const links: ParsedUsdaLink[] = [];
   const joints: ParsedUsdaJoint[] = [];
+  const lights: ParsedUsdaLight[] = [];
   const looks = new Map<string, ParsedUsdaLook>();
 
   type BlockCtx =
@@ -462,6 +486,7 @@ export function convertSand3dUsdaToGlb(
     | { kind: "joint"; joint: ParsedUsdaJoint }
     | { kind: "material"; look: ParsedUsdaLook }
     | { kind: "shader"; look: ParsedUsdaLook }
+    | { kind: "light"; light: ParsedUsdaLight }
     | { kind: "other" };
 
   const stack: BlockCtx[] = [];
@@ -501,9 +526,28 @@ export function convertSand3dUsdaToGlb(
           faceVertexIndices: new Int32Array(0),
           points: new Float32Array(0),
           normals: new Float32Array(0),
+          uvs: new Float32Array(0),
+          displayColors: new Float32Array(0),
         };
         topCtx.link.meshes.push(mesh);
         pendingCtx = { kind: "mesh", mesh, link: topCtx.link };
+      } else if (
+        primType === "SphereLight" ||
+        primType === "RectLight" ||
+        primType === "DiskLight" ||
+        primType === "CylinderLight"
+      ) {
+        const light: ParsedUsdaLight = {
+          name: primName,
+          translateUsd:
+            topCtx?.kind === "link"
+              ? [...topCtx.link.translateUsd]
+              : [0, 0, 0],
+          colorLinear: [1.0, 0.88, 0.68],
+          intensityRaw: 1.0,
+        };
+        lights.push(light);
+        pendingCtx = { kind: "light", light };
       } else if (
         (primType === "PhysicsRevoluteJoint" || primType === "PhysicsPrismaticJoint") &&
         activeScope === "Joints"
@@ -532,6 +576,8 @@ export function convertSand3dUsdaToGlb(
           metallic: 0,
           opacity: 1,
           clearcoat: 0,
+          clearcoatRoughness: 0.14,
+          ior: 1.5,
           emissiveLinear: [0, 0, 0],
           role: "stone",
           tintHex: 0xb0b0b5,
@@ -642,6 +688,38 @@ export function convertSand3dUsdaToGlb(
         cur.mesh.normals = parseFloat32ArrayFast(
           endBracket >= 0 ? chunk.slice(0, endBracket) : chunk,
         );
+      } else if (
+        trimmed.includes("primvars:st") &&
+        trimmed.includes("[") &&
+        !trimmed.includes("indices")
+      ) {
+        const eqIdx = trimmed.indexOf("=");
+        const openIdx = trimmed.indexOf("[", eqIdx >= 0 ? eqIdx : 0);
+        let chunk = openIdx >= 0 ? trimmed.slice(openIdx + 1) : "";
+        while (!chunk.includes("]") && li + 1 < lines.length) {
+          li += 1;
+          chunk += " " + lines[li]!;
+        }
+        const endBracket = chunk.indexOf("]");
+        cur.mesh.uvs = parseFloat32ArrayFast(
+          endBracket >= 0 ? chunk.slice(0, endBracket) : chunk,
+        );
+      } else if (
+        trimmed.includes("primvars:displayColor") &&
+        trimmed.includes("[") &&
+        !trimmed.includes("indices")
+      ) {
+        const eqIdx = trimmed.indexOf("=");
+        const openIdx = trimmed.indexOf("[", eqIdx >= 0 ? eqIdx : 0);
+        let chunk = openIdx >= 0 ? trimmed.slice(openIdx + 1) : "";
+        while (!chunk.includes("]") && li + 1 < lines.length) {
+          li += 1;
+          chunk += " " + lines[li]!;
+        }
+        const endBracket = chunk.indexOf("]");
+        cur.mesh.displayColors = parseFloat32ArrayFast(
+          endBracket >= 0 ? chunk.slice(0, endBracket) : chunk,
+        );
       }
     } else if (cur.kind === "joint") {
       if (trimmed.includes("physics:axis")) {
@@ -695,12 +773,35 @@ export function convertSand3dUsdaToGlb(
       } else if (trimmed.includes("inputs:opacity")) {
         const nums = parseNumberTupleFast(trimmed.slice(trimmed.indexOf("=")));
         if (nums.length >= 1) cur.look.opacity = nums[0]!;
+      } else if (trimmed.includes("inputs:clearcoatRoughness")) {
+        const nums = parseNumberTupleFast(trimmed.slice(trimmed.indexOf("=")));
+        if (nums.length >= 1) cur.look.clearcoatRoughness = nums[0]!;
       } else if (trimmed.includes("inputs:clearcoat") && !trimmed.includes("Roughness")) {
         const nums = parseNumberTupleFast(trimmed.slice(trimmed.indexOf("=")));
         if (nums.length >= 1) cur.look.clearcoat = nums[0]!;
+      } else if (trimmed.includes("inputs:ior")) {
+        const nums = parseNumberTupleFast(trimmed.slice(trimmed.indexOf("=")));
+        if (nums.length >= 1 && nums[0]! >= 1.0 && nums[0]! <= 3.0) cur.look.ior = nums[0]!;
       } else if (trimmed.includes("inputs:emissiveColor")) {
         const nums = parseNumberTupleFast(trimmed.slice(trimmed.indexOf("=")));
         if (nums.length >= 3) cur.look.emissiveLinear = [nums[0]!, nums[1]!, nums[2]!];
+      }
+    } else if (cur.kind === "light") {
+      if (trimmed.includes("xformOp:translate") && trimmed.includes("=")) {
+        const nums = parseNumberTupleFast(trimmed.slice(trimmed.indexOf("=")));
+        if (nums.length >= 3) {
+          cur.light.translateUsd = [nums[0]!, nums[1]!, nums[2]!];
+        }
+      } else if (trimmed.includes("inputs:color") && trimmed.includes("=")) {
+        const nums = parseNumberTupleFast(trimmed.slice(trimmed.indexOf("=")));
+        if (nums.length >= 3) {
+          cur.light.colorLinear = [nums[0]!, nums[1]!, nums[2]!];
+        }
+      } else if (trimmed.includes("inputs:intensity") && trimmed.includes("=")) {
+        const nums = parseNumberTupleFast(trimmed.slice(trimmed.indexOf("=")));
+        if (nums.length >= 1) {
+          cur.light.intensityRaw = nums[0]!;
+        }
       }
     }
   }
@@ -808,448 +909,13 @@ export function convertSand3dUsdaToGlb(
     rootLinkPaths.push(links[0]!.path);
   }
 
-  // Encode binary glTF 2.0 (`.glb`)
-  const gltfNodes: Array<Record<string, unknown>> = [];
-  const gltfMeshes: Array<Record<string, unknown>> = [];
-  const gltfMaterials: Array<Record<string, unknown>> = [];
-  const gltfAccessors: Array<Record<string, unknown>> = [];
-  const gltfBufferViews: Array<Record<string, unknown>> = [];
-  const binChunks: Uint8Array[] = [];
-  let binByteOffset = 0;
-
-  const appendBinChunk = (bytes: Uint8Array, target?: number): number => {
-    const pad = (4 - (binByteOffset % 4)) % 4;
-    if (pad > 0) {
-      binChunks.push(new Uint8Array(pad));
-      binByteOffset += pad;
-    }
-    const idx = gltfBufferViews.length;
-    const view: Record<string, unknown> = {
-      buffer: 0,
-      byteOffset: binByteOffset,
-      byteLength: bytes.byteLength,
-    };
-    if (target !== undefined) view.target = target;
-    gltfBufferViews.push(view);
-    binChunks.push(bytes);
-    binByteOffset += bytes.byteLength;
-    return idx;
-  };
-
-  const materialPathToIdx = new Map<string, number>();
-  const getMaterialIndex = (matPath: string | null): number => {
-    const key = matPath ?? "__default__";
-    const hit = materialPathToIdx.get(key);
-    if (hit !== undefined) return hit;
-
-    const look = (matPath ? looks.get(matPath) : undefined) ?? {
-      name: "default_surface",
-      path: "__default__",
-      diffuseLinear: [0.68, 0.69, 0.72] as [number, number, number],
-      roughness: 0.58,
-      metallic: 0.04,
-      opacity: 1,
-      clearcoat: 0,
-      emissiveLinear: [0, 0, 0] as [number, number, number],
-      role: "stone" as MaterialRole,
-      tintHex: 0xd4d6dc,
-    };
-
-    const matObj: Record<string, unknown> = {
-      name: look.name,
-      pbrMetallicRoughness: {
-        baseColorFactor: [
-          Number(look.diffuseLinear[0].toFixed(4)),
-          Number(look.diffuseLinear[1].toFixed(4)),
-          Number(look.diffuseLinear[2].toFixed(4)),
-          Number(look.opacity.toFixed(4)),
-        ],
-        metallicFactor: Number(look.metallic.toFixed(4)),
-        roughnessFactor: Number(look.roughness.toFixed(4)),
-      },
-      doubleSided: true,
-      extras: {
-        materialRole: look.role,
-        tintHex: look.tintHex,
-        ...(look.opacity < 0.995 ? { opacity: Number(look.opacity.toFixed(4)) } : {}),
-        ...(look.role === "emissive" ? { emissiveIntensity: 1.6 } : {}),
-      },
-    };
-    if (look.opacity < 0.995) {
-      matObj.alphaMode = "BLEND";
-    }
-    if (look.emissiveLinear[0] + look.emissiveLinear[1] + look.emissiveLinear[2] > 0.02) {
-      matObj.emissiveFactor = look.emissiveLinear.map((c) => Number(Math.min(1, c).toFixed(4)));
-    }
-
-    const idx = gltfMaterials.length;
-    gltfMaterials.push(matObj);
-    materialPathToIdx.set(key, idx);
-    return idx;
-  };
-
-  let totalTriangles = 0;
-  const convertedJoints: ConvertedSand3dJointInfo[] = [];
-  const totalVertexScale = metersPerUnit * normScale;
-
-  const compileMeshPrimitives = (meshes: ParsedUsdaMesh[]): number | undefined => {
-    const primitives: Array<Record<string, unknown>> = [];
-
-    for (const mesh of meshes) {
-      const fvi = mesh.faceVertexIndices;
-      const fvc = mesh.faceVertexCounts;
-      const pts = mesh.points;
-      const nrms = mesh.normals;
-      if (fvi.length < 3 || pts.length < 9) continue;
-
-      // Fan-triangulate quad / n-gon faces when `faceVertexCounts` contains non-triangle polygons
-      let cornerSlots: number[] | null = null;
-      if (fvc.length > 0 && fvc.some((cnt) => cnt !== 3)) {
-        cornerSlots = [];
-        let cursor = 0;
-        for (let fi = 0; fi < fvc.length; fi += 1) {
-          const cnt = fvc[fi]!;
-          if (cnt >= 3 && cursor + cnt <= fvi.length) {
-            for (let k = 1; k < cnt - 1; k += 1) {
-              cornerSlots.push(cursor, cursor + k, cursor + k + 1);
-            }
-          }
-          cursor += Math.max(0, cnt);
-        }
-      }
-
-      const rawCornerTotal = fvi.length;
-      const triCornerCount = cornerSlots
-        ? cornerSlots.length
-        : fvi.length - (fvi.length % 3);
-      if (triCornerCount < 3) continue;
-
-      const isFaceVaryingNormals = nrms.length >= rawCornerTotal * 3;
-      const isVertexNormals = !isFaceVaryingNormals && nrms.length === pts.length;
-
-      const uniqueMap = new Map<string, number>();
-      const outPos: number[] = [];
-      const outNorm: number[] = [];
-      const outIdx: number[] = [];
-
-      let minX = Infinity;
-      let minY = Infinity;
-      let minZ = Infinity;
-      let maxX = -Infinity;
-      let maxY = -Infinity;
-      let maxZ = -Infinity;
-
-      for (let t = 0; t < triCornerCount; t += 1) {
-        const c = cornerSlots ? cornerSlots[t]! : t;
-        const vIdx = fvi[c]!;
-        const pBase = vIdx * 3;
-        if (pBase + 2 >= pts.length) continue;
-
-        const posY = toYUpVec(
-          [pts[pBase]!, pts[pBase + 1]!, pts[pBase + 2]!],
-          totalVertexScale,
-        );
-
-        let normY: [number, number, number] = [0, 1, 0];
-        if (isFaceVaryingNormals) {
-          const nBase = c * 3;
-          normY = toYUpVec([nrms[nBase]!, nrms[nBase + 1]!, nrms[nBase + 2]!], 1);
-        } else if (isVertexNormals) {
-          normY = toYUpVec([nrms[pBase]!, nrms[pBase + 1]!, nrms[pBase + 2]!], 1);
-        }
-        const nLen = Math.hypot(normY[0], normY[1], normY[2]) || 1;
-        const nx = normY[0] / nLen;
-        const ny = normY[1] / nLen;
-        const nz = normY[2] / nLen;
-
-        const weldKey = `${Math.round(posY[0] * 10000)},${Math.round(posY[1] * 10000)},${Math.round(posY[2] * 10000)}|${Math.round(nx * 80)},${Math.round(ny * 80)},${Math.round(nz * 80)}`;
-        let wIdx = uniqueMap.get(weldKey);
-        if (wIdx === undefined) {
-          wIdx = outPos.length / 3;
-          uniqueMap.set(weldKey, wIdx);
-          outPos.push(posY[0], posY[1], posY[2]);
-          outNorm.push(nx, ny, nz);
-
-          if (posY[0] < minX) minX = posY[0];
-          if (posY[1] < minY) minY = posY[1];
-          if (posY[2] < minZ) minZ = posY[2];
-          if (posY[0] > maxX) maxX = posY[0];
-          if (posY[1] > maxY) maxY = posY[1];
-          if (posY[2] > maxZ) maxZ = posY[2];
-        }
-        outIdx.push(wIdx);
-      }
-
-      if (outIdx.length < 3 || outPos.length < 9) continue;
-      totalTriangles += Math.floor(outIdx.length / 3);
-
-      const vCount = outPos.length / 3;
-      const posArr = new Float32Array(outPos);
-      const normArr = new Float32Array(outNorm);
-      const idxArr = vCount <= 65535 ? new Uint16Array(outIdx) : new Uint32Array(outIdx);
-
-      const posView = appendBinChunk(
-        new Uint8Array(posArr.buffer, posArr.byteOffset, posArr.byteLength),
-        34962,
-      );
-      const normView = appendBinChunk(
-        new Uint8Array(normArr.buffer, normArr.byteOffset, normArr.byteLength),
-        34962,
-      );
-      const idxView = appendBinChunk(
-        new Uint8Array(idxArr.buffer, idxArr.byteOffset, idxArr.byteLength),
-        34963,
-      );
-
-      const posAcc = gltfAccessors.length;
-      gltfAccessors.push({
-        bufferView: posView,
-        componentType: 5126,
-        count: vCount,
-        type: "VEC3",
-        min: [minX, minY, minZ],
-        max: [maxX, maxY, maxZ],
-      });
-
-      const normAcc = gltfAccessors.length;
-      gltfAccessors.push({
-        bufferView: normView,
-        componentType: 5126,
-        count: vCount,
-        type: "VEC3",
-      });
-
-      const idxAcc = gltfAccessors.length;
-      gltfAccessors.push({
-        bufferView: idxView,
-        componentType: idxArr instanceof Uint16Array ? 5123 : 5125,
-        count: idxArr.length,
-        type: "SCALAR",
-      });
-
-      primitives.push({
-        attributes: { POSITION: posAcc, NORMAL: normAcc },
-        indices: idxAcc,
-        material: getMaterialIndex(mesh.materialPath),
-        mode: 4,
-      });
-    }
-
-    if (primitives.length === 0) return undefined;
-    const meshIdx = gltfMeshes.length;
-    gltfMeshes.push({ primitives });
-    return meshIdx;
-  };
-
-  const visitedLinks = new Set<string>();
-  const centerWorldY = ((rawMaxY - rawMinY) * normScale) * 0.5;
-
-  const emitLinkNode = (linkPath: string, parentPath: string | null): number => {
-    visitedLinks.add(linkPath);
-    const link = linkByPath.get(linkPath)!;
-    const worldMat = scaledWorldMatByPath.get(linkPath) ?? mat4Identity();
-    const localMat = parentPath
-      ? mat4Multiply(mat4InvertRigid(scaledWorldMatByPath.get(parentPath) ?? mat4Identity()), worldMat)
-      : worldMat;
-
-    const { pos, quatXyzw } = mat4ToPosQuatXyzw(localMat);
-    const nodeObj: Record<string, unknown> = { name: link.name };
-
-    if (Math.hypot(pos[0], pos[1], pos[2]) > 1e-6) {
-      nodeObj.translation = [
-        Number(pos[0].toFixed(5)),
-        Number(pos[1].toFixed(5)),
-        Number(pos[2].toFixed(5)),
-      ];
-    }
-    if (
-      Math.hypot(quatXyzw[0], quatXyzw[1], quatXyzw[2]) > 1e-6 ||
-      Math.abs(quatXyzw[3] - 1) > 1e-6
-    ) {
-      nodeObj.rotation = [
-        Number(quatXyzw[0].toFixed(6)),
-        Number(quatXyzw[1].toFixed(6)),
-        Number(quatXyzw[2].toFixed(6)),
-        Number(quatXyzw[3].toFixed(6)),
-      ];
-    }
-
-    const meshIdx = compileMeshPrimitives(link.meshes);
-    if (meshIdx !== undefined) {
-      nodeObj.mesh = meshIdx;
-    }
-
-    // Radial outward explode vector for X-Ray / Exploded View inspections in Studio!
-    const wx = worldMat[12]!;
-    const wy = worldMat[13]! - centerWorldY;
-    const wz = worldMat[14]!;
-    const wDist = Math.hypot(wx, wy, wz);
-    const explodeVec: [number, number, number] =
-      wDist > 0.03
-        ? [
-            Number(((wx / wDist) * 0.24).toFixed(4)),
-            Number(((wy / wDist) * 0.24).toFixed(4)),
-            Number(((wz / wDist) * 0.24).toFixed(4)),
-          ]
-        : [0, 0.14, 0];
-
-    const extras: Record<string, unknown> = {
-      castShadow: true,
-      receiveShadow: true,
-      explodeVec,
-    };
-
-    const attachedJoint = jointByChildPath.get(linkPath);
-    if (attachedJoint) {
-      const tokenVecUsd: [number, number, number] =
-        attachedJoint.axisToken === "Y"
-          ? [0, 1, 0]
-          : attachedJoint.axisToken === "Z"
-            ? [0, 0, 1]
-            : [1, 0, 0];
-      const axisChildUsd = rotateVecByQuatWxyz(tokenVecUsd, attachedJoint.localRot1WxyzUsd);
-      const axisYUp = toYUpVec(axisChildUsd, 1);
-      const aLen = Math.hypot(axisYUp[0], axisYUp[1], axisYUp[2]) || 1;
-      const cleanAxis: [number, number, number] = [
-        Number((axisYUp[0] / aLen).toFixed(5)),
-        Number((axisYUp[1] / aLen).toFixed(5)),
-        Number((axisYUp[2] / aLen).toFixed(5)),
-      ];
-
-      let minLimit: number;
-      let maxLimit: number;
-      if (attachedJoint.kind === "revolute") {
-        minLimit = Number.isFinite(attachedJoint.lowerLimitRaw)
-          ? (attachedJoint.lowerLimitRaw * Math.PI) / 180
-          : -Math.PI * 2;
-        maxLimit = Number.isFinite(attachedJoint.upperLimitRaw)
-          ? (attachedJoint.upperLimitRaw * Math.PI) / 180
-          : Math.PI * 2;
-      } else {
-        minLimit = Number.isFinite(attachedJoint.lowerLimitRaw)
-          ? attachedJoint.lowerLimitRaw * normScale
-          : -1.0;
-        maxLimit = Number.isFinite(attachedJoint.upperLimitRaw)
-          ? attachedJoint.upperLimitRaw * normScale
-          : 1.0;
-      }
-      if (minLimit > maxLimit) {
-        const tmp = minLimit;
-        minLimit = maxLimit;
-        maxLimit = tmp;
-      }
-
-      const jointInfo: ConvertedSand3dJointInfo = {
-        id: attachedJoint.name,
-        type: attachedJoint.kind,
-        axis: cleanAxis,
-        min: Number(minLimit.toFixed(5)),
-        max: Number(maxLimit.toFixed(5)),
-        ...(attachedJoint.mimicJointName ? { mimicJoint: attachedJoint.mimicJointName } : {}),
-        ...(attachedJoint.mimicCoef1 !== undefined ? { mimicRatio: attachedJoint.mimicCoef1 } : {}),
-      };
-      convertedJoints.push(jointInfo);
-
-      extras.s3d_joint = {
-        id: jointInfo.id,
-        type: jointInfo.type,
-        axis: jointInfo.axis,
-        min: jointInfo.min,
-        max: jointInfo.max,
-        initial: Math.max(jointInfo.min, Math.min(jointInfo.max, 0)),
-        ...(jointInfo.mimicJoint ? { mimicJoint: jointInfo.mimicJoint } : {}),
-        ...(jointInfo.mimicRatio !== undefined ? { mimicRatio: jointInfo.mimicRatio } : {}),
-      };
-    }
-
-    nodeObj.extras = extras;
-
-    const myNodeIdx = gltfNodes.length;
-    gltfNodes.push(nodeObj);
-
-    const childPaths = childrenByParentPath.get(linkPath) ?? [];
-    const childIndices: number[] = [];
-    for (const cp of childPaths) {
-      if (!visitedLinks.has(cp)) {
-        childIndices.push(emitLinkNode(cp, linkPath));
-      }
-    }
-    if (childIndices.length > 0) {
-      nodeObj.children = childIndices;
-    }
-
-    return myNodeIdx;
-  };
-
-  const sceneRootIndices: number[] = [];
-  for (const rp of rootLinkPaths) {
-    if (!visitedLinks.has(rp)) {
-      sceneRootIndices.push(emitLinkNode(rp, null));
-    }
-  }
+  // Estimate raw triangle count so mega-meshes (>24K tris) auto-cluster smoothly to real-time 60fps
+  let estimatedRawTriangles = 0;
   for (const link of links) {
-    if (!visitedLinks.has(link.path)) {
-      sceneRootIndices.push(emitLinkNode(link.path, null));
+    for (const m of link.meshes) {
+      estimatedRawTriangles += Math.floor(m.faceVertexIndices.length / 3);
     }
   }
-
-  const padEnd = (4 - (binByteOffset % 4)) % 4;
-  if (padEnd > 0) {
-    binChunks.push(new Uint8Array(padEnd));
-    binByteOffset += padEnd;
-  }
-
-  const binBuffer = new Uint8Array(binByteOffset);
-  let writeCursor = 0;
-  for (const c of binChunks) {
-    binBuffer.set(c, writeCursor);
-    writeCursor += c.byteLength;
-  }
-
-  const assetId = options.assetId ?? defaultPrim;
-  const gltfDoc = {
-    asset: {
-      version: "2.0",
-      generator: "Mehan Studio Sand3D USDA->GLB Cleanroom Compiler v1.0",
-      extras: {
-        assetId,
-        defaultPrim,
-        sourceFormat: "sand3d-usda-1.0",
-      },
-    },
-    scene: 0,
-    scenes: [{ name: assetId, nodes: sceneRootIndices }],
-    nodes: gltfNodes,
-    meshes: gltfMeshes,
-    materials: gltfMaterials,
-    accessors: gltfAccessors,
-    bufferViews: gltfBufferViews,
-    buffers: [{ byteLength: binBuffer.byteLength }],
-  };
-
-  const jsonBytes = new TextEncoder().encode(JSON.stringify(gltfDoc));
-  const jsonPad = (4 - (jsonBytes.byteLength % 4)) % 4;
-  const jsonChunkLen = jsonBytes.byteLength + jsonPad;
-  const totalLen = 12 + 8 + jsonChunkLen + 8 + binBuffer.byteLength;
-
-  const glb = new Uint8Array(totalLen);
-  const dv = new DataView(glb.buffer);
-  dv.setUint32(0, 0x46546c67, true); // 'glTF'
-  dv.setUint32(4, 2, true);
-  dv.setUint32(8, totalLen, true);
-
-  dv.setUint32(12, jsonChunkLen, true);
-  dv.setUint32(16, 0x4e4f534a, true); // 'JSON'
-  glb.set(jsonBytes, 20);
-  for (let p = 0; p < jsonPad; p += 1) {
-    glb[20 + jsonBytes.byteLength + p] = 0x20;
-  }
-
-  const binHeaderOffset = 20 + jsonChunkLen;
-  dv.setUint32(binHeaderOffset, binBuffer.byteLength, true);
-  dv.setUint32(binHeaderOffset + 4, 0x004e4942, true); // 'BIN\0'
-  glb.set(binBuffer, binHeaderOffset + 8);
-
   const boundsMin: [number, number, number] = [
     Number((rawMinX * normScale + shiftX).toFixed(5)),
     Number((rawMinY * normScale + shiftY).toFixed(5)),
@@ -1265,17 +931,760 @@ export function convertSand3dUsdaToGlb(
     Number(Math.max(0.02, boundsMax[1] - boundsMin[1]).toFixed(5)),
     Number(Math.max(0.02, boundsMax[2] - boundsMin[2]).toFixed(5)),
   ];
+  const majorDimM = Math.max(0.1, dimensions[0], dimensions[1], dimensions[2]);
+  const maxCinemaTris = options.maxCinemaTriangles ?? 24000;
+  const totalVertexScale = metersPerUnit * normScale;
+  const centerWorldY = ((rawMaxY - rawMinY) * normScale) * 0.5;
+  const assetId = options.assetId ?? defaultPrim;
+
+  // Select top <= 2 practical UsdLux lights (clamped intensity, shadowless runtime accent lights)
+  const cappedLights = lights
+    .filter((l) => Number.isFinite(l.intensityRaw) && l.intensityRaw > 0)
+    .sort((a, b) => b.intensityRaw - a.intensityRaw)
+    .slice(0, 2);
+
+  const encodeGlbAtResolution = (
+    posQuant: number,
+    normQuant: number,
+    dropCollapsedTris: boolean,
+  ): {
+    glb: Uint8Array;
+    triangleCount: number;
+    materialCount: number;
+    joints: ConvertedSand3dJointInfo[];
+    parts: string[];
+    embeddedLightsCount: number;
+  } => {
+    const gltfNodes: Array<Record<string, unknown>> = [];
+    const gltfMeshes: Array<Record<string, unknown>> = [];
+    const gltfMaterials: Array<Record<string, unknown>> = [];
+    const gltfAccessors: Array<Record<string, unknown>> = [];
+    const gltfBufferViews: Array<Record<string, unknown>> = [];
+    const binChunks: Uint8Array[] = [];
+    let binByteOffset = 0;
+
+    const appendBinChunk = (bytes: Uint8Array, target?: number): number => {
+      const pad = (4 - (binByteOffset % 4)) % 4;
+      if (pad > 0) {
+        binChunks.push(new Uint8Array(pad));
+        binByteOffset += pad;
+      }
+      const idx = gltfBufferViews.length;
+      const view: Record<string, unknown> = {
+        buffer: 0,
+        byteOffset: binByteOffset,
+        byteLength: bytes.byteLength,
+      };
+      if (target !== undefined) view.target = target;
+      gltfBufferViews.push(view);
+      binChunks.push(bytes);
+      binByteOffset += bytes.byteLength;
+      return idx;
+    };
+
+    const materialPathToIdx = new Map<string, number>();
+    const getMaterialIndex = (matPath: string | null): number => {
+      const key = matPath ?? "__default__";
+      const hit = materialPathToIdx.get(key);
+      if (hit !== undefined) return hit;
+
+      const look = (matPath ? looks.get(matPath) : undefined) ?? {
+        name: "default_surface",
+        path: "__default__",
+        diffuseLinear: [0.68, 0.69, 0.72] as [number, number, number],
+        roughness: 0.58,
+        metallic: 0.04,
+        opacity: 1,
+        clearcoat: 0,
+        clearcoatRoughness: 0.14,
+        ior: 1.5,
+        emissiveLinear: [0, 0, 0] as [number, number, number],
+        role: "stone" as MaterialRole,
+        tintHex: 0xd4d6dc,
+      };
+
+      const matObj: Record<string, unknown> = {
+        name: look.name,
+        pbrMetallicRoughness: {
+          baseColorFactor: [
+            Number(look.diffuseLinear[0].toFixed(4)),
+            Number(look.diffuseLinear[1].toFixed(4)),
+            Number(look.diffuseLinear[2].toFixed(4)),
+            Number(look.opacity.toFixed(4)),
+          ],
+          metallicFactor: Number(look.metallic.toFixed(4)),
+          roughnessFactor: Number(look.roughness.toFixed(4)),
+        },
+        doubleSided: true,
+        extras: {
+          materialRole: look.role,
+          tintHex: look.tintHex,
+          pbrAuthentic: true,
+          pbrBaseColorLinear: [
+            Number(look.diffuseLinear[0].toFixed(4)),
+            Number(look.diffuseLinear[1].toFixed(4)),
+            Number(look.diffuseLinear[2].toFixed(4)),
+          ],
+          pbrRoughness: Number(look.roughness.toFixed(4)),
+          pbrMetallic: Number(look.metallic.toFixed(4)),
+          pbrClearcoat: Number(look.clearcoat.toFixed(4)),
+          pbrClearcoatRoughness: Number(look.clearcoatRoughness.toFixed(4)),
+          pbrIor: Number(look.ior.toFixed(4)),
+          ...(look.opacity < 0.995 ? { opacity: Number(look.opacity.toFixed(4)) } : {}),
+          ...(look.role === "emissive" ? { emissiveIntensity: 1.6 } : {}),
+        },
+      };
+      if (look.opacity < 0.995) {
+        matObj.alphaMode = "BLEND";
+      }
+      if (look.emissiveLinear[0] + look.emissiveLinear[1] + look.emissiveLinear[2] > 0.02) {
+        matObj.emissiveFactor = look.emissiveLinear.map((c) => Number(Math.min(1, c).toFixed(4)));
+      }
+
+      const idx = gltfMaterials.length;
+      gltfMaterials.push(matObj);
+      materialPathToIdx.set(key, idx);
+      return idx;
+    };
+
+    let totalTriangles = 0;
+    const convertedJoints: ConvertedSand3dJointInfo[] = [];
+    const partNamesSet = new Set<string>();
+
+    const measureMeshesCentroidYUp = (meshes: readonly ParsedUsdaMesh[]): [number, number, number] => {
+      let cMinX = Infinity;
+      let cMinY = Infinity;
+      let cMinZ = Infinity;
+      let cMaxX = -Infinity;
+      let cMaxY = -Infinity;
+      let cMaxZ = -Infinity;
+      for (const m of meshes) {
+        const pts = m.points;
+        for (let p = 0; p + 2 < pts.length; p += 3) {
+          const py = toYUpVec([pts[p]!, pts[p + 1]!, pts[p + 2]!], totalVertexScale);
+          if (py[0] < cMinX) cMinX = py[0];
+          if (py[1] < cMinY) cMinY = py[1];
+          if (py[2] < cMinZ) cMinZ = py[2];
+          if (py[0] > cMaxX) cMaxX = py[0];
+          if (py[1] > cMaxY) cMaxY = py[1];
+          if (py[2] > cMaxZ) cMaxZ = py[2];
+        }
+      }
+      if (!Number.isFinite(cMinX)) return [0, 0, 0];
+      return [
+        (cMinX + cMaxX) * 0.5,
+        (cMinY + cMaxY) * 0.5,
+        (cMinZ + cMaxZ) * 0.5,
+      ];
+    };
+
+    const compileMeshPrimitives = (
+      meshes: readonly ParsedUsdaMesh[],
+      localPivotOffset: [number, number, number] = [0, 0, 0],
+    ): number | undefined => {
+      const primitives: Array<Record<string, unknown>> = [];
+
+      for (const mesh of meshes) {
+        const fvi = mesh.faceVertexIndices;
+        const fvc = mesh.faceVertexCounts;
+        const pts = mesh.points;
+        const nrms = mesh.normals;
+        const uvsRaw = mesh.uvs;
+        const colsRaw = mesh.displayColors;
+        if (fvi.length < 3 || pts.length < 9) continue;
+
+        let cornerSlots: number[] | null = null;
+        if (fvc.length > 0 && fvc.some((cnt) => cnt !== 3)) {
+          cornerSlots = [];
+          let cursor = 0;
+          for (let fi = 0; fi < fvc.length; fi += 1) {
+            const cnt = fvc[fi]!;
+            if (cnt >= 3 && cursor + cnt <= fvi.length) {
+              for (let k = 1; k < cnt - 1; k += 1) {
+                cornerSlots.push(cursor, cursor + k, cursor + k + 1);
+              }
+            }
+            cursor += Math.max(0, cnt);
+          }
+        }
+
+        const rawCornerTotal = fvi.length;
+        const triCornerCount = cornerSlots
+          ? cornerSlots.length
+          : fvi.length - (fvi.length % 3);
+        if (triCornerCount < 3) continue;
+
+        // Pre-scan local extrema so LOD_PROXY pins outer boundary & ground-contact vertices exactly
+        let meshRawMinY = Infinity;
+        let meshRawMaxY = -Infinity;
+        if (dropCollapsedTris) {
+          for (let p = 0; p + 2 < pts.length; p += 3) {
+            const py = toYUpVec([pts[p]!, pts[p + 1]!, pts[p + 2]!], totalVertexScale)[1] - localPivotOffset[1];
+            if (py < meshRawMinY) meshRawMinY = py;
+            if (py > meshRawMaxY) meshRawMaxY = py;
+          }
+        }
+
+        const isFaceVaryingNormals = nrms.length >= rawCornerTotal * 3;
+        const isVertexNormals = !isFaceVaryingNormals && nrms.length === pts.length;
+
+        const isFaceVaryingUvs = uvsRaw.length >= rawCornerTotal * 2;
+        const isVertexUvs = !isFaceVaryingUvs && uvsRaw.length * 3 === pts.length * 2;
+        const hasUvs = isFaceVaryingUvs || isVertexUvs;
+
+        const isFaceVaryingCols = colsRaw.length >= rawCornerTotal * 3;
+        const isVertexCols = !isFaceVaryingCols && colsRaw.length === pts.length;
+        const isConstCol = colsRaw.length === 3;
+        const hasCols = isFaceVaryingCols || isVertexCols || isConstCol;
+
+        const uniqueMap = new Map<string, number>();
+        const outPos: number[] = [];
+        const outNorm: number[] = [];
+        const outUv: number[] = [];
+        const outCol: number[] = [];
+        const rawTriIndices: number[] = [];
+
+        let minX = Infinity;
+        let minY = Infinity;
+        let minZ = Infinity;
+        let maxX = -Infinity;
+        let maxY = -Infinity;
+        let maxZ = -Infinity;
+
+        for (let t = 0; t < triCornerCount; t += 1) {
+          const c = cornerSlots ? cornerSlots[t]! : t;
+          const vIdx = fvi[c]!;
+          const pBase = vIdx * 3;
+          if (pBase + 2 >= pts.length) continue;
+
+          const posRaw = toYUpVec(
+            [pts[pBase]!, pts[pBase + 1]!, pts[pBase + 2]!],
+            totalVertexScale,
+          );
+          const posY: [number, number, number] = [
+            posRaw[0] - localPivotOffset[0],
+            posRaw[1] - localPivotOffset[1],
+            posRaw[2] - localPivotOffset[2],
+          ];
+
+          let normY: [number, number, number] = [0, 1, 0];
+          if (isFaceVaryingNormals) {
+            const nBase = c * 3;
+            normY = toYUpVec([nrms[nBase]!, nrms[nBase + 1]!, nrms[nBase + 2]!], 1);
+          } else if (isVertexNormals) {
+            normY = toYUpVec([nrms[pBase]!, nrms[pBase + 1]!, nrms[pBase + 2]!], 1);
+          }
+          const nLen = Math.hypot(normY[0], normY[1], normY[2]) || 1;
+          const nx = normY[0] / nLen;
+          const ny = normY[1] / nLen;
+          const nz = normY[2] / nLen;
+
+          let uCoord = 0;
+          let vCoord = 0;
+          if (isFaceVaryingUvs) {
+            uCoord = uvsRaw[c * 2] ?? 0;
+            vCoord = 1 - (uvsRaw[c * 2 + 1] ?? 0);
+          } else if (isVertexUvs) {
+            uCoord = uvsRaw[vIdx * 2] ?? 0;
+            vCoord = 1 - (uvsRaw[vIdx * 2 + 1] ?? 0);
+          }
+
+          let cr = 1;
+          let cg = 1;
+          let cb = 1;
+          if (isFaceVaryingCols) {
+            cr = Math.max(0, Math.min(1, colsRaw[c * 3] ?? 1));
+            cg = Math.max(0, Math.min(1, colsRaw[c * 3 + 1] ?? 1));
+            cb = Math.max(0, Math.min(1, colsRaw[c * 3 + 2] ?? 1));
+          } else if (isVertexCols) {
+            cr = Math.max(0, Math.min(1, colsRaw[pBase] ?? 1));
+            cg = Math.max(0, Math.min(1, colsRaw[pBase + 1] ?? 1));
+            cb = Math.max(0, Math.min(1, colsRaw[pBase + 2] ?? 1));
+          } else if (isConstCol) {
+            cr = Math.max(0, Math.min(1, colsRaw[0]!));
+            cg = Math.max(0, Math.min(1, colsRaw[1]!));
+            cb = Math.max(0, Math.min(1, colsRaw[2]!));
+          }
+
+          const isPinnedY =
+            dropCollapsedTris &&
+            (Math.abs(posY[1] - meshRawMinY) < 1e-4 || Math.abs(posY[1] - meshRawMaxY) < 1e-4);
+          const qScale = isPinnedY ? 10000 : posQuant;
+          const weldKey = `${Math.round(posY[0] * qScale)},${Math.round(posY[1] * qScale)},${Math.round(posY[2] * qScale)}|${Math.round(nx * normQuant)},${Math.round(ny * normQuant)},${Math.round(nz * normQuant)}${hasCols ? `|${Math.round(cr * 32)},${Math.round(cg * 32)},${Math.round(cb * 32)}` : ""}`;
+          let wIdx = uniqueMap.get(weldKey);
+          if (wIdx === undefined) {
+            wIdx = outPos.length / 3;
+            uniqueMap.set(weldKey, wIdx);
+            outPos.push(posY[0], posY[1], posY[2]);
+            outNorm.push(nx, ny, nz);
+            if (hasUvs) outUv.push(uCoord, vCoord);
+            if (hasCols) outCol.push(cr, cg, cb);
+
+            if (posY[0] < minX) minX = posY[0];
+            if (posY[1] < minY) minY = posY[1];
+            if (posY[2] < minZ) minZ = posY[2];
+            if (posY[0] > maxX) maxX = posY[0];
+            if (posY[1] > maxY) maxY = posY[1];
+            if (posY[2] > maxZ) maxZ = posY[2];
+          }
+          rawTriIndices.push(wIdx);
+        }
+
+        let outIdx: number[] = rawTriIndices;
+        if (dropCollapsedTris && rawTriIndices.length >= 3) {
+          const filtered: number[] = [];
+          for (let ti = 0; ti + 2 < rawTriIndices.length; ti += 3) {
+            const i0 = rawTriIndices[ti]!;
+            const i1 = rawTriIndices[ti + 1]!;
+            const i2 = rawTriIndices[ti + 2]!;
+            if (i0 !== i1 && i1 !== i2 && i0 !== i2) {
+              filtered.push(i0, i1, i2);
+            }
+          }
+          outIdx = filtered.length >= 3 ? filtered : rawTriIndices.slice(0, 3);
+        }
+
+        if (outIdx.length < 3 || outPos.length < 9) continue;
+        totalTriangles += Math.floor(outIdx.length / 3);
+
+        const vCount = outPos.length / 3;
+        const posArr = new Float32Array(outPos);
+        const normArr = new Float32Array(outNorm);
+        const idxArr = vCount <= 65535 ? new Uint16Array(outIdx) : new Uint32Array(outIdx);
+
+        const posView = appendBinChunk(
+          new Uint8Array(posArr.buffer, posArr.byteOffset, posArr.byteLength),
+          34962,
+        );
+        const normView = appendBinChunk(
+          new Uint8Array(normArr.buffer, normArr.byteOffset, normArr.byteLength),
+          34962,
+        );
+        const idxView = appendBinChunk(
+          new Uint8Array(idxArr.buffer, idxArr.byteOffset, idxArr.byteLength),
+          34963,
+        );
+
+        const posAcc = gltfAccessors.length;
+        gltfAccessors.push({
+          bufferView: posView,
+          componentType: 5126,
+          count: vCount,
+          type: "VEC3",
+          min: [minX, minY, minZ],
+          max: [maxX, maxY, maxZ],
+        });
+
+        const normAcc = gltfAccessors.length;
+        gltfAccessors.push({
+          bufferView: normView,
+          componentType: 5126,
+          count: vCount,
+          type: "VEC3",
+        });
+
+        const attrsObj: Record<string, number> = {
+          POSITION: posAcc,
+          NORMAL: normAcc,
+        };
+
+        if (hasUvs && outUv.length === vCount * 2) {
+          const uvArr = new Float32Array(outUv);
+          const uvView = appendBinChunk(
+            new Uint8Array(uvArr.buffer, uvArr.byteOffset, uvArr.byteLength),
+            34962,
+          );
+          const uvAcc = gltfAccessors.length;
+          gltfAccessors.push({
+            bufferView: uvView,
+            componentType: 5126,
+            count: vCount,
+            type: "VEC2",
+          });
+          attrsObj.TEXCOORD_0 = uvAcc;
+        }
+
+        if (hasCols && outCol.length === vCount * 3) {
+          const colArr = new Float32Array(outCol);
+          const colView = appendBinChunk(
+            new Uint8Array(colArr.buffer, colArr.byteOffset, colArr.byteLength),
+            34962,
+          );
+          const colAcc = gltfAccessors.length;
+          gltfAccessors.push({
+            bufferView: colView,
+            componentType: 5126,
+            count: vCount,
+            type: "VEC3",
+          });
+          attrsObj.COLOR_0 = colAcc;
+        }
+
+        const idxAcc = gltfAccessors.length;
+        gltfAccessors.push({
+          bufferView: idxView,
+          componentType: idxArr instanceof Uint16Array ? 5123 : 5125,
+          count: idxArr.length,
+          type: "SCALAR",
+        });
+
+        primitives.push({
+          attributes: attrsObj,
+          indices: idxAcc,
+          material: getMaterialIndex(mesh.materialPath),
+          mode: 4,
+        });
+      }
+
+      if (primitives.length === 0) return undefined;
+      const meshIdx = gltfMeshes.length;
+      gltfMeshes.push({ primitives });
+      return meshIdx;
+    };
+
+    const visitedLinks = new Set<string>();
+
+    const emitLinkNode = (linkPath: string, parentPath: string | null): number => {
+      visitedLinks.add(linkPath);
+      const link = linkByPath.get(linkPath)!;
+      const worldMat = scaledWorldMatByPath.get(linkPath) ?? mat4Identity();
+      const localMat = parentPath
+        ? mat4Multiply(mat4InvertRigid(scaledWorldMatByPath.get(parentPath) ?? mat4Identity()), worldMat)
+        : worldMat;
+
+      const { pos, quatXyzw } = mat4ToPosQuatXyzw(localMat);
+      const nodeObj: Record<string, unknown> = { name: link.name };
+      partNamesSet.add(link.name);
+
+      if (Math.hypot(pos[0], pos[1], pos[2]) > 1e-6) {
+        nodeObj.translation = [
+          Number(pos[0].toFixed(5)),
+          Number(pos[1].toFixed(5)),
+          Number(pos[2].toFixed(5)),
+        ];
+      }
+      if (
+        Math.hypot(quatXyzw[0], quatXyzw[1], quatXyzw[2]) > 1e-6 ||
+        Math.abs(quatXyzw[3] - 1) > 1e-6
+      ) {
+        nodeObj.rotation = [
+          Number(quatXyzw[0].toFixed(6)),
+          Number(quatXyzw[1].toFixed(6)),
+          Number(quatXyzw[2].toFixed(6)),
+          Number(quatXyzw[3].toFixed(6)),
+        ];
+      }
+
+      const subPartChildIndices: number[] = [];
+      if (link.meshes.length <= 1) {
+        const meshIdx = compileMeshPrimitives(link.meshes);
+        if (meshIdx !== undefined) {
+          nodeObj.mesh = meshIdx;
+        }
+      } else {
+        // Group >24 repeated foliage/rib sub-meshes by prefix so part trees stay ergonomic (<=24 sub-parts)
+        const buckets = new Map<string, ParsedUsdaMesh[]>();
+        const usePrefixGrouping = link.meshes.length > 24;
+        for (const m of link.meshes) {
+          const rawPartName = usePrefixGrouping
+            ? m.name.replace(/[_-]?\d+$/, "") || m.name
+            : m.name;
+          const safeKey = rawPartName === link.name ? `${rawPartName}_part` : rawPartName;
+          const arr = buckets.get(safeKey) ?? [];
+          arr.push(m);
+          buckets.set(safeKey, arr);
+        }
+
+        for (const [partName, partMeshes] of buckets) {
+          const centroid = measureMeshesCentroidYUp(partMeshes);
+          const subMeshIdx = compileMeshPrimitives(partMeshes, centroid);
+          if (subMeshIdx === undefined) continue;
+          partNamesSet.add(partName);
+
+          const cdx = worldMat[12]! + centroid[0];
+          const cdy = worldMat[13]! + centroid[1] - centerWorldY;
+          const cdz = worldMat[14]! + centroid[2];
+          const cDist = Math.hypot(cdx, cdy, cdz);
+          const partExplodeVec: [number, number, number] =
+            cDist > 0.025
+              ? [
+                  Number(((cdx / cDist) * 0.22).toFixed(4)),
+                  Number(((cdy / cDist) * 0.22).toFixed(4)),
+                  Number(((cdz / cDist) * 0.22).toFixed(4)),
+                ]
+              : [0, 0.12, 0];
+
+          const subNode: Record<string, unknown> = {
+            name: partName,
+            mesh: subMeshIdx,
+            extras: {
+              castShadow: true,
+              receiveShadow: true,
+              s3d_part: partName,
+              explodeVec: partExplodeVec,
+            },
+          };
+          if (Math.hypot(centroid[0], centroid[1], centroid[2]) > 1e-6) {
+            subNode.translation = [
+              Number(centroid[0].toFixed(5)),
+              Number(centroid[1].toFixed(5)),
+              Number(centroid[2].toFixed(5)),
+            ];
+          }
+          const subIdx = gltfNodes.length;
+          gltfNodes.push(subNode);
+          subPartChildIndices.push(subIdx);
+        }
+      }
+
+      const wx = worldMat[12]!;
+      const wy = worldMat[13]! - centerWorldY;
+      const wz = worldMat[14]!;
+      const wDist = Math.hypot(wx, wy, wz);
+      const explodeVec: [number, number, number] =
+        wDist > 0.03
+          ? [
+              Number(((wx / wDist) * 0.24).toFixed(4)),
+              Number(((wy / wDist) * 0.24).toFixed(4)),
+              Number(((wz / wDist) * 0.24).toFixed(4)),
+            ]
+          : [0, 0.14, 0];
+
+      const extras: Record<string, unknown> = {
+        castShadow: true,
+        receiveShadow: true,
+        explodeVec,
+      };
+
+      const attachedJoint = jointByChildPath.get(linkPath);
+      if (attachedJoint) {
+        const tokenVecUsd: [number, number, number] =
+          attachedJoint.axisToken === "Y"
+            ? [0, 1, 0]
+            : attachedJoint.axisToken === "Z"
+              ? [0, 0, 1]
+              : [1, 0, 0];
+        const axisChildUsd = rotateVecByQuatWxyz(tokenVecUsd, attachedJoint.localRot1WxyzUsd);
+        const axisYUp = toYUpVec(axisChildUsd, 1);
+        const aLen = Math.hypot(axisYUp[0], axisYUp[1], axisYUp[2]) || 1;
+        const cleanAxis: [number, number, number] = [
+          Number((axisYUp[0] / aLen).toFixed(5)),
+          Number((axisYUp[1] / aLen).toFixed(5)),
+          Number((axisYUp[2] / aLen).toFixed(5)),
+        ];
+
+        let minLimit: number;
+        let maxLimit: number;
+        if (attachedJoint.kind === "revolute") {
+          minLimit = Number.isFinite(attachedJoint.lowerLimitRaw)
+            ? (attachedJoint.lowerLimitRaw * Math.PI) / 180
+            : -Math.PI * 2;
+          maxLimit = Number.isFinite(attachedJoint.upperLimitRaw)
+            ? (attachedJoint.upperLimitRaw * Math.PI) / 180
+            : Math.PI * 2;
+        } else {
+          minLimit = Number.isFinite(attachedJoint.lowerLimitRaw)
+            ? attachedJoint.lowerLimitRaw * normScale
+            : -1.0;
+          maxLimit = Number.isFinite(attachedJoint.upperLimitRaw)
+            ? attachedJoint.upperLimitRaw * normScale
+            : 1.0;
+        }
+        if (minLimit > maxLimit) {
+          const tmp = minLimit;
+          minLimit = maxLimit;
+          maxLimit = tmp;
+        }
+
+        const jointInfo: ConvertedSand3dJointInfo = {
+          id: attachedJoint.name,
+          type: attachedJoint.kind,
+          axis: cleanAxis,
+          min: Number(minLimit.toFixed(5)),
+          max: Number(maxLimit.toFixed(5)),
+          ...(attachedJoint.mimicJointName ? { mimicJoint: attachedJoint.mimicJointName } : {}),
+          ...(attachedJoint.mimicCoef1 !== undefined ? { mimicRatio: attachedJoint.mimicCoef1 } : {}),
+        };
+        convertedJoints.push(jointInfo);
+
+        extras.s3d_joint = {
+          id: jointInfo.id,
+          type: jointInfo.type,
+          axis: jointInfo.axis,
+          min: jointInfo.min,
+          max: jointInfo.max,
+          initial: Math.max(jointInfo.min, Math.min(jointInfo.max, 0)),
+          ...(jointInfo.mimicJoint ? { mimicJoint: jointInfo.mimicJoint } : {}),
+          ...(jointInfo.mimicRatio !== undefined ? { mimicRatio: jointInfo.mimicRatio } : {}),
+        };
+      } else {
+        extras.s3d_part = link.name;
+      }
+
+      nodeObj.extras = extras;
+
+      const myNodeIdx = gltfNodes.length;
+      gltfNodes.push(nodeObj);
+
+      const childPaths = childrenByParentPath.get(linkPath) ?? [];
+      const childIndices: number[] = [...subPartChildIndices];
+      for (const cp of childPaths) {
+        if (!visitedLinks.has(cp)) {
+          childIndices.push(emitLinkNode(cp, linkPath));
+        }
+      }
+      if (childIndices.length > 0) {
+        nodeObj.children = childIndices;
+      }
+
+      return myNodeIdx;
+    };
+
+    const sceneRootIndices: number[] = [];
+    for (const rp of rootLinkPaths) {
+      if (!visitedLinks.has(rp)) {
+        sceneRootIndices.push(emitLinkNode(rp, null));
+      }
+    }
+    for (const link of links) {
+      if (!visitedLinks.has(link.path)) {
+        sceneRootIndices.push(emitLinkNode(link.path, null));
+      }
+    }
+
+    // Emit up to 2 capped practical UsdLux lights as lightweight metadata nodes (`extras.s3d_light`)
+    for (let li = 0; li < cappedLights.length; li += 1) {
+      const l = cappedLights[li]!;
+      const ly = toYUpVec(l.translateUsd, metersPerUnit);
+      const lPos: [number, number, number] = [
+        Number((ly[0] * normScale + shiftX).toFixed(5)),
+        Number((ly[1] * normScale + shiftY).toFixed(5)),
+        Number((ly[2] * normScale + shiftZ).toFixed(5)),
+      ];
+      const clampedIntensity = Number(
+        Math.max(0.35, Math.min(2.2, Math.log10(1 + Math.max(0, l.intensityRaw)) * 0.85)).toFixed(3),
+      );
+      const lightNodeIdx = gltfNodes.length;
+      gltfNodes.push({
+        name: `light_${l.name || li}`,
+        translation: lPos,
+        extras: {
+          s3d_light: {
+            colorHex: linearRgbToHex(l.colorLinear),
+            intensity: clampedIntensity,
+            distance: Number(Math.max(1.2, majorDimM * 2.4).toFixed(3)),
+          },
+        },
+      });
+      sceneRootIndices.push(lightNodeIdx);
+    }
+
+    const padEnd = (4 - (binByteOffset % 4)) % 4;
+    if (padEnd > 0) {
+      binChunks.push(new Uint8Array(padEnd));
+      binByteOffset += padEnd;
+    }
+
+    const binBuffer = new Uint8Array(binByteOffset);
+    let writeCursor = 0;
+    for (const c of binChunks) {
+      binBuffer.set(c, writeCursor);
+      writeCursor += c.byteLength;
+    }
+
+    const gltfDoc = {
+      asset: {
+        version: "2.0",
+        generator: "Mehan Studio Sand3D USDA->GLB Cleanroom Compiler v2.0 (3-Level + PBR)",
+        extras: {
+          assetId,
+          defaultPrim,
+          sourceFormat: "sand3d-usda-1.0",
+        },
+      },
+      scene: 0,
+      scenes: [{ name: assetId, nodes: sceneRootIndices }],
+      nodes: gltfNodes,
+      meshes: gltfMeshes,
+      materials: gltfMaterials,
+      accessors: gltfAccessors,
+      bufferViews: gltfBufferViews,
+      buffers: [{ byteLength: binBuffer.byteLength }],
+    };
+
+    const jsonBytes = new TextEncoder().encode(JSON.stringify(gltfDoc));
+    const jsonPad = (4 - (jsonBytes.byteLength % 4)) % 4;
+    const jsonChunkLen = jsonBytes.byteLength + jsonPad;
+    const totalLen = 12 + 8 + jsonChunkLen + 8 + binBuffer.byteLength;
+
+    const glb = new Uint8Array(totalLen);
+    const dv = new DataView(glb.buffer);
+    dv.setUint32(0, 0x46546c67, true); // 'glTF'
+    dv.setUint32(4, 2, true);
+    dv.setUint32(8, totalLen, true);
+
+    dv.setUint32(12, jsonChunkLen, true);
+    dv.setUint32(16, 0x4e4f534a, true); // 'JSON'
+    glb.set(jsonBytes, 20);
+    for (let p = 0; p < jsonPad; p += 1) {
+      glb[20 + jsonBytes.byteLength + p] = 0x20;
+    }
+
+    const binHeaderOffset = 20 + jsonChunkLen;
+    dv.setUint32(binHeaderOffset, binBuffer.byteLength, true);
+    dv.setUint32(binHeaderOffset + 4, 0x004e4942, true); // 'BIN\0'
+    glb.set(binBuffer, binHeaderOffset + 8);
+
+    return {
+      glb,
+      triangleCount: totalTriangles,
+      materialCount: gltfMaterials.length,
+      joints: convertedJoints,
+      parts: [...partNamesSet],
+      embeddedLightsCount: cappedLights.length,
+    };
+  };
+
+  const needsCinemaCap = estimatedRawTriangles > maxCinemaTris;
+  const cinemaPosQuant = needsCinemaCap
+    ? Math.max(
+        50 / majorDimM,
+        Math.min(
+          10000,
+          Math.round((135 / majorDimM) * Math.sqrt(maxCinemaTris / Math.max(1, estimatedRawTriangles))),
+        ),
+      )
+    : 10000;
+  const cinemaNormQuant = needsCinemaCap ? 24 : 80;
+  const cinemaEncoded = encodeGlbAtResolution(cinemaPosQuant, cinemaNormQuant, needsCinemaCap);
+
+  let glbProxyBytes: Uint8Array | undefined;
+  let proxyTriangleCount: number | undefined;
+  if (options.generateLodProxy !== false && cinemaEncoded.triangleCount > 2500) {
+    const proxyPosQuant = Math.max(
+      10 / majorDimM,
+      Math.round((26 / majorDimM) * Math.sqrt(1200 / Math.max(1, cinemaEncoded.triangleCount))),
+    );
+    const proxyEncoded = encodeGlbAtResolution(proxyPosQuant, 10, true);
+    if (proxyEncoded.triangleCount > 0 && proxyEncoded.glb.byteLength < cinemaEncoded.glb.byteLength * 0.78) {
+      glbProxyBytes = proxyEncoded.glb;
+      proxyTriangleCount = proxyEncoded.triangleCount;
+    }
+  }
 
   return {
     assetId,
     defaultPrim,
-    glbBytes: glb,
+    glbBytes: cinemaEncoded.glb,
+    ...(glbProxyBytes ? { glbProxyBytes, proxyTriangleCount } : {}),
     dimensions,
     boundsMin,
     boundsMax,
-    triangleCount: totalTriangles,
-    materialCount: gltfMaterials.length,
-    joints: convertedJoints,
+    triangleCount: cinemaEncoded.triangleCount,
+    materialCount: cinemaEncoded.materialCount,
+    joints: cinemaEncoded.joints,
+    parts: cinemaEncoded.parts,
+    embeddedLightsCount: cinemaEncoded.embeddedLightsCount,
     sockets: {
       top_surface: { position: [0, dimensions[1], 0], rotationDeg: [0, 0, 0] },
       center: { position: [0, dimensions[1] * 0.5, 0], rotationDeg: [0, 0, 0] },

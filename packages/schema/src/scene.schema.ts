@@ -69,6 +69,15 @@ export const AssetAssemblyPolicySchema = z.enum([
 
 export type AssetAssemblyPolicy = z.infer<typeof AssetAssemblyPolicySchema>;
 
+export const CaptionStyleSchema = z.enum([
+  "auto",
+  "cinema_clean",
+  "karaoke_pill",
+  "none",
+]);
+
+export type CaptionStyle = z.infer<typeof CaptionStyleSchema>;
+
 export const ObjectIdleMotionSchema = z.enum([
   "none",
   "float_hover",
@@ -243,14 +252,28 @@ export const PropActionSchema = z
     propId: z.string().min(1),
     joint: z.string().min(1).optional(),
     target: z.number().optional(),
+    part: z.string().min(1).optional(),
+    rotateDeg: z.tuple([z.number(), z.number(), z.number()]).optional(),
+    translate: z.tuple([z.number(), z.number(), z.number()]).optional(),
+    scale: z.number().positive().max(8).optional(),
+    visible: z.boolean().optional(),
+    tintHex: z.number().int().min(0).max(0xffffff).optional(),
     motion: ObjectActionMotionSchema.optional(),
     durationSec: z.number().positive().default(0.6),
   })
   .refine(
-    (val) => Boolean(val.motion) || (Boolean(val.joint) && typeof val.target === "number"),
+    (val) =>
+      Boolean(val.motion) ||
+      (Boolean(val.joint) && typeof val.target === "number") ||
+      (Boolean(val.part) &&
+        (val.rotateDeg !== undefined ||
+          val.translate !== undefined ||
+          val.scale !== undefined ||
+          val.visible !== undefined ||
+          val.tintHex !== undefined)),
     {
       message:
-        "propActions entry requires either 'motion' (universal object motion formula) or both 'joint' and numeric 'target'.",
+        "propActions entry requires 'motion', both 'joint' and numeric 'target', or 'part' with a transform/visibility/tint property.",
     },
   );
 
@@ -319,6 +342,7 @@ export const SceneDocumentBaseSchema = z.object({
   durationMode: z.enum(["test8s", "short15s", "standard"]).default("standard"),
   maxDurationSec: z.number().positive().max(180).default(90),
   assetPolicy: AssetAssemblyPolicySchema.optional(),
+  captionStyle: CaptionStyleSchema.default("auto"),
   styleId: z.string().regex(/^[a-z0-9-]+$/).default("cinema-3d"),
   styleParams: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).default({}),
   seed: z.number().int(),

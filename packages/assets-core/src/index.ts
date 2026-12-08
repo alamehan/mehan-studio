@@ -35,6 +35,8 @@ export const CatalogPropEntrySchema = z.object({
   secondaryTintHex: z.number().int().optional(),
   sockets: z.record(z.string(), CatalogSocketSchema).default({}),
   joints: z.array(z.string()).optional(),
+  parts: z.array(z.string()).optional(),
+  vaultDomain: z.string().optional(),
   recommendedMotions: z.array(z.string()).optional(),
   sourceOrigin: z.enum(["builtin", "local_bank", "sand3d_shard"]).optional(),
   attribution: z.string().optional(),
@@ -754,6 +756,7 @@ export const UPSTREAM_PROPS: readonly CatalogPropEntry[] = [
     primaryTintHex: 0xf8fafc,
     sockets: {
       top_surface: { position: [0, 0.86, 0], rotationDeg: [0, 0, 0] },
+      interior: { position: [0, 0.21, 0], rotationDeg: [0, 0, 0] },
     },
     tags: ["washer", "washing-machine", "laundry", "appliance", "home", "mesin-cuci"],
   },

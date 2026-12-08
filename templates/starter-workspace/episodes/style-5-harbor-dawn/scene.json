@@ -6,6 +6,7 @@
   "canvasFormat": "9:16",
   "durationMode": "short15s",
   "maxDurationSec": 15,
+  "captionStyle": "auto",
   "styleId": "illustrated-2d",
   "styleParams": {},
   "seed": 1822,

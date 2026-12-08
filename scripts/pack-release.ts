@@ -363,19 +363,32 @@ export function packReleaseBundle(options: PackReleaseOptions): PackReleaseResul
     data: Buffer.from(browserHarnessBuild.outputFiles[0]!.text, "utf8"),
   });
 
-  // 4. Buyer starter-workspace template (excluding transient `.history/` and any `.ts` files)
+  // 4. Buyer starter-workspace template (excluding transient runtime caches, `.history/`, and any `.ts` files)
   collectFilesRecursively(
     path.join(repoRoot, "templates", "starter-workspace"),
     "starter-workspace",
     entries,
     (rel) =>
       !rel.includes(".history/") &&
+      !rel.includes(".cache/") &&
+      !rel.includes("publish-pack/") &&
+      !rel.includes("models-cache/") &&
+      !rel.includes("custom-library/sand3d/") &&
+      !rel.includes("custom-library/sand3d-vault/") &&
+      !rel.includes("custom-library/sand3d-packs/") &&
+      !rel.includes("custom-library/asset-bank/") &&
+      !rel.endsWith(".active-context.json") &&
+      !rel.endsWith(".studio-job-queue.json") &&
+      !rel.endsWith(".part.mp4") &&
+      !rel.endsWith(".part.webm") &&
+      !rel.endsWith(".onnx") &&
+      !rel.endsWith(".safetensors") &&
       !rel.endsWith(".ts") &&
       !rel.endsWith(".tsx") &&
       !rel.endsWith(".map"),
   );
 
-  // 4. Hard self-audit before emitting `.tgz`: assert 0 src/, 0 *.ts/*.tsx, 0 *.map, 0 private vaults
+  // 4. Hard self-audit before emitting `.tgz`: assert 0 src/, 0 *.ts/*.tsx, 0 *.map, 0 runtime caches / private vaults
   const tgzBuf = createTgzBuffer(entries);
   const archivedPaths = listTgzEntries(tgzBuf);
   const forbiddenLeaks = archivedPaths.filter(
@@ -383,7 +396,12 @@ export function packReleaseBundle(options: PackReleaseOptions): PackReleaseResul
       /(^|\/)src\//.test(p) ||
       /\.tsx?$/i.test(p) ||
       /\.map$/i.test(p) ||
-      /extras|session-logs|_vendor-ref|references/i.test(p),
+      /\.(s3dpack|s3didx|s3dsrc|s3dthumb|whl|onnx|safetensors)$/i.test(p) ||
+      /\.part\.(mp4|webm)$/i.test(p) ||
+      /\.(active-context|studio-job-queue)\.json$/i.test(p) ||
+      /(^|\/)(\.cache|publish-pack|models-cache)\//i.test(p) ||
+      /custom-library\/(sand3d|sand3d-vault|sand3d-packs|asset-bank)\//i.test(p) ||
+      /extras|session-logs|_vendor-ref|references|sand3d-vault|sand3d-packs/i.test(p),
   );
   if (forbiddenLeaks.length > 0) {
     throw new Error(

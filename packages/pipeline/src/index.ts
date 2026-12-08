@@ -13,6 +13,15 @@ export {
   sanitizeLocalBankAssetId,
 } from "./asset-bank/LocalAssetBank.js";
 export {
+  compileDeclarativeFoundrySpecToBankRecord,
+  type DeclarativeFoundryNode,
+  DeclarativeFoundryNodeSchema,
+  type DeclarativeFoundrySpec,
+  DeclarativeFoundrySpecSchema,
+  type PromotePartToJointOptions,
+  promoteAssetPartToJoint,
+} from "./foundry/CustomAssetFoundry.js";
+export {
   type LoadedWorkspaceAssetBank,
   loadWorkspaceAssetBankSync,
   removeEntryFromWorkspaceAssetBankSync,
@@ -119,23 +128,31 @@ export {
   writeSand3dPackFileAtomicSync,
 } from "./sand3d/Sand3dPackCodec.js";
 export {
+  classifySand3dVaultDomain,
+  mapSand3dDomainToCatalogCategory,
+  SAND3D_VAULT_DOMAINS,
   type Sand3dPackEntryMeta,
   type Sand3dPackShardSummary,
   type Sand3dPackTocV1,
   type Sand3dPackVaultStats,
+  type Sand3dVaultDomainId,
+  type Sand3dVaultDomainSummary,
   sanitizeSand3dShardAssetId,
 } from "./sand3d/Sand3dPackTypes.js";
 export {
   extractSand3dPackAssetGlbSync,
+  extractSand3dPackAssetProxyOnlySync,
   extractSand3dPackRecordGlbSync,
   findSand3dPackEntryByOriginSync,
   getSand3dPackEntryByIdSync,
   getSand3dPackVaultStatsSync,
   resolveSceneReferencedSand3dPackEntriesSync,
   resolveWorkspaceSand3dPacksDir,
+  resolveWorkspaceSand3dVaultRoot,
   type Sand3dPackIndexedRecord,
   type SearchSand3dPackOptions,
   searchSand3dPackVaultSync,
+  writeSand3dGlobalIndexFileSync,
 } from "./sand3d/Sand3dPackVault.js";
 export {
   buildFlagshipShowcaseTemplates,

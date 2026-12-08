@@ -2,13 +2,15 @@ import {
   type CameraKeyframe,
   type EpisodeWordMap,
   resolveActiveSceneActAtTime,
+  resolveEffectiveSceneActs,
   resolveTimeAnchor,
   type SceneDocumentV1,
 } from "@mehan-studio/schema";
 import * as THREE from "three";
 import { easeDirector, settleDirector } from "../math/AnimationDirectorKinematics.js";
 import { deterministicWave } from "../math/DeterministicRng.js";
-import type { SolvedSceneLayout } from "../placement/SocketSolver.js";
+import { type SolvedSceneLayout, solveActPlacements } from "../placement/SocketSolver.js";
+import { getEnvironmentWallBoxes } from "../world/KitbashCore.js";
 
 export interface SolvedCameraPose {
   position: THREE.Vector3;
@@ -127,6 +129,15 @@ function solveRawKeyframePose(
     }
   }
 
+  // Rule-of-Thirds widescreen offset when framing a single hero subject on 16:9 so scenery breathes naturally
+  if (
+    canvasFormat === "16:9" &&
+    Math.abs(biasX) < 0.04 &&
+    (kf.framing.shot === "establishing_wide" || kf.framing.shot === "medium_two_shot")
+  ) {
+    biasX = kf.framing.orbitDeg >= 0 ? 0.22 : -0.22;
+  }
+
   const target = new THREE.Vector3(basePos.x + biasX, basePos.y + targetYOffset, basePos.z);
   const position = new THREE.Vector3(
     basePos.x + biasX * 0.5 + Math.sin(resolvedOrbitRad) * dist,
@@ -219,6 +230,11 @@ export function evaluateCameraAt(options: {
   if (entryA.kf.framing.kind === "preset") {
     const shotProgress = easeDirector((timeSec - entryA.sec) / shotSpan, "inOutSine");
     poseA.position.lerp(poseA.target, shotProgress * 0.055);
+    // Subtle one-way lateral parallax drift on widescreen shots so 3-depth foreground/midground/background breathe
+    if (scene.canvasFormat === "16:9" && entryA.kf.framing.shot !== "top_down") {
+      const driftSign = entryA.kf.framing.orbitDeg >= 0 ? 1 : -1;
+      poseA.position.x += (shotProgress - 0.5) * 0.14 * driftSign;
+    }
   }
 
   let alpha = 0;
@@ -281,11 +297,29 @@ export function evaluateCameraAt(options: {
     position.y += deterministicWave(timeSec, scene.seed, freq * 1.15, 11) * amp * 0.75;
   }
 
-  // Seamless loopBridge whip_pan over the final 0.25s back toward keyframe 0
+  // Seamless loopBridge whip_pan over the final 0.25s back toward Act 0 keyframe 0
   if (scene.loopBridge === "whip_pan" && totalSec > 1.5 && timeSec > totalSec - 0.25) {
     const bridgeT = Math.min(1, (timeSec - (totalSec - 0.25)) / 0.25);
     const smoothBridge = easeDirector(bridgeT, "inOut");
-    const pose0 = solveRawKeyframePose(first.kf, layout, scene.canvasFormat, dynamicEntityPositions);
+    const act0 = resolveEffectiveSceneActs(scene, wordMap)[0];
+    const layout0 =
+      act0 && scene.scenes.length > 0 ? solveActPlacements(scene, act0, 0) : layout;
+    const pose0 = solveRawKeyframePose(
+      first.kf,
+      layout0,
+      scene.canvasFormat,
+      scene.scenes.length > 0 ? undefined : dynamicEntityPositions,
+    );
+    if (first.kf.framing.kind === "preset") {
+      if (scene.canvasFormat === "16:9" && first.kf.framing.shot !== "top_down") {
+        const driftSign0 = first.kf.framing.orbitDeg >= 0 ? 1 : -1;
+        pose0.position.x -= 0.07 * driftSign0;
+      }
+      if (autoPullIn) {
+        const walls0 = act0 ? getEnvironmentWallBoxes(act0.environment.builder) : wallBoxes;
+        pose0.position = pullInCameraAgainstWalls(pose0.target, pose0.position, walls0, true);
+      }
+    }
     position.lerp(pose0.position, smoothBridge);
     target.lerp(pose0.target, smoothBridge);
   }

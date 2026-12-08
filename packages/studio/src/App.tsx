@@ -2,12 +2,15 @@ import {
   AspectRatioGlyph,
   Button,
   ChoiceTiles,
+  Collapsible,
   Dialog,
   ensureStudioCraftCss,
   IconButton,
   Kbd,
   MehanStudioMark,
+  PropertyRow,
   Segmented,
+  Select,
   StyleSchematicGlyph,
   Tabs,
   Textarea,
@@ -27,21 +30,35 @@ import {
   Sparkles,
   Sun,
 } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
-import { ByoaiDrawer } from "./handoff/ByoaiDrawer.js";
+import { lazy, type ReactNode, Suspense, useEffect, useState } from "react";
 import { STUDIO_COPY } from "./i18n/copy.js";
-import { Sand3dLibraryDrawer } from "./library/Sand3dLibraryDrawer.js";
-import type { AssetAssemblyPolicy } from "@mehan-studio/schema";
+import type { AssetAssemblyPolicy, CaptionStyle, SceneDocumentV1 } from "@mehan-studio/schema";
 import {
+  type CastModeChoice,
   type PromptDurationTarget,
   type StudioTabId,
   useStudioStore,
 } from "./store/studioStore.js";
-import { AssetsTab } from "./tabs/AssetsTab.js";
-import { FilmsTab } from "./tabs/FilmsTab.js";
-import { SettingsTab } from "./tabs/SettingsTab.js";
 import { StudioTab } from "./tabs/StudioTab.js";
-import { StylesBrandTab } from "./tabs/StylesBrandTab.js";
+
+const FilmsTab = lazy(async () => ({
+  default: (await import("./tabs/FilmsTab.js")).FilmsTab,
+}));
+const AssetsTab = lazy(async () => ({
+  default: (await import("./tabs/AssetsTab.js")).AssetsTab,
+}));
+const StylesBrandTab = lazy(async () => ({
+  default: (await import("./tabs/StylesBrandTab.js")).StylesBrandTab,
+}));
+const SettingsTab = lazy(async () => ({
+  default: (await import("./tabs/SettingsTab.js")).SettingsTab,
+}));
+const ByoaiDrawer = lazy(async () => ({
+  default: (await import("./handoff/ByoaiDrawer.js")).ByoaiDrawer,
+}));
+const Sand3dLibraryDrawer = lazy(async () => ({
+  default: (await import("./library/Sand3dLibraryDrawer.js")).Sand3dLibraryDrawer,
+}));
 
 export function App() {
   ensureStudioCraftCss();
@@ -59,6 +76,8 @@ export function App() {
   const exportMp4InBrowser = useStudioStore((s) => s.exportMp4InBrowser);
   const newFilmOpen = useStudioStore((s) => s.newFilmOpen);
   const setNewFilmOpen = useStudioStore((s) => s.setNewFilmOpen);
+  const byoaiOpen = useStudioStore((s) => s.byoaiOpen);
+  const sand3dOpen = useStudioStore((s) => s.sand3dOpen);
   const createNewEpisode = useStudioStore((s) => s.createNewEpisode);
   const stylePacks = useStudioStore((s) => s.stylePacks);
   const channelBrand = useStudioStore((s) => s.channelBrand);
@@ -72,8 +91,18 @@ export function App() {
   const [newFormat, setNewFormat] = useState<"9:16" | "16:9" | "1:1">("9:16");
   const [newDurationTarget, setNewDurationTarget] = useState<PromptDurationTarget>("short15s");
   const [newAssetPolicy, setNewAssetPolicy] = useState<AssetAssemblyPolicy>("smart_hybrid");
+  const [newCastMode, setNewCastMode] = useState<CastModeChoice>("stickman");
+  const [newEpisodeLang, setNewEpisodeLang] = useState<"en" | "id">("en");
+  const [newLightMood, setNewLightMood] = useState<
+    "auto" | SceneDocumentV1["environment"]["lightMood"]
+  >("auto");
+  const [newCaptionStyle, setNewCaptionStyle] = useState<CaptionStyle>("auto");
   const [creatingFilm, setCreatingFilm] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
+
+  useEffect(() => {
+    setNewEpisodeLang(locale);
+  }, [locale]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = useStudioStore.getState().theme;
@@ -81,7 +110,11 @@ export function App() {
     delete document.documentElement.dataset.accent;
     delete document.documentElement.dataset.atmosphere;
     document.documentElement.lang = useStudioStore.getState().locale;
-    void loadState();
+    const initialSlug =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("slug")?.trim() || undefined
+        : undefined;
+    void loadState(initialSlug);
   }, [loadState]);
 
   useEffect(() => {
@@ -225,8 +258,8 @@ export function App() {
           data-testid="server-build-mismatch-banner"
         >
           {locale === "id"
-            ? "Server lokal diperbarui di disk — jalankan ulang pnpm mstudio dev di terminal agar jalur audio & pustaka 100K aset terbaru aktif penuh (mode cadangan browser aktif)."
-            : "Local Studio server was updated on disk — restart pnpm mstudio dev in your terminal to activate the latest audio & 100K asset server routes (browser fallback active)."}
+            ? "Server lokal diperbarui di disk — jalankan ulang pnpm mstudio dev di terminal agar jalur audio & vault aset terbaru aktif penuh (mode cadangan browser aktif)."
+            : "Local Studio server was updated on disk — restart pnpm mstudio dev in your terminal to activate the latest audio & asset vault server routes (browser fallback active)."}
         </div>
       ) : null}
 
@@ -245,16 +278,26 @@ export function App() {
       ) : (
         <main className="ms-page-scroll">
           <div className="ms-page-inner">
-            {activeTab === "films" ? <FilmsTab /> : null}
-            {activeTab === "assets" ? <AssetsTab /> : null}
-            {activeTab === "styles-brand" ? <StylesBrandTab /> : null}
-            {activeTab === "settings" ? <SettingsTab /> : null}
+            <Suspense fallback={null}>
+              {activeTab === "films" ? <FilmsTab /> : null}
+              {activeTab === "assets" ? <AssetsTab /> : null}
+              {activeTab === "styles-brand" ? <StylesBrandTab /> : null}
+              {activeTab === "settings" ? <SettingsTab /> : null}
+            </Suspense>
           </div>
         </main>
       )}
 
-      <ByoaiDrawer />
-      <Sand3dLibraryDrawer />
+      {byoaiOpen ? (
+        <Suspense fallback={null}>
+          <ByoaiDrawer />
+        </Suspense>
+      ) : null}
+      {sand3dOpen ? (
+        <Suspense fallback={null}>
+          <Sand3dLibraryDrawer />
+        </Suspense>
+      ) : null}
 
       <Dialog
         open={newFilmOpen}
@@ -276,6 +319,12 @@ export function App() {
                   setNewStyleId(st.styleId);
                   setNewPrompt(st.prompt);
                   setNewDurationTarget(st.durationTarget ?? "short15s");
+                  if (st.canvasFormat) {
+                    setNewFormat(st.canvasFormat);
+                  }
+                  setNewCastMode(st.castMode ?? "stickman");
+                  setNewLightMood((st.lightMood as typeof newLightMood | undefined) ?? "auto");
+                  setNewCaptionStyle(st.captionStyle ?? "auto");
                 }}
               >
                 <Sparkles size={11} />
@@ -353,6 +402,26 @@ export function App() {
         </div>
 
         <div className="ms-field">
+          <span className="ms-label">
+            {locale === "id" ? "Mode Pemeran Panggung" : "Stage Cast Mode"}
+          </span>
+          <Segmented<CastModeChoice>
+            ariaLabel={locale === "id" ? "Mode Pemeran Panggung" : "Stage Cast Mode"}
+            value={newCastMode}
+            onChange={setNewCastMode}
+            testIdPrefix="new-film-cast-mode"
+            options={[
+              { value: "stickman", label: "Stickman 3D" },
+              { value: "mannequin", label: locale === "id" ? "Manekin" : "Mannequin" },
+              {
+                value: "object_only",
+                label: locale === "id" ? "Sinema Objek" : "Object-Only",
+              },
+            ]}
+          />
+        </div>
+
+        <div className="ms-field">
           <span className="ms-label">{t.assetPolicies.label}</span>
           <Segmented<AssetAssemblyPolicy>
             ariaLabel={t.assetPolicies.label}
@@ -382,6 +451,62 @@ export function App() {
           </span>
         </div>
 
+        <Collapsible
+          title={
+            locale === "id"
+              ? "Rincian Sutradara (Bahasa Suara, Cahaya & Subtitel)"
+              : "Director Details (Voice Language, Light & Subtitles)"
+          }
+          testId="new-film-director-details"
+        >
+          <PropertyRow label={locale === "id" ? "Suara" : "Voice"}>
+            <Segmented<"en" | "id">
+              ariaLabel={locale === "id" ? "Bahasa Suara" : "Voice Language"}
+              value={newEpisodeLang}
+              onChange={setNewEpisodeLang}
+              testIdPrefix="new-film-lang"
+              options={[
+                { value: "en", label: "English" },
+                { value: "id", label: "Indonesia" },
+              ]}
+            />
+          </PropertyRow>
+
+          <PropertyRow label={locale === "id" ? "Cahaya" : "Lighting"}>
+            <Select
+              compact
+              ariaLabel={locale === "id" ? "Suasana Cahaya" : "Light Mood"}
+              value={newLightMood}
+              onChange={(val) => setNewLightMood(val as typeof newLightMood)}
+              options={[
+                { value: "auto", label: locale === "id" ? "Otomatis (Sesuai Cerita)" : "Auto (Match Story)" },
+                { value: "golden_hour", label: locale === "id" ? "Senja Emas" : "Golden Hour" },
+                { value: "daylight", label: locale === "id" ? "Siang Cerah" : "Daylight" },
+                { value: "dusk", label: locale === "id" ? "Petang Dalam" : "Deep Dusk" },
+                { value: "practical_night", label: locale === "id" ? "Malam Hangat" : "Warm Night" },
+                { value: "tense_lab", label: locale === "id" ? "Lab Dramatis" : "Tense Lab" },
+              ]}
+              testId="new-film-light-mood-select"
+            />
+          </PropertyRow>
+
+          <PropertyRow label={locale === "id" ? "Subtitel" : "Subtitles"}>
+            <Select
+              compact
+              ariaLabel={locale === "id" ? "Gaya Subtitel" : "Subtitle Style"}
+              value={newCaptionStyle}
+              onChange={(val) => setNewCaptionStyle(val as CaptionStyle)}
+              options={[
+                { value: "auto", label: locale === "id" ? "Otomatis (16:9 Sinema / 9:16 Shorts)" : "Auto (16:9 Cinema / 9:16 Shorts)" },
+                { value: "cinema_clean", label: locale === "id" ? "Sinema Bersih" : "Clean Cinema" },
+                { value: "karaoke_pill", label: locale === "id" ? "Shorts Karaoke" : "Shorts Karaoke" },
+                { value: "none", label: locale === "id" ? "Tanpa Subtitel" : "No Subtitles" },
+              ]}
+              testId="new-film-caption-style-select"
+            />
+          </PropertyRow>
+        </Collapsible>
+
         <Textarea
           label={t.newFilmModal.promptLabel}
           rows={3}
@@ -390,6 +515,14 @@ export function App() {
           onChange={(e) => setNewPrompt(e.target.value)}
           testId="new-film-prompt-input"
         />
+
+        <ol className="ms-crew-steps" data-testid="new-film-pipeline-preview">
+          {t.crew.steps.map((stepLabel) => (
+            <li key={stepLabel} className="ms-crew-step is-active">
+              <span>{stepLabel}</span>
+            </li>
+          ))}
+        </ol>
 
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
           <Button variant="ghost" onClick={() => setNewFilmOpen(false)}>
@@ -413,6 +546,10 @@ export function App() {
                   canvasFormat: newFormat,
                   durationTarget: newDurationTarget,
                   assetPolicy: newAssetPolicy,
+                  castMode: newCastMode,
+                  episodeLang: newEpisodeLang,
+                  ...(newLightMood !== "auto" ? { lightMood: newLightMood } : {}),
+                  captionStyle: newCaptionStyle,
                 });
                 setNewSlug("");
                 setNewPrompt("");

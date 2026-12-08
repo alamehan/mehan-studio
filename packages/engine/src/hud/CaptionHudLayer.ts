@@ -428,6 +428,8 @@ export function renderHudCanvasAt(options: {
   };
   theme: CaptionThemeConfig;
   canvasFormat: SceneDocumentV1["canvasFormat"];
+  captionStyle?: SceneDocumentV1["captionStyle"];
+  styleId?: string;
   timeSec: number;
   previousStateKey?: string;
 }): { stateKey: string; didRedraw: boolean } {
@@ -440,9 +442,19 @@ export function renderHudCanvasAt(options: {
     sceneTransition,
     theme,
     canvasFormat,
+    captionStyle = "auto",
+    styleId,
     timeSec,
     previousStateKey,
   } = options;
+
+  const resolvedCaptionMode: "cinema_clean" | "karaoke_pill" | "none" =
+    captionStyle === "none"
+      ? "none"
+      : captionStyle === "cinema_clean" ||
+          (captionStyle === "auto" && styleId === "cinema-3d" && canvasFormat === "16:9")
+        ? "cinema_clean"
+        : "karaoke_pill";
 
   const hasVisualTransition =
     sceneTransition !== undefined &&
@@ -452,9 +464,10 @@ export function renderHudCanvasAt(options: {
     ? `tx:${sceneTransition.kind}:${Math.round(sceneTransition.progress01 * 60)}`
     : "tx:none";
 
-  const active = chunks.find(
-    (c) => timeSec >= c.startSec - 0.02 && timeSec <= c.endSec + 0.08,
-  );
+  const active =
+    resolvedCaptionMode === "none"
+      ? undefined
+      : chunks.find((c) => timeSec >= c.startSec - 0.02 && timeSec <= c.endSec + 0.08);
   const activeOverlays = overlays.filter((o) => timeSec >= o.startSec && timeSec <= o.endSec);
   const overlayStatePart =
     activeOverlays.length === 0
@@ -490,7 +503,7 @@ export function renderHudCanvasAt(options: {
     ? (active.words.find((w) => timeSec >= w.startSec && timeSec <= w.endSec) ??
       active.words[active.words.length - 1])
     : undefined;
-  const stateKey = `${active?.boundingBoxPx.id ?? "no-cap"}:${activeWord?.index ?? -1}:${overlayStatePart}:${transitionKey}:${theme.fontFamily}:${theme.pillBgCss}:${theme.activeWordAccentCss}:${widthPx}x${heightPx}`;
+  const stateKey = `${resolvedCaptionMode}:${active?.boundingBoxPx.id ?? "no-cap"}:${activeWord?.index ?? -1}:${overlayStatePart}:${transitionKey}:${theme.fontFamily}:${theme.pillBgCss}:${theme.activeWordAccentCss}:${widthPx}x${heightPx}`;
   if (previousStateKey === stateKey) {
     return { stateKey, didRedraw: false };
   }
@@ -522,23 +535,38 @@ export function renderHudCanvasAt(options: {
     return { stateKey, didRedraw: true };
   }
 
-  const fontSizePx = canvasFormat === "16:9" ? 46 : 52;
-  const lineHeightPx = Math.round(fontSizePx * 1.24);
+  const fontSizePx =
+    resolvedCaptionMode === "cinema_clean"
+      ? canvasFormat === "16:9"
+        ? 40
+        : 46
+      : canvasFormat === "16:9"
+        ? 46
+        : 52;
+  const lineHeightPx = Math.round(fontSizePx * 1.26);
   const box = active.boundingBoxPx;
 
-  // Rounded pill background
   ctx2d.save();
-  ctx2d.fillStyle = theme.pillBgCss;
-  ctx2d.strokeStyle = theme.pillBorderCss;
-  ctx2d.lineWidth = 2.5;
-  ctx2d.beginPath();
-  ctx2d.roundRect(box.x, box.y, box.width, box.height, theme.borderRadiusPx);
-  ctx2d.fill();
-  ctx2d.stroke();
+  if (resolvedCaptionMode === "karaoke_pill") {
+    // Rounded pill background
+    ctx2d.fillStyle = theme.pillBgCss;
+    ctx2d.strokeStyle = theme.pillBorderCss;
+    ctx2d.lineWidth = 2.5;
+    ctx2d.beginPath();
+    ctx2d.roundRect(box.x, box.y, box.width, box.height, theme.borderRadiusPx);
+    ctx2d.fill();
+    ctx2d.stroke();
+  }
 
-  // Active word highlight + clean line rendering
-  ctx2d.font = `700 ${fontSizePx}px "${theme.fontFamily}", sans-serif`;
+  // Active word highlight + clean line rendering (with feathered optical drop-shadow in cinema_clean mode)
+  ctx2d.font = `${resolvedCaptionMode === "cinema_clean" ? 600 : 700} ${fontSizePx}px "${theme.fontFamily}", sans-serif`;
   ctx2d.textBaseline = "middle";
+  if (resolvedCaptionMode === "cinema_clean") {
+    ctx2d.shadowColor = "rgba(8, 12, 20, 0.88)";
+    ctx2d.shadowBlur = 14;
+    ctx2d.shadowOffsetX = 0;
+    ctx2d.shadowOffsetY = 2;
+  }
 
   let wordPtr = 0;
   for (let lineIdx = 0; lineIdx < active.lines.length; lineIdx += 1) {
@@ -554,13 +582,24 @@ export function renderHudCanvasAt(options: {
     }
 
     const totalLineW = ctx2d.measureText(lineStr).width;
-    let drawX = box.x + (box.width - totalLineW) * 0.5;
+    const safeCenterX = (spec.safeContentLeftPx + spec.safeContentRightPx) * 0.5;
+    let drawX =
+      resolvedCaptionMode === "cinema_clean"
+        ? safeCenterX - totalLineW * 0.5
+        : box.x + (box.width - totalLineW) * 0.5;
     const drawY = box.y + 20 + lineHeightPx * (lineIdx + 0.5);
 
     for (let wi = 0; wi < lineSlice.length; wi += 1) {
       const unit = lineSlice[wi]!;
       const tokenStr = wi < lineSlice.length - 1 ? `${unit.display} ` : unit.display;
-      ctx2d.fillStyle = unit === activeWord ? theme.activeWordAccentCss : theme.textCss;
+      ctx2d.fillStyle =
+        unit === activeWord
+          ? resolvedCaptionMode === "cinema_clean"
+            ? "#fde68a"
+            : theme.activeWordAccentCss
+          : resolvedCaptionMode === "cinema_clean"
+            ? "#f8fafc"
+            : theme.textCss;
       ctx2d.fillText(tokenStr, drawX, drawY);
       drawX += ctx2d.measureText(tokenStr).width;
     }

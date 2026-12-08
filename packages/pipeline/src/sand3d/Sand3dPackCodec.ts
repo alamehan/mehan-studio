@@ -12,8 +12,11 @@ import zlib from "node:zlib";
 import { compileSand3dBundleToBankRecord } from "../asset-bank/LocalAssetBank.js";
 import type { CompiledSand3dAssetBundle } from "./Sand3dHubClient.js";
 import {
+  classifySand3dVaultDomain,
+  mapSand3dDomainToCatalogCategory,
   type Sand3dPackEntryMeta,
   type Sand3dPackTocV1,
+  type Sand3dVaultDomainId,
   sanitizeSand3dShardAssetId,
 } from "./Sand3dPackTypes.js";
 
@@ -136,13 +139,23 @@ function decompressBlock(buf: Buffer, codec: Sand3dPackCompressionCodec): Buffer
 }
 
 export interface UnpackedSand3dShardItem
-  extends Omit<Sand3dPackEntryMeta, "offset" | "compLength" | "rawGlbLength"> {
+  extends Omit<
+    Sand3dPackEntryMeta,
+    | "offset"
+    | "compLength"
+    | "rawGlbLength"
+    | "proxyOffset"
+    | "proxyCompLength"
+    | "proxyRawGlbLength"
+  > {
   glbBytes: Uint8Array;
+  glbProxyBytes?: Uint8Array;
 }
 
 /**
  * Converts a `CompiledSand3dAssetBundle` into a shard-ready `UnpackedSand3dShardItem`
- * with collision-free `s3d-*` catalog ID, grounded bounds, sockets, joints, and `CC-BY-4.0` attribution.
+ * with collision-free `s3d-*` catalog ID, 12-domain classification, Dual-LOD proxy bytes,
+ * grounded bounds, sockets, joints, sub-parts, and `CC-BY-4.0` attribution.
  */
 export function compileSand3dBundleToPackItem(
   bundle: CompiledSand3dAssetBundle,
@@ -150,6 +163,8 @@ export function compileSand3dBundleToPackItem(
     customTitleEn?: string;
     customTitleId?: string;
     extraTags?: readonly string[];
+    usdaSha256?: string;
+    vaultDomain?: Sand3dVaultDomainId;
   },
 ): UnpackedSand3dShardItem {
   const shardAssetId = sanitizeSand3dShardAssetId(
@@ -157,16 +172,33 @@ export function compileSand3dBundleToPackItem(
     bundle.hit.entryId,
     options?.customTitleEn ?? bundle.hit.title,
   );
+  const vaultDomain =
+    options?.vaultDomain ??
+    classifySand3dVaultDomain({
+      dataset: bundle.hit.dataset,
+      title: options?.customTitleEn ?? bundle.hit.title,
+      family: bundle.hit.family,
+      nJoints: bundle.conversion.joints.length,
+    });
   const bankRec = compileSand3dBundleToBankRecord(bundle, {
     customId: shardAssetId,
     customTitleEn: options?.customTitleEn,
     customTitleId: options?.customTitleId,
-    extraTags: options?.extraTags,
+    extraTags: [...(options?.extraTags ?? []), vaultDomain],
   });
+
+  const inferredCat = bankRec.entry.catalogEntry.category;
+  const resolvedCategory =
+    inferredCat === "artifact" && vaultDomain !== "04-kitchen-everyday" && vaultDomain !== "10-music-art-relics" && vaultDomain !== "11-characters-creatures"
+      ? mapSand3dDomainToCatalogCategory(vaultDomain)
+      : inferredCat;
 
   const catalogEntry = {
     ...bankRec.entry.catalogEntry,
     id: shardAssetId,
+    category: resolvedCategory,
+    vaultDomain,
+    ...(bundle.conversion.parts.length > 0 ? { parts: bundle.conversion.parts.slice(0, 64) } : {}),
     titleId:
       options?.customTitleId?.trim() ||
       bankRec.entry.catalogEntry.titleEn,
@@ -180,15 +212,22 @@ export function compileSand3dBundleToPackItem(
     family: bundle.hit.family || bundle.hit.title || "prop",
     usdaPath: bundle.hit.usdaPath,
     usdaBytes: bundle.hit.usdaBytes,
+    ...(options?.usdaSha256 ? { usdaSha256: options.usdaSha256 } : {}),
+    vaultDomain,
     triangleCount: bundle.conversion.triangleCount,
+    ...(bundle.conversion.proxyTriangleCount
+      ? { proxyTriangleCount: bundle.conversion.proxyTriangleCount }
+      : {}),
     nJoints: bundle.conversion.joints.length,
     glbBytes: bundle.conversion.glbBytes,
+    ...(bundle.conversion.glbProxyBytes ? { glbProxyBytes: bundle.conversion.glbProxyBytes } : {}),
   };
 }
 
 export function encodeSand3dPackBuffer(options: {
   shardIndex: number;
   shardId?: string;
+  vaultDomain?: Sand3dVaultDomainId;
   codec?: Sand3dPackCompressionCodec;
   createdAtIso?: string;
   items: readonly UnpackedSand3dShardItem[];
@@ -209,6 +248,26 @@ export function encodeSand3dPackBuffer(options: {
     const shuffled = byteShuffle4(trimmed);
     const comp = compressBlock(shuffled, codec);
 
+    const cinemaOffset = payloadCursor;
+    compressedPayloads.push(comp);
+    payloadCursor += comp.byteLength;
+    totalRawGlbBytes += trimmed.byteLength;
+
+    let proxyMeta:
+      | { proxyOffset: number; proxyCompLength: number; proxyRawGlbLength: number }
+      | undefined;
+    if (item.glbProxyBytes && item.glbProxyBytes.byteLength >= 28) {
+      const proxyTrimmed = trimGlbFloat32Mantissas(item.glbProxyBytes);
+      const proxyComp = compressBlock(byteShuffle4(proxyTrimmed), codec);
+      proxyMeta = {
+        proxyOffset: payloadCursor,
+        proxyCompLength: proxyComp.byteLength,
+        proxyRawGlbLength: proxyTrimmed.byteLength,
+      };
+      compressedPayloads.push(proxyComp);
+      payloadCursor += proxyComp.byteLength;
+    }
+
     entries.push({
       catalogEntry: item.catalogEntry,
       dataset: item.dataset,
@@ -216,21 +275,25 @@ export function encodeSand3dPackBuffer(options: {
       family: item.family,
       usdaPath: item.usdaPath,
       usdaBytes: item.usdaBytes,
+      ...(item.usdaSha256 ? { usdaSha256: item.usdaSha256 } : {}),
+      ...(item.vaultDomain ?? options.vaultDomain
+        ? { vaultDomain: item.vaultDomain ?? options.vaultDomain }
+        : {}),
       triangleCount: item.triangleCount,
+      ...(item.proxyTriangleCount ? { proxyTriangleCount: item.proxyTriangleCount } : {}),
       nJoints: item.nJoints,
-      offset: payloadCursor,
+      offset: cinemaOffset,
       compLength: comp.byteLength,
       rawGlbLength: trimmed.byteLength,
+      ...proxyMeta,
     });
-    compressedPayloads.push(comp);
-    payloadCursor += comp.byteLength;
-    totalRawGlbBytes += trimmed.byteLength;
   }
 
   const toc: Sand3dPackTocV1 = {
     schemaVersion: 1,
     shardIndex: options.shardIndex,
     shardId,
+    ...(options.vaultDomain ? { vaultDomain: options.vaultDomain } : {}),
     createdAtIso: options.createdAtIso ?? new Date().toISOString(),
     totalRawGlbBytes,
     totalCompGlbBytes: payloadCursor,
@@ -330,21 +393,32 @@ export function extractSand3dPackGlbFromFileSync(
   filePath: string,
   payloadStart: number,
   codec: Sand3dPackCompressionCodec,
-  entry: Pick<Sand3dPackEntryMeta, "offset" | "compLength" | "rawGlbLength">,
+  entry: Pick<
+    Sand3dPackEntryMeta,
+    | "offset"
+    | "compLength"
+    | "rawGlbLength"
+    | "proxyOffset"
+    | "proxyCompLength"
+    | "proxyRawGlbLength"
+  >,
+  options?: { preferProxy?: boolean },
 ): Uint8Array {
+  const useProxy =
+    options?.preferProxy === true &&
+    typeof entry.proxyOffset === "number" &&
+    typeof entry.proxyCompLength === "number" &&
+    entry.proxyCompLength > 0;
+  const sliceOffset = useProxy ? entry.proxyOffset! : entry.offset;
+  const sliceLen = useProxy ? entry.proxyCompLength! : entry.compLength;
+
   const fd = openSync(filePath, "r");
   try {
-    const compBuf = Buffer.allocUnsafe(entry.compLength);
-    const bytesRead = readSync(
-      fd,
-      compBuf,
-      0,
-      entry.compLength,
-      payloadStart + entry.offset,
-    );
-    if (bytesRead !== entry.compLength) {
+    const compBuf = Buffer.allocUnsafe(sliceLen);
+    const bytesRead = readSync(fd, compBuf, 0, sliceLen, payloadStart + sliceOffset);
+    if (bytesRead !== sliceLen) {
       throw new Error(
-        `Short payload read in ${filePath} at offset ${payloadStart + entry.offset}`,
+        `Short payload read in ${filePath} at offset ${payloadStart + sliceOffset}`,
       );
     }
     const shuffled = decompressBlock(compBuf, codec);

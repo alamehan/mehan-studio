@@ -1,0 +1,698 @@
+import type { CatalogPropEntry } from "@mehan-studio/assets-core";
+import type { MaterialRole } from "@mehan-studio/schema";
+import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { z } from "zod";
+import {
+  type LocalAssetBankEntry,
+  sanitizeLocalBankAssetId,
+} from "../asset-bank/LocalAssetBank.js";
+
+export interface PromotePartToJointOptions {
+  sourceGlbBytes: Uint8Array;
+  sourceCatalogEntry: CatalogPropEntry;
+  partName: string;
+  jointId?: string;
+  jointType: "revolute" | "prismatic";
+  axis: [number, number, number];
+  min: number;
+  max: number;
+  initial?: number;
+  customId?: string;
+  customTitleEn?: string;
+  customTitleId?: string;
+  pinnedAtIso?: string;
+}
+
+/**
+ * Level-1/2 Custom Foundry Remix: Non-destructively forks any `.glb` (from `sand3d-vault` or built-in catalog),
+ * attaches a `revolute` hinge or `prismatic` slider joint onto a named sub-part node, and returns a
+ * ready-to-save `LocalAssetBankEntry` + `.glb` binary for `custom-library/asset-bank/` (`0` vault mutation).
+ */
+export function promoteAssetPartToJoint(options: PromotePartToJointOptions): {
+  entry: LocalAssetBankEntry;
+  glbBytes: Uint8Array;
+  jointId: string;
+} {
+  const src = options.sourceGlbBytes;
+  if (src.byteLength < 28) {
+    throw new Error("Invalid source .glb binary (too short).");
+  }
+  const dv = new DataView(src.buffer, src.byteOffset, src.byteLength);
+  if (dv.getUint32(0, true) !== 0x46546c67 || dv.getUint32(4, true) !== 2) {
+    throw new Error("Invalid source .glb header magic/version.");
+  }
+
+  const jsonChunkLen = dv.getUint32(12, true);
+  const jsonChunkType = dv.getUint32(16, true);
+  if (jsonChunkType !== 0x4e4f534a || 20 + jsonChunkLen > src.byteLength) {
+    throw new Error("Invalid source .glb JSON chunk.");
+  }
+
+  const jsonText = new TextDecoder("utf-8").decode(src.subarray(20, 20 + jsonChunkLen));
+  const gltfDoc = JSON.parse(jsonText) as {
+    nodes?: Array<Record<string, unknown>>;
+    [k: string]: unknown;
+  };
+  const binTail = src.subarray(20 + jsonChunkLen);
+
+  const nodes = Array.isArray(gltfDoc.nodes) ? gltfDoc.nodes : [];
+  const targetNode =
+    nodes.find((n) => n.name === options.partName) ??
+    nodes.find(
+      (n) =>
+        typeof n.name === "string" &&
+        n.name.toLowerCase() === options.partName.trim().toLowerCase(),
+    );
+  if (!targetNode) {
+    throw new Error(
+      `Sub-part '${options.partName}' not found in .glb nodes (${nodes.map((n) => String(n.name ?? "")).join(", ")}).`,
+    );
+  }
+
+  const cleanPartSlug = options.partName
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  const jointId =
+    options.jointId?.trim() ||
+    `${cleanPartSlug || "part"}_${options.jointType === "prismatic" ? "slide" : "hinge"}`;
+
+  const aLen = Math.hypot(options.axis[0], options.axis[1], options.axis[2]) || 1;
+  const cleanAxis: [number, number, number] = [
+    Number((options.axis[0] / aLen).toFixed(5)),
+    Number((options.axis[1] / aLen).toFixed(5)),
+    Number((options.axis[2] / aLen).toFixed(5)),
+  ];
+  const minVal = Math.min(options.min, options.max);
+  const maxVal = Math.max(options.min, options.max);
+  const initVal = Math.max(minVal, Math.min(maxVal, options.initial ?? 0));
+
+  const prevExtras =
+    typeof targetNode.extras === "object" && targetNode.extras !== null
+      ? (targetNode.extras as Record<string, unknown>)
+      : {};
+  targetNode.extras = {
+    ...prevExtras,
+    s3d_joint: {
+      id: jointId,
+      type: options.jointType,
+      axis: cleanAxis,
+      min: Number(minVal.toFixed(5)),
+      max: Number(maxVal.toFixed(5)),
+      initial: Number(initVal.toFixed(5)),
+    },
+  };
+
+  const nextJsonBytes = new TextEncoder().encode(JSON.stringify(gltfDoc));
+  const pad = (4 - (nextJsonBytes.byteLength % 4)) % 4;
+  const nextJsonChunkLen = nextJsonBytes.byteLength + pad;
+  const totalLen = 20 + nextJsonChunkLen + binTail.byteLength;
+
+  const outGlb = new Uint8Array(totalLen);
+  const outDv = new DataView(outGlb.buffer);
+  outDv.setUint32(0, 0x46546c67, true);
+  outDv.setUint32(4, 2, true);
+  outDv.setUint32(8, totalLen, true);
+  outDv.setUint32(12, nextJsonChunkLen, true);
+  outDv.setUint32(16, 0x4e4f534a, true);
+  outGlb.set(nextJsonBytes, 20);
+  for (let p = 0; p < pad; p += 1) {
+    outGlb[20 + nextJsonBytes.byteLength + p] = 0x20;
+  }
+  outGlb.set(binTail, 20 + nextJsonChunkLen);
+
+  const newId = sanitizeLocalBankAssetId(
+    options.customId || `${options.sourceCatalogEntry.id}-${cleanPartSlug || "rigged"}`,
+  );
+  const existingJoints = options.sourceCatalogEntry.joints ?? [];
+  const mergedJoints = existingJoints.includes(jointId)
+    ? existingJoints
+    : [...existingJoints, jointId];
+
+  const catalogEntry: CatalogPropEntry = {
+    ...options.sourceCatalogEntry,
+    id: newId,
+    titleEn:
+      options.customTitleEn?.trim() || `${options.sourceCatalogEntry.titleEn} (Rigged)`,
+    titleId:
+      options.customTitleId?.trim() || `${options.sourceCatalogEntry.titleId} (Bersendi)`,
+    joints: mergedJoints,
+    sourceOrigin: "local_bank",
+    tags: Array.from(new Set(["local-bank", "rigged", ...options.sourceCatalogEntry.tags])).slice(
+      0,
+      18,
+    ),
+  };
+
+  const entry: LocalAssetBankEntry = {
+    catalogEntry,
+    glbFileName: `glb/${newId}.glb`,
+    byteLength: outGlb.byteLength,
+    triangleCount: Math.max(12, Math.round(outGlb.byteLength / 36)),
+    pinnedAtIso: options.pinnedAtIso ?? new Date().toISOString(),
+  };
+
+  return { entry, glbBytes: outGlb, jointId };
+}
+
+export const DeclarativeFoundryShapeSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("box"),
+    size: z.tuple([z.number().positive(), z.number().positive(), z.number().positive()]),
+  }),
+  z.object({
+    kind: z.literal("rounded_box"),
+    size: z.tuple([z.number().positive(), z.number().positive(), z.number().positive()]),
+    radius: z.number().nonnegative().default(0.015),
+    segments: z.number().int().min(1).max(6).default(2),
+  }),
+  z.object({
+    kind: z.literal("cylinder"),
+    radiusTop: z.number().nonnegative(),
+    radiusBottom: z.number().nonnegative(),
+    height: z.number().positive(),
+    radialSegments: z.number().int().min(6).max(64).default(20),
+  }),
+  z.object({
+    kind: z.literal("sphere"),
+    radius: z.number().positive(),
+    segments: z.number().int().min(8).max(48).default(20),
+  }),
+  z.object({
+    kind: z.literal("torus"),
+    radius: z.number().positive(),
+    tube: z.number().positive(),
+    arcDeg: z.number().positive().max(360).default(360),
+  }),
+]);
+
+export interface DeclarativeFoundryNode {
+  name: string;
+  translation?: [number, number, number];
+  rotationDeg?: [number, number, number];
+  scale?: [number, number, number];
+  shape?: z.infer<typeof DeclarativeFoundryShapeSchema>;
+  material?: {
+    role: MaterialRole;
+    tintHex: number;
+    roughness?: number;
+    metallic?: number;
+    clearcoat?: number;
+    opacity?: number;
+    emissiveIntensity?: number;
+  };
+  joint?: {
+    id: string;
+    type: "revolute" | "prismatic";
+    axis: [number, number, number];
+    min: number;
+    max: number;
+    initial?: number;
+  };
+  light?: {
+    colorHex: number;
+    intensity: number;
+    distance?: number;
+  };
+  explodeVec?: [number, number, number];
+  children?: DeclarativeFoundryNode[];
+}
+
+export const DeclarativeFoundryNodeSchema: z.ZodType<DeclarativeFoundryNode> = z.lazy(() =>
+  z.object({
+    name: z.string().min(1),
+    translation: z.tuple([z.number(), z.number(), z.number()]).optional(),
+    rotationDeg: z.tuple([z.number(), z.number(), z.number()]).optional(),
+    scale: z.tuple([z.number().positive(), z.number().positive(), z.number().positive()]).optional(),
+    shape: DeclarativeFoundryShapeSchema.optional(),
+    material: z
+      .object({
+        role: z.enum([
+          "skin",
+          "fabric",
+          "wood",
+          "metal",
+          "glass",
+          "liquid",
+          "stone",
+          "paper",
+          "emissive",
+        ]),
+        tintHex: z.number().int().min(0).max(0xffffff),
+        roughness: z.number().min(0).max(1).optional(),
+        metallic: z.number().min(0).max(1).optional(),
+        clearcoat: z.number().min(0).max(1).optional(),
+        opacity: z.number().min(0.02).max(1).optional(),
+        emissiveIntensity: z.number().min(0).max(5).optional(),
+      })
+      .optional(),
+    joint: z
+      .object({
+        id: z.string().min(1),
+        type: z.enum(["revolute", "prismatic"]),
+        axis: z.tuple([z.number(), z.number(), z.number()]),
+        min: z.number(),
+        max: z.number(),
+        initial: z.number().optional(),
+      })
+      .optional(),
+    light: z
+      .object({
+        colorHex: z.number().int().min(0).max(0xffffff),
+        intensity: z.number().positive().max(4),
+        distance: z.number().positive().optional(),
+      })
+      .optional(),
+    explodeVec: z.tuple([z.number(), z.number(), z.number()]).optional(),
+    children: z.array(DeclarativeFoundryNodeSchema).optional(),
+  }),
+);
+
+export const DeclarativeFoundrySpecSchema = z.object({
+  id: z.string().min(1),
+  titleEn: z.string().min(1),
+  titleId: z.string().min(1),
+  category: z
+    .enum(["furniture", "laboratory", "nature", "street", "vehicle", "artifact"])
+    .default("artifact"),
+  tags: z.array(z.string().min(1)).default(["custom", "foundry"]),
+  sockets: z
+    .record(
+      z.string(),
+      z.object({
+        position: z.tuple([z.number(), z.number(), z.number()]),
+        rotationDeg: z.tuple([z.number(), z.number(), z.number()]).default([0, 0, 0]),
+      }),
+    )
+    .optional(),
+  rootNodes: z.array(DeclarativeFoundryNodeSchema).min(1),
+});
+
+export type DeclarativeFoundrySpec = z.infer<typeof DeclarativeFoundrySpecSchema>;
+
+function buildGeometryFromShape(
+  shape: NonNullable<DeclarativeFoundryNode["shape"]>,
+): THREE.BufferGeometry {
+  switch (shape.kind) {
+    case "box":
+      return new THREE.BoxGeometry(shape.size[0], shape.size[1], shape.size[2]);
+    case "rounded_box":
+      return new RoundedBoxGeometry(
+        shape.size[0],
+        shape.size[1],
+        shape.size[2],
+        shape.segments ?? 2,
+        shape.radius ?? 0.015,
+      );
+    case "cylinder":
+      return new THREE.CylinderGeometry(
+        shape.radiusTop,
+        shape.radiusBottom,
+        shape.height,
+        shape.radialSegments ?? 20,
+      );
+    case "sphere":
+      return new THREE.SphereGeometry(shape.radius, shape.segments ?? 20, shape.segments ?? 16);
+    case "torus":
+      return new THREE.TorusGeometry(
+        shape.radius,
+        shape.tube,
+        14,
+        28,
+        ((shape.arcDeg ?? 360) * Math.PI) / 180,
+      );
+  }
+}
+
+/**
+ * Level-2 Pure-TypeScript Declarative Custom Foundry (`0` Python/Blender required):
+ * Compiles a `DeclarativeFoundrySpec` into a grounded 3-Level `.glb` (Joints + Named Sub-Parts + True PBR)
+ * and `LocalAssetBankEntry` ready for `custom-library/asset-bank/`.
+ */
+export function compileDeclarativeFoundrySpecToBankRecord(
+  rawSpec: DeclarativeFoundrySpec | unknown,
+): {
+  entry: LocalAssetBankEntry;
+  glbBytes: Uint8Array;
+} {
+  const spec = DeclarativeFoundrySpecSchema.parse(rawSpec);
+  const id = sanitizeLocalBankAssetId(spec.id);
+
+  const gltfNodes: Array<Record<string, unknown>> = [];
+  const gltfMeshes: Array<Record<string, unknown>> = [];
+  const gltfMaterials: Array<Record<string, unknown>> = [];
+  const gltfAccessors: Array<Record<string, unknown>> = [];
+  const gltfBufferViews: Array<Record<string, unknown>> = [];
+  const binChunks: Uint8Array[] = [];
+  let binByteOffset = 0;
+  let triangleCount = 0;
+
+  const jointIds: string[] = [];
+  const partIds: string[] = [];
+  let primaryRole: MaterialRole = "wood";
+  let hasPrimaryRole = false;
+
+  let globalMinX = Infinity;
+  let globalMinY = Infinity;
+  let globalMinZ = Infinity;
+  let globalMaxX = -Infinity;
+  let globalMaxY = -Infinity;
+  let globalMaxZ = -Infinity;
+
+  const appendBin = (bytes: Uint8Array, target?: number): number => {
+    const pad = (4 - (binByteOffset % 4)) % 4;
+    if (pad > 0) {
+      binChunks.push(new Uint8Array(pad));
+      binByteOffset += pad;
+    }
+    const idx = gltfBufferViews.length;
+    gltfBufferViews.push({
+      buffer: 0,
+      byteOffset: binByteOffset,
+      byteLength: bytes.byteLength,
+      ...(target !== undefined ? { target } : {}),
+    });
+    binChunks.push(bytes);
+    binByteOffset += bytes.byteLength;
+    return idx;
+  };
+
+  const matKeyMap = new Map<string, number>();
+  const getMatIdx = (matSpec?: DeclarativeFoundryNode["material"]): number => {
+    const m = matSpec ?? { role: "stone" as MaterialRole, tintHex: 0xcbd5e1 };
+    if (!hasPrimaryRole) {
+      primaryRole = m.role;
+      hasPrimaryRole = true;
+    }
+    const key = JSON.stringify(m);
+    const hit = matKeyMap.get(key);
+    if (hit !== undefined) return hit;
+
+    const col = new THREE.Color(m.tintHex);
+    const rough = m.roughness ?? (m.role === "metal" ? 0.28 : m.role === "glass" ? 0.08 : 0.65);
+    const metal = m.metallic ?? (m.role === "metal" ? 0.85 : 0.04);
+    const opacity = m.opacity ?? (m.role === "glass" ? 0.45 : 1);
+    const clearcoat = m.clearcoat ?? (m.role === "glass" ? 1 : 0);
+
+    const matObj: Record<string, unknown> = {
+      name: `${m.role}_${m.tintHex.toString(16)}`,
+      pbrMetallicRoughness: {
+        baseColorFactor: [
+          Number(col.r.toFixed(4)),
+          Number(col.g.toFixed(4)),
+          Number(col.b.toFixed(4)),
+          Number(opacity.toFixed(4)),
+        ],
+        metallicFactor: Number(metal.toFixed(4)),
+        roughnessFactor: Number(rough.toFixed(4)),
+      },
+      doubleSided: true,
+      ...(opacity < 0.995 ? { alphaMode: "BLEND" } : {}),
+      extras: {
+        materialRole: m.role,
+        tintHex: m.tintHex,
+        pbrAuthentic: true,
+        pbrBaseColorLinear: [
+          Number(col.r.toFixed(4)),
+          Number(col.g.toFixed(4)),
+          Number(col.b.toFixed(4)),
+        ],
+        pbrRoughness: Number(rough.toFixed(4)),
+        pbrMetallic: Number(metal.toFixed(4)),
+        pbrClearcoat: Number(clearcoat.toFixed(4)),
+        pbrClearcoatRoughness: 0.12,
+        pbrIor: 1.5,
+        ...(opacity < 0.995 ? { opacity: Number(opacity.toFixed(4)) } : {}),
+        ...(m.emissiveIntensity ? { emissiveIntensity: m.emissiveIntensity } : {}),
+      },
+    };
+    const idx = gltfMaterials.length;
+    gltfMaterials.push(matObj);
+    matKeyMap.set(key, idx);
+    return idx;
+  };
+
+  const emitNode = (node: DeclarativeFoundryNode, parentMat: THREE.Matrix4): number => {
+    partIds.push(node.name);
+    const t = node.translation ?? [0, 0, 0];
+    const rDeg = node.rotationDeg ?? [0, 0, 0];
+    const s = node.scale ?? [1, 1, 1];
+    const q = new THREE.Quaternion().setFromEuler(
+      new THREE.Euler(
+        (rDeg[0] * Math.PI) / 180,
+        (rDeg[1] * Math.PI) / 180,
+        (rDeg[2] * Math.PI) / 180,
+      ),
+    );
+    const localMat = new THREE.Matrix4().compose(
+      new THREE.Vector3(...t),
+      q,
+      new THREE.Vector3(...s),
+    );
+    const worldMat = parentMat.clone().multiply(localMat);
+
+    const nodeObj: Record<string, unknown> = { name: node.name };
+    if (Math.hypot(t[0], t[1], t[2]) > 1e-6) nodeObj.translation = t;
+    if (Math.hypot(q.x, q.y, q.z) > 1e-6 || Math.abs(q.w - 1) > 1e-6) {
+      nodeObj.rotation = [
+        Number(q.x.toFixed(6)),
+        Number(q.y.toFixed(6)),
+        Number(q.z.toFixed(6)),
+        Number(q.w.toFixed(6)),
+      ];
+    }
+    if (Math.abs(s[0] - 1) > 1e-6 || Math.abs(s[1] - 1) > 1e-6 || Math.abs(s[2] - 1) > 1e-6) {
+      nodeObj.scale = s;
+    }
+
+    if (node.shape) {
+      const srcGeo = buildGeometryFromShape(node.shape);
+      const nonIdx = srcGeo.index ? srcGeo.toNonIndexed() : srcGeo.clone();
+      srcGeo.dispose();
+      if (!nonIdx.getAttribute("normal")) nonIdx.computeVertexNormals();
+      const posAttr = nonIdx.getAttribute("position");
+      const normAttr = nonIdx.getAttribute("normal");
+
+      const unique = new Map<string, number>();
+      const outPos: number[] = [];
+      const outNorm: number[] = [];
+      const outIdx: number[] = [];
+      let minX = Infinity;
+      let minY = Infinity;
+      let minZ = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+      let maxZ = -Infinity;
+      const vWorld = new THREE.Vector3();
+
+      for (let i = 0; i < posAttr.count; i += 1) {
+        const px = posAttr.getX(i);
+        const py = posAttr.getY(i);
+        const pz = posAttr.getZ(i);
+        const nx = normAttr.getX(i);
+        const ny = normAttr.getY(i);
+        const nz = normAttr.getZ(i);
+        const wk = `${Math.round(px * 10000)},${Math.round(py * 10000)},${Math.round(pz * 10000)}|${Math.round(nx * 100)},${Math.round(ny * 100)},${Math.round(nz * 100)}`;
+        let wi = unique.get(wk);
+        if (wi === undefined) {
+          wi = outPos.length / 3;
+          unique.set(wk, wi);
+          outPos.push(px, py, pz);
+          outNorm.push(nx, ny, nz);
+          if (px < minX) minX = px;
+          if (py < minY) minY = py;
+          if (pz < minZ) minZ = pz;
+          if (px > maxX) maxX = px;
+          if (py > maxY) maxY = py;
+          if (pz > maxZ) maxZ = pz;
+
+          vWorld.set(px, py, pz).applyMatrix4(worldMat);
+          if (vWorld.x < globalMinX) globalMinX = vWorld.x;
+          if (vWorld.y < globalMinY) globalMinY = vWorld.y;
+          if (vWorld.z < globalMinZ) globalMinZ = vWorld.z;
+          if (vWorld.x > globalMaxX) globalMaxX = vWorld.x;
+          if (vWorld.y > globalMaxY) globalMaxY = vWorld.y;
+          if (vWorld.z > globalMaxZ) globalMaxZ = vWorld.z;
+        }
+        outIdx.push(wi);
+      }
+      nonIdx.dispose();
+
+      triangleCount += Math.floor(outIdx.length / 3);
+      const vCount = outPos.length / 3;
+      const posArr = new Float32Array(outPos);
+      const normArr = new Float32Array(outNorm);
+      const idxArr = vCount <= 65535 ? new Uint16Array(outIdx) : new Uint32Array(outIdx);
+
+      const posAcc = gltfAccessors.length;
+      gltfAccessors.push({
+        bufferView: appendBin(new Uint8Array(posArr.buffer), 34962),
+        componentType: 5126,
+        count: vCount,
+        type: "VEC3",
+        min: [minX, minY, minZ],
+        max: [maxX, maxY, maxZ],
+      });
+      const normAcc = gltfAccessors.length;
+      gltfAccessors.push({
+        bufferView: appendBin(new Uint8Array(normArr.buffer), 34962),
+        componentType: 5126,
+        count: vCount,
+        type: "VEC3",
+      });
+      const idxAcc = gltfAccessors.length;
+      gltfAccessors.push({
+        bufferView: appendBin(new Uint8Array(idxArr.buffer), 34963),
+        componentType: idxArr instanceof Uint16Array ? 5123 : 5125,
+        count: idxArr.length,
+        type: "SCALAR",
+      });
+
+      const meshIdx = gltfMeshes.length;
+      gltfMeshes.push({
+        primitives: [
+          {
+            attributes: { POSITION: posAcc, NORMAL: normAcc },
+            indices: idxAcc,
+            material: getMatIdx(node.material),
+            mode: 4,
+          },
+        ],
+      });
+      nodeObj.mesh = meshIdx;
+    }
+
+    const extras: Record<string, unknown> = {
+      castShadow: true,
+      receiveShadow: true,
+      s3d_part: node.name,
+      explodeVec: node.explodeVec ?? [0, 0.14, 0],
+    };
+    if (node.joint) {
+      jointIds.push(node.joint.id);
+      const al = Math.hypot(...node.joint.axis) || 1;
+      extras.s3d_joint = {
+        id: node.joint.id,
+        type: node.joint.type,
+        axis: [node.joint.axis[0] / al, node.joint.axis[1] / al, node.joint.axis[2] / al],
+        min: Math.min(node.joint.min, node.joint.max),
+        max: Math.max(node.joint.min, node.joint.max),
+        initial: node.joint.initial ?? 0,
+      };
+    }
+    if (node.light) {
+      extras.s3d_light = {
+        colorHex: node.light.colorHex,
+        intensity: node.light.intensity,
+        distance: node.light.distance ?? 2.4,
+      };
+    }
+    nodeObj.extras = extras;
+
+    const myIdx = gltfNodes.length;
+    gltfNodes.push(nodeObj);
+
+    if (node.children?.length) {
+      nodeObj.children = node.children.map((ch) => emitNode(ch, worldMat));
+    }
+    return myIdx;
+  };
+
+  const identity = new THREE.Matrix4();
+  const rootIndices = spec.rootNodes.map((rn) => emitNode(rn, identity));
+
+  // Snap root nodes so lowest Y sits flush at y = 0
+  if (Number.isFinite(globalMinY) && Math.abs(globalMinY) > 1e-4) {
+    const dy = -globalMinY;
+    for (const ri of rootIndices) {
+      const rn = gltfNodes[ri]!;
+      const curT = (rn.translation as [number, number, number] | undefined) ?? [0, 0, 0];
+      rn.translation = [curT[0], Number((curT[1] + dy).toFixed(5)), curT[2]];
+    }
+    globalMaxY += dy;
+    globalMinY = 0;
+  }
+
+  const padEnd = (4 - (binByteOffset % 4)) % 4;
+  if (padEnd > 0) {
+    binChunks.push(new Uint8Array(padEnd));
+    binByteOffset += padEnd;
+  }
+  const binBuffer = new Uint8Array(binByteOffset);
+  let cursor = 0;
+  for (const c of binChunks) {
+    binBuffer.set(c, cursor);
+    cursor += c.byteLength;
+  }
+
+  const gltfDoc = {
+    asset: {
+      version: "2.0",
+      generator: "Mehan Studio Custom 3-Level Foundry v2.0",
+    },
+    scene: 0,
+    scenes: [{ name: id, nodes: rootIndices }],
+    nodes: gltfNodes,
+    meshes: gltfMeshes,
+    materials: gltfMaterials,
+    accessors: gltfAccessors,
+    bufferViews: gltfBufferViews,
+    buffers: [{ byteLength: binBuffer.byteLength }],
+  };
+
+  const jsonBytes = new TextEncoder().encode(JSON.stringify(gltfDoc));
+  const jsonPad = (4 - (jsonBytes.byteLength % 4)) % 4;
+  const jsonChunkLen = jsonBytes.byteLength + jsonPad;
+  const totalLen = 20 + jsonChunkLen + 8 + binBuffer.byteLength;
+  const glbBytes = new Uint8Array(totalLen);
+  const dv = new DataView(glbBytes.buffer);
+  dv.setUint32(0, 0x46546c67, true);
+  dv.setUint32(4, 2, true);
+  dv.setUint32(8, totalLen, true);
+  dv.setUint32(12, jsonChunkLen, true);
+  dv.setUint32(16, 0x4e4f534a, true);
+  glbBytes.set(jsonBytes, 20);
+  for (let p = 0; p < jsonPad; p += 1) {
+    glbBytes[20 + jsonBytes.byteLength + p] = 0x20;
+  }
+  dv.setUint32(20 + jsonChunkLen, binBuffer.byteLength, true);
+  dv.setUint32(20 + jsonChunkLen + 4, 0x004e4942, true);
+  glbBytes.set(binBuffer, 20 + jsonChunkLen + 8);
+
+  const w = Number(Math.max(0.05, Number.isFinite(globalMaxX) ? globalMaxX - globalMinX : 0.4).toFixed(4));
+  const h = Number(Math.max(0.05, Number.isFinite(globalMaxY) ? globalMaxY - globalMinY : 0.4).toFixed(4));
+  const d = Number(Math.max(0.05, Number.isFinite(globalMaxZ) ? globalMaxZ - globalMinZ : 0.4).toFixed(4));
+
+  const catalogEntry: CatalogPropEntry = {
+    id,
+    titleEn: spec.titleEn,
+    titleId: spec.titleId,
+    category: spec.category,
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [w, h, d],
+    primaryRole,
+    sockets: spec.sockets ?? {
+      top_surface: { position: [0, h, 0], rotationDeg: [0, 0, 0] },
+      center: { position: [0, Number((h * 0.5).toFixed(4)), 0], rotationDeg: [0, 0, 0] },
+      grip_point: { position: [0, Number((h * 0.5).toFixed(4)), 0], rotationDeg: [0, 0, 0] },
+    },
+    ...(jointIds.length > 0 ? { joints: jointIds } : {}),
+    ...(partIds.length > 0 ? { parts: partIds.slice(0, 32) } : {}),
+    recommendedMotions: ["pop_in", "drop_bounce", "tilt_reveal"],
+    sourceOrigin: "local_bank",
+    tags: Array.from(new Set(["local-bank", "custom-foundry", ...spec.tags])).slice(0, 18),
+  };
+
+  return {
+    entry: {
+      catalogEntry,
+      glbFileName: `glb/${id}.glb`,
+      byteLength: glbBytes.byteLength,
+      triangleCount: Math.max(1, triangleCount),
+      pinnedAtIso: new Date().toISOString(),
+    },
+    glbBytes,
+  };
+}

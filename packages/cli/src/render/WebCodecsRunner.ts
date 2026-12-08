@@ -17,6 +17,7 @@ import {
   extractSand3dPackAssetGlbSync,
   extractSand3dPackRecordGlbSync,
   findSand3dPackEntryByOriginSync,
+  getSand3dPackVaultStatsSync,
   loadWorkspaceAssetBankSync,
   resolveSceneReferencedSand3dPackEntriesSync,
   measureEbuR128,
@@ -24,6 +25,7 @@ import {
   resolveAndCompileSand3dAsset,
   runAstGate,
   type Sand3dDatasetShortId,
+  searchSand3dPackVaultSync,
   selectKokoroVoiceForBeat,
   synthesizeDeterministicDraftSpeech,
   synthesizeKokoroNeuralNode,
@@ -439,6 +441,24 @@ export async function resolveSand3dGlbBase64ForRender(
     const cachedFile = path.join(cacheDir, `${runtimeId}.glb`);
     if (existsSync(cachedFile)) {
       out[runtimeId] = readFileSync(cachedFile).toString("base64");
+      continue;
+    }
+
+    const vaultMatch = searchSand3dPackVaultSync(workspaceDir, {
+      query: prop.source.query,
+      dataset: prop.source.dataset as Sand3dDatasetShortId | undefined,
+      limit: 1,
+    });
+    if (vaultMatch.items.length > 0) {
+      const vaultGlb = extractSand3dPackAssetGlbSync(workspaceDir, vaultMatch.items[0]!.id);
+      if (vaultGlb) {
+        out[runtimeId] = Buffer.from(vaultGlb).toString("base64");
+        continue;
+      }
+    }
+
+    const vaultStats = getSand3dPackVaultStatsSync(workspaceDir);
+    if (vaultStats.totalAssets > 0 && process.env.MEHAN_SAND3D_ALLOW_REMOTE !== "1") {
       continue;
     }
 

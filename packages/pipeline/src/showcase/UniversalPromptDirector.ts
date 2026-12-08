@@ -36,6 +36,11 @@ export interface BuildUniversalSceneOptions {
    * - `"test8s"` (ultra-compact test clip)
    */
   durationTarget?: "test8s" | "short15s" | "standard" | "full60s";
+  castMode?: "stickman" | "mannequin" | "object_only";
+  episodeLang?: "en" | "id";
+  canvasFormat?: "9:16" | "16:9" | "1:1";
+  lightMood?: SceneDocumentV1["environment"]["lightMood"];
+  captionStyle?: SceneDocumentV1["captionStyle"];
   multiScene?: boolean;
   baseScene?: SceneDocumentV1;
 }
@@ -781,6 +786,7 @@ function extractPropsFromText(
 function stageExtractedPropsForAct(
   extracted: readonly ExtractedPropCandidate[],
   hasCompanion: boolean,
+  isObjectOnly = false,
 ): {
   stagedProps: SceneDocumentV1["props"];
   focalProp: ExtractedPropCandidate | undefined;
@@ -790,13 +796,18 @@ function stageExtractedPropsForAct(
   const alignSlots: Array<"center" | "right" | "left"> = ["center", "right", "left"];
   let surfaceSlotIdx = 0;
 
-  const groundAnchorAngles: readonly number[] = [-16, 14, -24, 10];
+  const groundAnchorAngles: readonly number[] = isObjectOnly
+    ? [16, -18, 12, -22]
+    : [-16, 14, -24, 10];
   let groundSlotIdx = 0;
-  const placedGroundBoxes: Array<{ minX: number; maxX: number; minZ: number; maxZ: number }> = [
-    // Reserve lead footprint at (-0.78, -0.24)
-    { minX: -1.15, maxX: -0.38, minZ: -0.62, maxZ: 0.22 },
-  ];
-  if (hasCompanion) {
+  const placedGroundBoxes: Array<{ minX: number; maxX: number; minZ: number; maxZ: number }> =
+    isObjectOnly
+      ? []
+      : [
+          // Reserve lead footprint at (-0.78, -0.24)
+          { minX: -1.15, maxX: -0.38, minZ: -0.62, maxZ: 0.22 },
+        ];
+  if (!isObjectOnly && hasCompanion) {
     // Reserve companion footprint at (0.84, -0.26)
     placedGroundBoxes.push({ minX: 0.44, maxX: 1.22, minZ: -0.64, maxZ: 0.2 });
   }
@@ -807,20 +818,30 @@ function stageExtractedPropsForAct(
   ): [number, number] => {
     const hw = dims[0] * 0.5 + 0.24;
     const hd = dims[2] * 0.5 + 0.24;
-    const candidates: Array<[number, number]> = preferCenter
+    // 3-Depth Biome Set-Dressing slots: Hero Midground -> Background Frame -> Outer Foreground Flanks (clear camera sightline)
+    const candidates: Array<[number, number]> = isObjectOnly
       ? [
-          [0.05, -1.42],
-          [0.82, -1.35],
-          [-1.45, -1.68],
+          [-0.62, -0.68],
+          [0.92, -1.92],
+          [-1.88, -1.58],
+          [1.72, -0.92],
+          [-2.08, 0.22],
+          [1.98, 0.24],
         ]
-      : [
-          [0.88, -1.58],
-          [-1.52, -1.92],
-          [0.0, -2.25],
-          [2.15, -2.35],
-          [-2.25, -2.65],
-          [1.45, -3.15],
-        ];
+      : preferCenter
+        ? [
+            [0.05, -1.42],
+            [0.82, -1.35],
+            [-1.45, -1.68],
+          ]
+        : [
+            [0.88, -1.58],
+            [-1.52, -1.92],
+            [0.0, -2.25],
+            [2.15, -2.35],
+            [-2.25, -2.65],
+            [1.45, -3.15],
+          ];
     for (const [cx, cz] of candidates) {
       const overlaps = placedGroundBoxes.some(
         (b) => cx - hw < b.maxX && cx + hw > b.minX && cz - hd < b.maxZ && cz + hd > b.minZ,
@@ -830,7 +851,8 @@ function stageExtractedPropsForAct(
         return [cx, cz];
       }
     }
-    const maxRightX = Math.max(...placedGroundBoxes.map((b) => b.maxX));
+    const maxRightX =
+      placedGroundBoxes.length > 0 ? Math.max(...placedGroundBoxes.map((b) => b.maxX)) : 0;
     const fallbackX = maxRightX + hw + 0.35;
     const fallbackZ = -2.3 - placedGroundBoxes.length * 0.35;
     placedGroundBoxes.push({
@@ -1337,12 +1359,27 @@ export function buildUniversalSceneFromPrompt(
             ? "ink-storybook"
             : options.baseScene?.styleId ?? "cinema-3d");
 
-  const lang = detectLanguage(cleanPrompt);
+  const lang = options.episodeLang ?? detectLanguage(cleanPrompt);
   const effectiveTarget =
     options.durationTarget ??
     (options.baseScene?.durationMode === "test8s" ? "test8s" : "short15s");
 
+  const inferredObjectOnly =
+    /\b(no\s+characters?|without\s+characters?|object\s+only|scenery\s+only|tanpa\s+karakter|objek\s+saja|pemandangan\s+saja)\b/i.test(
+      cleanPrompt,
+    );
+  const effectiveCastMode: "stickman" | "mannequin" | "object_only" =
+    options.castMode ??
+    (inferredObjectOnly
+      ? "object_only"
+      : options.baseScene && options.baseScene.cast.length === 0
+        ? "object_only"
+        : options.baseScene?.cast[0]?.rigStyle ?? "stickman");
+  const isObjectOnly = effectiveCastMode === "object_only";
+  const resolvedRigStyle = effectiveCastMode === "mannequin" ? "mannequin" : "stickman";
+
   const hasTwoActors =
+    !isObjectOnly &&
     /\b(two\s+friends|friend|companion|partner|teacher|student|conversation|dialogue|together|teman|sahabat|berdua|percakapan|dialog|guru)\b/i.test(
       cleanPrompt,
     );
@@ -1358,23 +1395,25 @@ export function buildUniversalSceneFromPrompt(
   );
   const primaryWorld = plannedChapters[0]!.world;
 
-  const cast: SceneDocumentV1["cast"] = [
-    {
-      id: "lead",
-      displayName: lang === "id" ? "Raka" : "Milo",
-      rigStyle: "stickman",
-      accentColor: "#2563eb",
-      accessory: primaryWorld.accessory,
-      costumeId: primaryWorld.costumeId,
-      bodyBuild: "regular",
-      initialPlacement: { mode: "ground", x: -0.78, z: -0.24, yawDeg: 22 },
-    },
-  ];
+  const cast: SceneDocumentV1["cast"] = isObjectOnly
+    ? []
+    : [
+        {
+          id: "lead",
+          displayName: lang === "id" ? "Raka" : "Milo",
+          rigStyle: resolvedRigStyle,
+          accentColor: "#2563eb",
+          accessory: primaryWorld.accessory,
+          costumeId: primaryWorld.costumeId,
+          bodyBuild: "regular",
+          initialPlacement: { mode: "ground", x: -0.78, z: -0.24, yawDeg: 22 },
+        },
+      ];
   if (hasTwoActors) {
     cast.push({
       id: "companion",
       displayName: lang === "id" ? "Sora" : "Nora",
-      rigStyle: "stickman",
+      rigStyle: resolvedRigStyle,
       accentColor: "#ea580c",
       accessory: primaryWorld.accessory === "glasses" ? "none" : "glasses",
       costumeId: "casual-hoodie",
@@ -1404,52 +1443,66 @@ export function buildUniversalSceneFromPrompt(
     const { stagedProps, focalProp, seatProp } = stageExtractedPropsForAct(
       extracted,
       hasTwoActors,
+      isObjectOnly,
     );
 
     const shouldSitLead =
+      !isObjectOnly &&
       Boolean(seatProp) &&
       !chap.enableLeadWalk &&
       (cIdx > 0 || /\b(sit|bench|chair|swing|duduk|bangku|kursi|ayunan)\b/i.test(chap.propContextText));
 
-    const castPlacements: StorySceneAct["castPlacements"] = [
-      shouldSitLead && seatProp
-        ? {
-            actorId: "lead",
-            placement: {
-              mode: "surface",
-              targetId: seatProp.id,
-              socket: "seat",
-              align: "center",
-              offsetXZ: [0, 0],
-            },
-            visible: true,
-          }
-        : chap.enableLeadWalk
-          ? {
-              actorId: "lead",
-              placement: { mode: "ground", x: -1.42, z: -0.32, yawDeg: 28 },
-              walkTo: { x: -0.58, z: -0.18, yawDeg: 18, delaySec: 0.1, durationSec: 2.3 },
-              visible: true,
-            }
-          : {
-              actorId: "lead",
-              placement: {
-                mode: "ground",
-                x: cIdx % 2 === 0 ? -0.78 : -0.68,
-                z: -0.24,
-                yawDeg: 22,
-              },
-              visible: true,
-            },
-    ];
+    const castPlacements: StorySceneAct["castPlacements"] = isObjectOnly
+      ? []
+      : [
+          shouldSitLead && seatProp
+            ? {
+                actorId: "lead",
+                placement: {
+                  mode: "surface",
+                  targetId: seatProp.id,
+                  socket: "seat",
+                  align: "center",
+                  offsetXZ: [0, 0],
+                },
+                visible: true,
+              }
+            : chap.enableLeadWalk
+              ? {
+                  actorId: "lead",
+                  placement: { mode: "ground", x: -1.42, z: -0.32, yawDeg: 28 },
+                  walkTo: { x: -0.58, z: -0.18, yawDeg: 18, delaySec: 0.1, durationSec: 2.3 },
+                  visible: true,
+                }
+              : {
+                  actorId: "lead",
+                  placement: {
+                    mode: "ground",
+                    x: cIdx % 2 === 0 ? -0.78 : -0.68,
+                    z: -0.24,
+                    yawDeg: 22,
+                  },
+                  visible: true,
+                },
+        ];
 
-    if (hasTwoActors) {
+    if (!isObjectOnly && hasTwoActors) {
       castPlacements.push({
         actorId: "companion",
         placement: { mode: "ground", x: 0.84, z: -0.26, yawDeg: -24 },
         visible: true,
       });
     }
+
+    const actLightMood = cIdx === 0 && options.lightMood ? options.lightMood : chap.world.lightMood;
+    const actTimeOfDay =
+      actLightMood === "golden_hour"
+        ? 0.78
+        : actLightMood === "dusk"
+          ? 0.86
+          : actLightMood === "practical_night"
+            ? 0.08
+            : chap.world.timeOfDay01;
 
     scenes.push({
       id: sceneId,
@@ -1458,8 +1511,8 @@ export function buildUniversalSceneFromPrompt(
       environment: {
         builder: chap.world.builder,
         params: {},
-        lightMood: chap.world.lightMood,
-        timeOfDay01: chap.world.timeOfDay01,
+        lightMood: actLightMood,
+        timeOfDay01: actTimeOfDay,
       },
       castPlacements,
       props: stagedProps,
@@ -1483,8 +1536,9 @@ export function buildUniversalSceneFromPrompt(
         beatLocalIdx: bLocal,
       });
 
-      const speaker =
-        hasTwoActors && globalBeatCounter % 2 === 0
+      const speaker = isObjectOnly
+        ? "narrator"
+        : hasTwoActors && globalBeatCounter % 2 === 0
           ? "actor:companion"
           : globalBeatCounter % 3 === 2 && !hasTwoActors
             ? "narrator"
@@ -1542,21 +1596,29 @@ export function buildUniversalSceneFromPrompt(
         sceneId,
         speaker,
         rawScript: line,
-        actions: [
-          {
-            at: isVeryFirst
-              ? { kind: "sec", sec: 0 }
-              : { kind: "word", beatId, wordIndex: 0, offsetSec: 0 },
-            actorId: actingActorId,
-            clip,
-            ...(lookTargetId && lookTargetId !== actingActorId ? { lookAtId: lookTargetId } : {}),
-          },
-        ],
+        actions: isObjectOnly
+          ? []
+          : [
+              {
+                at: isVeryFirst
+                  ? { kind: "sec", sec: 0 }
+                  : { kind: "word", beatId, wordIndex: 0, offsetSec: 0 },
+                actorId: actingActorId,
+                clip,
+                ...(lookTargetId && lookTargetId !== actingActorId
+                  ? { lookAtId: lookTargetId }
+                  : {}),
+              },
+            ],
         hudOverlays: [],
         propActions,
         sfxCues: [],
       });
     }
+
+    const chapterHeroSubjectId = isObjectOnly
+      ? (focalProp?.id ?? stagedProps[0]?.id ?? "hero")
+      : "lead";
 
     // Per-chapter camera choreography (establishing shot on entry + closer cut on second beat / payoff)
     globalCamCounter += 1;
@@ -1569,8 +1631,8 @@ export function buildUniversalSceneFromPrompt(
       framing: {
         kind: "preset",
         shot: "establishing_wide",
-        subjectId: "lead",
-        orbitDeg: cIdx % 2 === 0 ? 6 : -8,
+        subjectId: chapterHeroSubjectId,
+        orbitDeg: cIdx % 2 === 0 ? 10 : -10,
         fovDeg: 35,
       },
       shakePreset: "handheld_subtle",
@@ -1580,9 +1642,9 @@ export function buildUniversalSceneFromPrompt(
       const secondBeatId = `b${String(globalBeatCounter).padStart(2, "0")}`;
       globalCamCounter += 1;
       const canMacroFocal =
-        plannedChapters.length === 1 &&
+        (isObjectOnly || plannedChapters.length === 1) &&
         focalProp !== undefined &&
-        focalProp.catalogFallback.dimensions[1] <= 1.25;
+        focalProp.catalogFallback.dimensions[1] <= 1.35;
       cameraTrack.push({
         id: `cam-${String(globalCamCounter).padStart(2, "0")}`,
         at: { kind: "word", beatId: secondBeatId, wordIndex: 0, offsetSec: 0 },
@@ -1593,8 +1655,14 @@ export function buildUniversalSceneFromPrompt(
             : cIdx === plannedChapters.length - 1
               ? "low_angle_close_up"
               : "medium_two_shot",
-          subjectId: canMacroFocal && focalProp ? focalProp.id : hasTwoActors && cIdx % 2 === 1 ? "companion" : "lead",
-          orbitDeg: cIdx % 2 === 0 ? -12 : 12,
+          subjectId: isObjectOnly
+            ? chapterHeroSubjectId
+            : canMacroFocal && focalProp
+              ? focalProp.id
+              : hasTwoActors && cIdx % 2 === 1
+                ? "companion"
+                : "lead",
+          orbitDeg: cIdx % 2 === 0 ? -14 : 14,
           fovDeg: 34,
         },
         shakePreset: "handheld_subtle",
@@ -1604,13 +1672,14 @@ export function buildUniversalSceneFromPrompt(
 
   // Ensure single-beat short scenes still have at least 2 camera shots for visual depth & motion cues
   if (cameraTrack.length === 1) {
+    const fallbackSubj = cameraTrack[0]!.framing.kind === "preset" ? cameraTrack[0]!.framing.subjectId : "lead";
     cameraTrack.push({
       id: "cam-02",
       at: { kind: "sec", sec: 1.4 },
       framing: {
         kind: "preset",
         shot: "medium_two_shot",
-        subjectId: "lead",
+        subjectId: fallbackSubj,
         orbitDeg: -10,
         fovDeg: 34,
       },
@@ -1646,10 +1715,11 @@ export function buildUniversalSceneFromPrompt(
     title: sceneTitle,
     episodeLang: lang,
     storyGenre: primaryWorld.storyGenre,
-    canvasFormat: options.baseScene?.canvasFormat ?? "9:16",
+    canvasFormat: options.canvasFormat ?? options.baseScene?.canvasFormat ?? "9:16",
     durationMode,
     maxDurationSec,
     assetPolicy: effectiveAssetPolicy,
+    captionStyle: options.captionStyle ?? options.baseScene?.captionStyle ?? "auto",
     styleId,
     styleParams: options.baseScene?.styleId === styleId ? options.baseScene.styleParams : {},
     seed: hashPromptSeed(cleanPrompt || options.episodeSlug),

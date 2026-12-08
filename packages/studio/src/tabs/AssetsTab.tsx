@@ -101,6 +101,7 @@ export function AssetsTab() {
   const localAssetBank = useStudioStore((s) => s.localAssetBank);
   const sand3dPackStats = useStudioStore((s) => s.sand3dPackStats);
   const pinSand3dToLocalBank = useStudioStore((s) => s.pinSand3dToLocalBank);
+  const promotePartToJointInLocalBank = useStudioStore((s) => s.promotePartToJointInLocalBank);
   const removeLocalBankAsset = useStudioStore((s) => s.removeLocalBankAsset);
   const crewAssetPolicy = useStudioStore((s) => s.crewAssetPolicy);
   const setCrewAssetPolicy = useStudioStore((s) => s.setCrewAssetPolicy);
@@ -274,6 +275,12 @@ export function AssetsTab() {
     void sand3dHydrationTick;
     const tpl = getOrParseCatalogGlbTemplate(activeAuditionPropId);
     return tpl ? [...tpl.joints.values()] : [];
+  }, [activeAuditionPropId, sand3dHydrationTick]);
+
+  const activePropTemplateParts = useMemo<readonly string[]>(() => {
+    void sand3dHydrationTick;
+    const tpl = getOrParseCatalogGlbTemplate(activeAuditionPropId);
+    return tpl ? tpl.parts : [];
   }, [activeAuditionPropId, sand3dHydrationTick]);
 
   const activeSelectedCatalogProp: CatalogPropEntry | undefined = useMemo(
@@ -650,6 +657,14 @@ export function AssetsTab() {
   // =========================================================================
   const handleApplyMotionToActiveBeat = async () => {
     if (!scene || scene.beats.length === 0) return;
+    if (scene.cast.length === 0) {
+      showToast(
+        isId
+          ? "Tambahkan karakter dulu di tab Studio untuk menerapkan gerak karakter."
+          : "Add a character in the Studio tab first to apply character motion.",
+      );
+      return;
+    }
     const bIdx = Math.max(
       0,
       scene.beats.findIndex((b) => b.id === targetBeatId),
@@ -657,7 +672,7 @@ export function AssetsTab() {
     const beat = scene.beats[bIdx]!;
     const actorId = beat.speaker.startsWith("actor:")
       ? beat.speaker.slice("actor:".length)
-      : (scene.cast[0]?.id ?? "lead");
+      : scene.cast[0]!.id;
 
     const ok = await patchScene([
       {
@@ -879,7 +894,7 @@ export function AssetsTab() {
               },
               {
                 value: "sand3d",
-                label: isId ? "100K Sand3D -> Simpan Lokal" : "100K Sand3D -> Save Local",
+                label: isId ? "Sand3D Vault -> Bank Lokal" : "Sand3D Vault -> Save Bank",
               },
             ]}
           />
@@ -1046,8 +1061,8 @@ export function AssetsTab() {
                       ? [
                           {
                             id: "sand3d_shard" as const,
-                            en: `Sand3D Shards (${sand3dPackStats.totalAssets.toLocaleString()} · ${sand3dPackStats.shardCount} file)`,
-                            idLabel: `Shard Offline (${sand3dPackStats.totalAssets.toLocaleString("id-ID")} · ${sand3dPackStats.shardCount} file)`,
+                            en: `Sand3D Vault (${sand3dPackStats.totalAssets.toLocaleString()} · ${sand3dPackStats.shardCount} packs)`,
+                            idLabel: `Vault Sand3D (${sand3dPackStats.totalAssets.toLocaleString("id-ID")} · ${sand3dPackStats.shardCount} paket)`,
                           },
                         ]
                       : []),
@@ -1077,7 +1092,7 @@ export function AssetsTab() {
                     propFilter === "local_bank"
                       ? isId
                         ? "Belum ada aset Sand3D yang disimpan ke Bank Lokal"
-                        : "No 100K Sand3D assets pinned to Local Bank yet"
+                        : "No Sand3D assets pinned to Local Bank yet"
                       : isId
                         ? "Tidak ada aset yang cocok"
                         : "No matching local 3D props"
@@ -1085,11 +1100,11 @@ export function AssetsTab() {
                   description={
                     propFilter === "local_bank"
                       ? isId
-                        ? "Buka tab '100K Sand3D -> Simpan Lokal' untuk menyematkan aset online menjadi salinan .glb offline permanen."
-                        : "Switch to '100K Sand3D -> Save Local' to pin any Hub object as a permanent offline .glb in your workspace."
+                        ? "Buka tab 'Sand3D Vault -> Bank Lokal' untuk menyematkan aset menjadi salinan .glb kustom di ruang kerjamu."
+                        : "Switch to 'Sand3D Vault -> Save Bank' to pin any vault object as a customizable .glb in your workspace."
                       : isId
-                        ? "Coba kata kunci lain atau cari di 100K Sand3D Hub."
-                        : "Try another keyword or search the 100K Sand3D Hub."
+                        ? "Coba kata kunci lain atau cari di Sand3D Vault."
+                        : "Try another keyword or search the Sand3D Vault."
                   }
                   action={
                     propFilter === "local_bank" ? (
@@ -1099,7 +1114,7 @@ export function AssetsTab() {
                         onClick={() => setSubview("sand3d")}
                       >
                         <BookmarkPlus size={14} />
-                        <span>{isId ? "Cari di 100K Sand3D" : "Browse 100K Sand3D"}</span>
+                        <span>{isId ? "Jelajahi Sand3D Vault" : "Browse Sand3D Vault"}</span>
                       </Button>
                     ) : undefined
                   }
@@ -1255,11 +1270,11 @@ export function AssetsTab() {
                   title={
                     hubSearching
                       ? isId
-                        ? "Mencari di katalog 100K Sand3D..."
-                        : "Searching 100K Sand3D catalog..."
+                        ? "Mencari di Sand3D Vault..."
+                        : "Searching Sand3D Vault..."
                       : isId
-                        ? "Tidak ada hasil online atau sedang offline"
-                        : "No online results (or currently offline)"
+                        ? "Tidak ada hasil yang cocok di Vault"
+                        : "No matching results in Vault"
                   }
                   description={
                     isId
@@ -1622,6 +1637,88 @@ export function AssetsTab() {
                       }
                     />
                   ))}
+                </Collapsible>
+              ) : null}
+
+              {subview === "props" && activePropTemplateParts.length > 1 ? (
+                <Collapsible
+                  title={
+                    isId
+                      ? `Bagian Aset & Pasang Sendi (${activePropTemplateParts.length})`
+                      : `Asset Sub-Parts & Rig Joint (${activePropTemplateParts.length})`
+                  }
+                  testId="audition-subparts-collapsible"
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 6,
+                      maxHeight: 168,
+                      overflowY: "auto",
+                    }}
+                  >
+                    {activePropTemplateParts.slice(0, 24).map((partName) => {
+                      const alreadyJointed = activePropTemplateJoints.some((j) =>
+                        j.id.toLowerCase().includes(partName.toLowerCase()),
+                      );
+                      return (
+                        <div
+                          key={partName}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: 8,
+                            fontSize: 12,
+                          }}
+                        >
+                          <span
+                            className="ms-mono"
+                            style={{
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {partName}
+                          </span>
+                          {alreadyJointed ? (
+                            <span className="ms-badge is-primary" style={{ fontSize: 10 }}>
+                              {isId ? "Bersendi" : "Jointed"}
+                            </span>
+                          ) : (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={async () => {
+                                const res = await promotePartToJointInLocalBank({
+                                  sourceAssetId: activeAuditionPropId,
+                                  partName,
+                                  jointType: /drawer|slide|tray/i.test(partName)
+                                    ? "prismatic"
+                                    : "revolute",
+                                  axis: /drawer|slide|tray/i.test(partName)
+                                    ? [0, 0, 1]
+                                    : /lid|hood|cover|flap/i.test(partName)
+                                      ? [1, 0, 0]
+                                      : [0, 1, 0],
+                                });
+                                if (res) {
+                                  setSelectedPropAssetId(res.entry.catalogEntry.id);
+                                  setJointOverrides({ [res.jointId]: 0.55 });
+                                }
+                              }}
+                              data-testid={`promote-part-joint-${partName}`}
+                            >
+                              <Plus size={11} />
+                              <span>{isId ? "Pasang Sendi" : "Rig Joint"}</span>
+                            </Button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </Collapsible>
               ) : null}
 

@@ -216,7 +216,14 @@ export function deriveEffectiveSoundPlan(
             /spin|open|lift|hinge|sail|pitch|extend|flap/i.test(pa.joint) &&
             Math.abs(pa.target) > 0.2
           ? "whoosh"
-          : "tick";
+          : pa.part
+            ? pa.rotateDeg &&
+              Math.hypot(pa.rotateDeg[0], pa.rotateDeg[1], pa.rotateDeg[2]) >= 18
+              ? "whoosh"
+              : pa.visible === false
+                ? "shimmer"
+                : "tick"
+            : "tick";
       if (overlapsSilenceDrop(paSec, sfxId)) continue;
       autoCandidates.push({
         beatId: beat.id,

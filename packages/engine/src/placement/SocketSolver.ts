@@ -251,6 +251,7 @@ export function solveActPlacements(
             center: { position: [0, topY, 0], rotationDeg: [0, 0, 0] },
             left: { position: [-w * 0.28, topY, 0], rotationDeg: [0, 0, 0] },
             right: { position: [w * 0.28, topY, 0], rotationDeg: [0, 0, 0] },
+            interior: { position: [0, Math.max(0.05, h * 0.25), 0], rotationDeg: [0, 0, 0] },
           },
         };
       }
@@ -274,6 +275,7 @@ export function solveActPlacements(
             center: { position: [0, topY, 0], rotationDeg: [0, 0, 0] },
             left: { position: [-w * 0.28, topY, 0], rotationDeg: [0, 0, 0] },
             right: { position: [w * 0.28, topY, 0], rotationDeg: [0, 0, 0] },
+            interior: { position: [0, Math.max(0.05, h * 0.25), 0], rotationDeg: [0, 0, 0] },
           },
         };
       }

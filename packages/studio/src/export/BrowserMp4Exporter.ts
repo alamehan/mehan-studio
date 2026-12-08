@@ -3,6 +3,11 @@ import type { EpisodeWordMap, SceneDocumentV1 } from "@mehan-studio/schema";
 import type { StyleQualityTier } from "@mehan-studio/styles";
 import * as MB from "mediabunny";
 import { buildEpisodeStereoPcmAsync } from "../audio/StageAudioPlayer.js";
+import {
+  isStaticWebStudioMode,
+  studioPostBinaryChunk,
+  studioPostJson,
+} from "../security/studioRpcClient.js";
 import { ensureSceneSand3dAssetsHydrated } from "../viewport/sand3dClientHydrator.js";
 
 export interface BrowserMp4ExportOptions {
@@ -21,8 +26,9 @@ export interface BrowserMp4ExportResult {
 }
 
 /**
- * Renders & downloads a complete `60fps` `.mp4` (`H.264/VP9` + `-14 LUFS` stereo audio)
- * directly inside the user's browser via WebCodecs + Mediabunny (`$0` server cost, works on GitHub Pages!).
+ * Renders & downloads a complete `60fps` `.mp4` (`H.264/VP9` + `-14 LUFS` stereo audio).
+ * - On `127.0.0.1` Studio server: streams random-access 2 MiB chunks straight to disk (`0 MB` MP4 buffer in tab RAM, preventing `1080p60` OOM / WebGL crashes) and triggers a native browser file download.
+ * - On static `dist-web/` (GitHub Pages): muxes via `BufferTarget` and downloads directly via Blob URL.
  */
 export async function exportEpisodeMp4InBrowser(
   options: BrowserMp4ExportOptions,
@@ -31,7 +37,7 @@ export async function exportEpisodeMp4InBrowser(
   const fps = options.fps ?? (quality === "draft" ? 30 : 60);
   const spec = getCanvasSafeZoneSpec(scene.canvasFormat);
 
-  // Fast 540p @ 30fps in Draft mode (<4s export!) vs full 1080p @ 60fps in Ultra HD mode
+  // Fast 540p @ 30fps in Draft smoke mode vs full 1080p @ 60fps in Ultra Cinema HD mode
   const scale = quality === "draft" ? 0.5 : 1;
   const width = Math.round((spec.widthPx * scale) / 2) * 2;
   const height = Math.round((spec.heightPx * scale) / 2) * 2;
@@ -51,10 +57,41 @@ export async function exportEpisodeMp4InBrowser(
     const canAac = await MB.canEncodeAudio("aac", { sampleRate: 48000, numberOfChannels: 2 });
     const audioCodec = canAac ? "aac" : "opus";
 
-    const target = new MB.BufferTarget();
+    const fileName = `${scene.episodeSlug}-${scene.styleId}.mp4`;
+    let streamId: string | null = null;
+    if (!isStaticWebStudioMode) {
+      try {
+        const initRes = await studioPostJson<{ ok: boolean; streamId: string }>(
+          "/__studio/api/render-stream/init",
+          {},
+        );
+        if (initRes.ok && initRes.streamId) {
+          streamId = initRes.streamId;
+        }
+      } catch {
+        streamId = null;
+      }
+    }
+
+    try {
+      const bufferTarget = streamId ? null : new MB.BufferTarget();
+    const streamTarget = streamId
+      ? new MB.StreamTarget(
+          new WritableStream({
+            async write(chunk: { data: Uint8Array; position: number }) {
+              await studioPostBinaryChunk("/__studio/api/render-stream/chunk", chunk.data, {
+                "X-Stream-Id": streamId!,
+                "X-Write-Offset": String(chunk.position),
+              });
+            },
+          }),
+          { chunked: true, chunkSize: 2 * 1024 * 1024 },
+        )
+      : null;
+
     const output = new MB.Output({
       format: new MB.Mp4OutputFormat(),
-      target,
+      target: (streamTarget ?? bufferTarget)!,
     });
 
     const canvasSource = new MB.CanvasSource(exportCanvas, {
@@ -96,7 +133,6 @@ export async function exportEpisodeMp4InBrowser(
         await canvasSource.add(f / fps, 1 / fps);
         if (f % 6 === 0 || f === totalFrames - 1) {
           onProgress?.(Math.min(99, Math.round(((f + 1) / totalFrames) * 100)));
-          // Yield micro-slice so UI progress bar paints smoothly
           await new Promise<void>((resolve) => setTimeout(resolve, 0));
         }
       }
@@ -106,29 +142,59 @@ export async function exportEpisodeMp4InBrowser(
     await output.finalize();
     onProgress?.(100);
 
-    const mp4Buffer = target.buffer;
-    if (!mp4Buffer) {
-      throw new Error("Mediabunny BufferTarget returned empty MP4 buffer.");
+    let finalByteLength = 0;
+    if (streamId) {
+      const fin = await studioPostJson<{
+        ok: boolean;
+        byteLength: number;
+        downloadUrl: string;
+      }>("/__studio/api/render-stream/finalize", { streamId, fileName });
+      finalByteLength = fin.byteLength;
+      const a = document.createElement("a");
+      a.href = fin.downloadUrl;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } else {
+      const mp4Buffer = bufferTarget?.buffer;
+      if (!mp4Buffer) {
+        throw new Error("Mediabunny BufferTarget returned empty MP4 buffer.");
+      }
+      finalByteLength = mp4Buffer.byteLength;
+      const blob = new Blob([mp4Buffer], { type: "video/mp4" });
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = blobUrl;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 10_000);
     }
 
-    const fileName = `${scene.episodeSlug}-${scene.styleId}.mp4`;
-    const blob = new Blob([mp4Buffer], { type: "video/mp4" });
-    const blobUrl = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = blobUrl;
-    a.download = fileName;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(blobUrl), 10_000);
-
-    return {
-      fileName,
-      byteLength: mp4Buffer.byteLength,
-      durationSec: Number((totalFrames / fps).toFixed(2)),
-      totalFrames,
-    };
+      return {
+        fileName,
+        byteLength: finalByteLength,
+        durationSec: Number((totalFrames / fps).toFixed(2)),
+        totalFrames,
+      };
+    } catch (err) {
+      if (streamId) {
+        try {
+          await studioPostJson("/__studio/api/render-stream/abort", { streamId });
+        } catch {
+          // Best-effort abort cleanup
+        }
+      }
+      throw err;
+    }
   } finally {
     stage.dispose();
+    try {
+      stage.renderer.forceContextLoss?.();
+    } catch {
+      // Safe cleanup
+    }
   }
 }

@@ -1,27 +1,48 @@
 import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  cpSync,
+  createReadStream,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  clearCustomCatalogProps,
+  findCatalogProp,
   registerCustomCatalogProps,
 } from "@mehan-studio/assets-core";
+import { getRawGlbBytesForAssetSync } from "@mehan-studio/engine";
 import {
   alignEpisodeBeats,
   assertVoiceboxModelCommercialSafe,
   buildFlagshipShowcaseTemplates,
   buildInstantSceneFromPrompt,
+  compileDeclarativeFoundrySpecToBankRecord,
   compileSand3dBundleToBankRecord,
   computeSand3dRuntimeAssetId,
   convertSand3dUsdaToGlb,
   decodeWavToStereo,
   extractSand3dPackAssetGlbSync,
+  extractSand3dPackAssetProxyOnlySync,
   extractSand3dPackRecordGlbSync,
   findSand3dPackEntryByOriginSync,
+  getSand3dPackEntryByIdSync,
   getSand3dPackVaultStatsSync,
   type KokoroVoiceId,
   loadWorkspaceAssetBankSync,
+  promoteAssetPartToJoint,
   removeEntryFromWorkspaceAssetBankSync,
   resolveAndCompileSand3dAsset,
   resolveAndPinSand3dToBankRecord,
@@ -29,8 +50,10 @@ import {
   runAstGate,
   runMathSafeZoneLinter,
   runRetentionGate,
+  SAND3D_VAULT_DOMAINS,
   type Sand3dAttributionRecord,
   type Sand3dDatasetShortId,
+  type Sand3dVaultDomainId,
   saveEntryToWorkspaceAssetBankSync,
   searchSand3dHub,
   searchSand3dPackVaultSync,
@@ -147,12 +170,42 @@ async function prehydrateSceneSand3dPropsOnDisk(
   scene: SceneDocumentV1,
 ): Promise<void> {
   const cacheDir = resolveSand3dCacheDir(workspaceDir);
+  const vaultStats = getSand3dPackVaultStatsSync(workspaceDir);
   const allProps = [...scene.props, ...scene.scenes.flatMap((s) => s.props)];
   for (const prop of allProps) {
     if (prop.source.type !== "sand3d") continue;
     const runtimeId = computeSand3dRuntimeAssetId(prop.source);
     const glbPath = path.join(cacheDir, `${runtimeId}.glb`);
     if (existsSync(glbPath)) continue;
+
+    if (prop.source.dataset && prop.source.entryId) {
+      const shardRec = findSand3dPackEntryByOriginSync(
+        workspaceDir,
+        prop.source.dataset,
+        prop.source.entryId,
+      );
+      if (shardRec) {
+        writeFileSync(glbPath, extractSand3dPackRecordGlbSync(shardRec));
+        continue;
+      }
+    }
+
+    const vaultHit = searchSand3dPackVaultSync(workspaceDir, {
+      query: prop.source.query,
+      dataset: prop.source.dataset as Sand3dDatasetShortId | undefined,
+      limit: 1,
+    });
+    if (vaultHit.items.length > 0) {
+      const vaultGlb = extractSand3dPackAssetGlbSync(workspaceDir, vaultHit.items[0]!.id);
+      if (vaultGlb) {
+        writeFileSync(glbPath, vaultGlb);
+        continue;
+      }
+    }
+
+    // Sovereign Local Vault Gate: 0 automatic HuggingFace calls when local vault is populated
+    if (vaultStats.totalAssets > 0) continue;
+
     try {
       const compiled = await resolveAndCompileSand3dAsset({
         query: prop.source.query,
@@ -426,6 +479,24 @@ function readJsonBody(req: http.IncomingMessage): Promise<Record<string, unknown
   });
 }
 
+function readRawBody(req: http.IncomingMessage, maxBytes = 12 * 1024 * 1024): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let total = 0;
+    req.on("data", (c: Buffer) => {
+      total += c.byteLength;
+      if (total > maxBytes) {
+        req.destroy();
+        reject(new Error("Binary chunk body exceeded maximum size."));
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks)));
+    req.on("error", reject);
+  });
+}
+
 function contentTypeForExt(ext: string): string {
   switch (ext.toLowerCase()) {
     case ".html":
@@ -590,6 +661,12 @@ export async function startStudioServer(options: {
   };
 
   let boundPort = options.port ?? 4321;
+  const activeBrowserRenderStreams = new Map<
+    string,
+    { fd: number; partPath: string; finalPath: string; maxEnd: number }
+  >();
+  const completedBrowserRenderDownloads = new Map<string, string>();
+  const renderExportsDir = path.join(workspaceDir, ".cache", "browser-exports");
 
   const verifyMutatingSecurity = (req: http.IncomingMessage): string | null => {
     const origin = req.headers.origin;
@@ -1085,6 +1162,36 @@ export async function startStudioServer(options: {
             body.assetPolicy === "custom_code"
               ? body.assetPolicy
               : undefined;
+          const requestedCastMode: "stickman" | "mannequin" | "object_only" | undefined =
+            body.castMode === "stickman" ||
+            body.castMode === "mannequin" ||
+            body.castMode === "object_only"
+              ? body.castMode
+              : undefined;
+          const requestedEpisodeLang: "en" | "id" | undefined =
+            body.episodeLang === "en" || body.episodeLang === "id" ? body.episodeLang : undefined;
+          const validMoods = new Set([
+            "daylight",
+            "golden_hour",
+            "studio_bright",
+            "tense_lab",
+            "practical_night",
+            "overcast_storm",
+            "dusk",
+            "foggy_blue",
+            "ember",
+          ]);
+          const requestedLightMood =
+            typeof body.lightMood === "string" && validMoods.has(body.lightMood)
+              ? (body.lightMood as SceneDocumentV1["environment"]["lightMood"])
+              : undefined;
+          const requestedCaptionStyle: SceneDocumentV1["captionStyle"] | undefined =
+            body.captionStyle === "auto" ||
+            body.captionStyle === "cinema_clean" ||
+            body.captionStyle === "karaoke_pill" ||
+            body.captionStyle === "none"
+              ? body.captionStyle
+              : undefined;
           const localBank = loadWorkspaceAssetBankSync(workspaceDir);
           registerCustomCatalogProps(localBank.manifest.entries.map((e) => e.catalogEntry));
 
@@ -1113,6 +1220,11 @@ export async function startStudioServer(options: {
               ...shardMatchedCatalog,
             ],
             durationTarget,
+            castMode: requestedCastMode,
+            episodeLang: requestedEpisodeLang,
+            canvasFormat: requestedFormat,
+            lightMood: requestedLightMood,
+            captionStyle: requestedCaptionStyle,
             multiScene: typeof body.multiScene === "boolean" ? body.multiScene : undefined,
           });
           const rawScene = requestedFormat
@@ -1155,6 +1267,36 @@ export async function startStudioServer(options: {
             body.assetPolicy === "smart_hybrid" ||
             body.assetPolicy === "custom_code"
               ? body.assetPolicy
+              : undefined;
+          const requestedCastMode: "stickman" | "mannequin" | "object_only" | undefined =
+            body.castMode === "stickman" ||
+            body.castMode === "mannequin" ||
+            body.castMode === "object_only"
+              ? body.castMode
+              : undefined;
+          const requestedEpisodeLang: "en" | "id" | undefined =
+            body.episodeLang === "en" || body.episodeLang === "id" ? body.episodeLang : undefined;
+          const validMoods = new Set([
+            "daylight",
+            "golden_hour",
+            "studio_bright",
+            "tense_lab",
+            "practical_night",
+            "overcast_storm",
+            "dusk",
+            "foggy_blue",
+            "ember",
+          ]);
+          const requestedLightMood =
+            typeof body.lightMood === "string" && validMoods.has(body.lightMood)
+              ? (body.lightMood as SceneDocumentV1["environment"]["lightMood"])
+              : undefined;
+          const requestedCaptionStyle: SceneDocumentV1["captionStyle"] | undefined =
+            body.captionStyle === "auto" ||
+            body.captionStyle === "cinema_clean" ||
+            body.captionStyle === "karaoke_pill" ||
+            body.captionStyle === "none"
+              ? body.captionStyle
               : undefined;
           const localBank = loadWorkspaceAssetBankSync(workspaceDir);
           registerCustomCatalogProps(localBank.manifest.entries.map((e) => e.catalogEntry));
@@ -1202,6 +1344,10 @@ export async function startStudioServer(options: {
                 ...crewShardMatchedCatalog,
               ],
               durationTarget,
+              castMode: requestedCastMode,
+              episodeLang: requestedEpisodeLang,
+              lightMood: requestedLightMood,
+              captionStyle: requestedCaptionStyle,
               multiScene: typeof body.multiScene === "boolean" ? body.multiScene : undefined,
               baseScene: current,
             });
@@ -1328,6 +1474,7 @@ export async function startStudioServer(options: {
         if (req.method === "GET" && pathname === "/__studio/api/sand3d-packs/search") {
           const query = (parsedUrl.searchParams.get("q") ?? "").trim();
           const catRaw = (parsedUrl.searchParams.get("category") ?? "all").trim();
+          const domRaw = (parsedUrl.searchParams.get("domain") ?? "all").trim();
           const validCats = [
             "all",
             "furniture",
@@ -1340,12 +1487,17 @@ export async function startStudioServer(options: {
           const category = validCats.includes(catRaw as (typeof validCats)[number])
             ? (catRaw as (typeof validCats)[number])
             : "all";
+          const validDomains = new Set<string>(SAND3D_VAULT_DOMAINS.map((d) => d.id));
+          const domain: Sand3dVaultDomainId | "all" = validDomains.has(domRaw)
+            ? (domRaw as Sand3dVaultDomainId)
+            : "all";
           const articulatedOnly = parsedUrl.searchParams.get("articulated") === "1";
           const limit = Number.parseInt(parsedUrl.searchParams.get("limit") ?? "60", 10) || 60;
           const offset = Number.parseInt(parsedUrl.searchParams.get("offset") ?? "0", 10) || 0;
           const result = searchSand3dPackVaultSync(workspaceDir, {
             query,
             category,
+            domain,
             articulatedOnly,
             limit,
             offset,
@@ -1357,6 +1509,7 @@ export async function startStudioServer(options: {
           const query = (parsedUrl.searchParams.get("q") ?? "").trim();
           const datasetParam = parsedUrl.searchParams.get("dataset") ?? "";
           const articulated = parsedUrl.searchParams.get("articulated") === "1";
+          const explicitOnline = parsedUrl.searchParams.get("online") === "1";
           const validDatasets = [
             "sand3d-articraft",
             "sand3d-objaverse",
@@ -1368,15 +1521,17 @@ export async function startStudioServer(options: {
           const dsFilter = validDatasets.includes(datasetParam as Sand3dDatasetShortId)
             ? [datasetParam as Sand3dDatasetShortId]
             : undefined;
-          const localPackHits = searchSand3dPackVaultSync(workspaceDir, {
+          const vaultSearch = searchSand3dPackVaultSync(workspaceDir, {
             query,
             dataset: dsFilter?.[0],
             articulatedOnly: articulated,
-            limit: 12,
-          }).hits;
+            limit: 24,
+          });
+          const localPackHits = vaultSearch.hits;
           const seenHitKeys = new Set(localPackHits.map((h) => `${h.dataset}:${h.entryId}`));
           let remoteHits: Awaited<ReturnType<typeof searchSand3dHub>> = [];
-          if (localPackHits.length < 18) {
+          // Sovereign Local Vault Gate: 0 automatic HuggingFace calls when local vault is populated
+          if (explicitOnline || vaultSearch.totalVaultAssets === 0) {
             remoteHits = await searchSand3dHub({
               query,
               datasets: dsFilter,
@@ -1387,8 +1542,12 @@ export async function startStudioServer(options: {
           const mergedHits = [
             ...localPackHits,
             ...remoteHits.filter((h) => !seenHitKeys.has(`${h.dataset}:${h.entryId}`)),
-          ].slice(0, 18);
-          return sendJson(res, 200, { ok: true, hits: mergedHits });
+          ].slice(0, 24);
+          return sendJson(res, 200, {
+            ok: true,
+            fromLocalVaultOnly: !explicitOnline && vaultSearch.totalVaultAssets > 0,
+            hits: mergedHits,
+          });
         }
 
         if (req.method === "GET" && pathname === "/__studio/api/sand3d/thumb") {
@@ -1475,6 +1634,10 @@ export async function startStudioServer(options: {
             const shardRec = findSand3dPackEntryByOriginSync(workspaceDir, dataset, entryId);
             if (shardRec) {
               const glbBytes = extractSand3dPackRecordGlbSync(shardRec);
+              const proxyBytes = extractSand3dPackAssetProxyOnlySync(
+                workspaceDir,
+                shardRec.entry.catalogEntry.id,
+              );
               return sendJson(res, 200, {
                 ok: true,
                 cached: true,
@@ -1482,10 +1645,43 @@ export async function startStudioServer(options: {
                 runtimeAssetId: requestedRuntimeId,
                 requestedRuntimeId,
                 glbBase64: Buffer.from(glbBytes).toString("base64"),
+                ...(proxyBytes ? { proxyGlbBase64: Buffer.from(proxyBytes).toString("base64") } : {}),
                 dimensions: shardRec.entry.catalogEntry.dimensions,
                 triangleCount: shardRec.entry.triangleCount,
               });
             }
+          }
+
+          // Query local vault by semantic keyword before considering remote HuggingFace
+          const vaultQuerySearch = searchSand3dPackVaultSync(workspaceDir, {
+            query,
+            dataset,
+            limit: 1,
+          });
+          if (vaultQuerySearch.items.length > 0) {
+            const matchedItem = vaultQuerySearch.items[0]!;
+            const glbBytes = extractSand3dPackAssetGlbSync(workspaceDir, matchedItem.id);
+            const proxyBytes = extractSand3dPackAssetProxyOnlySync(workspaceDir, matchedItem.id);
+            if (glbBytes) {
+              return sendJson(res, 200, {
+                ok: true,
+                cached: true,
+                fromLocalShard: matchedItem.vaultDomain ?? "sand3d-vault",
+                runtimeAssetId: requestedRuntimeId,
+                requestedRuntimeId,
+                glbBase64: Buffer.from(glbBytes).toString("base64"),
+                ...(proxyBytes ? { proxyGlbBase64: Buffer.from(proxyBytes).toString("base64") } : {}),
+                dimensions: matchedItem.dimensions,
+              });
+            }
+          }
+
+          // Sovereign Local Vault Gate: 0 automatic HuggingFace fallback calls when local vault is populated
+          if (vaultQuerySearch.totalVaultAssets > 0 && body.allowRemote !== true) {
+            return sendJson(res, 404, {
+              ok: false,
+              error: "Asset unmatched in local sand3d-vault (remote fallback disabled for sovereign local mode).",
+            });
           }
 
           const compiled = await resolveAndCompileSand3dAsset({
@@ -1531,19 +1727,25 @@ export async function startStudioServer(options: {
 
         if (req.method === "GET" && pathname === "/__studio/api/asset-bank/glb") {
           const id = (parsedUrl.searchParams.get("id") ?? "").trim();
+          const preferProxyOnly = parsedUrl.searchParams.get("lod") === "proxy";
           if (!/^[a-z0-9-]+$/.test(id)) {
             return sendJson(res, 403, { error: "Invalid Local Asset Bank id." });
           }
           const bank = loadWorkspaceAssetBankSync(workspaceDir);
           const bytes =
-            bank.glbBytesById.get(id) ?? extractSand3dPackAssetGlbSync(workspaceDir, id);
+            bank.glbBytesById.get(id) ??
+            extractSand3dPackAssetGlbSync(workspaceDir, id, { preferProxy: preferProxyOnly });
           if (!bytes) {
             return sendJson(res, 404, { ok: false, error: "Local Asset Bank GLB not found." });
           }
+          const proxyBytes = !preferProxyOnly
+            ? extractSand3dPackAssetProxyOnlySync(workspaceDir, id)
+            : null;
           return sendJson(res, 200, {
             ok: true,
             id,
             glbBase64: Buffer.from(bytes).toString("base64"),
+            ...(proxyBytes ? { proxyGlbBase64: Buffer.from(proxyBytes).toString("base64") } : {}),
           });
         }
 
@@ -1654,10 +1856,210 @@ export async function startStudioServer(options: {
           });
         }
 
+        if (req.method === "POST" && pathname === "/__studio/api/asset-bank/promote-part-joint") {
+          const body = await readJsonBody(req);
+          const sourceAssetId = String(body.sourceAssetId ?? "").trim();
+          const partName = String(body.partName ?? "").trim();
+          if (!sourceAssetId || !partName) {
+            return sendJson(res, 400, {
+              ok: false,
+              error: "Missing sourceAssetId or partName.",
+            });
+          }
+
+          const bank = loadWorkspaceAssetBankSync(workspaceDir);
+          const sourceGlbBytes =
+            bank.glbBytesById.get(sourceAssetId) ??
+            extractSand3dPackAssetGlbSync(workspaceDir, sourceAssetId) ??
+            getRawGlbBytesForAssetSync(sourceAssetId);
+          if (!sourceGlbBytes) {
+            return sendJson(res, 404, {
+              ok: false,
+              error: `Source .glb binary for '${sourceAssetId}' not found.`,
+            });
+          }
+
+          const sourceCatalogEntry =
+            bank.manifest.entries.find((e) => e.catalogEntry.id === sourceAssetId)?.catalogEntry ??
+            findCatalogProp(sourceAssetId) ??
+            getSand3dPackEntryByIdSync(workspaceDir, sourceAssetId)?.entry.catalogEntry;
+          if (!sourceCatalogEntry) {
+            return sendJson(res, 404, {
+              ok: false,
+              error: `Catalog metadata for '${sourceAssetId}' not found.`,
+            });
+          }
+
+          const jointType = body.jointType === "prismatic" ? "prismatic" : "revolute";
+          const rawAxis = Array.isArray(body.axis) ? body.axis : [0, 1, 0];
+          const axis: [number, number, number] = [
+            Number(rawAxis[0] ?? 0),
+            Number(rawAxis[1] ?? 1),
+            Number(rawAxis[2] ?? 0),
+          ];
+          const min =
+            typeof body.min === "number"
+              ? body.min
+              : jointType === "prismatic"
+                ? 0
+                : -1.85;
+          const max =
+            typeof body.max === "number"
+              ? body.max
+              : jointType === "prismatic"
+                ? 0.32
+                : 1.85;
+
+          const promoted = promoteAssetPartToJoint({
+            sourceGlbBytes,
+            sourceCatalogEntry,
+            partName,
+            jointId: typeof body.jointId === "string" ? body.jointId : undefined,
+            jointType,
+            axis,
+            min,
+            max,
+            initial: typeof body.initial === "number" ? body.initial : 0,
+            customId: typeof body.customId === "string" ? body.customId : undefined,
+            customTitleEn: typeof body.customTitleEn === "string" ? body.customTitleEn : undefined,
+            customTitleId: typeof body.customTitleId === "string" ? body.customTitleId : undefined,
+          });
+
+          const nextManifest = saveEntryToWorkspaceAssetBankSync(
+            workspaceDir,
+            promoted.entry,
+            promoted.glbBytes,
+          );
+          registerCustomCatalogProps(nextManifest.entries.map((e) => e.catalogEntry));
+
+          return sendJson(res, 200, {
+            ok: true,
+            jointId: promoted.jointId,
+            entry: promoted.entry,
+            entries: nextManifest.entries,
+            glbBase64: Buffer.from(promoted.glbBytes).toString("base64"),
+          });
+        }
+
+        if (req.method === "POST" && pathname === "/__studio/api/asset-bank/foundry-build") {
+          const body = await readJsonBody(req);
+          const compiled = compileDeclarativeFoundrySpecToBankRecord(body.spec ?? body);
+          const nextManifest = saveEntryToWorkspaceAssetBankSync(
+            workspaceDir,
+            compiled.entry,
+            compiled.glbBytes,
+          );
+          registerCustomCatalogProps(nextManifest.entries.map((e) => e.catalogEntry));
+          return sendJson(res, 200, {
+            ok: true,
+            entry: compiled.entry,
+            entries: nextManifest.entries,
+            glbBase64: Buffer.from(compiled.glbBytes).toString("base64"),
+          });
+        }
+
+        if (req.method === "POST" && pathname === "/__studio/api/render-stream/init") {
+          mkdirSync(renderExportsDir, { recursive: true });
+          const streamId = randomUUID();
+          const partPath = path.join(renderExportsDir, `${streamId}.part.mp4`);
+          const finalPath = path.join(renderExportsDir, `${streamId}.mp4`);
+          const fd = openSync(partPath, "w+");
+          activeBrowserRenderStreams.set(streamId, { fd, partPath, finalPath, maxEnd: 0 });
+          return sendJson(res, 200, { ok: true, streamId });
+        }
+
+        if (req.method === "POST" && pathname === "/__studio/api/render-stream/chunk") {
+          const streamId = String(req.headers["x-stream-id"] ?? "").trim();
+          const holder = activeBrowserRenderStreams.get(streamId);
+          if (!holder) {
+            return sendJson(res, 404, { ok: false, error: "Unknown render streamId." });
+          }
+          const writeOffset = Math.max(0, Number(req.headers["x-write-offset"] ?? "0") || 0);
+          const buf = await readRawBody(req);
+          writeSync(holder.fd, buf, 0, buf.byteLength, writeOffset);
+          holder.maxEnd = Math.max(holder.maxEnd, writeOffset + buf.byteLength);
+          return sendJson(res, 200, { ok: true, written: buf.byteLength });
+        }
+
+        if (req.method === "POST" && pathname === "/__studio/api/render-stream/finalize") {
+          const body = await readJsonBody(req);
+          const streamId = String(body.streamId ?? "").trim();
+          const holder = activeBrowserRenderStreams.get(streamId);
+          if (!holder) {
+            return sendJson(res, 404, { ok: false, error: "Unknown render streamId." });
+          }
+          activeBrowserRenderStreams.delete(streamId);
+          closeSync(holder.fd);
+          renameSync(holder.partPath, holder.finalPath);
+          const byteLength = statSync(holder.finalPath).size;
+          completedBrowserRenderDownloads.set(streamId, holder.finalPath);
+          const safeFileName =
+            String(body.fileName ?? "film.mp4").replace(/[^a-zA-Z0-9._-]+/g, "-") || "film.mp4";
+          return sendJson(res, 200, {
+            ok: true,
+            byteLength,
+            downloadUrl: `/__studio/api/render-stream/download?id=${encodeURIComponent(streamId)}&filename=${encodeURIComponent(safeFileName)}`,
+          });
+        }
+
+        if (req.method === "GET" && pathname === "/__studio/api/render-stream/download") {
+          const streamId = (parsedUrl.searchParams.get("id") ?? "").trim();
+          const fileName =
+            (parsedUrl.searchParams.get("filename") ?? "film.mp4").replace(
+              /[^a-zA-Z0-9._-]+/g,
+              "-",
+            ) || "film.mp4";
+          const finalPath = completedBrowserRenderDownloads.get(streamId);
+          if (!finalPath || !existsSync(finalPath)) {
+            return sendJson(res, 404, { error: "Exported MP4 stream not found." });
+          }
+          const st = statSync(finalPath);
+          setCommonHeaders(res);
+          res.writeHead(200, {
+            "Content-Type": "video/mp4",
+            "Content-Length": String(st.size),
+            "Content-Disposition": `attachment; filename="${fileName}"`,
+            "Cache-Control": "no-store",
+          });
+          const rs = createReadStream(finalPath);
+          rs.on("close", () => {
+            completedBrowserRenderDownloads.delete(streamId);
+            try {
+              rmSync(finalPath, { force: true });
+            } catch {
+              // Ignore Windows handle settle delay
+            }
+          });
+          rs.pipe(res);
+          return;
+        }
+
+        if (req.method === "POST" && pathname === "/__studio/api/render-stream/abort") {
+          const body = await readJsonBody(req);
+          const streamId = String(body.streamId ?? "").trim();
+          const holder = activeBrowserRenderStreams.get(streamId);
+          if (holder) {
+            activeBrowserRenderStreams.delete(streamId);
+            try {
+              closeSync(holder.fd);
+            } catch {
+              // Ignore already closed
+            }
+            try {
+              rmSync(holder.partPath, { force: true });
+            } catch {
+              // Ignore cleanup delay
+            }
+          }
+          return sendJson(res, 200, { ok: true });
+        }
+
         if (req.method === "POST" && pathname === "/__studio/api/asset-bank/remove") {
           const body = await readJsonBody(req);
           const id = String(body.id ?? "").trim();
           const nextManifest = removeEntryFromWorkspaceAssetBankSync(workspaceDir, id);
+          clearCustomCatalogProps();
+          registerCustomCatalogProps(nextManifest.entries.map((e) => e.catalogEntry));
           return sendJson(res, 200, { ok: true, entries: nextManifest.entries });
         }
 
@@ -1747,10 +2149,31 @@ export async function startStudioServer(options: {
     server,
     port: boundPort,
     url: `http://127.0.0.1:${boundPort}`,
-    close: () =>
-      new Promise<void>((resolve) => {
-        server.closeAllConnections();
-        server.close(() => resolve());
-      }),
+      close: () =>
+        new Promise<void>((resolve) => {
+          for (const holder of activeBrowserRenderStreams.values()) {
+            try {
+              closeSync(holder.fd);
+            } catch {
+              // Ignore already closed
+            }
+            try {
+              rmSync(holder.partPath, { force: true });
+            } catch {
+              // Ignore Windows handle settle delay
+            }
+          }
+          activeBrowserRenderStreams.clear();
+          for (const finalPath of completedBrowserRenderDownloads.values()) {
+            try {
+              rmSync(finalPath, { force: true });
+            } catch {
+              // Ignore Windows handle settle delay
+            }
+          }
+          completedBrowserRenderDownloads.clear();
+          server.closeAllConnections();
+          server.close(() => resolve());
+        }),
   };
 }

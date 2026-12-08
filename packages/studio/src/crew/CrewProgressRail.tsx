@@ -2,7 +2,11 @@ import type { AssetAssemblyPolicy } from "@mehan-studio/schema";
 import { Popover, Segmented, Select, SplitButton, Switch, TextField } from "@mehan-studio/ui";
 import { Sparkles, Wand2 } from "lucide-react";
 import { STUDIO_COPY } from "../i18n/copy.js";
-import { type PromptDurationTarget, useStudioStore } from "../store/studioStore.js";
+import {
+  type CastModeChoice,
+  type PromptDurationTarget,
+  useStudioStore,
+} from "../store/studioStore.js";
 
 export function CrewProgressRail() {
   const locale = useStudioStore((s) => s.locale);
@@ -16,6 +20,8 @@ export function CrewProgressRail() {
   const setCrewDurationTarget = useStudioStore((s) => s.setCrewDurationTarget);
   const crewAssetPolicy = useStudioStore((s) => s.crewAssetPolicy);
   const setCrewAssetPolicy = useStudioStore((s) => s.setCrewAssetPolicy);
+  const crewCastMode = useStudioStore((s) => s.crewCastMode);
+  const setCrewCastMode = useStudioStore((s) => s.setCrewCastMode);
   const crewActiveStep = useStudioStore((s) => s.crewActiveStep);
   const triggerCrewBuild = useStudioStore((s) => s.triggerCrewBuild);
   const setByoaiOpen = useStudioStore((s) => s.setByoaiOpen);
@@ -107,6 +113,28 @@ export function CrewProgressRail() {
             <div className="ms-section-divider" />
 
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              <span className="ms-eyebrow">
+                {locale === "id" ? "Mode Pemeran Panggung" : "Stage Cast Mode"}
+              </span>
+              <Segmented<CastModeChoice>
+                ariaLabel={locale === "id" ? "Mode Pemeran Panggung" : "Stage Cast Mode"}
+                value={crewCastMode}
+                onChange={setCrewCastMode}
+                testIdPrefix="crew-cast-mode"
+                options={[
+                  { value: "stickman", label: "Stickman" },
+                  { value: "mannequin", label: locale === "id" ? "Manekin" : "Mannequin" },
+                  {
+                    value: "object_only",
+                    label: locale === "id" ? "Objek" : "Objects",
+                  },
+                ]}
+              />
+            </div>
+
+            <div className="ms-section-divider" />
+
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <span className="ms-eyebrow">{STUDIO_COPY[locale].assetPolicies.label}</span>
               <Segmented<AssetAssemblyPolicy>
                 ariaLabel={STUDIO_COPY[locale].assetPolicies.label}
@@ -161,19 +189,23 @@ export function CrewProgressRail() {
         ) : null}
       </div>
 
-      {isActivelyBuilding ? (
-        <ol className="ms-crew-steps">
+      {scene || isActivelyBuilding ? (
+        <ol className="ms-crew-steps" data-testid="factory-pipeline-stepper">
           {t.steps.map((stepLabel, idx) => {
             const stepNum = idx + 1;
-            const cls =
-              crewActiveStep > stepNum
+            const isStageReady = !isActivelyBuilding && Boolean(scene);
+            const cls = isStageReady
+              ? stepNum < 6 || lintSummary.ok
+                ? "ms-crew-step is-done"
+                : "ms-crew-step is-active"
+              : crewActiveStep > stepNum
                 ? "ms-crew-step is-done"
                 : crewActiveStep === stepNum
                   ? "ms-crew-step is-active"
                   : "ms-crew-step";
             return (
               <li key={stepLabel} className={cls} data-step={stepNum}>
-                <span>{stepLabel}</span>
+                <span>{isStageReady && (stepNum < 6 || lintSummary.ok) ? `✓ ${stepLabel}` : stepLabel}</span>
               </li>
             );
           })}

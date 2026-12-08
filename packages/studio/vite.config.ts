@@ -15,5 +15,16 @@ export default defineConfig({
     outDir: path.join(pkgRoot, "dist", "client"),
     emptyOutDir: true,
     sourcemap: false,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes("cmu-pronouncing-dictionary")) return "vendor-g2p-dict";
+          if (id.includes("onnxruntime-web")) return "vendor-onnx";
+          if (id.includes("mediabunny")) return "vendor-mediabunny";
+          if (id.includes("node_modules/three") || id.includes("three-bvh-csg")) return "vendor-three";
+          return undefined;
+        },
+      },
+    },
   },
 });

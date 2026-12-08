@@ -223,7 +223,7 @@ function collectExpectedHitPoints(
     for (const pa of beat.propActions) {
       const sec = resolveTimeAnchor(pa.at, wordMap).sec;
       raw.push({
-        name: `prop:${pa.propId}:${pa.joint ?? pa.motion ?? "motion"}`,
+        name: `prop:${pa.propId}:${pa.joint ?? pa.part ?? pa.motion ?? "motion"}`,
         timeSec: sec,
         frame: Math.round(sec * fps),
       });

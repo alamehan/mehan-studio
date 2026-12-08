@@ -62,6 +62,16 @@
         "custom_code"
       ]
     },
+    "captionStyle": {
+      "default": "auto",
+      "type": "string",
+      "enum": [
+        "auto",
+        "cinema_clean",
+        "karaoke_pill",
+        "none"
+      ]
+    },
     "styleId": {
       "default": "cinema-3d",
       "type": "string",
@@ -1727,6 +1737,57 @@
                 "target": {
                   "type": "number"
                 },
+                "part": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "rotateDeg": {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "items": false,
+                  "minItems": 3,
+                  "maxItems": 3
+                },
+                "translate": {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "items": false,
+                  "minItems": 3,
+                  "maxItems": 3
+                },
+                "scale": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 8
+                },
+                "visible": {
+                  "type": "boolean"
+                },
+                "tintHex": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 16777215
+                },
                 "motion": {
                   "type": "string",
                   "enum": [
@@ -2168,6 +2229,7 @@
     "canvasFormat",
     "durationMode",
     "maxDurationSec",
+    "captionStyle",
     "styleId",
     "styleParams",
     "seed",

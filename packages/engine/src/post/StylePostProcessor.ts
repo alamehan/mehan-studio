@@ -13,6 +13,7 @@ const POST_FRAGMENT_SHADER = /* glsl */ `
 precision highp float;
 
 uniform sampler2D uSceneTex;
+uniform sampler2D uDepthTex;
 uniform sampler2D uHudTex;
 uniform vec2 uResolution;
 uniform int uMode; // 0=cinema, 1=ink, 2=pixel, 3=whitebox, 4=illustrated-2d
@@ -21,11 +22,15 @@ uniform float uOutlineStrength;
 uniform float uGrainAmount;
 uniform float uVignetteAmount;
 uniform float uFramePhase;
+uniform float uCameraNear;
+uniform float uCameraFar;
+uniform float uFocusDist;
+uniform int uEnableDepthFx;
 
 varying vec2 vUv;
 
 float luma(vec3 c) {
-  return dot(c, vec3(0.299, 0.587, 0.114));
+  return dot(c, vec3(0.2126, 0.7152, 0.0722));
 }
 
 float detHash(vec2 p) {
@@ -34,23 +39,96 @@ float detHash(vec2 p) {
   return fract((p3.x + p3.y) * p3.z);
 }
 
+// Converts hardware non-linear depth [0..1] into positive linear eye-space distance in meters [near..far]
+float readLinearEyeDepth(vec2 uv) {
+  float z_b = texture2D(uDepthTex, clamp(uv, 0.0005, 0.9995)).x;
+  float z_n = 2.0 * z_b - 1.0;
+  return (2.0 * uCameraNear * uCameraFar) /
+         max(1e-4, uCameraFar + uCameraNear - z_n * (uCameraFar - uCameraNear));
+}
+
+// Narkowicz / Hill ACES Filmic curve in linear HDR space
+vec3 acesFilmic(vec3 x) {
+  const float a = 2.51;
+  const float b = 0.03;
+  const float c = 2.43;
+  const float d = 0.59;
+  const float e = 0.14;
+  return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+}
+
+// IEC 61966-2-1 Linear -> sRGB OETF
+vec3 linearToSrgb(vec3 lin) {
+  vec3 c = clamp(lin, 0.0, 1.0);
+  vec3 lo = c * 12.92;
+  vec3 hi = 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055;
+  return mix(lo, hi, step(vec3(0.0031308), c));
+}
+
+// Single-pass 6-tap Screen-Space Contact / Horizon Ambient Occlusion from hardware DepthTexture
+float computeScreenSpaceContactAo(vec2 uv, float centerDepth, vec2 texel) {
+  if (centerDepth > uCameraFar * 0.82) return 1.0;
+
+  float occ = 0.0;
+  float rot = detHash(floor(uv * uResolution)) * 6.2831853;
+  float cs = cos(rot);
+  float sn = sin(rot);
+  float radiusPx = clamp(13.0 / max(1.2, centerDepth * 0.55), 2.5, 12.0);
+
+  for (int i = 0; i < 6; i++) {
+    float fi = float(i);
+    float ang = fi * 1.04719755 + 0.35;
+    float ring = (mod(fi, 2.0) < 0.5) ? 0.48 : 1.0;
+    vec2 dir = vec2(cos(ang), sin(ang));
+    vec2 rotDir = vec2(dir.x * cs - dir.y * sn, dir.x * sn + dir.y * cs);
+    vec2 sUv = uv + rotDir * texel * (radiusPx * ring);
+    float sampleDepth = readLinearEyeDepth(sUv);
+    float delta = centerDepth - sampleDepth;
+    float rangeCheck = smoothstep(0.014, 0.065, delta) * (1.0 - smoothstep(0.22, 0.52, delta));
+    occ += rangeCheck;
+  }
+  return clamp(1.0 - (occ / 6.0) * 0.46, 0.56, 1.0);
+}
+
+// 8-tap Golden-Angle Vogel Optical Bokeh with foreground/background depth-bleed protection
+vec3 sampleDepthAwareBokeh(vec2 uv, float centerDepth, float centerCoc, vec2 texel) {
+  vec3 baseCol = texture2D(uSceneTex, uv).rgb;
+  float weightSum = 1.5;
+  vec3 acc = baseCol * weightSum;
+  float maxRadiusPx = centerCoc * 6.2;
+
+  for (int i = 0; i < 8; i++) {
+    float fi = float(i) + 0.5;
+    float r = sqrt(fi / 8.0) * maxRadiusPx;
+    float theta = fi * 2.39996323;
+    vec2 sUv = clamp(uv + vec2(cos(theta), sin(theta)) * texel * r, 0.001, 0.999);
+    float sDepth = readLinearEyeDepth(sUv);
+    float sBand = max(1.45, uFocusDist * 0.36);
+    float sCoc = clamp((abs(sDepth - uFocusDist) - sBand) / max(3.6, uFocusDist * 2.15), 0.0, 1.0);
+    float w = (sDepth < centerDepth - 0.35) ? sCoc : max(centerCoc * 0.65, sCoc);
+    w = max(0.08, w);
+    vec3 sCol = texture2D(uSceneTex, sUv).rgb;
+    float highlightWeight = 1.0 + max(0.0, luma(sCol) - 0.95) * 0.35;
+    acc += sCol * w * highlightWeight;
+    weightSum += w * highlightWeight;
+  }
+  return acc / max(1e-4, weightSum);
+}
+
+// 4-tap bilinear diagonal soft bloom (samples 16 linear HDR texels via hardware linear filtering)
 vec3 sampleSoftBloom(sampler2D tex, vec2 uv, vec2 texel, float threshold) {
   vec3 acc = vec3(0.0);
-  vec2 offsets[8];
-  offsets[0] = vec2(-2.5, -2.5);
-  offsets[1] = vec2( 2.5, -2.5);
-  offsets[2] = vec2(-2.5,  2.5);
-  offsets[3] = vec2( 2.5,  2.5);
-  offsets[4] = vec2(-4.8,  0.0);
-  offsets[5] = vec2( 4.8,  0.0);
-  offsets[6] = vec2( 0.0, -4.8);
-  offsets[7] = vec2( 0.0,  4.8);
-  for (int i = 0; i < 8; i++) {
+  vec2 offsets[4];
+  offsets[0] = vec2(-2.6, -2.6);
+  offsets[1] = vec2( 2.6, -2.6);
+  offsets[2] = vec2(-2.6,  2.6);
+  offsets[3] = vec2( 2.6,  2.6);
+  for (int i = 0; i < 4; i++) {
     vec3 s = texture2D(tex, clamp(uv + offsets[i] * texel, 0.001, 0.999)).rgb;
     float bright = max(0.0, max(max(s.r, s.g), s.b) - threshold);
     acc += s * bright;
   }
-  return acc * 0.145;
+  return acc * 0.29;
 }
 
 vec3 sampleOpticalDiscBlur(sampler2D tex, vec2 uv, vec2 radius) {
@@ -79,36 +157,54 @@ void main() {
   vec4 sceneCol = texture2D(uSceneTex, sampleUv);
   vec3 col = sceneCol.rgb;
 
-  // Style 0: Tactical 3D Cinema (template_3d.html optical DOF + warm highlight bloom + filmic S-grade)
+  // Style 0: Tactical 3D Cinema — Linear HDR Depth Contact AO + True Focal Bokeh + Soft Bloom + ACESFilmic -> sRGB
   if (uMode == 0) {
-    // Peripheral & foreground/horizon optical depth softness keeping center hero stage razor-sharp
-    vec2 focalDelta = (vUv - vec2(0.5, 0.54)) * vec2(1.05, 1.25);
-    float dofMask = smoothstep(0.42, 0.88, length(focalDelta));
-    if (dofMask > 0.015) {
-      vec3 blurred = sampleOpticalDiscBlur(uSceneTex, sampleUv, texel * (2.2 * dofMask));
-      col = mix(col, blurred, dofMask * 0.48);
+    if (uEnableDepthFx == 1) {
+      float eyeDepth = readLinearEyeDepth(sampleUv);
+      float focalBand = max(1.65, uFocusDist * 0.42);
+      float coc = clamp((abs(eyeDepth - uFocusDist) - focalBand) / max(4.2, uFocusDist * 2.35), 0.0, 1.0);
+      if (coc > 0.06) {
+        col = sampleDepthAwareBokeh(sampleUv, eyeDepth, coc, texel);
+      }
+      float ao = computeScreenSpaceContactAo(sampleUv, eyeDepth, texel);
+      // Tint contact shadows slightly warm-umber/cool-slate rather than dead grey
+      col *= mix(vec3(0.86, 0.88, 0.92) * ao, vec3(1.0), ao);
+    } else {
+      // Lightweight Draft contact AO (4 taps) keeping Draft preview fast yet grounded
+      float eyeDepth = readLinearEyeDepth(sampleUv);
+      if (eyeDepth < uCameraFar * 0.8) {
+        float d1 = centerDepthDelta(eyeDepth, readLinearEyeDepth(sampleUv + vec2(texel.x * 3.0, 0.0)));
+        float d2 = centerDepthDelta(eyeDepth, readLinearEyeDepth(sampleUv - vec2(texel.x * 3.0, 0.0)));
+        float d3 = centerDepthDelta(eyeDepth, readLinearEyeDepth(sampleUv + vec2(0.0, texel.y * 3.0)));
+        float d4 = centerDepthDelta(eyeDepth, readLinearEyeDepth(sampleUv - vec2(0.0, texel.y * 3.0)));
+        col *= clamp(1.0 - (d1 + d2 + d3 + d4) * 0.085, 0.72, 1.0);
+      }
     }
 
-    vec3 bloom = sampleSoftBloom(uSceneTex, sampleUv, texel * 1.45, 0.65);
-    col += bloom * 0.52;
+    // Linear HDR soft highlight bloom before filmic compression
+    vec3 bloom = sampleSoftBloom(uSceneTex, sampleUv, texel * 1.5, 0.85);
+    col += bloom * 0.34;
 
-    // Warm golden highlights + cool slate shadows + gentle filmic S-curve
-    float lum = luma(col);
-    vec3 warmCoolGrade = mix(vec3(0.97, 0.99, 1.04), vec3(1.03, 1.01, 0.96), smoothstep(0.2, 0.82, lum));
-    col *= warmCoolGrade;
-    col = mix(col, smoothstep(0.0, 1.0, col), 0.13);
+    // Single-pass ACES Filmic exposure & Linear -> sRGB display encoding
+    col = acesFilmic(col * 0.76);
+    col = linearToSrgb(col);
+
+    // Subtle warm golden highlights & cool twilight shadow balance
+    float lum = dot(col, vec3(0.299, 0.587, 0.114));
+    col *= mix(vec3(0.98, 0.99, 1.03), vec3(1.025, 1.005, 0.975), smoothstep(0.18, 0.84, lum));
   }
 
   // Style 1: Ink & Painted Storybook — Multi-channel Sobel sepia ink lines + warm gouache paper stipple
   if (uMode == 1 && uOutlineStrength > 0.01) {
-    vec3 tl = texture2D(uSceneTex, sampleUv + vec2(-texel.x,  texel.y)).rgb;
-    vec3 l  = texture2D(uSceneTex, sampleUv + vec2(-texel.x,  0.0)).rgb;
-    vec3 bl = texture2D(uSceneTex, sampleUv + vec2(-texel.x, -texel.y)).rgb;
-    vec3 t  = texture2D(uSceneTex, sampleUv + vec2( 0.0,      texel.y)).rgb;
-    vec3 b  = texture2D(uSceneTex, sampleUv + vec2( 0.0,     -texel.y)).rgb;
-    vec3 tr = texture2D(uSceneTex, sampleUv + vec2( texel.x,  texel.y)).rgb;
-    vec3 r  = texture2D(uSceneTex, sampleUv + vec2( texel.x,  0.0)).rgb;
-    vec3 br = texture2D(uSceneTex, sampleUv + vec2( texel.x, -texel.y)).rgb;
+    col = clamp(col, 0.0, 1.0);
+    vec3 tl = clamp(texture2D(uSceneTex, sampleUv + vec2(-texel.x,  texel.y)).rgb, 0.0, 1.0);
+    vec3 l  = clamp(texture2D(uSceneTex, sampleUv + vec2(-texel.x,  0.0)).rgb, 0.0, 1.0);
+    vec3 bl = clamp(texture2D(uSceneTex, sampleUv + vec2(-texel.x, -texel.y)).rgb, 0.0, 1.0);
+    vec3 t  = clamp(texture2D(uSceneTex, sampleUv + vec2( 0.0,      texel.y)).rgb, 0.0, 1.0);
+    vec3 b  = clamp(texture2D(uSceneTex, sampleUv + vec2( 0.0,     -texel.y)).rgb, 0.0, 1.0);
+    vec3 tr = clamp(texture2D(uSceneTex, sampleUv + vec2( texel.x,  texel.y)).rgb, 0.0, 1.0);
+    vec3 r  = clamp(texture2D(uSceneTex, sampleUv + vec2( texel.x,  0.0)).rgb, 0.0, 1.0);
+    vec3 br = clamp(texture2D(uSceneTex, sampleUv + vec2( texel.x, -texel.y)).rgb, 0.0, 1.0);
 
     vec3 gx = -tl - 2.0 * l - bl + tr + 2.0 * r + br;
     vec3 gy = -tl - 2.0 * t - tr + bl + 2.0 * b + br;
@@ -123,16 +219,17 @@ void main() {
 
   // Style 2: Crisp Pixel-3D Diorama — HD-2D miniature tilt-shift + pixel sprite outline + jewel bloom
   if (uMode == 2) {
+    col = clamp(col, 0.0, 1.0);
     vec2 pxStep = texel * max(1.0, uPixelSize);
-    float cL = luma(texture2D(uSceneTex, sampleUv - vec2(pxStep.x, 0.0)).rgb);
-    float cR = luma(texture2D(uSceneTex, sampleUv + vec2(pxStep.x, 0.0)).rgb);
-    float cU = luma(texture2D(uSceneTex, sampleUv + vec2(0.0, pxStep.y)).rgb);
-    float cD = luma(texture2D(uSceneTex, sampleUv - vec2(0.0, pxStep.y)).rgb);
+    float cL = luma(clamp(texture2D(uSceneTex, sampleUv - vec2(pxStep.x, 0.0)).rgb, 0.0, 1.0));
+    float cR = luma(clamp(texture2D(uSceneTex, sampleUv + vec2(pxStep.x, 0.0)).rgb, 0.0, 1.0));
+    float cU = luma(clamp(texture2D(uSceneTex, sampleUv + vec2(0.0, pxStep.y)).rgb, 0.0, 1.0));
+    float cD = luma(clamp(texture2D(uSceneTex, sampleUv - vec2(0.0, pxStep.y)).rgb, 0.0, 1.0));
     float pxEdge = smoothstep(0.16, 0.36, abs(cR - cL) + abs(cU - cD));
 
     float tiltBand = smoothstep(0.26, 0.48, abs(vUv.y - 0.52));
     if (tiltBand > 0.02) {
-      vec3 blurCol = sampleOpticalDiscBlur(uSceneTex, sampleUv, pxStep * 1.15);
+      vec3 blurCol = clamp(sampleOpticalDiscBlur(uSceneTex, sampleUv, pxStep * 1.15), 0.0, 1.0);
       col = mix(col, blurCol, tiltBand * 0.58);
     }
 
@@ -145,33 +242,33 @@ void main() {
 
   // Style 3: Architectural Crash-Test Whitebox — crisp specular bloom on #ff4d00 & cyan glass
   if (uMode == 3) {
+    col = clamp(col, 0.0, 1.0);
     col += sampleSoftBloom(uSceneTex, sampleUv, texel * 1.2, 0.80) * 0.28;
   }
 
-  // Style 4: Multi-Plane Illustrated 2D (template_2d.html paper-cutout contour + watercolor multiply + card DOF)
+  // Style 4: Multi-Plane Illustrated 2D
   if (uMode == 4) {
-    vec3 tl = texture2D(uSceneTex, sampleUv + vec2(-texel.x,  texel.y)).rgb;
-    vec3 l  = texture2D(uSceneTex, sampleUv + vec2(-texel.x,  0.0)).rgb;
-    vec3 bl = texture2D(uSceneTex, sampleUv + vec2(-texel.x, -texel.y)).rgb;
-    vec3 t  = texture2D(uSceneTex, sampleUv + vec2( 0.0,      texel.y)).rgb;
-    vec3 b  = texture2D(uSceneTex, sampleUv + vec2( 0.0,     -texel.y)).rgb;
-    vec3 tr = texture2D(uSceneTex, sampleUv + vec2( texel.x,  texel.y)).rgb;
-    vec3 r  = texture2D(uSceneTex, sampleUv + vec2( texel.x,  0.0)).rgb;
-    vec3 br = texture2D(uSceneTex, sampleUv + vec2( texel.x, -texel.y)).rgb;
+    col = clamp(col, 0.0, 1.0);
+    vec3 tl = clamp(texture2D(uSceneTex, sampleUv + vec2(-texel.x,  texel.y)).rgb, 0.0, 1.0);
+    vec3 l  = clamp(texture2D(uSceneTex, sampleUv + vec2(-texel.x,  0.0)).rgb, 0.0, 1.0);
+    vec3 bl = clamp(texture2D(uSceneTex, sampleUv + vec2(-texel.x, -texel.y)).rgb, 0.0, 1.0);
+    vec3 t  = clamp(texture2D(uSceneTex, sampleUv + vec2( 0.0,      texel.y)).rgb, 0.0, 1.0);
+    vec3 b  = clamp(texture2D(uSceneTex, sampleUv + vec2( 0.0,     -texel.y)).rgb, 0.0, 1.0);
+    vec3 tr = clamp(texture2D(uSceneTex, sampleUv + vec2( texel.x,  texel.y)).rgb, 0.0, 1.0);
+    vec3 r  = clamp(texture2D(uSceneTex, sampleUv + vec2( texel.x,  0.0)).rgb, 0.0, 1.0);
+    vec3 br = clamp(texture2D(uSceneTex, sampleUv + vec2( texel.x, -texel.y)).rgb, 0.0, 1.0);
 
     vec3 gx = -tl - 2.0 * l - bl + tr + 2.0 * r + br;
     vec3 gy = -tl - 2.0 * t - tr + bl + 2.0 * b + br;
     float edge = (length(gx) + length(gy)) * uOutlineStrength;
     float penMask = smoothstep(0.64, 1.34, edge);
 
-    // Multi-plane optical DOF blur on foreground lower edge & upper horizon
     float planeDof = smoothstep(0.30, 0.50, abs(vUv.y - 0.53));
     if (planeDof > 0.02) {
-      vec3 cardBlur = sampleOpticalDiscBlur(uSceneTex, sampleUv, texel * (2.4 * planeDof));
+      vec3 cardBlur = clamp(sampleOpticalDiscBlur(uSceneTex, sampleUv, texel * (2.4 * planeDof)), 0.0, 1.0);
       col = mix(col, cardBlur, planeDof * 0.45);
     }
 
-    // Cold-press watercolor paper multiply weave + crisp indigo-charcoal pen contour
     vec2 paperCoord = vUv * uResolution * 0.42;
     float paperWeave =
       sin(paperCoord.x * 0.85) * cos(paperCoord.y * 0.85) * 0.012 +
@@ -181,19 +278,19 @@ void main() {
     col += sampleSoftBloom(uSceneTex, sampleUv, texel * 1.4, 0.74) * 0.34;
   }
 
-  // Elliptical optical lens vignette (template_3d.html smooth periphery falloff)
+  // Elliptical optical lens vignette
   vec2 centered = (vUv - 0.5) * vec2(1.06, 0.96);
-  float vig = 1.0 - dot(centered, centered) * uVignetteAmount * 1.42;
-  col *= clamp(vig, 0.56, 1.0);
+  float vig = 1.0 - dot(centered, centered) * uVignetteAmount * 1.28;
+  col *= clamp(vig, 0.62, 1.0);
 
-  // Overlay-weighted deterministic timestamp-locked film grain (zero Math.random, gentle in deep shadows!)
+  // Overlay-weighted deterministic timestamp-locked film grain (zero Math.random)
   if (uGrainAmount > 0.0005) {
     float n = detHash(floor(vUv * uResolution) + vec2(uFramePhase * 13.0, uFramePhase * 7.0)) - 0.5;
     float midtoneWeight = 0.55 + 0.45 * (1.0 - abs(luma(col) * 2.0 - 1.0));
     col += n * uGrainAmount * midtoneWeight;
   }
 
-  // Alpha-composite crisp 2D HUD caption & callout layer on top
+  // Alpha-composite crisp sRGB 2D HUD caption & callout layer on top (after 3D tone-mapping & Bokeh!)
   vec4 hud = texture2D(uHudTex, vUv);
   col = mix(col, hud.rgb, hud.a);
 
@@ -201,7 +298,19 @@ void main() {
 }
 `;
 
+// Prepend inline helper used by Draft contact AO
+const COMPLETE_POST_FRAGMENT_SHADER = POST_FRAGMENT_SHADER.replace(
+  "float computeScreenSpaceContactAo",
+  `float centerDepthDelta(float cDepth, float sDepth) {
+  float d = cDepth - sDepth;
+  return smoothstep(0.015, 0.07, d) * (1.0 - smoothstep(0.24, 0.55, d));
+}
+
+float computeScreenSpaceContactAo`,
+);
+
 export class StylePostProcessor {
+  private depthTexture: THREE.DepthTexture;
   private renderTarget: THREE.WebGLRenderTarget;
   private readonly quadScene = new THREE.Scene();
   private readonly quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -215,32 +324,34 @@ export class StylePostProcessor {
     widthPx: number,
     heightPx: number,
     private readonly hudCanvas: HTMLCanvasElement,
-    samples = 4,
+    samples = 2,
   ) {
-    this.renderTarget = new THREE.WebGLRenderTarget(widthPx, heightPx, {
-      depthBuffer: true,
-      stencilBuffer: false,
-      samples,
-    });
+    this.depthTexture = this.createDepthTexture(widthPx, heightPx);
+    this.renderTarget = this.createSceneRenderTarget(widthPx, heightPx, samples, this.depthTexture);
     this.hudWidth = hudCanvas.width;
     this.hudHeight = hudCanvas.height;
     this.hudTexture = this.createHudTexture();
 
     this.material = new THREE.ShaderMaterial({
       vertexShader: POST_VERTEX_SHADER,
-      fragmentShader: POST_FRAGMENT_SHADER,
+      fragmentShader: COMPLETE_POST_FRAGMENT_SHADER,
       depthTest: false,
       depthWrite: false,
       uniforms: {
         uSceneTex: { value: this.renderTarget.texture },
+        uDepthTex: { value: this.depthTexture },
         uHudTex: { value: this.hudTexture },
         uResolution: { value: new THREE.Vector2(widthPx, heightPx) },
         uMode: { value: 0 },
         uPixelSize: { value: 1 },
         uOutlineStrength: { value: 0 },
-        uGrainAmount: { value: 0.025 },
-        uVignetteAmount: { value: 0.25 },
+        uGrainAmount: { value: 0.022 },
+        uVignetteAmount: { value: 0.22 },
         uFramePhase: { value: 0 },
+        uCameraNear: { value: 0.1 },
+        uCameraFar: { value: 140.0 },
+        uFocusDist: { value: 4.5 },
+        uEnableDepthFx: { value: samples > 0 ? 1 : 0 },
       },
     });
 
@@ -248,11 +359,34 @@ export class StylePostProcessor {
     this.quadScene.add(quad);
   }
 
+  private createDepthTexture(widthPx: number, heightPx: number): THREE.DepthTexture {
+    const dt = new THREE.DepthTexture(widthPx, heightPx, THREE.UnsignedShortType);
+    dt.minFilter = THREE.NearestFilter;
+    dt.magFilter = THREE.NearestFilter;
+    return dt;
+  }
+
+  private createSceneRenderTarget(
+    widthPx: number,
+    heightPx: number,
+    samples: number,
+    depthTexture: THREE.DepthTexture,
+  ): THREE.WebGLRenderTarget {
+    return new THREE.WebGLRenderTarget(widthPx, heightPx, {
+      type: THREE.HalfFloatType,
+      depthBuffer: true,
+      stencilBuffer: false,
+      samples,
+      depthTexture,
+    });
+  }
+
   private createHudTexture(): THREE.CanvasTexture {
     const tex = new THREE.CanvasTexture(this.hudCanvas);
     tex.minFilter = THREE.LinearFilter;
     tex.magFilter = THREE.LinearFilter;
-    tex.colorSpace = THREE.SRGBColorSpace;
+    // Keep 2D Canvas RGBA bytes in exact sRGB display space (composited after 3D linear->sRGB grade)
+    tex.colorSpace = THREE.NoColorSpace;
     return tex;
   }
 
@@ -272,16 +406,16 @@ export class StylePostProcessor {
   }
 
   setMultisampleCount(samples: number): void {
+    this.material.uniforms.uEnableDepthFx!.value = samples > 0 ? 1 : 0;
     if (this.renderTarget.samples === samples) return;
     const w = this.renderTarget.width;
     const h = this.renderTarget.height;
     this.renderTarget.dispose();
-    this.renderTarget = new THREE.WebGLRenderTarget(w, h, {
-      depthBuffer: true,
-      stencilBuffer: false,
-      samples,
-    });
+    this.depthTexture.dispose();
+    this.depthTexture = this.createDepthTexture(w, h);
+    this.renderTarget = this.createSceneRenderTarget(w, h, samples, this.depthTexture);
     this.material.uniforms.uSceneTex!.value = this.renderTarget.texture;
+    this.material.uniforms.uDepthTex!.value = this.depthTexture;
   }
 
   render(options: {
@@ -290,9 +424,11 @@ export class StylePostProcessor {
     camera: THREE.PerspectiveCamera;
     postConfig: PostPassConfig;
     timeSec: number;
+    focusDistanceM?: number;
     hudDirty?: boolean;
   }): void {
-    const { renderer, scene, camera, postConfig, timeSec, hudDirty = true } = options;
+    const { renderer, scene, camera, postConfig, timeSec, focusDistanceM, hudDirty = true } =
+      options;
 
     const modeInt =
       postConfig.kind === "ink-outline-paint"
@@ -310,6 +446,10 @@ export class StylePostProcessor {
     this.material.uniforms.uOutlineStrength!.value = postConfig.outlineStrength;
     this.material.uniforms.uGrainAmount!.value = postConfig.grainAmount;
     this.material.uniforms.uVignetteAmount!.value = postConfig.vignetteAmount;
+    this.material.uniforms.uCameraNear!.value = camera.near;
+    this.material.uniforms.uCameraFar!.value = camera.far;
+    this.material.uniforms.uFocusDist!.value = Math.max(0.8, focusDistanceM ?? 4.5);
+    this.material.uniforms.uEnableDepthFx!.value = this.renderTarget.samples > 0 ? 1 : 0;
     // Quantize timeSec to 1/120s grid so floating representation jitter never shifts grain hash
     this.material.uniforms.uFramePhase!.value = Math.round(timeSec * 120) / 120;
 
@@ -328,6 +468,7 @@ export class StylePostProcessor {
 
   dispose(): void {
     this.renderTarget.dispose();
+    this.depthTexture.dispose();
     this.hudTexture.dispose();
     this.quadGeometry.dispose();
     this.material.dispose();

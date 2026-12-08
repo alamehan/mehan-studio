@@ -1,18 +1,20 @@
 import { findCatalogProp } from "@mehan-studio/assets-core";
 import type { SceneDocumentV1 } from "@mehan-studio/schema";
-import type { StylePackDefinition } from "@mehan-studio/styles";
+import type { StylePackDefinition, StyleQualityTier } from "@mehan-studio/styles";
 import * as THREE from "three";
 import { Brush, Evaluator, SUBTRACTION } from "three-bvh-csg";
 import { deterministicWave, type DisposablePool } from "../math/DeterministicRng.js";
 import {
   getOrParseCatalogGlbTemplate,
   instantiateArticulatedGlb,
+  type PartTransformOverride,
   type PropCutawayConfig,
 } from "./ArticulatedGlb.js";
 
 export interface BuiltEnvironment {
   root: THREE.Group;
   wallBoxes: THREE.Box3[];
+  updateAt?: (timeSec: number) => void;
 }
 
 export interface BuiltCatalogProp {
@@ -20,9 +22,12 @@ export interface BuiltCatalogProp {
   assetId: string;
   root: THREE.Group;
   jointIds?: readonly string[];
+  partIds?: readonly string[];
   getJointInitialValue?(jointId: string): number;
   resetJoints?(): void;
   setJointValue?(jointId: string, value: number): void;
+  resetParts?(): void;
+  setPartOverride?(partId: string, override: PartTransformOverride): void;
   setExplode01?(explode01: number): void;
   setCutaway?(cutaway: PropCutawayConfig | undefined, centerHeightY: number): void;
   updateAt?(timeSec: number): void;
@@ -46,6 +51,362 @@ export function getEnvironmentWallBoxes(
     ];
   }
   return [];
+}
+
+/**
+ * Generates a tileable 128x128 4-octave normal map `DataTexture` synchronously (`0` network/async decode)
+ * for deterministic Frame-0 planar reflective lake/ocean water ripples.
+ */
+function createProceduralWaterNormalTexture(pool: DisposablePool): THREE.DataTexture {
+  const size = 128;
+  const data = new Uint8Array(size * size * 4);
+  const tau = Math.PI * 2;
+  const sampleH = (u: number, v: number): number => {
+    const h1 = Math.sin(u * tau * 2.0 + v * tau * 1.0) * 0.42;
+    const h2 = Math.cos(u * tau * 3.0 - v * tau * 4.0 + 0.7) * 0.28;
+    const h3 = Math.sin(u * tau * 7.0 + v * tau * 5.0 + 1.4) * 0.16;
+    const h4 = Math.cos(u * tau * 11.0 - v * tau * 9.0 + 2.1) * 0.09;
+    return h1 + h2 + h3 + h4;
+  };
+  const step = 1 / size;
+  for (let y = 0; y < size; y += 1) {
+    const v = y / size;
+    for (let x = 0; x < size; x += 1) {
+      const u = x / size;
+      const dx = (sampleH(u + step, v) - sampleH(u - step, v)) * 1.85;
+      const dy = (sampleH(u, v + step) - sampleH(u, v - step)) * 1.85;
+      const nz = 1.0;
+      const len = Math.hypot(dx, dy, nz) || 1;
+      const idx = (y * size + x) * 4;
+      data[idx] = Math.min(255, Math.max(0, Math.round(((-dx / len) * 0.5 + 0.5) * 255)));
+      data[idx + 1] = Math.min(255, Math.max(0, Math.round(((-dy / len) * 0.5 + 0.5) * 255)));
+      data[idx + 2] = Math.min(255, Math.max(0, Math.round(((nz / len) * 0.5 + 0.5) * 255)));
+      data[idx + 3] = 255;
+    }
+  }
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  return pool.track(tex);
+}
+
+/**
+ * Leak-free, linear-HDR-safe planar reflective lake/ocean surface inspired by `three/examples/jsm/objects/Water.js`,
+ * with its `HalfFloatType` mirror `WebGLRenderTarget` explicitly tracked inside `DisposablePool` and zero double-tonemapping.
+ */
+function createReflectiveCinemaWaterMesh(options: {
+  width: number;
+  depth: number;
+  sunDirection: THREE.Vector3;
+  sunColorHex: number;
+  waterDeepHex: number;
+  waterShallowHex: number;
+  enableMirrorPass: boolean;
+  pool: DisposablePool;
+}): { mesh: THREE.Mesh; setTimeSec: (t: number) => void } {
+  const {
+    width,
+    depth,
+    sunDirection,
+    sunColorHex,
+    waterDeepHex,
+    waterShallowHex,
+    enableMirrorPass,
+    pool,
+  } = options;
+  const geo = pool.track(new THREE.PlaneGeometry(width, depth));
+  const normalTex = createProceduralWaterNormalTexture(pool);
+  const mirrorRes = enableMirrorPass ? 512 : 64;
+  const mirrorTarget = pool.track(
+    new THREE.WebGLRenderTarget(mirrorRes, mirrorRes, {
+      type: THREE.HalfFloatType,
+      depthBuffer: true,
+      stencilBuffer: false,
+    }),
+  );
+
+  const textureMatrix = new THREE.Matrix4();
+  const eyeVec = new THREE.Vector3(0, 2, 6);
+
+  const mat = pool.track(
+    new THREE.ShaderMaterial({
+      uniforms: {
+        uNormalMap: { value: normalTex },
+        uMirrorTex: { value: mirrorTarget.texture },
+        uTextureMatrix: { value: textureMatrix },
+        uTime: { value: 0 },
+        uEye: { value: eyeVec },
+        uSunDir: { value: sunDirection.clone().normalize() },
+        uSunCol: { value: new THREE.Color(sunColorHex) },
+        uWaterDeep: { value: new THREE.Color(waterDeepHex) },
+        uWaterShallow: { value: new THREE.Color(waterShallowHex) },
+        uHasMirror: { value: enableMirrorPass ? 1 : 0 },
+      },
+      vertexShader: /* glsl */ `
+        uniform mat4 uTextureMatrix;
+        varying vec4 vMirrorCoord;
+        varying vec3 vWorldPos;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          vMirrorCoord = uTextureMatrix * wp;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        precision highp float;
+        uniform sampler2D uNormalMap;
+        uniform sampler2D uMirrorTex;
+        uniform float uTime;
+        uniform vec3 uEye;
+        uniform vec3 uSunDir;
+        uniform vec3 uSunCol;
+        uniform vec3 uWaterDeep;
+        uniform vec3 uWaterShallow;
+        uniform int uHasMirror;
+        varying vec4 vMirrorCoord;
+        varying vec3 vWorldPos;
+
+        vec3 sampleRippleNormal(vec2 xz) {
+          vec2 uv0 = xz * 0.19 + vec2(uTime * 0.022, uTime * 0.014);
+          vec2 uv1 = xz * 0.37 - vec2(uTime * 0.018, -uTime * 0.024);
+          vec2 uv2 = xz * 0.88 + vec2(-uTime * 0.031, uTime * 0.019);
+          vec3 n0 = texture2D(uNormalMap, uv0).xyz * 2.0 - 1.0;
+          vec3 n1 = texture2D(uNormalMap, uv1).xyz * 2.0 - 1.0;
+          vec3 n2 = texture2D(uNormalMap, uv2).xyz * 2.0 - 1.0;
+          vec3 combined = n0 * 0.52 + n1 * 0.33 + n2 * 0.15;
+          return normalize(vec3(combined.x * 0.55, 1.0, combined.y * 0.55));
+        }
+
+        void main() {
+          vec3 N = sampleRippleNormal(vWorldPos.xz);
+          vec3 V = normalize(uEye - vWorldPos);
+          float dist = length(uEye - vWorldPos);
+
+          // Schlick Fresnel reflection factor
+          float cosTheta = max(dot(V, N), 0.0);
+          float fresnel = 0.03 + 0.97 * pow(1.0 - cosTheta, 4.6);
+
+          vec3 reflCol;
+          if (uHasMirror == 1) {
+            vec2 projUv = vMirrorCoord.xy / max(0.001, vMirrorCoord.w);
+            vec2 distort = N.xz * (0.016 + 0.11 / max(2.0, dist));
+            reflCol = texture2D(uMirrorTex, clamp(projUv + distort, 0.002, 0.998)).rgb;
+          } else {
+            // Fast Draft sky-horizon analytical reflection
+            float horizonMix = clamp(1.0 - V.y * 2.2, 0.0, 1.0);
+            reflCol = mix(uWaterShallow * 1.4, uSunCol * 0.95, pow(horizonMix, 1.8));
+          }
+
+          // Glittering sunset sun-path specular reflection on water wave crests
+          vec3 R = reflect(-uSunDir, N);
+          float sunSpecTight = pow(max(dot(V, R), 0.0), 140.0) * 2.2;
+          float sunSpecBroad = pow(max(dot(V, R), 0.0), 22.0) * 0.34;
+          vec3 specular = uSunCol * (sunSpecTight + sunSpecBroad);
+
+          // Shallow bank color near z > -3.5m blending to deep tranquil lake indigo-teal toward horizon
+          float shoreFactor = 1.0 - smoothstep(-1.5, -14.0, vWorldPos.z);
+          vec3 bodyCol = mix(uWaterDeep, uWaterShallow, shoreFactor * 0.65);
+
+          vec3 col = mix(bodyCol, reflCol, clamp(fresnel * 0.92, 0.14, 0.94)) + specular;
+          // Atmospheric distance haze blend toward horizon
+          float farFade = smoothstep(22.0, 88.0, dist);
+          col = mix(col, mix(uWaterDeep, uSunCol * 0.62, 0.38), farFade * 0.45);
+
+          gl_FragColor = vec4(max(col, vec3(0.0)), 1.0);
+        }
+      `,
+    }),
+  );
+
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.rotation.x = -Math.PI * 0.5;
+
+  if (enableMirrorPass) {
+    const mirrorPlane = new THREE.Plane();
+    const normal = new THREE.Vector3();
+    const mirrorWorldPos = new THREE.Vector3();
+    const camWorldPos = new THREE.Vector3();
+    const rotMat = new THREE.Matrix4();
+    const lookAtPos = new THREE.Vector3();
+    const clipPlane = new THREE.Vector4();
+    const view = new THREE.Vector3();
+    const target = new THREE.Vector3();
+    const q = new THREE.Vector4();
+    const mirrorCamera = new THREE.PerspectiveCamera();
+
+    mesh.onBeforeRender = (renderer, scene, camera) => {
+      const persp = camera as THREE.PerspectiveCamera;
+      mirrorWorldPos.setFromMatrixPosition(mesh.matrixWorld);
+      camWorldPos.setFromMatrixPosition(persp.matrixWorld);
+      rotMat.extractRotation(mesh.matrixWorld);
+      normal.set(0, 0, 1).applyMatrix4(rotMat);
+
+      view.subVectors(mirrorWorldPos, camWorldPos);
+      if (view.dot(normal) > 0) return;
+
+      view.reflect(normal).negate().add(mirrorWorldPos);
+      rotMat.extractRotation(persp.matrixWorld);
+      lookAtPos.set(0, 0, -1).applyMatrix4(rotMat).add(camWorldPos);
+      target.subVectors(mirrorWorldPos, lookAtPos).reflect(normal).negate().add(mirrorWorldPos);
+
+      mirrorCamera.position.copy(view);
+      mirrorCamera.up.set(0, 1, 0).applyMatrix4(rotMat).reflect(normal);
+      mirrorCamera.lookAt(target);
+      mirrorCamera.far = persp.far;
+      mirrorCamera.updateMatrixWorld();
+      mirrorCamera.projectionMatrix.copy(persp.projectionMatrix);
+
+      textureMatrix.set(
+        0.5, 0.0, 0.0, 0.5,
+        0.0, 0.5, 0.0, 0.5,
+        0.0, 0.0, 0.5, 0.5,
+        0.0, 0.0, 0.0, 1.0,
+      );
+      textureMatrix.multiply(mirrorCamera.projectionMatrix);
+      textureMatrix.multiply(mirrorCamera.matrixWorldInverse);
+
+      mirrorPlane.setFromNormalAndCoplanarPoint(normal, mirrorWorldPos);
+      mirrorPlane.applyMatrix4(mirrorCamera.matrixWorldInverse);
+      clipPlane.set(
+        mirrorPlane.normal.x,
+        mirrorPlane.normal.y,
+        mirrorPlane.normal.z,
+        mirrorPlane.constant,
+      );
+      const pm = mirrorCamera.projectionMatrix.elements;
+      q.x = (Math.sign(clipPlane.x) + pm[8]!) / pm[0]!;
+      q.y = (Math.sign(clipPlane.y) + pm[9]!) / pm[5]!;
+      q.z = -1.0;
+      q.w = (1.0 + pm[10]!) / pm[14]!;
+      clipPlane.multiplyScalar(2.0 / clipPlane.dot(q));
+      pm[2] = clipPlane.x;
+      pm[6] = clipPlane.y;
+      pm[10] = clipPlane.z + 1.0 - 0.003;
+      pm[14] = clipPlane.w;
+
+      eyeVec.copy(camWorldPos);
+
+      const prevTarget = renderer.getRenderTarget();
+      const prevShadowAuto = renderer.shadowMap.autoUpdate;
+      const prevToneMapping = renderer.toneMapping;
+      mesh.visible = false;
+      renderer.shadowMap.autoUpdate = false;
+      renderer.toneMapping = THREE.NoToneMapping;
+
+      renderer.setRenderTarget(mirrorTarget);
+      renderer.state.buffers.depth.setMask(true);
+      renderer.clear(true, true, false);
+      renderer.render(scene, mirrorCamera);
+
+      mesh.visible = true;
+      renderer.shadowMap.autoUpdate = prevShadowAuto;
+      renderer.toneMapping = prevToneMapping;
+      renderer.setRenderTarget(prevTarget);
+    };
+  } else {
+    mesh.onBeforeRender = (_renderer, _scene, camera) => {
+      eyeVec.setFromMatrixPosition(camera.matrixWorld);
+    };
+  }
+
+  return {
+    mesh,
+    setTimeSec(t: number) {
+      mat.uniforms.uTime!.value = t;
+    },
+  };
+}
+
+/**
+ * Single-draw-call (`InstancedMesh`) lush 3D grass meadow patch for outdoor stages (`<= 1,100` triangles total).
+ */
+function buildInstancedMeadowGrass(options: {
+  count: number;
+  centerX: number;
+  centerZ: number;
+  radiusX: number;
+  radiusZ: number;
+  seed: number;
+  tintHex: number;
+  stylePack: StylePackDefinition;
+  styleParams?: Record<string, string | number | boolean>;
+  pool: DisposablePool;
+}): THREE.InstancedMesh {
+  const { count, centerX, centerZ, radiusX, radiusZ, seed, tintHex, stylePack, styleParams, pool } =
+    options;
+  // Curved 5-vertex, 3-triangle tapered grass blade grounded at y = 0
+  const bladeGeo = new THREE.BufferGeometry();
+  const positions = new Float32Array([
+    -0.016, 0.0, 0.0,
+     0.016, 0.0, 0.0,
+    -0.010, 0.11, 0.012,
+     0.010, 0.11, 0.012,
+     0.000, 0.24, 0.038,
+  ]);
+  const normals = new Float32Array([
+    0, 0.35, 0.94,
+    0, 0.35, 0.94,
+    0, 0.45, 0.89,
+    0, 0.45, 0.89,
+    0, 0.55, 0.83,
+  ]);
+  bladeGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  bladeGeo.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
+  bladeGeo.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4]);
+  pool.track(bladeGeo);
+
+  const grassMat = pool.track(
+    stylePack.createMaterial("fabric", { tintHex }, styleParams),
+  );
+  grassMat.side = THREE.DoubleSide;
+
+  const inst = new THREE.InstancedMesh(bladeGeo, grassMat, count);
+  inst.castShadow = false;
+  inst.receiveShadow = true;
+  // Ensure DisposablePool releases the internal instanceMatrix WebGL buffer on teardown
+  pool.track({ dispose: () => inst.dispose() });
+
+  const dummy = new THREE.Object3D();
+  const col = new THREE.Color();
+  const baseCol = new THREE.Color(tintHex);
+  for (let i = 0; i < count; i += 1) {
+    // Halton/golden-angle deterministic scatter
+    const u1 = ((i * 0.61803398875 + seed * 0.013) % 1 + 1) % 1;
+    const u2 = ((i * 0.38196601125 + seed * 0.029) % 1 + 1) % 1;
+    const r = Math.sqrt(u1);
+    const theta = u2 * Math.PI * 2;
+    const gx = centerX + Math.cos(theta) * radiusX * r;
+    const gz = centerZ + Math.sin(theta) * radiusZ * r;
+    dummy.position.set(gx, -0.01, gz);
+    dummy.rotation.set(
+      (u1 - 0.5) * 0.25,
+      ((i * 2.39996) % (Math.PI * 2)),
+      (u2 - 0.5) * 0.22,
+    );
+    const hScale = 0.72 + ((i * 7) % 11) * 0.065;
+    dummy.scale.set(0.9 + (i % 3) * 0.2, hScale, 1.0);
+    dummy.updateMatrix();
+    inst.setMatrixAt(i, dummy.matrix);
+
+    const shade = 0.82 + ((i * 13) % 9) * 0.045;
+    col.copy(baseCol).multiplyScalar(shade);
+    inst.setColorAt(i, col);
+  }
+  inst.instanceMatrix.needsUpdate = true;
+  if (inst.instanceColor) {
+    inst.instanceColor.needsUpdate = true;
+    pool.track({
+      dispose: () => {
+        // Explicitly cleaned by inst.dispose()
+      },
+    });
+  }
+  return inst;
 }
 
 function createWhiteboxGridFloorMaterial(): THREE.ShaderMaterial {
@@ -97,12 +458,14 @@ export function buildEnvironmentWorld(options: {
   environment: SceneDocumentV1["environment"];
   stylePack: StylePackDefinition;
   styleParams?: Record<string, string | number | boolean>;
+  quality?: StyleQualityTier;
   pool: DisposablePool;
 }): BuiltEnvironment {
-  const { environment, stylePack, styleParams, pool } = options;
+  const { environment, stylePack, styleParams, quality = "ultra", pool } = options;
   const root = new THREE.Group();
   root.name = `env-${environment.builder}`;
   const wallBoxes = getEnvironmentWallBoxes(environment.builder);
+  const updateHooks: Array<(timeSec: number) => void> = [];
 
   switch (environment.builder) {
     case "interior_room": {
@@ -528,52 +891,157 @@ export function buildEnvironmentWorld(options: {
     }
 
     case "coastal_water": {
-      const pierWoodMat = pool.track(
-        stylePack.createMaterial("wood", { tintHex: 0x6b4423 }, styleParams),
+      const isCinema = stylePack.manifest.id === "cinema-3d";
+      const plankTones = [0x8c6d53, 0x735741, 0x9c7e63, 0x634835] as const;
+      const pilingMat = pool.track(
+        stylePack.createMaterial("wood", { tintHex: 0x4a3525 }, styleParams),
       );
-      const headlandStoneMat = pool.track(
-        stylePack.createMaterial("stone", { tintHex: 0x475569 }, styleParams),
+      const grassyBankMat = pool.track(
+        stylePack.createMaterial("fabric", { tintHex: 0x3b5e2b }, styleParams),
       );
-      const oceanMat = pool.track(
-        stylePack.createMaterial("liquid", { tintHex: 0x0369a1 }, styleParams),
+      const bankSoilMat = pool.track(
+        stylePack.createMaterial("stone", { tintHex: 0x4b4338 }, styleParams),
       );
-      const distantCliffMat = pool.track(
-        stylePack.createMaterial("stone", { tintHex: 0x334155 }, styleParams),
+      const distantShoreMat = pool.track(
+        stylePack.createMaterial("fabric", { tintHex: 0x2f4834 }, styleParams),
       );
 
-      // Calm ocean bay at y = -0.18m + elevated stone/timber quay at y = 0.0m for actors & lighthouse
-      const sea = new THREE.Mesh(pool.track(new THREE.PlaneGeometry(110, 110)), oceanMat);
-      sea.rotation.x = -Math.PI * 0.5;
-      sea.position.set(0, -0.18, -10);
-      sea.receiveShadow = true;
-      root.add(sea);
-
-      const quayStone = new THREE.Mesh(
-        pool.track(new THREE.CylinderGeometry(4.2, 4.6, 0.36, 24)),
-        headlandStoneMat,
+      // 1) Tranquil reflective lake / coastal bay at y = -0.22m
+      const isGoldenOrDusk =
+        environment.lightMood === "golden_hour" ||
+        environment.lightMood === "dusk" ||
+        environment.lightMood === "ember";
+      const sunTheta = THREE.MathUtils.degToRad(
+        152 + Math.max(0, Math.min(1, environment.timeOfDay01)) * 56,
       );
-      quayStone.position.set(-0.3, -0.18, 0.4);
-      quayStone.receiveShadow = true;
-      root.add(quayStone);
+      const sunPhi = THREE.MathUtils.degToRad(90 - (isGoldenOrDusk ? 2.4 : 18));
+      const horizonSunDir = new THREE.Vector3().setFromSphericalCoords(1, sunPhi, sunTheta);
 
-      const plankGeo = pool.track(new THREE.BoxGeometry(3.4, 0.05, 0.28));
-      for (let z = -1.6; z <= 1.8; z += 0.34) {
-        const plank = new THREE.Mesh(plankGeo, pierWoodMat);
-        plank.position.set(-0.2, -0.02, z);
-        plank.receiveShadow = true;
-        root.add(plank);
+      if (isCinema) {
+        const reflectiveWater = createReflectiveCinemaWaterMesh({
+          width: 150,
+          depth: 150,
+          sunDirection: horizonSunDir,
+          sunColorHex: isGoldenOrDusk ? 0xffbf86 : 0xfff5e0,
+          waterDeepHex: isGoldenOrDusk ? 0x24384d : 0x0f3b52,
+          waterShallowHex: isGoldenOrDusk ? 0x354d61 : 0x165b6e,
+          enableMirrorPass: quality !== "draft",
+          pool,
+        });
+        reflectiveWater.mesh.position.set(0, -0.22, -16);
+        root.add(reflectiveWater.mesh);
+        updateHooks.push(reflectiveWater.setTimeSec);
+      } else {
+        const oceanMat = pool.track(
+          stylePack.createMaterial("liquid", { tintHex: 0x0369a1 }, styleParams),
+        );
+        const sea = new THREE.Mesh(pool.track(new THREE.PlaneGeometry(130, 130)), oceanMat);
+        sea.rotation.x = -Math.PI * 0.5;
+        sea.position.set(0, -0.22, -14);
+        sea.receiveShadow = true;
+        root.add(sea);
       }
 
-      const cliffGeo = pool.track(new THREE.ConeGeometry(8.5, 5.5, 7));
-      for (const [cx, cz, sy] of [
-        [-16, -26, 1.1],
-        [14, -29, 0.85],
-        [26, -34, 1.25],
+      // 2) Gently sloping lush grassy headland bank on stage left (`x <= +0.25m`, `y = 0.0m` ground lock)
+      //    leaving `x > +0.25m` wide-open reflective water underneath the wooden lakeside dock!
+      const bankSoil = new THREE.Mesh(
+        pool.track(new THREE.CylinderGeometry(2.45, 2.95, 0.3, 32)),
+        bankSoilMat,
+      );
+      bankSoil.scale.set(1.06, 1.0, 1.08);
+      bankSoil.position.set(-2.22, -0.16, 0.25);
+      bankSoil.receiveShadow = true;
+      root.add(bankSoil);
+
+      const grassyPad = new THREE.Mesh(
+        pool.track(new THREE.CylinderGeometry(2.32, 2.62, 0.08, 32)),
+        grassyBankMat,
+      );
+      grassyPad.scale.set(1.05, 1.0, 1.06);
+      grassyPad.position.set(-2.22, -0.04, 0.28);
+      grassyPad.receiveShadow = true;
+      root.add(grassyPad);
+
+      // Gentle grassy hill rise behind left bank (`x = -5.8m, z = -3.9m`) so stage-left foreground props at y=0 stay 100% unburied
+      const leftKnoll = new THREE.Mesh(
+        pool.track(new THREE.SphereGeometry(3.0, 24, 16)),
+        grassyBankMat,
+      );
+      leftKnoll.scale.set(1.15, 0.32, 0.95);
+      leftKnoll.position.set(-5.75, -0.18, -3.85);
+      leftKnoll.receiveShadow = true;
+      root.add(leftKnoll);
+
+      // Single-draw-call 3D meadow grass blades across the left grassy headland
+      const bankGrass = buildInstancedMeadowGrass({
+        count: quality === "draft" ? 240 : 820,
+        centerX: -1.45,
+        centerZ: 0.12,
+        radiusX: 2.15,
+        radiusZ: 2.15,
+        seed: 41,
+        tintHex: 0x456f2c,
+        stylePack,
+        styleParams,
+        pool,
+      });
+      root.add(bankGrass);
+
+      // 3) Weathered multi-tone wooden lakeside pier / dock extending cleanly out over open water (`y = +0.03m`)
+      const plankMats = plankTones.map((hex) =>
+        pool.track(stylePack.createMaterial("wood", { tintHex: hex }, styleParams)),
+      );
+      const pierZ = -0.68;
+      const beamGeo = pool.track(new THREE.BoxGeometry(2.76, 0.085, 0.11));
+      for (const bz of [-0.48, 0.48]) {
+        const stringer = new THREE.Mesh(beamGeo, pilingMat);
+        stringer.position.set(1.44, -0.025, pierZ + bz);
+        stringer.castShadow = true;
+        stringer.receiveShadow = true;
+        root.add(stringer);
+      }
+
+      const plankGeo = pool.track(new THREE.BoxGeometry(0.185, 0.044, 1.24));
+      let plankIdx = 0;
+      for (let px = 0.12; px <= 2.76; px += 0.205) {
+        const plank = new THREE.Mesh(plankGeo, plankMats[plankIdx % plankMats.length]!);
+        plank.position.set(px, 0.032, pierZ);
+        plank.castShadow = true;
+        plank.receiveShadow = true;
+        root.add(plank);
+        plankIdx += 1;
+      }
+
+      const pilingGeo = pool.track(new THREE.CylinderGeometry(0.064, 0.072, 0.64, 14));
+      for (const [px, pz] of [
+        [0.24, pierZ - 0.56],
+        [0.24, pierZ + 0.56],
+        [1.46, pierZ - 0.56],
+        [1.46, pierZ + 0.56],
+        [2.66, pierZ - 0.56],
+        [2.66, pierZ + 0.56],
       ] as const) {
-        const cliff = new THREE.Mesh(cliffGeo, distantCliffMat);
-        cliff.position.set(cx, 1.8 * sy, cz);
-        cliff.scale.set(1.4, sy, 0.9);
-        root.add(cliff);
+        const post = new THREE.Mesh(pilingGeo, pilingMat);
+        post.position.set(px, -0.04, pz);
+        post.castShadow = true;
+        post.receiveShadow = true;
+        root.add(post);
+      }
+
+      // 4) Soft rolling opposite lakeshore hills across the far water (`z = -46m`)
+      const farHillMat = pool.track(
+        stylePack.createMaterial("fabric", { tintHex: 0x263829 }, styleParams),
+      );
+      const farHillGeo = pool.track(new THREE.SphereGeometry(16, 24, 14));
+      for (const [hx, hz, sx, sy] of [
+        [-26, -46, 1.65, 0.14],
+        [0, -48, 1.85, 0.11],
+        [26, -45, 1.55, 0.15],
+      ] as const) {
+        const hill = new THREE.Mesh(farHillGeo, farHillMat);
+        hill.scale.set(sx, sy, 0.32);
+        hill.position.set(hx, -0.35, hz);
+        root.add(hill);
       }
       break;
     }
@@ -649,6 +1117,20 @@ export function buildEnvironmentWorld(options: {
       clearing.position.set(0, 0.01, -0.5);
       clearing.receiveShadow = true;
       root.add(clearing);
+
+      const forestGrass = buildInstancedMeadowGrass({
+        count: quality === "draft" ? 140 : 280,
+        centerX: 0,
+        centerZ: -0.4,
+        radiusX: 4.8,
+        radiusZ: 3.8,
+        seed: 73,
+        tintHex: 0x2d6a3e,
+        stylePack,
+        styleParams,
+        pool,
+      });
+      root.add(forestGrass);
 
       const trunkGeo = pool.track(new THREE.CylinderGeometry(0.18, 0.26, 3.6, 10));
       const crownGeo = pool.track(new THREE.ConeGeometry(1.45, 3.4, 10));
@@ -761,6 +1243,7 @@ export function buildEnvironmentWorld(options: {
   // 2) Outer-edge foreground framing silhouettes (`|x| >= 2.65m`, `z >= +2.55m`) that add rich parallax
   //    without ever occluding center-stage subjects or `MathSafeZoneLinter` sightlines.
   if (
+    stylePack.manifest.id !== "cinema-3d" &&
     environment.builder !== "interior_room" &&
     environment.builder !== "editorial_cyclorama" &&
     environment.builder !== "whitebox_arena"
@@ -831,7 +1314,17 @@ export function buildEnvironmentWorld(options: {
     }
   }
 
-  return { root, wallBoxes };
+  return {
+    root,
+    wallBoxes,
+    ...(updateHooks.length > 0
+      ? {
+          updateAt(timeSec: number) {
+            for (const fn of updateHooks) fn(timeSec);
+          },
+        }
+      : {}),
+  };
 }
 
 export function buildCatalogPropObject(options: {
@@ -840,18 +1333,30 @@ export function buildCatalogPropObject(options: {
   seed: number;
   stylePack: StylePackDefinition;
   styleParams?: Record<string, string | number | boolean>;
+  preferProxy?: boolean;
+  quality?: StyleQualityTier;
   pool: DisposablePool;
 }): BuiltCatalogProp {
-  const { propId, assetId, seed, stylePack, styleParams, pool } = options;
+  const {
+    propId,
+    assetId,
+    seed,
+    stylePack,
+    styleParams,
+    preferProxy = false,
+    quality = "ultra",
+    pool,
+  } = options;
 
   // Prefer pre-parsed synchronous Khronos glTF 2.0 (.glb) articulated asset template when available
-  const glbTemplate = getOrParseCatalogGlbTemplate(assetId);
+  const glbTemplate = getOrParseCatalogGlbTemplate(assetId, preferProxy);
   if (glbTemplate) {
     const inst = instantiateArticulatedGlb({
       propId,
       template: glbTemplate,
       stylePack,
       styleParams,
+      quality,
       pool,
     });
     return {
@@ -859,9 +1364,12 @@ export function buildCatalogPropObject(options: {
       assetId,
       root: inst.root,
       jointIds: inst.jointIds,
+      partIds: inst.partIds,
       getJointInitialValue: (jointId) => inst.getJointInitialValue(jointId),
       resetJoints: () => inst.resetJoints(),
       setJointValue: (jointId, value) => inst.setJointValue(jointId, value),
+      resetParts: () => inst.resetParts(),
+      setPartOverride: (partId, override) => inst.setPartOverride(partId, override),
       setExplode01: (explode01) => inst.setExplode01(explode01),
       setCutaway: (cutaway, centerHeightY) => inst.setCutaway(cutaway, centerHeightY),
       updateAt: (timeSec) => inst.updateAmbientAt(timeSec, seed),
@@ -1181,42 +1689,65 @@ export function buildCatalogPropObject(options: {
     }
 
     case "oak-tree": {
+      const barkMat = pool.track(
+        stylePack.createMaterial("wood", { tintHex: 0x3f2e21 }, styleParams),
+      );
+      const leafDeepMat = pool.track(
+        stylePack.createMaterial("fabric", { tintHex: 0x243b1d }, styleParams),
+      );
+      const leafMidMat = pool.track(
+        stylePack.createMaterial("fabric", { tintHex: 0x365828 }, styleParams),
+      );
       const leafLightMat = pool.track(
-        stylePack.createMaterial("fabric", { tintHex: 0x22c55e }, styleParams),
+        stylePack.createMaterial("fabric", { tintHex: 0x4d7335 }, styleParams),
       );
+
       const trunk = new THREE.Mesh(
-        pool.track(new THREE.CylinderGeometry(0.15, 0.28, 1.95, 12)),
-        primaryMat,
+        pool.track(new THREE.CylinderGeometry(0.12, 0.23, 1.55, 12)),
+        barkMat,
       );
-      trunk.position.set(0, 0.975, 0);
+      trunk.position.set(0, 0.775, 0);
+      trunk.rotation.z = -0.06;
       trunk.castShadow = true;
+      trunk.receiveShadow = true;
       root.add(trunk);
 
       const canopyPivot = new THREE.Group();
-      canopyPivot.position.set(0, 1.82, 0);
+      canopyPivot.position.set(0, 1.38, 0);
       root.add(canopyPivot);
 
-      const mainCrown = new THREE.Mesh(
-        pool.track(new THREE.IcosahedronGeometry(1.18, 1)),
-        secondaryMat,
-      );
-      mainCrown.position.set(0, 0.95, 0);
-      mainCrown.castShadow = true;
+      // Diverging natural oak limbs extending over left bank and right lake
+      const limbGeo = pool.track(new THREE.CylinderGeometry(0.048, 0.095, 1.18, 10));
+      for (const [lx, ly, lz, rx, rz] of [
+        [-0.46, 0.42, 0.14, 0.22, 0.68],
+        [0.58, 0.38, -0.08, -0.15, -0.78],
+        [0.12, 0.56, 0.34, 0.52, -0.18],
+      ] as const) {
+        const limb = new THREE.Mesh(limbGeo, barkMat);
+        limb.position.set(lx, ly, lz);
+        limb.rotation.set(rx, 0, rz);
+        limb.castShadow = true;
+        canopyPivot.add(limb);
+      }
 
-      const topCrown = new THREE.Mesh(
-        pool.track(new THREE.IcosahedronGeometry(0.86, 1)),
-        leafLightMat,
-      );
-      topCrown.position.set(-0.35, 1.48, 0.22);
-      topCrown.castShadow = true;
-
-      const subCrown = new THREE.Mesh(
-        pool.track(new THREE.IcosahedronGeometry(0.82, 1)),
-        secondaryMat,
-      );
-      subCrown.position.set(0.58, 0.68, 0.36);
-      subCrown.castShadow = true;
-      canopyPivot.add(mainCrown, topCrown, subCrown);
+      const tuftGeo = pool.track(new THREE.IcosahedronGeometry(0.56, 1));
+      const tufts: ReadonlyArray<[number, number, number, number, THREE.Material]> = [
+        [0, 1.05, 0, 1.35, leafDeepMat],
+        [-0.86, 0.72, 0.26, 0.96, leafMidMat],
+        [-1.32, 0.58, 0.38, 0.68, leafLightMat],
+        [0.98, 0.66, -0.14, 1.02, leafMidMat],
+        [1.48, 0.48, 0.18, 0.72, leafLightMat],
+        [0.24, 0.92, 0.58, 0.88, leafLightMat],
+        [-0.35, 1.32, -0.22, 0.94, leafDeepMat],
+      ];
+      for (const [tx, ty, tz, sc, mat] of tufts) {
+        const tuft = new THREE.Mesh(tuftGeo, mat);
+        tuft.position.set(tx, ty, tz);
+        tuft.scale.set(sc * 1.18, sc * 0.76, sc * 1.06);
+        tuft.castShadow = true;
+        tuft.receiveShadow = true;
+        canopyPivot.add(tuft);
+      }
 
       return {
         id: propId,
@@ -1224,8 +1755,8 @@ export function buildCatalogPropObject(options: {
         root,
         updateAt(timeSec: number) {
           const sway = deterministicWave(timeSec, seed, 0.42, 7);
-          canopyPivot.rotation.z = sway * 0.06;
-          canopyPivot.rotation.x = deterministicWave(timeSec, seed, 0.31, 8) * 0.04;
+          canopyPivot.rotation.z = sway * 0.045;
+          canopyPivot.rotation.x = deterministicWave(timeSec, seed, 0.31, 8) * 0.03;
         },
       };
     }

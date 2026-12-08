@@ -64,12 +64,16 @@ export {
   type ArticulatedJointSpec,
   applyObjectCutawayPlane,
   getOrParseCatalogGlbTemplate,
+  getRawGlbBytesForAssetSync,
   hasRegisteredGlbAsset,
   instantiateArticulatedGlb,
   type ParsedGlbTemplate,
+  type ParsedPracticalLightSpec,
+  type PartTransformOverride,
   type PropCutawayConfig,
   parseGlbToTemplateSync,
   registerExternalGlbBytes,
+  registerExternalGlbProxyBytes,
   resolveSand3dRuntimeAssetId,
 } from "./world/ArticulatedGlb.js";
 export {

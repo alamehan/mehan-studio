@@ -23,6 +23,7 @@ export interface Sand3dResolveApiResponse {
   runtimeAssetId: string;
   requestedRuntimeId?: string;
   glbBase64: string;
+  proxyGlbBase64?: string;
   dimensions?: [number, number, number];
   triangleCount?: number;
   joints?: Array<{ id: string; type: "revolute" | "prismatic" }>;
@@ -58,9 +59,10 @@ export async function hydrateSingleSand3dSource(source: {
       return null;
     }
     const bytes = decodeBase64ToBytes(res.glbBase64);
-    registerExternalGlbBytes(runtimeId, bytes);
+    const proxyBytes = res.proxyGlbBase64 ? decodeBase64ToBytes(res.proxyGlbBase64) : undefined;
+    registerExternalGlbBytes(runtimeId, bytes, proxyBytes);
     if (res.runtimeAssetId && res.runtimeAssetId !== runtimeId) {
-      registerExternalGlbBytes(res.runtimeAssetId, bytes);
+      registerExternalGlbBytes(res.runtimeAssetId, bytes, proxyBytes);
     }
     return res;
   } catch {
@@ -74,14 +76,18 @@ export async function hydrateSingleLocalBankAsset(assetId: string): Promise<bool
     return hasRegisteredGlbAsset(assetId);
   }
   try {
-    const res = await studioGetJson<{ ok: boolean; id: string; glbBase64: string }>(
-      `/__studio/api/asset-bank/glb?id=${encodeURIComponent(assetId)}`,
-    );
+    const res = await studioGetJson<{
+      ok: boolean;
+      id: string;
+      glbBase64: string;
+      proxyGlbBase64?: string;
+    }>(`/__studio/api/asset-bank/glb?id=${encodeURIComponent(assetId)}`);
     if (!res.ok || !res.glbBase64) {
       failedHydrations.add(assetId);
       return false;
     }
-    registerExternalGlbBytes(assetId, decodeBase64ToBytes(res.glbBase64));
+    const proxyBytes = res.proxyGlbBase64 ? decodeBase64ToBytes(res.proxyGlbBase64) : undefined;
+    registerExternalGlbBytes(assetId, decodeBase64ToBytes(res.glbBase64), proxyBytes);
     return true;
   } catch {
     failedHydrations.add(assetId);

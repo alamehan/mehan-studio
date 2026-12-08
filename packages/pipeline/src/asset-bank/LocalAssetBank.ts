@@ -162,6 +162,7 @@ export function compileSand3dBundleToBankRecord(
   }
 
   const joints = bundle.conversion.joints.map((j) => j.id);
+  const parts = (bundle.conversion.parts ?? []).slice(0, 32);
   const catalogEntry: CatalogPropEntry = {
     id,
     titleEn: rawTitle,
@@ -176,6 +177,7 @@ export function compileSand3dBundleToBankRecord(
     primaryRole,
     sockets,
     ...(joints.length > 0 ? { joints } : {}),
+    ...(parts.length > 0 ? { parts } : {}),
     recommendedMotions:
       category === "vehicle"
         ? ["slide_in", "shake_impact"]

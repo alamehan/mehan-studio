@@ -1,15 +1,21 @@
-import { registerCustomCatalogProps } from "@mehan-studio/assets-core";
-import { registerExternalGlbBytes } from "@mehan-studio/engine";
+import {
+  clearCustomCatalogProps,
+  findCatalogProp,
+  registerCustomCatalogProps,
+} from "@mehan-studio/assets-core";
+import { getRawGlbBytesForAssetSync, registerExternalGlbBytes } from "@mehan-studio/engine";
 import {
   alignEpisodeBeats,
   buildFlagshipShowcaseTemplates,
   buildInstantSceneFromPrompt,
+  compileDeclarativeFoundrySpecToBankRecord,
   compileSand3dBundleToBankRecord,
   computeSand3dRuntimeAssetId,
   convertSand3dUsdaToGlb,
   decodeWavToStereo,
   type KokoroVoiceId,
   type LocalAssetBankEntry,
+  promoteAssetPartToJoint,
   resolveAndCompileSand3dAsset,
   resolveAndPinSand3dToBankRecord,
   runMathSafeZoneLinter,
@@ -533,6 +539,36 @@ export async function handleStaticStudioPost<T>(
       body.assetPolicy === "custom_code"
         ? body.assetPolicy
         : undefined;
+    const requestedCastMode: "stickman" | "mannequin" | "object_only" | undefined =
+      body.castMode === "stickman" ||
+      body.castMode === "mannequin" ||
+      body.castMode === "object_only"
+        ? body.castMode
+        : undefined;
+    const requestedEpisodeLang: "en" | "id" | undefined =
+      body.episodeLang === "en" || body.episodeLang === "id" ? body.episodeLang : undefined;
+    const validMoods = new Set([
+      "daylight",
+      "golden_hour",
+      "studio_bright",
+      "tense_lab",
+      "practical_night",
+      "overcast_storm",
+      "dusk",
+      "foggy_blue",
+      "ember",
+    ]);
+    const requestedLightMood =
+      typeof body.lightMood === "string" && validMoods.has(body.lightMood)
+        ? (body.lightMood as SceneDocumentV1["environment"]["lightMood"])
+        : undefined;
+    const requestedCaptionStyle: SceneDocumentV1["captionStyle"] | undefined =
+      body.captionStyle === "auto" ||
+      body.captionStyle === "cinema_clean" ||
+      body.captionStyle === "karaoke_pill" ||
+      body.captionStyle === "none"
+        ? body.captionStyle
+        : undefined;
     const bankRecs = await loadStaticBankRecords();
     const extraLocalCatalogProps = bankRecs.map((r) => r.entry.catalogEntry);
     registerCustomCatalogProps(extraLocalCatalogProps);
@@ -544,6 +580,11 @@ export async function handleStaticStudioPost<T>(
       assetPolicy: requestedPolicy ?? db.channelBrand.defaultAssetPolicy ?? "smart_hybrid",
       extraLocalCatalogProps,
       durationTarget,
+      castMode: requestedCastMode,
+      episodeLang: requestedEpisodeLang,
+      canvasFormat: requestedFormat,
+      lightMood: requestedLightMood,
+      captionStyle: requestedCaptionStyle,
       multiScene: typeof body.multiScene === "boolean" ? body.multiScene : undefined,
     });
     const newScene = requestedFormat ? { ...baseBuilt, canvasFormat: requestedFormat } : baseBuilt;
@@ -584,12 +625,48 @@ export async function handleStaticStudioPost<T>(
     const extraLocalCatalogProps = bankRecs.map((r) => r.entry.catalogEntry);
     registerCustomCatalogProps(extraLocalCatalogProps);
 
+    const crewCastMode: "stickman" | "mannequin" | "object_only" | undefined =
+      body.castMode === "stickman" ||
+      body.castMode === "mannequin" ||
+      body.castMode === "object_only"
+        ? body.castMode
+        : undefined;
+    const crewEpisodeLang: "en" | "id" | undefined =
+      body.episodeLang === "en" || body.episodeLang === "id" ? body.episodeLang : undefined;
+    const crewCaptionStyle: SceneDocumentV1["captionStyle"] | undefined =
+      body.captionStyle === "auto" ||
+      body.captionStyle === "cinema_clean" ||
+      body.captionStyle === "karaoke_pill" ||
+      body.captionStyle === "none"
+        ? body.captionStyle
+        : undefined;
+
+    const validMoods = new Set([
+      "daylight",
+      "golden_hour",
+      "studio_bright",
+      "tense_lab",
+      "practical_night",
+      "overcast_storm",
+      "dusk",
+      "foggy_blue",
+      "ember",
+    ]);
+    const crewLightMood =
+      typeof body.lightMood === "string" && validMoods.has(body.lightMood)
+        ? (body.lightMood as SceneDocumentV1["environment"]["lightMood"])
+        : undefined;
+
     let nextDoc = buildInstantSceneFromPrompt({
       episodeSlug: slug,
       prompt: promptText,
       assetPolicy: requestedPolicy ?? current.assetPolicy ?? "smart_hybrid",
       extraLocalCatalogProps,
       durationTarget,
+      castMode: crewCastMode,
+      episodeLang: crewEpisodeLang,
+      lightMood: crewLightMood,
+      captionStyle: crewCaptionStyle,
       multiScene: typeof body.multiScene === "boolean" ? body.multiScene : undefined,
       baseScene: current,
     });
@@ -670,10 +747,10 @@ export async function handleStaticStudioPost<T>(
           voiceId: chosenVoice,
         });
         setCustomBeatAudio(slug, b.id, synth.audio);
+        nextBeats[i] = { ...b, recordedAudioPath: `audio/${b.id}.wav` };
       } catch {
         engineUsed = "draft-fallback";
       }
-      nextBeats[i] = { ...b, recordedAudioPath: `audio/${b.id}.wav` };
     }
 
     const nextDoc = SceneDocumentV1Schema.parse({ ...current, beats: nextBeats });
@@ -816,11 +893,81 @@ export async function handleStaticStudioPost<T>(
     } as unknown as T;
   }
 
+  if (pathUrl === "/__studio/api/asset-bank/promote-part-joint") {
+    const sourceAssetId = String(body.sourceAssetId ?? "").trim();
+    const partName = String(body.partName ?? "").trim();
+    const allRecsBefore = await loadStaticBankRecords();
+    const recFound = allRecsBefore.find((r) => r.id === sourceAssetId);
+    const sourceGlbBytes = recFound
+      ? base64ToUint8(recFound.glbBase64)
+      : getRawGlbBytesForAssetSync(sourceAssetId);
+    const sourceCatalogEntry = recFound?.entry.catalogEntry ?? findCatalogProp(sourceAssetId);
+    if (!sourceGlbBytes || !sourceCatalogEntry) {
+      throw new HttpErrorCtor(404, { ok: false, error: `Asset '${sourceAssetId}' not found.` });
+    }
+    const jointType = body.jointType === "prismatic" ? "prismatic" : "revolute";
+    const rawAxis = Array.isArray(body.axis) ? body.axis : [0, 1, 0];
+    const promoted = promoteAssetPartToJoint({
+      sourceGlbBytes,
+      sourceCatalogEntry,
+      partName,
+      jointId: typeof body.jointId === "string" ? body.jointId : undefined,
+      jointType,
+      axis: [Number(rawAxis[0] ?? 0), Number(rawAxis[1] ?? 1), Number(rawAxis[2] ?? 0)],
+      min: typeof body.min === "number" ? body.min : jointType === "prismatic" ? 0 : -1.85,
+      max: typeof body.max === "number" ? body.max : jointType === "prismatic" ? 0.32 : 1.85,
+      initial: typeof body.initial === "number" ? body.initial : 0,
+      customId: typeof body.customId === "string" ? body.customId : undefined,
+      customTitleEn: typeof body.customTitleEn === "string" ? body.customTitleEn : undefined,
+      customTitleId: typeof body.customTitleId === "string" ? body.customTitleId : undefined,
+    });
+    const b64 = uint8ToBase64(promoted.glbBytes);
+    await putStaticBankRecord({
+      id: promoted.entry.catalogEntry.id,
+      entry: promoted.entry,
+      glbBase64: b64,
+    });
+    registerExternalGlbBytes(promoted.entry.catalogEntry.id, promoted.glbBytes);
+    const allRecs = await loadStaticBankRecords();
+    const entries = allRecs.map((r) => r.entry);
+    registerCustomCatalogProps(entries.map((e) => e.catalogEntry));
+    return {
+      ok: true,
+      jointId: promoted.jointId,
+      entry: promoted.entry,
+      entries,
+      glbBase64: b64,
+    } as unknown as T;
+  }
+
+  if (pathUrl === "/__studio/api/asset-bank/foundry-build") {
+    const compiled = compileDeclarativeFoundrySpecToBankRecord(body.spec ?? body);
+    const b64 = uint8ToBase64(compiled.glbBytes);
+    await putStaticBankRecord({
+      id: compiled.entry.catalogEntry.id,
+      entry: compiled.entry,
+      glbBase64: b64,
+    });
+    registerExternalGlbBytes(compiled.entry.catalogEntry.id, compiled.glbBytes);
+    const allRecs = await loadStaticBankRecords();
+    const entries = allRecs.map((r) => r.entry);
+    registerCustomCatalogProps(entries.map((e) => e.catalogEntry));
+    return {
+      ok: true,
+      entry: compiled.entry,
+      entries,
+      glbBase64: b64,
+    } as unknown as T;
+  }
+
   if (pathUrl === "/__studio/api/asset-bank/remove") {
     const id = String(body.id ?? "").trim();
     await deleteStaticBankRecord(id);
     const allRecs = await loadStaticBankRecords();
-    return { ok: true, entries: allRecs.map((r) => r.entry) } as unknown as T;
+    const entries = allRecs.map((r) => r.entry);
+    clearCustomCatalogProps();
+    registerCustomCatalogProps(entries.map((e) => e.catalogEntry));
+    return { ok: true, entries } as unknown as T;
   }
 
   if (pathUrl === "/__studio/api/selection" || pathUrl === "/__studio/api/active-context") {

@@ -23,6 +23,8 @@ export {
   BeatSchema,
   type CameraKeyframe,
   CameraKeyframeSchema,
+  type CaptionStyle,
+  CaptionStyleSchema,
   type CastAccessory,
   CastAccessorySchema,
   type CastMember,
