@@ -1,3 +1,4 @@
+export { registerCustomCatalogProps } from "@mehan-studio/assets-core";
 export { evaluateCameraAt, type SolvedCameraPose } from "./camera/CameraSolver.js";
 export {
   type LoadEpisodeOptions,
@@ -37,6 +38,11 @@ export {
   type GpuDisposable,
   statelessRand01,
 } from "./math/DeterministicRng.js";
+export {
+  evaluateObjectMotionsAt,
+  type ObjectMotionTransformDelta,
+  type ScheduledObjectActionMotion,
+} from "./math/ObjectMotionEvaluator.js";
 export {
   type NamedSocketSpec,
   type SolvedEntityPlacement,

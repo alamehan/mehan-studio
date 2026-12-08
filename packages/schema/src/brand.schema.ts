@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AssetAssemblyPolicySchema } from "./scene.schema.js";
 
 export const BrandConfigSchema = z.object({
   brandId: z.string().regex(/^[a-z0-9-]+$/),
@@ -26,6 +27,7 @@ export const ChannelBrandSchema = z.object({
   defaultStyleId: z.string().regex(/^[a-z0-9-]+$/).default("cinema-3d"),
   defaultCanvasFormat: z.enum(["9:16", "16:9", "1:1"]).default("9:16"),
   defaultEpisodeLang: z.string().regex(/^[a-z]{2}(-[A-Z]{2})?$/).default("en"),
+  defaultAssetPolicy: AssetAssemblyPolicySchema.optional(),
   narratorVoiceId: z.string().min(1).default("phonon-en-default"),
   accentHex: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   watermarkHandle: z.string().max(40).optional(),

@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { registerCustomCatalogProps } from "@mehan-studio/assets-core";
 import { getCanvasSafeZoneSpec } from "@mehan-studio/engine";
 import {
   alignEpisodeBeats,
@@ -13,6 +14,7 @@ import {
   computeSand3dRuntimeAssetId,
   decodeWavToStereo,
   encodeWavStereo16,
+  loadWorkspaceAssetBankSync,
   measureEbuR128,
   renderOfflineMix,
   resolveAndCompileSand3dAsset,
@@ -395,12 +397,21 @@ export async function resolveSand3dGlbBase64ForRender(
   scene: SceneDocumentV1,
 ): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
+  const localBank = loadWorkspaceAssetBankSync(workspaceDir);
+  registerCustomCatalogProps(localBank.manifest.entries.map((e) => e.catalogEntry));
   const cacheDir = path.join(workspaceDir, "custom-library", "sand3d");
   mkdirSync(cacheDir, { recursive: true });
 
   const allProps = [...scene.props, ...scene.scenes.flatMap((s) => s.props)];
   for (const prop of allProps) {
-    if (prop.source.type !== "sand3d") continue;
+    if (prop.source.type === "catalog") {
+      const bankGlb = localBank.glbBytesById.get(prop.source.assetId);
+      if (bankGlb && !out[prop.source.assetId]) {
+        out[prop.source.assetId] = Buffer.from(bankGlb).toString("base64");
+      }
+      continue;
+    }
+    if (prop.source.type !== "sand3d" || scene.assetPolicy === "local_only") continue;
     const runtimeId = computeSand3dRuntimeAssetId(prop.source);
     if (out[runtimeId]) continue;
 
@@ -442,6 +453,9 @@ export async function renderEpisodeToPublishPack(
   const episodeDir = path.resolve(options.workspaceDir, "episodes", options.episodeSlug);
   const scene = loadEpisodeScene(episodeDir);
   await ensureNeuralVoicesOnDiskForRender(episodeDir, scene);
+  const localBankCatalogEntries = loadWorkspaceAssetBankSync(options.workspaceDir).manifest.entries.map(
+    (e) => e.catalogEntry,
+  );
   const sand3dGlbMap = await resolveSand3dGlbBase64ForRender(options.workspaceDir, scene);
   const { wordMap, masterWavPath } = ensureEpisodeAudioAndAlignment(episodeDir, scene);
 
@@ -543,7 +557,21 @@ export async function renderEpisodeToPublishPack(
           window as unknown as { __MS_HARNESS: Record<string, any> }
         ).__MS_HARNESS;
 
-        const { sceneData, wordMapData, fpsVal, qualityVal, renderIdVal, sand3dGlbBase64Map } = payload;
+        const {
+          sceneData,
+          wordMapData,
+          fpsVal,
+          qualityVal,
+          renderIdVal,
+          sand3dGlbBase64Map,
+          customCatalogProps,
+        } = payload;
+        if (
+          Array.isArray(customCatalogProps) &&
+          typeof Engine.registerCustomCatalogProps === "function"
+        ) {
+          Engine.registerCustomCatalogProps(customCatalogProps);
+        }
         if (sand3dGlbBase64Map && typeof Engine.registerExternalGlbBytes === "function") {
           for (const [id, b64] of Object.entries(sand3dGlbBase64Map as Record<string, string>)) {
             const bin = atob(b64);
@@ -715,6 +743,7 @@ export async function renderEpisodeToPublishPack(
         qualityVal: quality,
         renderIdVal: renderId,
         sand3dGlbBase64Map: sand3dGlbMap,
+        customCatalogProps: localBankCatalogEntries,
       },
     );
 
@@ -795,6 +824,9 @@ export async function renderEpisodeContactSheet(options: {
   const scene = loadEpisodeScene(episodeDir);
   const { wordMap } = ensureEpisodeAudioAndAlignment(episodeDir, scene);
   const bundleJs = await buildEpisodeBrowserBundle(episodeDir, options.workspaceDir, scene);
+  const localBankCatalogEntries = loadWorkspaceAssetBankSync(options.workspaceDir).manifest.entries.map(
+    (e) => e.catalogEntry,
+  );
   const sand3dGlbBase64 = await resolveSand3dGlbBase64ForRender(options.workspaceDir, scene);
 
   const spec = getCanvasSafeZoneSpec(scene.canvasFormat);
@@ -839,10 +871,17 @@ export async function renderEpisodeContactSheet(options: {
     await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: "load" });
 
     const out = await page.evaluate(
-      async ({ sceneData, wordMapData, tileWidth, tileHeight, externalGlbMap }) => {
+      async ({ sceneData, wordMapData, tileWidth, tileHeight, externalGlbMap, customCatalogProps }) => {
         const { Engine, Schema, customProps, customBeats } = (
           window as unknown as { __MS_HARNESS: Record<string, any> }
         ).__MS_HARNESS;
+
+        if (
+          Array.isArray(customCatalogProps) &&
+          typeof Engine.registerCustomCatalogProps === "function"
+        ) {
+          Engine.registerCustomCatalogProps(customCatalogProps);
+        }
 
         for (const [assetId, b64] of Object.entries(externalGlbMap)) {
           const binStr = atob(b64);
@@ -902,6 +941,7 @@ export async function renderEpisodeContactSheet(options: {
         tileWidth: tileW,
         tileHeight: tileH,
         externalGlbMap: sand3dGlbBase64,
+        customCatalogProps: localBankCatalogEntries,
       },
     );
 

@@ -14,9 +14,19 @@ export interface StudioCopy {
   tabs: {
     studio: string;
     films: string;
+    assets: string;
     stylesBrand: string;
-    guides: string;
     settings: string;
+  };
+  assetPolicies: {
+    label: string;
+    localOnlyLabel: string;
+    localOnlyDesc: string;
+    smartHybridLabel: string;
+    smartHybridDesc: string;
+    customCodeLabel: string;
+    customCodeDesc: string;
+    customCodeWarn: string;
   };
   topbar: {
     light: string;
@@ -216,9 +226,20 @@ export const STUDIO_COPY: Record<StudioLocale, StudioCopy> = {
     tabs: {
       studio: "Studio",
       films: "Films",
+      assets: "Assets",
       stylesBrand: "Styles & Brand",
-      guides: "Guides",
       settings: "Settings",
+    },
+    assetPolicies: {
+      label: "Asset Assembly Policy",
+      localOnlyLabel: "Local Bank Only",
+      localOnlyDesc: "Fastest · 100% Offline & 0 Asset Tokens (75+ Local .glb Bank)",
+      smartHybridLabel: "Smart Hybrid ★",
+      smartHybridDesc: "Recommended · Local Bank first, pulls 100K Sand3D only when needed",
+      customCodeLabel: "From Scratch",
+      customCodeDesc: "Allows bespoke procedural codegen (Not Recommended · Token Heavy)",
+      customCodeWarn:
+        "Not recommended: burns extra AI tokens when ready-made 3D assets already exist.",
     },
     topbar: {
       light: "Light",
@@ -473,9 +494,20 @@ export const STUDIO_COPY: Record<StudioLocale, StudioCopy> = {
     tabs: {
       studio: "Studio",
       films: "Film",
+      assets: "Aset",
       stylesBrand: "Gaya & Brand",
-      guides: "Panduan",
       settings: "Pengaturan",
+    },
+    assetPolicies: {
+      label: "Mode Perakitan Aset",
+      localOnlyLabel: "Hanya Lokal",
+      localOnlyDesc: "Tercepat · 100% Offline & 0 Token Aset (75+ Bank .glb Lokal)",
+      smartHybridLabel: "Pintar / Hybrid ★",
+      smartHybridDesc: "Disarankan · Utamakan Bank Lokal, ambil 100K Sand3D hanya jika perlu",
+      customCodeLabel: "Buat Baru",
+      customCodeDesc: "Izinkan kode aset dari nol (Tidak Disarankan · Boros Kuota AI)",
+      customCodeWarn:
+        "Tidak disarankan: menguras kuota AI padahal aset 3D siap pakai sudah tersedia.",
     },
     topbar: {
       light: "Terang",

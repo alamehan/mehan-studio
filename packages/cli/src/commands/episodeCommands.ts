@@ -3,9 +3,10 @@ import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, re
 import type http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { queryCatalog } from "@mehan-studio/assets-core";
+import { queryCatalog, registerCustomCatalogProps } from "@mehan-studio/assets-core";
 import {
   bakeJoltPhysicsSpec,
+  loadWorkspaceAssetBankSync,
   runAstGate,
   runMathSafeZoneLinter,
   runRetentionGate,
@@ -144,7 +145,11 @@ export async function runDoctorCommand(): Promise<{
   }
 }
 
-export function runCatalogCommand(query = "") {
+export function runCatalogCommand(query = "", workspaceDir?: string) {
+  if (workspaceDir) {
+    const localBank = loadWorkspaceAssetBankSync(workspaceDir);
+    registerCustomCatalogProps(localBank.manifest.entries.map((e) => e.catalogEntry));
+  }
   return queryCatalog(query);
 }
 
@@ -268,6 +273,8 @@ function collectTsFilesInDir(dirPath: string): string[] {
 
 export function runLintCommand(workspaceDir: string, slug: string): UnifiedLintReport {
   const t0 = performance.now();
+  const localBank = loadWorkspaceAssetBankSync(workspaceDir);
+  registerCustomCatalogProps(localBank.manifest.entries.map((e) => e.catalogEntry));
   const epDir = resolveEpisodeDir(workspaceDir, slug);
   const scene = loadEpisodeScene(epDir);
   const wordMap = loadEpisodeWordMapIfPresent(epDir);

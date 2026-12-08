@@ -54,6 +54,14 @@
       "exclusiveMinimum": 0,
       "maximum": 180
     },
+    "assetPolicy": {
+      "type": "string",
+      "enum": [
+        "local_only",
+        "smart_hybrid",
+        "custom_code"
+      ]
+    },
     "styleId": {
       "default": "cinema-3d",
       "type": "string",
@@ -670,6 +678,17 @@
             "type": "number",
             "exclusiveMinimum": 0
           },
+          "idleMotion": {
+            "type": "string",
+            "enum": [
+              "none",
+              "float_hover",
+              "gentle_bob",
+              "spin_turntable",
+              "pendulum_sway",
+              "breathe_pulse"
+            ]
+          },
           "cutaway": {
             "type": "object",
             "properties": {
@@ -1272,6 +1291,17 @@
                   "type": "number",
                   "exclusiveMinimum": 0
                 },
+                "idleMotion": {
+                  "type": "string",
+                  "enum": [
+                    "none",
+                    "float_hover",
+                    "gentle_bob",
+                    "spin_turntable",
+                    "pendulum_sway",
+                    "breathe_pulse"
+                  ]
+                },
                 "cutaway": {
                   "type": "object",
                   "properties": {
@@ -1697,6 +1727,21 @@
                 "target": {
                   "type": "number"
                 },
+                "motion": {
+                  "type": "string",
+                  "enum": [
+                    "pop_in",
+                    "drop_bounce",
+                    "slide_in",
+                    "wobble_alert",
+                    "shake_impact",
+                    "tilt_reveal",
+                    "hop_attention",
+                    "spin_once",
+                    "tip_over",
+                    "rise_up"
+                  ]
+                },
                 "durationSec": {
                   "default": 0.6,
                   "type": "number",
@@ -1706,8 +1751,6 @@
               "required": [
                 "at",
                 "propId",
-                "joint",
-                "target",
                 "durationSec"
               ],
               "additionalProperties": false

@@ -1,8 +1,9 @@
-import { ChannelBrandSchema } from "@mehan-studio/schema";
+import { type AssetAssemblyPolicy, ChannelBrandSchema } from "@mehan-studio/schema";
 import {
   AspectRatioGlyph,
   Button,
   ChoiceTiles,
+  Segmented,
   Slider,
   Switch,
   TextField,
@@ -29,12 +30,16 @@ export function StylesBrandTab() {
   const [defaultFormat, setDefaultFormat] = useState<"9:16" | "16:9" | "1:1">(
     channelBrand?.defaultCanvasFormat ?? "9:16",
   );
+  const [defaultAssetPolicy, setDefaultAssetPolicy] = useState<AssetAssemblyPolicy>(
+    channelBrand?.defaultAssetPolicy ?? "smart_hybrid",
+  );
 
   useEffect(() => {
     if (channelBrand) {
       setChannelName(channelBrand.channelName);
       setWatermarkHandle(channelBrand.watermarkHandle ?? "@mehanstudio");
       setDefaultFormat(channelBrand.defaultCanvasFormat);
+      setDefaultAssetPolicy(channelBrand.defaultAssetPolicy ?? "smart_hybrid");
     }
   }, [channelBrand]);
 
@@ -50,6 +55,7 @@ export function StylesBrandTab() {
       channelName: channelName.trim() || "Mehan Studio",
       watermarkHandle: watermarkHandle.trim() || undefined,
       defaultCanvasFormat: defaultFormat,
+      defaultAssetPolicy,
       defaultStyleId: scene?.styleId ?? channelBrand?.defaultStyleId ?? "cinema-3d",
     });
     const blob = new Blob([`${JSON.stringify(payload, null, 2)}\n`], {
@@ -78,6 +84,7 @@ export function StylesBrandTab() {
         setChannelName(parsed.channelName);
         setWatermarkHandle(parsed.watermarkHandle ?? "@mehanstudio");
         setDefaultFormat(parsed.defaultCanvasFormat);
+        setDefaultAssetPolicy(parsed.defaultAssetPolicy ?? "smart_hybrid");
         await saveChannelBrand(parsed);
         showToast(t.brandImportedToast);
       } catch (err) {
@@ -250,6 +257,21 @@ export function StylesBrandTab() {
             />
           </div>
 
+          <div className="ms-field">
+            <span className="ms-label">{STUDIO_COPY[locale].assetPolicies.label}</span>
+            <Segmented<AssetAssemblyPolicy>
+              ariaLabel={STUDIO_COPY[locale].assetPolicies.label}
+              value={defaultAssetPolicy}
+              onChange={setDefaultAssetPolicy}
+              testIdPrefix="brand-asset-policy"
+              options={[
+                { value: "local_only", label: STUDIO_COPY[locale].assetPolicies.localOnlyLabel },
+                { value: "smart_hybrid", label: STUDIO_COPY[locale].assetPolicies.smartHybridLabel },
+                { value: "custom_code", label: STUDIO_COPY[locale].assetPolicies.customCodeLabel },
+              ]}
+            />
+          </div>
+
           <Button
             variant="primary"
             onClick={() => {
@@ -259,6 +281,7 @@ export function StylesBrandTab() {
                 channelName: channelName.trim() || "Mehan Studio",
                 watermarkHandle: watermarkHandle.trim() || undefined,
                 defaultCanvasFormat: defaultFormat,
+                defaultAssetPolicy,
                 defaultStyleId: scene?.styleId ?? channelBrand.defaultStyleId,
               });
             }}

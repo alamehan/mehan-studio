@@ -5,6 +5,7 @@ import path from "node:path";
 import { getCanvasSafeZoneSpec } from "@mehan-studio/engine";
 import {
   decodeWavToStereo,
+  loadWorkspaceAssetBankSync,
   measureEbuR128,
 } from "@mehan-studio/pipeline";
 import {
@@ -221,7 +222,7 @@ function collectExpectedHitPoints(
     for (const pa of beat.propActions) {
       const sec = resolveTimeAnchor(pa.at, wordMap).sec;
       raw.push({
-        name: `prop:${pa.propId}:${pa.joint}`,
+        name: `prop:${pa.propId}:${pa.joint ?? pa.motion ?? "motion"}`,
         timeSec: sec,
         frame: Math.round(sec * fps),
       });
@@ -336,6 +337,9 @@ export async function scoreEpisodeQuality(options: {
   }
 
   // 2. Sample StageRuntime WebGL frames in headless Chromium using canonical buyer-bundle-compatible `__MS_HARNESS`
+  const customCatalogProps = loadWorkspaceAssetBankSync(options.workspaceDir).manifest.entries.map(
+    (e) => e.catalogEntry,
+  );
   const sand3dGlbBase64Map = await resolveSand3dGlbBase64ForRender(options.workspaceDir, scene);
   const bundleJs = await buildEpisodeBrowserBundle(epDir, options.workspaceDir, scene);
 
@@ -390,6 +394,12 @@ export async function scoreEpisodeQuality(options: {
         const { Engine, Schema, customProps, customBeats } = (
           window as unknown as { __MS_HARNESS: Record<string, any> }
         ).__MS_HARNESS;
+        if (
+          Array.isArray(arg.customCatalogProps) &&
+          typeof Engine.registerCustomCatalogProps === "function"
+        ) {
+          Engine.registerCustomCatalogProps(arg.customCatalogProps);
+        }
         if (arg.sand3dGlbBase64Map && typeof Engine.registerExternalGlbBytes === "function") {
           for (const [id, b64] of Object.entries(arg.sand3dGlbBase64Map as Record<string, string>)) {
             const bin = atob(b64);
@@ -548,7 +558,17 @@ export async function scoreEpisodeQuality(options: {
         stage.dispose();
         return { grayMeans, grayStds, frameDiffs, skipDiffs, lookHints };
       },
-      { scene, wordMap, evalW, evalH, totalFrames, fps, durationSec, sand3dGlbBase64Map },
+      {
+        scene,
+        wordMap,
+        evalW,
+        evalH,
+        totalFrames,
+        fps,
+        durationSec,
+        sand3dGlbBase64Map,
+        customCatalogProps,
+      },
     );
   } finally {
     if (launched) {

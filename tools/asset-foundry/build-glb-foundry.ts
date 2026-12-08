@@ -9,6 +9,7 @@ import {
   type FoundryNodeSpec,
 } from "./glbBinaryWriter.ts";
 import { CURATED_SAND3D_APACHE_IMPORTS } from "./sand3dDracoNormalizer.ts";
+import { EVERYDAY_BANK_EXPANSION_FOUNDRY_BUILDERS } from "./everydayBankExpansionFoundry.ts";
 import { UNIVERSAL_STORY_FOUNDRY_BUILDERS } from "./universalStoryFoundry.ts";
 
 export interface BuiltGlbSummary {
@@ -2870,6 +2871,7 @@ const FOUNDRY_BUILDERS: ReadonlyArray<() => FoundryAssetSpec> = [
   buildPottedMonsteraSpec,
   buildBoulderFormationSpec,
   ...UNIVERSAL_STORY_FOUNDRY_BUILDERS,
+  ...EVERYDAY_BANK_EXPANSION_FOUNDRY_BUILDERS,
 ];
 
 function assertCleanGlbBytes(assetId: string, bytes: Uint8Array): void {

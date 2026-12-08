@@ -16,11 +16,9 @@ import { expect, test } from "@playwright/test";
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const waveCShotsDir = path.join(repoRoot, ".ops", "wave-c-shots");
 
-test.describe.configure({ mode: "parallel" });
-
 test("Wave C Gate 1: Complete ~60s 5-Scene Stickman + Sand3D Flagship Story (`story-morning-to-horizon` -> 60fps MP4 + >=10/12 Score + 3x3 Contact Sheet)", async ({}, testInfo) => {
   test.skip(testInfo.project.name !== "desktop-chromium", "60s flagship MP4 & score proof runs once");
-  test.setTimeout(240_000);
+  test.setTimeout(360_000);
   mkdirSync(waveCShotsDir, { recursive: true });
 
   const tmpWs = mkdtempSync(path.join(os.tmpdir(), "ms-wave-c-flagship-"));

@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { formatCompactMotionPromptIndex } from "@mehan-studio/assets-core";
+import type { AssetAssemblyPolicy } from "@mehan-studio/schema";
 
 export interface AgyStatusReport {
   mode: "antigravity" | "standalone_queue";
@@ -17,6 +19,7 @@ export interface StudioQueuedJob {
   episodeSlug: string;
   prompt: string;
   autopilot: boolean;
+  assetPolicy?: AssetAssemblyPolicy;
   status: "queued" | "claimed" | "completed";
   activeContext?: Record<string, unknown>;
   selectionNotes?: string[];
@@ -27,6 +30,7 @@ export interface TriggerFilmBuildInput {
   episodeSlug: string;
   prompt: string;
   autopilot: boolean;
+  assetPolicy?: AssetAssemblyPolicy;
 }
 
 export interface TriggerFilmBuildResult {
@@ -193,10 +197,19 @@ export async function triggerAntigravityFilmBuild(
 
   if (lsAddress) {
     try {
+      const policy = input.assetPolicy ?? "smart_hybrid";
+      const policyDirective =
+        policy === "local_only"
+          ? "AssetPolicy=local_only: STRICTLY use only the 75 built-in catalog `.glb` props and pinned `custom-library/asset-bank/` entries (`source: { type: 'catalog', assetId }`). Do NOT emit `sand3d` network queries or custom `defineProp` code."
+          : policy === "custom_code"
+            ? "AssetPolicy=custom_code: Prefer Local Bank `.glb`s first, allow `sand3d` Hub or `defineProp` custom modules when needed."
+            : "AssetPolicy=smart_hybrid (Recommended): Match the 75+ Local Asset Bank `.glb` props first (`mstudio catalog`), and only emit `source: { type: 'sand3d', query: '<english noun>' }` when a key story object is missing locally.";
+
       const promptLines = [
         `[Mehan Studio — ${input.autopilot ? "Autopilot" : "Co-Director"}]`,
         `Episode: episodes/${input.episodeSlug}/`,
         `Brief: ${input.prompt}`,
+        policyDirective,
         ...(ctx.activeContext
           ? [
               `ActiveStage: playhead=${String(ctx.activeContext.playheadSec ?? 0)}s style=${String(ctx.activeContext.activeStyleId ?? "cinema-3d")} selected=${String(ctx.activeContext.selectedObjectId ?? "none")}`,
@@ -208,7 +221,7 @@ export async function triggerAntigravityFilmBuild(
         "Follow skill 'mstudio-router' and respect userLockedPaths.",
         "Available StylePacks: 'cinema-3d', 'illustrated-2d', 'ink-storybook', 'pixel-diorama', 'whitebox-lab'.",
         "Available environments: 'open_horizon', 'coastal_water', 'planet_surface', 'forest_clearing', 'editorial_cyclorama', 'interior_room', 'diorama_island', 'exterior_road', 'exterior_trench', 'whitebox_arena'.",
-        "For physical 3D props beyond the 26 built-in catalog archetypes, emit `source: { type: 'sand3d', query: '<english physical object>' }` to hydrate directly from the 100K Sand3D (CC-BY-4.0) library.",
+        formatCompactMotionPromptIndex(),
         `Verify via: ${cliCommandHint}`,
       ];
       const resp = await fetch(
@@ -243,6 +256,7 @@ export async function triggerAntigravityFilmBuild(
     episodeSlug: input.episodeSlug,
     prompt: input.prompt,
     autopilot: input.autopilot,
+    ...(input.assetPolicy ? { assetPolicy: input.assetPolicy } : {}),
     status: "queued",
     ...(ctx.activeContext ? { activeContext: ctx.activeContext } : {}),
     ...(ctx.selectionNotes.length > 0 ? { selectionNotes: ctx.selectionNotes } : {}),

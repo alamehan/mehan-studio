@@ -1,12 +1,16 @@
 import {
+  CHARACTER_MOTION_PRESETS,
+  getAllAvailableCatalogProps,
+  OBJECT_IDLE_MOTIONS,
+  resolveCharacterMotionClipId,
   UPSTREAM_COSTUMES,
-  UPSTREAM_PROPS,
   UPSTREAM_STEM_PACKS,
 } from "@mehan-studio/assets-core";
 import { KOKORO_VOICES } from "@mehan-studio/pipeline/browser";
 import {
   type CastAccessory,
   type CastRigStyle,
+  type ObjectIdleMotion,
   resolveActiveSceneActAtTime,
   resolveEffectiveSceneActs,
   resolveTimeAnchor,
@@ -252,6 +256,8 @@ export function StudioTab() {
   const uploadRecordedBeatVoice = useStudioStore((s) => s.uploadRecordedBeatVoice);
   const synthesizeNeuralVoice = useStudioStore((s) => s.synthesizeNeuralVoice);
   const openSand3dLibrary = useStudioStore((s) => s.openSand3dLibrary);
+  const setActiveTab = useStudioStore((s) => s.setActiveTab);
+  const localAssetBank = useStudioStore((s) => s.localAssetBank);
   const showToast = useStudioStore((s) => s.showToast);
 
   const [micMetrics, setMicMetrics] = useState<MicDspMetrics | null>(null);
@@ -648,8 +654,22 @@ export function StudioTab() {
 
   const handleRemoveSelectedProp = async () => {
     if (!selectedProp) return;
-    const nextProps = activePropsList.filter((p) => p.id !== selectedProp.id);
-    await patchScene([{ path: propsPathPrefix, value: nextProps }], { unlock: true });
+    const removedId = selectedProp.id;
+    const nextProps = activePropsList.filter((p) => p.id !== removedId);
+    const ops: ScenePatchOperation[] = [{ path: propsPathPrefix, value: nextProps }];
+    const touchesBeatPropAction = scene.beats.some((b) =>
+      b.propActions.some((pa) => pa.propId === removedId),
+    );
+    if (touchesBeatPropAction) {
+      ops.push({
+        path: "beats",
+        value: scene.beats.map((b) => ({
+          ...b,
+          propActions: b.propActions.filter((pa) => pa.propId !== removedId),
+        })),
+      });
+    }
+    await patchScene(ops, { unlock: true });
     await selectEntity(nextProps[0]?.id ?? scene.cast[0]?.id ?? null);
   };
 
@@ -684,6 +704,9 @@ export function StudioTab() {
           ? "is-right-collapsed"
           : "";
 
+  void localAssetBank;
+  const allCatalogProps = getAllAvailableCatalogProps();
+
   const surfaceCarrier = activePropsList.find((p) => {
     if (p.id === selectedProp?.id) return false;
     // Prevent 2-prop `A <-> B` surface mounting cycles and only offer genuine surface carriers
@@ -698,7 +721,7 @@ export function StudioTab() {
     }
     const pSource = p.source;
     if (pSource.type === "catalog") {
-      const cat = UPSTREAM_PROPS.find((c) => c.id === pSource.assetId);
+      const cat = allCatalogProps.find((c) => c.id === pSource.assetId);
       return Boolean(cat?.sockets && ("top_surface" in cat.sockets || "center" in cat.sockets));
     }
     return true;
@@ -1092,7 +1115,7 @@ export function StudioTab() {
 
               <div className="ms-section-divider" />
 
-              {/* Group 3: Asset-First 3D Props (50 Local Sand3D/Everyday + 100K Sand3D Hub Drawer) */}
+              {/* Group 3: Asset-First 3D Props (75+ Local Sand3D/Everyday + 100K Sand3D Hub Drawer) */}
               <div className="ms-field">
                 <div
                   style={{
@@ -1103,15 +1126,26 @@ export function StudioTab() {
                   }}
                 >
                   <span className="ms-eyebrow">{t.propsHeading}</span>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => openSand3dLibrary(null)}
-                    data-testid="open-sand3d-library-btn"
-                  >
-                    <Library size={12} />
-                    <span>100K Sand3D</span>
-                  </Button>
+                  <div style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setActiveTab("assets")}
+                      data-testid="jump-to-assets-tab-btn"
+                    >
+                      <Box size={12} />
+                      <span>{isId ? "Bank 75+" : "Bank 75+"}</span>
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => openSand3dLibrary(null)}
+                      data-testid="open-sand3d-library-btn"
+                    >
+                      <Library size={12} />
+                      <span>100K Sand3D</span>
+                    </Button>
+                  </div>
                 </div>
 
                 <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
@@ -1124,7 +1158,7 @@ export function StudioTab() {
                         propSource.assetId.startsWith("sand3d-"));
                     const friendlyName =
                       propSource.type === "catalog"
-                        ? (UPSTREAM_PROPS.find((u) => u.id === propSource.assetId)?.[
+                        ? (allCatalogProps.find((u) => u.id === propSource.assetId)?.[
                             isId ? "titleId" : "titleEn"
                           ] ?? prop.id)
                         : propSource.type === "sand3d"
@@ -1159,7 +1193,7 @@ export function StudioTab() {
                       ariaLabel="Catalog prop to add"
                       value={addPropAssetId}
                       onChange={setAddPropAssetId}
-                      options={UPSTREAM_PROPS.map((p) => ({
+                      options={allCatalogProps.map((p) => ({
                         value: p.id,
                         label: isId ? p.titleId : p.titleEn,
                       }))}
@@ -1223,6 +1257,27 @@ export function StudioTab() {
                       testId="prop-scale-slider"
                     />
 
+                    <PropertyRow label={isId ? "Gerak Diam" : "Idle Motion"}>
+                      <Select
+                        compact
+                        ariaLabel="Prop Idle Motion"
+                        value={selectedProp.idleMotion ?? "none"}
+                        onChange={(nextIdle) =>
+                          void patchScene([
+                            {
+                              path: `${propsPathPrefix}.${effectivePropIdx}.idleMotion`,
+                              value: nextIdle as ObjectIdleMotion,
+                            },
+                          ])
+                        }
+                        options={OBJECT_IDLE_MOTIONS.map((m) => ({
+                          value: m.id,
+                          label: isId ? m.titleId : m.titleEn,
+                        }))}
+                        testId="prop-idle-motion-select"
+                      />
+                    </PropertyRow>
+
                     <Collapsible
                       title={isId ? "Tata Letak & Bedah 3D" : "Placement & 3D Cutaway"}
                       icon={<Sliders size={13} />}
@@ -1278,7 +1333,7 @@ export function StudioTab() {
                             const carrierSource = carrierProp?.source;
                             const carrierCat =
                               carrierSource?.type === "catalog"
-                                ? UPSTREAM_PROPS.find((c) => c.id === carrierSource.assetId)
+                                ? allCatalogProps.find((c) => c.id === carrierSource.assetId)
                                 : undefined;
                             const socketNames = Object.keys(carrierCat?.sockets ?? {});
                             if (socketNames.length < 2) return null;
@@ -1705,7 +1760,7 @@ export function StudioTab() {
                               <Select
                                 compact
                                 ariaLabel={`${t.actorActionLabel} ${beat.id}`}
-                                value={currentClip}
+                                value={resolveCharacterMotionClipId(currentClip)}
                                 onChange={(nextClip) => {
                                   const nextActions =
                                     nextClip === "idle"
@@ -1726,9 +1781,9 @@ export function StudioTab() {
                                     { path: `beats.${bIdx}.actions`, value: nextActions },
                                   ]);
                                 }}
-                                options={Object.entries(t.actorActions).map(([val, label]) => ({
-                                  value: val,
-                                  label,
+                                options={CHARACTER_MOTION_PRESETS.map((preset) => ({
+                                  value: preset.id,
+                                  label: isId ? preset.titleId : preset.titleEn,
                                 }))}
                               />
                             </div>

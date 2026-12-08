@@ -74,7 +74,7 @@ async function main(): Promise<void> {
     }
     case "catalog": {
       const query = readFlag(argv, "--query") ?? "";
-      console.log(JSON.stringify(runCatalogCommand(query), null, 2));
+      console.log(JSON.stringify(runCatalogCommand(query, workspaceDir), null, 2));
       return;
     }
     case "align": {

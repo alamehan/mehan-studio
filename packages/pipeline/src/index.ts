@@ -3,6 +3,23 @@ export {
   alignEpisodeBeats,
 } from "./align/ViterbiAligner.js";
 export {
+  compileSand3dBundleToBankRecord,
+  type LocalAssetBankEntry,
+  LocalAssetBankEntrySchema,
+  type LocalAssetBankManifest,
+  LocalAssetBankManifestSchema,
+  LocalAssetBankOriginSchema,
+  resolveAndPinSand3dToBankRecord,
+  sanitizeLocalBankAssetId,
+} from "./asset-bank/LocalAssetBank.js";
+export {
+  type LoadedWorkspaceAssetBank,
+  loadWorkspaceAssetBankSync,
+  removeEntryFromWorkspaceAssetBankSync,
+  resolveWorkspaceAssetBankDir,
+  saveEntryToWorkspaceAssetBankSync,
+} from "./asset-bank/LocalAssetBankFs.js";
+export {
   deriveEffectiveSoundPlan,
   type EffectiveSoundPlan,
   type PlannedSoundCue,

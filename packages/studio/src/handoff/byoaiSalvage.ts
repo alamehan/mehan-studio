@@ -1,4 +1,9 @@
-import { findCatalogProp, matchUniversalCatalogArchetype, UPSTREAM_PROPS } from "@mehan-studio/assets-core";
+import {
+  findCatalogProp,
+  formatCompactMotionPromptIndex,
+  getAllAvailableCatalogProps,
+  matchUniversalCatalogArchetype,
+} from "@mehan-studio/assets-core";
 import {
   BeatSchema,
   normalizeScenePath,
@@ -458,43 +463,80 @@ function autoHealUnknownCatalogAssets(doc: Record<string, unknown>): boolean {
     "new",
   ]);
   let healed = false;
+  const isLocalOnly = doc.assetPolicy === "local_only";
+  const allLocalProps = getAllAvailableCatalogProps();
+
+  const scoreBestLocalMatch = (rawText: string): (typeof allLocalProps)[number] | undefined => {
+    const tokens = rawText
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((t) => t.length >= 2);
+    const headTokens = tokens.filter((t) => !MODIFIER_WORDS.has(t));
+    let bestEntry: (typeof allLocalProps)[number] | undefined;
+    let bestScore = 0;
+
+    for (const p of allLocalProps) {
+      const idParts = p.id.split("-");
+      let score = 0;
+      for (const tok of headTokens) {
+        const singular = tok.endsWith("s") && tok.length > 3 ? tok.slice(0, -1) : tok;
+        if (idParts.includes(tok) || idParts.includes(singular)) score += 5;
+        else if (p.tags.includes(tok) || p.tags.includes(singular)) score += 4;
+      }
+      if (score > 0) {
+        for (const mod of tokens) {
+          if (MODIFIER_WORDS.has(mod) && (idParts.includes(mod) || p.tags.includes(mod))) {
+            score += 1;
+          }
+        }
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        bestEntry = p;
+      }
+    }
+    return bestScore >= 4 ? bestEntry : undefined;
+  };
+
   const healPropList = (list: unknown): void => {
     if (!Array.isArray(list)) return;
     for (const item of list) {
       if (!item || typeof item !== "object") continue;
       const src = (item as { source?: Record<string, unknown> }).source;
-      if (!src || typeof src !== "object" || src.type !== "catalog") continue;
+      if (!src || typeof src !== "object") continue;
+
+      if (isLocalOnly && (src.type === "sand3d" || src.type === "parametric")) {
+        const fallbackCandidate =
+          typeof src.fallbackAssetId === "string" && findCatalogProp(src.fallbackAssetId)
+            ? src.fallbackAssetId
+            : undefined;
+        const hintText =
+          typeof src.query === "string"
+            ? src.query
+            : typeof src.modulePath === "string"
+              ? src.modulePath.replace(/^(props|custom-props)\//, "").replace(/\.ts$/, "")
+              : "stone";
+        const matched = fallbackCandidate ?? scoreBestLocalMatch(hintText)?.id ?? matchUniversalCatalogArchetype(hintText).id;
+        (item as { source: Record<string, unknown> }).source = {
+          type: "catalog",
+          assetId: matched,
+        };
+        healed = true;
+        continue;
+      }
+
+      if (src.type !== "catalog") continue;
       const rawAssetId = typeof src.assetId === "string" ? src.assetId.trim().toLowerCase() : "";
       if (!rawAssetId || findCatalogProp(rawAssetId)) continue;
 
-      const tokens = rawAssetId.split(/[^a-z0-9]+/).filter((t) => t.length >= 2);
-      const headTokens = tokens.filter((t) => !MODIFIER_WORDS.has(t));
-      let bestEntry: (typeof UPSTREAM_PROPS)[number] | undefined;
-      let bestScore = 0;
+      const bestEntry = scoreBestLocalMatch(rawAssetId);
 
-      for (const p of UPSTREAM_PROPS) {
-        const idParts = p.id.split("-");
-        let score = 0;
-        for (const tok of headTokens) {
-          const singular = tok.endsWith("s") && tok.length > 3 ? tok.slice(0, -1) : tok;
-          if (idParts.includes(tok) || idParts.includes(singular)) score += 5;
-          else if (p.tags.includes(tok) || p.tags.includes(singular)) score += 4;
-        }
-        if (score > 0) {
-          for (const mod of tokens) {
-            if (MODIFIER_WORDS.has(mod) && (idParts.includes(mod) || p.tags.includes(mod))) {
-              score += 1;
-            }
-          }
-        }
-        if (score > bestScore) {
-          bestScore = score;
-          bestEntry = p;
-        }
-      }
-
-      if (bestEntry && bestScore >= 4) {
+      if (bestEntry) {
         src.assetId = bestEntry.id;
+        healed = true;
+      } else if (isLocalOnly) {
+        const query = rawAssetId.replace(/[-_]+/g, " ").trim() || "stone";
+        src.assetId = matchUniversalCatalogArchetype(query).id;
         healed = true;
       } else {
         const query = rawAssetId.replace(/[-_]+/g, " ").trim() || "stone";
@@ -563,6 +605,7 @@ export function salvageByoaiResponse(
     ...parsedRaw,
     schemaVersion: 1,
     episodeSlug: baseScene.episodeSlug,
+    ...(baseScene.assetPolicy === "local_only" ? { assetPolicy: "local_only" } : {}),
   };
   if (autoHealUnknownCatalogAssets(mergedCandidate)) {
     appliedLayers.push("L3.5:auto-heal-catalog-assets");
@@ -759,16 +802,28 @@ export function buildByoaiEpisodePrompt(
       ? `IMPORTANT: Do NOT modify these locked paths: ${scene.userLockedPaths.join(", ")}.`
       : "All scene paths are unlocked and open for creative refinement.";
 
+  const policy = scene.assetPolicy ?? "smart_hybrid";
+  const allCatalogIds = getAllAvailableCatalogProps()
+    .map((p) => `'${p.id}'`)
+    .join(", ");
+  const assetPolicyLine =
+    policy === "local_only"
+      ? `- Asset Policy (\`assetPolicy: "local_only"\`): STRICTLY use ONLY Local Asset Bank props \`{ "type": "catalog", "assetId": "<id>" }\` from [${allCatalogIds}]. Do NOT emit \`sand3d\` queries or custom \`parametric\` modules.`
+      : policy === "custom_code"
+        ? `- Asset Policy (\`assetPolicy: "custom_code"\`): Check Local Asset Bank [${allCatalogIds}] first; you may also use \`{ "type": "sand3d", "query": "<english noun>" }\` or custom \`parametric\` modules.`
+        : `- Asset Policy (\`assetPolicy: "smart_hybrid"\` — Recommended): ALWAYS match Local Asset Bank props \`{ "type": "catalog", "assetId": "<id>" }\` first from [${allCatalogIds}]. Only emit \`{ "type": "sand3d", "query": "<english noun>" }\` when a key physical object is missing locally.`;
+
   return [
     "You are directing a 60fps 3D animated film in Mehan Studio (`SceneDocumentV1`, schemaVersion: 1).",
     `Goal: ${goalLine}`,
     lockedNote,
-    "Asset-First Multi-Scene & 3D Stickman Rules:",
+    "Asset-First Multi-Scene, 64+16 Motion Bank & 3D Stickman Rules:",
     "- Multi-Scene Stories (`scenes[]` + `beats[].sceneId`): For full stories (30-90s across multiple places), define `scenes: [{ \"id\": \"s01\", \"title\": \"Scene 1\", \"transition\": \"cut\" | \"crossfade\" | \"whip_pan\" | \"flash_cut\", \"environment\": { \"builder\": ..., \"lightMood\": ..., \"timeOfDay01\": 0.35 }, \"castPlacements\": [{ \"actorId\": \"lead\", \"placement\": { \"mode\": \"ground\", \"x\": -0.75, \"z\": -0.25, \"yawDeg\": 20 }, \"walkTo\": { \"x\": -0.4, \"z\": -0.15, \"durationSec\": 2.2 } }], \"props\": [...] }]` and link each beat via `\"sceneId\": \"s01\"`.",
-    "- Cast (`cast[]`): Default `\"rigStyle\": \"stickman\"` (~3.7 head-heights stylized 3D stickman; optional `\"mannequin\"`), with `\"displayName\"`, `\"accentColor\"` ('#2563eb', '#ea580c', '#16a34a'), and `\"accessory\"` ('none', 'glasses', 'cap', 'tie', 'headband', 'hardhat').",
-    "- Acting Clips (`beats[].actions[].clip`): 'idle', 'walk', 'sit', 'sit_work', 'point_camera', 'point_prop', 'explain', 'hold_inspect', 'carry', 'anxious_glance', 'react_shock', 'think', 'nod', 'wave', 'celebrate', 'dramatic_turn'. Place an actor on a chair/bench via `{ \"mode\": \"surface\", \"targetId\": \"<chairPropId>\", \"socket\": \"seat\" }`.",
+    "- Cast (`cast[]`): Default `\"rigStyle\": \"stickman\"` (~3.7 head-heights stylized 3D stickman; optional `\"mannequin\"`), with `\"displayName\"`, `\"accentColor\"` ('#2563eb', '#ea580c', '#16a34a'), and `\"accessory\"` ('none', 'glasses', 'cap', 'tie', 'headband', 'hardhat'). Place an actor on a chair/bench/sofa via `{ \"mode\": \"surface\", \"targetId\": \"<chairPropId>\", \"socket\": \"seat\" }`.",
+    "- Zero-Token Character & Object Motion Bank (`beats[].actions[].clip`, `props[].idleMotion`, `beats[].propActions[].motion`):",
+    formatCompactMotionPromptIndex(),
     "- Environments (`environment.builder`): 'interior_room', 'exterior_road', 'forest_clearing', 'coastal_water', 'open_horizon', 'editorial_cyclorama', 'planet_surface', 'diorama_island', 'exterior_trench', 'whitebox_arena'.",
-    "- Asset-First 3D Props (`props[].source`): ALWAYS prioritize existing bundled Sand3D & everyday `.glb` assets `{ \"type\": \"catalog\", \"assetId\": \"<id>\" }`: 'sand3d-chair', 'sand3d-lamp', 'sand3d-gate', 'sand3d-rack', 'sand3d-pond', 'sand3d-boulder', 'sand3d-crystals', 'sand3d-campfire', 'sand3d-moss-mound', 'cozy-bed', 'wooden-door', 'washing-machine', 'cafe-round-table', 'park-bench', 'playground-swing', 'street-lamp', 'suspension-bridge', 'vintage-bicycle', 'wooden-signpost', 'standing-whiteboard', 'camera-tripod', 'acoustic-guitar', 'house-cottage', 'bus-stop-shelter', 'studio-desk', 'modern-laptop', 'smartphone-stand', 'ergonomic-chair', 'hardcover-books', 'ceramic-mug', 'potted-monstera', 'coastal-lighthouse', 'wooden-sailboat', 'space-rocket', 'brass-telescope', 'vintage-lantern', 'treasure-chest', 'world-globe', 'pendulum-clock', 'oak-tree', 'wooden-workbench', 'microscope', 'gold-medal', 'rage-sedan'. If an object is not in that list, pull from the 100,000+ Sand3D Hub via `{ \"type\": \"sand3d\", \"query\": \"<english noun, e.g. grand piano / umbrella / violin>\" }`.",
+    assetPolicyLine,
     "- Voice & Sound Design: Human neural voice (`Kokoro-82M`) and frame-accurate `sound_kit` SFX + ambient room tone run AUTOMATICALLY (`music.autoSfx: true`, `music.ambientTone: 'auto'`). Optional manual `beat.sfxCues` (`sfxId`: 'whoosh', 'impact', 'riser', 'shimmer', 'splash', 'tick').",
     "- Keep beat IDs matching /^b\\d{2,3}$/ and speaker as 'narrator' or 'actor:<castId>'. Use [[Display|Spoken]] dual-token syntax when written text differs from pronunciation.",
     "- Reply with the updated `SceneDocumentV1` JSON.",

@@ -54,14 +54,14 @@ mehan-studio/
 ├── scripts/
 │   ├── sync-ds.ts                          # Syncs from ../mehan-design-system (fallback ../portfolio-v5/design-system); --check verifies committed lock offline
 │   ├── check-license-gate.ts               # Automated lockfile, asset & model-weight license firewall
-│   ├── build-assets.ts                     # Meshopt normalization + 50 offline Sand3D/everyday .glb + catalog-index.json generator -> packages/assets-core
+│   ├── build-assets.ts                     # Meshopt normalization + 75 offline Sand3D/everyday .glb + catalog-index.json generator -> packages/assets-core
 │   ├── build-readme-banners.ts             # Generates assets/readme-header-{light,dark}.svg from local WOFF2 fonts
 │   ├── build-skill-pack.ts                 # Generates GEMINI.md, federation.manifest.json & starter-workspace from skills-src/
 │   ├── build-web.ts                        # Builds 100% static GitHub Pages Studio bundle in dist-web/ (`pnpm build:web`)
 │   ├── pack-release.ts                     # Builds minified dist-only commercial release tarball + standalone bin/mstudio.mjs (0 *.ts, sourcemap: false)
 │   └── spikes/                             # Phase-0 runtime verification spikes (U-01 .. U-06)
 ├── tools/
-│   └── asset-foundry/                      # [UPSTREAM] Cleanroom .glb binary foundry (`build-glb-foundry.ts`, `universalStoryFoundry.ts`, `glbBinaryWriter.ts`, `sand3dDracoNormalizer.ts` & committed offline `external-glb/*.glb`)
+│   └── asset-foundry/                      # [UPSTREAM] Cleanroom .glb binary foundry (`build-glb-foundry.ts`, `universalStoryFoundry.ts`, `everydayBankExpansionFoundry.ts`, `glbBinaryWriter.ts`, `sand3dDracoNormalizer.ts` & committed offline `external-glb/*.glb`)
 ├── skills-src/                             # [UPSTREAM] Single-source templates for the 6 progressive agent skills & rules
 ├── packages/
 │   ├── schema/                             # @mehan-studio/schema — Deterministic contracts, codecs & patchers
@@ -96,18 +96,20 @@ mehan-studio/
 │   │       │   ├── pixel-diorama/          # Style 4: Cutaway tabletop base, HD-2D tilt-shift & pixel quantization pass
 │   │       │   └── whitebox-lab/           # Style 5: 10m/1m architectural grid, #ff4d00 joints, cyan glass, clearcoat
 │   │       └── index.ts
-│   ├── assets-core/                        # @mehan-studio/assets-core — Offline Sand3D (Apache-2.0) + everyday .glb + CC0 catalog
-│   │   ├── catalog-index.json              # [GENERATED] Bounding boxes, semantic sockets & tags for 50 props, 8 costumes, stems & SFX
-│   │   ├── glb/                            # [GENERATED] 50 offline Sand3D & articulated everyday .glb prop binaries (0 Mixamo files)
+│   ├── assets-core/                        # @mehan-studio/assets-core — Offline Sand3D (Apache-2.0) + everyday .glb + Motion Bank + CC0 catalog
+│   │   ├── catalog-index.json              # [GENERATED] Bounding boxes, semantic sockets & tags for 75 props, 8 costumes, stems & SFX
+│   │   ├── glb/                            # [GENERATED] 75 offline Sand3D & articulated everyday .glb prop binaries (0 Mixamo files)
+│   │   ├── src/motionBank.ts               # 64 categorized character motion presets + 16 universal object motion formulas + fuzzy bilingual resolver
 │   │   └── showcase-audio/                 # Pre-baked Kokoro-82M neural human .wav voiceovers for all 6 flagship showcase films (incl. ~60s 5-scene story)
 │   ├── engine/                             # @mehan-studio/engine — Deterministic Vanilla Three.js Stage
 │   │   └── src/
 │   │       ├── core/StageRuntime.ts        # init(), seek(t)/renderAt(t), resize(), setStyle(), setQuality(), dispose()
-│   │       ├── rig/MehanRig.ts             # Clean-room TypeScript IK humanoid v2 (blinks, pupil tracking, visemes & 12-principles overlap)
+│   │       ├── rig/MehanRig.ts             # Clean-room TypeScript IK humanoid v2 (64 presets, stateless 0.22s crossfade, seated layering, blinks, pupil tracking, visemes & overlap)
 │   │       ├── fx/StageAtmosphereFx.ts     # Stateless deterministic living air motes, contact shadows & landing dust puffs
 │   │       ├── math/AnimationDirectorKinematics.ts # Closed-form ease, key, settle, 3-phase overlap & volume-preserving squash-stretch
+│   │       ├── math/ObjectMotionEvaluator.ts # Stateless evaluator for 6 ambient idle loops + 10 beat-triggered physical object action formulas
 │   │       ├── world/KitbashCore.ts        # 10 universal 3-plane environments, CSG rooms/trenches & articulated .glb props
-│   │       ├── world/generatedGlbBundle.ts # [GENERATED] Isomorphic Base64 bundle of all 50 offline .glb prop binaries (`pnpm build:assets`)
+│   │       ├── world/generatedGlbBundle.ts # [GENERATED] Isomorphic Base64 bundle of all 75 offline .glb prop binaries (`pnpm build:assets`)
 │   │       ├── placement/SocketSolver.ts   # Deterministic ground, surface, hold/gripSocket & manual gizmo transforms
 │   │       ├── camera/CameraSolver.ts      # 34 deg lens presets, one-way shot push-in, raycast pull-in & seeded camera breathe
 │   │       ├── takes/TakePlayer.ts         # O(1) Float32Array frame slerp/lerp reader + dynamic entity spawner over takes/*.f32.bin
@@ -124,7 +126,8 @@ mehan-studio/
 │   │       ├── audio/AutoSoundDirector.ts  # Zero-config hit-point SFX & ambient tone planner with manual override support
 │   │       ├── audio/OfflineMixer.ts       # -14 LUFS EBU R128 normalizer, vocal EQ carving, 0.25s Silence Drop & 3D stereo pan
 │   │       ├── sand3d/                     # Pure-TS #usda 1.0 -> articulated .glb compiler + 100K HuggingFace Sand3D (CC-BY-4.0) client
-│   │       ├── showcase/                   # 6 flagship showcase films (incl. ~60s 5-scene story) + universal multi-scene Prompt-to-Scene Director
+│   │       ├── asset-bank/                 # Isomorphic LocalAssetBank + Node LocalAssetBankFs (`custom-library/asset-bank/` permanent Sand3D pinning)
+│   │       ├── showcase/                   # 6 flagship showcase films (incl. ~60s 5-scene story) + 3-mode `assetPolicy` multi-scene Prompt-to-Scene Director
 │   │       ├── physics/JoltBaker.ts        # Seeded deterministic jolt-physics WASM baker (physics-spec.json -> takes/*.f32.bin)
 │   │       └── lint/                       # MathSafeZoneLinter (<25ms), AstGate (<15ms), RetentionGate (<5ms)
 │   ├── studio/                             # @mehan-studio/studio — Local Bilingual 5-Tab Visual Studio
@@ -133,8 +136,8 @@ mehan-studio/
 │   │   │   ├── security/studioRpcClient.ts # Reads & removes <meta name="ms-csrf"> into private closure before custom code runs
 │   │   │   ├── workers/phonon.worker.ts    # Client-side WebGPU/WASM blixt/phonon (phonon-31m-en) native word-timing worker
 │   │   │   ├── audio/                      # WYSIWYG StageAudioPlayer, BeatVoiceStore auto-Kokoro & MicDspProcessor
-│   │   │   ├── library/Sand3dLibraryDrawer.tsx # Live 100K Sand3D (CC-BY-4.0) search & 1-click articulated .glb stage swapper
-│   │   │   ├── tabs/                       # StudioTab, FilmsTab, StylesBrandTab, GuidesTab, SettingsTab
+│   │   │   ├── library/Sand3dLibraryDrawer.tsx # Live 100K Sand3D (CC-BY-4.0) search, 1-click stage swapper & `Save Local` pinning
+│   │   │   ├── tabs/                       # StudioTab, FilmsTab, AssetsTab (Single-Context 60fps 3D Audition Stage), StylesBrandTab, SettingsTab
 │   │   │   ├── viewport/StageCanvas.tsx    # Ultra HD 4x-MSAA / Draft 60fps stage + Orbit Gizmo + Safe-Zone overlay
 │   │   │   ├── viewport/AnnotationPad.tsx  # Object click (.active-context.json) + freehand/box sketch -> selection.json
 │   │   │   ├── handoff/ByoaiDrawer.tsx     # 1-Click Web-Chat Prompt Builder + 6-Layer JSON Salvage & Repair Importer (§3.5)
@@ -164,6 +167,7 @@ mehan-studio/
         ├── mcp_config.json                 # Registers `mstudio mcp` stdio server natively in Google Antigravity
         ├── channel-brand.json              # Default styleId ("cinema-3d"), caption theme, safe-zone & narrator voice
         ├── custom-library/
+        │   ├── asset-bank/                 # User-pinned Sand3D `.glb` binaries & `bank-manifest.json` (preserved across `mstudio upgrade`)
         │   ├── props/                      # Reusable user defineProp() modules (compiled through AstGate)
         │   └── styles/                     # Drop-in user or expansion StylePack folders (compiled through AstGate)
         ├── episodes/
@@ -321,6 +325,7 @@ export const SceneDocumentV1Schema = z
     durationMode: z.enum(["test8s", "short15s", "standard"]).default("standard"),
     maxDurationSec: z.number().positive().max(180).default(90),
     styleId: z.string().regex(/^[a-z0-9-]+$/).default("cinema-3d"),
+    assetPolicy: z.enum(["local_only", "smart_hybrid", "custom_code"]).optional(),
     styleParams: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).default({}),
     seed: z.number().int(),
     introTransition: z.enum(["none", "clay_drop"]).default("none"),
@@ -391,6 +396,9 @@ export const SceneDocumentV1Schema = z
           })
           .optional(),
         explode01: z.number().min(0).max(1).default(0),
+        idleMotion: z
+          .enum(["none", "float_hover", "gentle_bob", "spin_turntable", "pendulum_sway", "breathe_pulse"])
+          .optional(),
       }),
     ),
     bakedTracks: z.array(BakedTrackRefSchema).default([]),
@@ -428,13 +436,33 @@ export const SceneDocumentV1Schema = z
         ),
         propActions: z
           .array(
-            z.object({
-              at: TimeAnchorSchema,
-              propId: z.string().min(1),
-              joint: z.string().min(1),
-              target: z.number(),
-              durationSec: z.number().positive().default(0.6),
-            }),
+            z
+              .object({
+                at: TimeAnchorSchema,
+                propId: z.string().min(1),
+                joint: z.string().min(1).optional(),
+                target: z.number().optional(),
+                motion: z
+                  .enum([
+                    "pop_in",
+                    "drop_bounce",
+                    "slide_in",
+                    "wobble_alert",
+                    "shake_impact",
+                    "tilt_reveal",
+                    "hop_attention",
+                    "spin_once",
+                    "tip_over",
+                    "rise_up",
+                  ])
+                  .optional(),
+                durationSec: z.number().positive().default(0.6),
+              })
+              .refine(
+                (act) =>
+                  act.motion !== undefined ||
+                  (act.joint !== undefined && typeof act.target === "number" && Number.isFinite(act.target)),
+              ),
           )
           .default([]),
         stageTitle: z.string().max(120).optional(),
@@ -592,7 +620,7 @@ Every phase holds equal engineering rigor; **no phase advances until its falsifi
   4. `scene-patcher` rejects stale `baseSha256` (`ConflictError`) and refuses mutations on `userLockedPaths` without `--unlock`; `RetentionGate` enforces `>=2` sources on `"factual"` and `<=180s` duration caps.
 
 ### Phase 2 · `@mehan-studio/styles` (`1..N` Registry) & `@mehan-studio/engine` (`renderAt(t)`)
-- **Deliverables:** `defineStylePack()` + 5 built-in StylePacks (`cinema-3d`, `illustrated-2d`, `ink-storybook`, `pixel-diorama`, `whitebox-lab`), stylized 3D Stickman + `MehanRig` v2 (seated `"seat"` sockets, `walkTo` locomotion, blinks/pupil tracking/visemes/overlap + speaker-gated `Life-Rig` RMS), multi-scene `StageRuntime` (`actStages`), `StageAtmosphereFx`, `KitbashCore` (10 universal 3-plane worlds, `three-bvh-csg`, `ez-tree`, vehicles, Voronoi `BreakableGlass`, `50` offline `Sand3D` & articulated everyday `.glb` props), `SocketSolver`, `CameraSolver`, `TakePlayer` (spawning `MSTK` dynamic entities), `ClayDrop`, `CaptionHudLayer` (`9:16`, `16:9`, `1:1` pixel-fit + projected `hudOverlays`), token-isolated `CustomHost`, and `MathSafeZoneLinter`.
+- **Deliverables:** `defineStylePack()` + 5 built-in StylePacks (`cinema-3d`, `illustrated-2d`, `ink-storybook`, `pixel-diorama`, `whitebox-lab`), stylized 3D Stickman + `MehanRig` v2 (`64` presets, stateless `0.22s` crossfade, seated `"seat"` sockets & upper-body layering, `walkTo` locomotion, blinks/pupil tracking/visemes/overlap + speaker-gated `Life-Rig` RMS), `ObjectMotionEvaluator` (`16` universal object motion formulas), multi-scene `StageRuntime` (`actStages`), `StageAtmosphereFx`, `KitbashCore` (10 universal 3-plane worlds, `three-bvh-csg`, `ez-tree`, vehicles, Voronoi `BreakableGlass`, `75` offline `Sand3D` & articulated everyday `.glb` props), `SocketSolver`, `CameraSolver`, `TakePlayer` (spawning `MSTK` dynamic entities), `ClayDrop`, `CaptionHudLayer` (`9:16`, `16:9`, `1:1` pixel-fit + projected `hudOverlays`), token-isolated `CustomHost`, and `MathSafeZoneLinter`.
 - **Falsifiable Gate (`Vitest` + `Playwright`):**
   1. **Out-of-Order Pixel Determinism:** Calling `renderAt(4.50)` $\rightarrow$ `renderAt(16.80)` $\rightarrow$ `renderAt(4.50)` produces `100%` byte-identical canvas SHA-256 hashes across all 5 `StylePack`s and a `defineProp` + `defineBeat` + `TakePlayer` scene.
   2. **Hot Style Swap & Memory Proof:** Switching `styleId` across all 5 packs updates `ctx.material(role)` meshes with `0` leaked WebGL geometries/programs (`renderer.info.memory` assertion).
@@ -612,7 +640,7 @@ Every phase holds equal engineering rigor; **no phase advances until its falsifi
   2. `Mp4Probe` rejects test streams injected with 2 black frames or 10 frozen frames (`exit 1`).
 
 ### Phase 5 · `@mehan-studio/studio`: Bilingual 5-Tab Mehan DS UI, Mic DSP, BYOAI & Antigravity Bridge
-- **Deliverables:** `@mehan-studio/ui` primitives + 5-tab bilingual (`EN`/`ID`) Studio (`Studio | Films | Styles & Brand | Guides | Settings`), `studioRpcClient` closure CSRF isolation, `MicDspProcessor`, `StageCanvas` (`Draft 60fps` gizmos + `baseSha256` + `.history/meta.json` & `01..20.json`), `AnnotationPad` (`selection.json`), 6-layer `ByoaiDrawer`, `BeatTimeline`, `CrewProgressRail` + `agyBridge`, `ProfileGrid`, and `studioRpcPlugin`.
+- **Deliverables:** `@mehan-studio/ui` primitives + 5-tab bilingual (`EN`/`ID`) Studio (`Studio | Films | Assets | Styles & Brand | Settings` + Topbar `studio-info-dialog` workflow guides), Single-Context `60fps` `AssetsTab` 3D Audition Stage + `LocalAssetBank` pinning, `studioRpcClient` closure CSRF isolation, `MicDspProcessor`, `StageCanvas` (`Draft 60fps` gizmos + `baseSha256` + `.history/meta.json` & `01..20.json`), `AnnotationPad` (`selection.json`), 6-layer `ByoaiDrawer`, `BeatTimeline`, `CrewProgressRail` + `agyBridge`, `ProfileGrid`, and `studioRpcPlugin`.
 - **Falsifiable Gate (`Playwright` Security, Responsive & Visual QA):**
   1. Mutating RPC requests missing `X-Studio-Token`, carrying foreign `Origin`, attempting `../` path traversal, or sending stale `baseSha256` return HTTP `403` / `409`, and `window` exposes `0` CSRF token properties to custom beat scripts.
   2. Dragging a camera gizmo updates `scene.json` + `userLockedPaths` + `.history/meta.json` with `0` WebGL reloads, and Undo cursor survives server restart.

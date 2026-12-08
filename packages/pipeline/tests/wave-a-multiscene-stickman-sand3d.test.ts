@@ -24,9 +24,9 @@ import {
   synthesizeDeterministicDraftSpeech,
 } from "../src/index.js";
 
-describe("Wave A — Multi-Scene Engine, Proper 3D Stickman & 50-Prop Sand3D Asset-First Director", () => {
-  it("loads all 50 bundled Sand3D + everyday .glb assets cleanly across all 5 StylePacks with zero ground sinking", () => {
-    expect(UPSTREAM_PROPS.length).toBeGreaterThanOrEqual(50);
+describe("Wave A — Multi-Scene Engine, Proper 3D Stickman & 75-Prop Sand3D Asset-First Director", () => {
+  it("loads all 75 bundled Sand3D + everyday .glb assets cleanly across all 5 StylePacks with zero ground sinking", () => {
+    expect(UPSTREAM_PROPS.length).toBeGreaterThanOrEqual(75);
 
     const requiredSand3dAndEverydayIds = [
       "sand3d-chair",

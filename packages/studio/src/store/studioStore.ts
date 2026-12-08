@@ -1,4 +1,8 @@
+import { registerCustomCatalogProps } from "@mehan-studio/assets-core";
+import { registerExternalGlbBytes } from "@mehan-studio/engine";
+import type { LocalAssetBankEntry } from "@mehan-studio/pipeline/browser";
 import type {
+  AssetAssemblyPolicy,
   ChannelBrand,
   EpisodeWordMap,
   SceneDocumentV1,
@@ -18,10 +22,10 @@ import {
   studioPostJson,
 } from "../security/studioRpcClient.js";
 
-export const CLIENT_STUDIO_BUILD_STAMP = "iteration-v2.0";
+export const CLIENT_STUDIO_BUILD_STAMP = "iteration-v3.0";
 export type PromptDurationTarget = "short15s" | "standard" | "full60s";
 
-export type StudioTabId = "studio" | "films" | "styles-brand" | "guides" | "settings";
+export type StudioTabId = "studio" | "films" | "assets" | "styles-brand" | "settings";
 export type StudioTheme = "light" | "dark";
 export type MehanAtmosphere = "porcelain" | "confectionery" | "stone" | "matcha" | "obsidian";
 export type MehanAccent = "blueberry" | "tangerine" | "strawberry" | "mint" | "grape" | "teal";
@@ -57,6 +61,7 @@ interface StudioApiStatePayload {
   historyMeta: UndoMetaState;
   lintSummary: LintSummaryState;
   channelBrand: ChannelBrand;
+  localAssetBank?: LocalAssetBankEntry[];
   stylePacks: StylePackCardInfo[];
   agyStatus: AgyBridgeStatus;
 }
@@ -85,6 +90,7 @@ export interface StudioStoreState {
   historyMeta: UndoMetaState;
   lintSummary: LintSummaryState;
   channelBrand: ChannelBrand | null;
+  localAssetBank: LocalAssetBankEntry[];
   stylePacks: StylePackCardInfo[];
   agyStatus: AgyBridgeStatus;
 
@@ -103,6 +109,7 @@ export interface StudioStoreState {
   autopilot: boolean;
   crewPrompt: string;
   crewDurationTarget: PromptDurationTarget;
+  crewAssetPolicy: AssetAssemblyPolicy;
   crewActiveStep: number;
   byoaiOpen: boolean;
   newFilmOpen: boolean;
@@ -127,6 +134,7 @@ export interface StudioStoreState {
   setAutopilot: (on: boolean) => void;
   setCrewPrompt: (text: string) => void;
   setCrewDurationTarget: (target: PromptDurationTarget) => void;
+  setCrewAssetPolicy: (policy: AssetAssemblyPolicy) => void;
   setByoaiOpen: (open: boolean) => void;
   setNewFilmOpen: (open: boolean) => void;
   openSand3dLibrary: (targetPropId?: string | null) => void;
@@ -141,7 +149,20 @@ export interface StudioStoreState {
     styleId?: string;
     canvasFormat?: "9:16" | "16:9" | "1:1";
     durationTarget?: PromptDurationTarget;
+    assetPolicy?: AssetAssemblyPolicy;
   }) => Promise<void>;
+  pinSand3dToLocalBank: (input: {
+    query?: string;
+    title?: string;
+    dataset?: string;
+    entryId?: string;
+    usdaPath?: string;
+    usdaText?: string;
+    customId?: string;
+    customTitleEn?: string;
+    customTitleId?: string;
+  }) => Promise<LocalAssetBankEntry | null>;
+  removeLocalBankAsset: (assetId: string) => Promise<void>;
   exportMp4InBrowser: () => Promise<void>;
   selectEntity: (entityId: string | null) => Promise<void>;
   patchScene: (
@@ -179,6 +200,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
   historyMeta: { cursor: 0, count: 0 },
   lintSummary: { ok: true, errorCount: 0, warnCount: 0 },
   channelBrand: null,
+  localAssetBank: [],
   stylePacks: [],
   agyStatus: { mode: "standalone_queue", connected: false },
 
@@ -197,6 +219,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
   autopilot: true,
   crewPrompt: "",
   crewDurationTarget: "standard",
+  crewAssetPolicy: "smart_hybrid",
   crewActiveStep: 0,
   byoaiOpen: false,
   newFilmOpen: false,
@@ -301,6 +324,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
   setAutopilot: (autopilot) => set({ autopilot }),
   setCrewPrompt: (crewPrompt) => set({ crewPrompt }),
   setCrewDurationTarget: (crewDurationTarget) => set({ crewDurationTarget }),
+  setCrewAssetPolicy: (crewAssetPolicy) => set({ crewAssetPolicy }),
   setByoaiOpen: (byoaiOpen) => set({ byoaiOpen }),
   setNewFilmOpen: (newFilmOpen) => set({ newFilmOpen }),
   openSand3dLibrary: (targetPropId = null) =>
@@ -321,6 +345,11 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
       const serverBuildMismatch =
         !isStaticWebStudioMode && payload.serverBuildStamp !== CLIENT_STUDIO_BUILD_STAMP;
 
+      const bankEntries = payload.localAssetBank ?? [];
+      if (bankEntries.length > 0) {
+        registerCustomCatalogProps(bankEntries.map((e) => e.catalogEntry));
+      }
+
       set({
         loading: false,
         episodes: payload.episodes,
@@ -331,6 +360,11 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
         historyMeta: payload.historyMeta,
         lintSummary: payload.lintSummary,
         channelBrand: payload.channelBrand,
+        localAssetBank: bankEntries,
+        crewAssetPolicy:
+          payload.scene?.assetPolicy ??
+          payload.channelBrand?.defaultAssetPolicy ??
+          "smart_hybrid",
         stylePacks: payload.stylePacks,
         agyStatus: payload.agyStatus,
         serverBuildMismatch,
@@ -346,9 +380,17 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
     }
   },
 
-  createNewEpisode: async ({ slug, prompt, styleId, canvasFormat, durationTarget }) => {
+  createNewEpisode: async ({
+    slug,
+    prompt,
+    styleId,
+    canvasFormat,
+    durationTarget,
+    assetPolicy,
+  }) => {
     stageAudioPlayer.stop();
     try {
+      const effectivePolicy = assetPolicy ?? get().crewAssetPolicy ?? "smart_hybrid";
       const res = await studioPostJson<{
         ok: boolean;
         slug: string;
@@ -362,6 +404,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
         prompt,
         styleId,
         canvasFormat,
+        assetPolicy: effectivePolicy,
         ...(durationTarget ? { durationTarget } : {}),
       });
 
@@ -378,6 +421,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
         historyMeta: res.historyMeta,
         wordMap: res.wordMap,
         ...(res.lintSummary ? { lintSummary: res.lintSummary } : {}),
+        crewAssetPolicy: res.scene.assetPolicy ?? effectivePolicy,
         playheadSec: restingPlayhead,
         isPlaying: false,
         newFilmOpen: false,
@@ -388,6 +432,59 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
             : `New episode '${res.slug}' staged at 60fps.`,
       });
       warmEpisodeMasterAudio(res.slug, res.scene, res.wordMap, res.baseSha256);
+    } catch (err) {
+      set({ toastMessage: err instanceof Error ? err.message : String(err) });
+    }
+  },
+
+  pinSand3dToLocalBank: async (input) => {
+    try {
+      const res = await studioPostJson<{
+        ok: boolean;
+        entry: LocalAssetBankEntry;
+        entries: LocalAssetBankEntry[];
+        glbBase64: string;
+      }>("/__studio/api/asset-bank/pin", input);
+      if (!res.ok || !res.entry) return null;
+
+      if (res.glbBase64) {
+        const bin = atob(res.glbBase64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i += 1) {
+          bytes[i] = bin.charCodeAt(i);
+        }
+        registerExternalGlbBytes(res.entry.catalogEntry.id, bytes);
+      }
+      registerCustomCatalogProps((res.entries ?? [res.entry]).map((e) => e.catalogEntry));
+      set((s) => ({
+        localAssetBank: res.entries ?? [res.entry, ...s.localAssetBank],
+        sand3dHydrationTick: s.sand3dHydrationTick + 1,
+        toastMessage:
+          s.locale === "id"
+            ? `Disimpan permanen ke Bank Aset Lokal: ${res.entry.catalogEntry.titleEn}`
+            : `Saved permanently to Local Asset Bank: ${res.entry.catalogEntry.titleEn}`,
+      }));
+      return res.entry;
+    } catch (err) {
+      set({ toastMessage: err instanceof Error ? err.message : String(err) });
+      return null;
+    }
+  },
+
+  removeLocalBankAsset: async (assetId) => {
+    try {
+      const res = await studioPostJson<{ ok: boolean; entries: LocalAssetBankEntry[] }>(
+        "/__studio/api/asset-bank/remove",
+        { id: assetId },
+      );
+      registerCustomCatalogProps((res.entries ?? []).map((e) => e.catalogEntry));
+      set((s) => ({
+        localAssetBank: res.entries ?? s.localAssetBank.filter((e) => e.catalogEntry.id !== assetId),
+        toastMessage:
+          s.locale === "id"
+            ? `Aset '${assetId}' dihapus dari Bank Lokal.`
+            : `Removed '${assetId}' from Local Asset Bank.`,
+      }));
     } catch (err) {
       set({ toastMessage: err instanceof Error ? err.message : String(err) });
     }
@@ -576,7 +673,8 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
   },
 
   triggerCrewBuild: async () => {
-    const { activeSlug, crewPrompt, crewDurationTarget, autopilot, locale } = get();
+    const { activeSlug, crewPrompt, crewDurationTarget, crewAssetPolicy, autopilot, locale } =
+      get();
     if (!activeSlug) return;
     stageAudioPlayer.stop();
     set({ crewActiveStep: 1, isPlaying: false });
@@ -593,6 +691,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
         slug: activeSlug,
         prompt: crewPrompt.trim() || "Polish visual pacing and camera framing",
         durationTarget: crewDurationTarget,
+        assetPolicy: crewAssetPolicy,
         autopilot,
       });
 

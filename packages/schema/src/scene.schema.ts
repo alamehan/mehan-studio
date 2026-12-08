@@ -61,6 +61,40 @@ export const EnvironmentSpecSchema = z.object({
 
 export type EnvironmentSpec = z.infer<typeof EnvironmentSpecSchema>;
 
+export const AssetAssemblyPolicySchema = z.enum([
+  "local_only",
+  "smart_hybrid",
+  "custom_code",
+]);
+
+export type AssetAssemblyPolicy = z.infer<typeof AssetAssemblyPolicySchema>;
+
+export const ObjectIdleMotionSchema = z.enum([
+  "none",
+  "float_hover",
+  "gentle_bob",
+  "spin_turntable",
+  "pendulum_sway",
+  "breathe_pulse",
+]);
+
+export type ObjectIdleMotion = z.infer<typeof ObjectIdleMotionSchema>;
+
+export const ObjectActionMotionSchema = z.enum([
+  "pop_in",
+  "drop_bounce",
+  "slide_in",
+  "wobble_alert",
+  "shake_impact",
+  "tilt_reveal",
+  "hop_attention",
+  "spin_once",
+  "tip_over",
+  "rise_up",
+]);
+
+export type ObjectActionMotion = z.infer<typeof ObjectActionMotionSchema>;
+
 export const PropSourceSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("catalog"), assetId: z.string().min(1) }),
   z.object({
@@ -83,6 +117,7 @@ export const PropSpecSchema = z.object({
   source: PropSourceSchema,
   placement: SemanticPlacementSchema,
   scale: z.number().positive().default(1),
+  idleMotion: ObjectIdleMotionSchema.optional(),
   cutaway: z
     .object({
       enabled: z.boolean().default(false),
@@ -202,6 +237,25 @@ export const BakedTrackRefSchema = z.object({
 
 export type BakedTrackRef = z.infer<typeof BakedTrackRefSchema>;
 
+export const PropActionSchema = z
+  .object({
+    at: TimeAnchorSchema,
+    propId: z.string().min(1),
+    joint: z.string().min(1).optional(),
+    target: z.number().optional(),
+    motion: ObjectActionMotionSchema.optional(),
+    durationSec: z.number().positive().default(0.6),
+  })
+  .refine(
+    (val) => Boolean(val.motion) || (Boolean(val.joint) && typeof val.target === "number"),
+    {
+      message:
+        "propActions entry requires either 'motion' (universal object motion formula) or both 'joint' and numeric 'target'.",
+    },
+  );
+
+export type PropAction = z.infer<typeof PropActionSchema>;
+
 export const BeatSchema = z.object({
   id: z.string().regex(/^b\d{2,3}$/),
   sceneId: z.string().regex(/^s\d{2,3}$/).optional(),
@@ -237,17 +291,7 @@ export const BeatSchema = z.object({
       }),
     )
     .default([]),
-  propActions: z
-    .array(
-      z.object({
-        at: TimeAnchorSchema,
-        propId: z.string().min(1),
-        joint: z.string().min(1),
-        target: z.number(),
-        durationSec: z.number().positive().default(0.6),
-      }),
-    )
-    .default([]),
+  propActions: z.array(PropActionSchema).default([]),
   stageTitle: z.string().max(120).optional(),
   sfxCues: z
     .array(
@@ -274,6 +318,7 @@ export const SceneDocumentBaseSchema = z.object({
   canvasFormat: z.enum(["9:16", "16:9", "1:1"]).default("9:16"),
   durationMode: z.enum(["test8s", "short15s", "standard"]).default("standard"),
   maxDurationSec: z.number().positive().max(180).default(90),
+  assetPolicy: AssetAssemblyPolicySchema.optional(),
   styleId: z.string().regex(/^[a-z0-9-]+$/).default("cinema-3d"),
   styleParams: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).default({}),
   seed: z.number().int(),

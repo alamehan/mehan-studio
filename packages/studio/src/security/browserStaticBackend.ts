@@ -1,10 +1,17 @@
+import { registerCustomCatalogProps } from "@mehan-studio/assets-core";
+import { registerExternalGlbBytes } from "@mehan-studio/engine";
 import {
   alignEpisodeBeats,
   buildFlagshipShowcaseTemplates,
   buildInstantSceneFromPrompt,
+  compileSand3dBundleToBankRecord,
+  computeSand3dRuntimeAssetId,
+  convertSand3dUsdaToGlb,
   decodeWavToStereo,
   type KokoroVoiceId,
+  type LocalAssetBankEntry,
   resolveAndCompileSand3dAsset,
+  resolveAndPinSand3dToBankRecord,
   runMathSafeZoneLinter,
   runRetentionGate,
   type Sand3dDatasetShortId,
@@ -15,6 +22,7 @@ import {
   synthesizeKokoroNeuralInBrowser,
 } from "@mehan-studio/pipeline/browser";
 import {
+  type AssetAssemblyPolicy,
   type ChannelBrand,
   ChannelBrandSchema,
   computeSceneSha256,
@@ -190,9 +198,127 @@ function uint8ToBase64(bytes: Uint8Array): string {
   return btoa(bin);
 }
 
+interface StaticIdbBankRecord {
+  id: string;
+  entry: LocalAssetBankEntry;
+  glbBase64: string;
+}
+
+const IDB_BANK_DB_NAME = "ms-static-asset-bank-v1";
+const IDB_BANK_STORE = "entries";
+const memoryFallbackBank = new Map<string, StaticIdbBankRecord>();
+
+function openStaticBankIdb(): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === "undefined") return Promise.resolve(null);
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(IDB_BANK_DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(IDB_BANK_STORE)) {
+          db.createObjectStore(IDB_BANK_STORE, { keyPath: "id" });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function loadStaticBankRecords(): Promise<StaticIdbBankRecord[]> {
+  const idb = await openStaticBankIdb();
+  if (!idb) return [...memoryFallbackBank.values()];
+  return new Promise((resolve) => {
+    try {
+      const tx = idb.transaction(IDB_BANK_STORE, "readonly");
+      const req = tx.objectStore(IDB_BANK_STORE).getAll();
+      req.onsuccess = () => {
+        idb.close();
+        const items = Array.isArray(req.result) ? (req.result as StaticIdbBankRecord[]) : [];
+        resolve(items);
+      };
+      req.onerror = () => {
+        idb.close();
+        resolve([...memoryFallbackBank.values()]);
+      };
+    } catch {
+      idb.close();
+      resolve([...memoryFallbackBank.values()]);
+    }
+  });
+}
+
+async function putStaticBankRecord(rec: StaticIdbBankRecord): Promise<void> {
+  memoryFallbackBank.set(rec.id, rec);
+  const idb = await openStaticBankIdb();
+  if (!idb) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = idb.transaction(IDB_BANK_STORE, "readwrite");
+      tx.objectStore(IDB_BANK_STORE).put(rec);
+      tx.oncomplete = () => {
+        idb.close();
+        resolve();
+      };
+      tx.onerror = () => {
+        idb.close();
+        resolve();
+      };
+    } catch {
+      idb.close();
+      resolve();
+    }
+  });
+}
+
+async function deleteStaticBankRecord(id: string): Promise<void> {
+  memoryFallbackBank.delete(id);
+  const idb = await openStaticBankIdb();
+  if (!idb) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = idb.transaction(IDB_BANK_STORE, "readwrite");
+      tx.objectStore(IDB_BANK_STORE).delete(id);
+      tx.oncomplete = () => {
+        idb.close();
+        resolve();
+      };
+      tx.onerror = () => {
+        idb.close();
+        resolve();
+      };
+    } catch {
+      idb.close();
+      resolve();
+    }
+  });
+}
+
 export async function handleStaticStudioGet<T>(pathUrl: string): Promise<T> {
   const db = loadDb();
   const parsed = new URL(pathUrl, "https://static.mehan.local");
+
+  if (parsed.pathname === "/__studio/api/asset-bank") {
+    const recs = await loadStaticBankRecords();
+    const entries = recs.map((r) => r.entry);
+    registerCustomCatalogProps(entries.map((e) => e.catalogEntry));
+    for (const r of recs) {
+      registerExternalGlbBytes(r.id, base64ToUint8(r.glbBase64));
+    }
+    return { ok: true, entries } as unknown as T;
+  }
+
+  if (parsed.pathname === "/__studio/api/asset-bank/glb") {
+    const id = (parsed.searchParams.get("id") ?? "").trim();
+    const recs = await loadStaticBankRecords();
+    const found = recs.find((r) => r.id === id);
+    if (!found) {
+      throw new Error(`Static Local Asset Bank GLB '${id}' not found.`);
+    }
+    return { ok: true, id, glbBase64: found.glbBase64 } as unknown as T;
+  }
 
   if (parsed.pathname === "/__studio/api/sand3d/search") {
     const query = (parsed.searchParams.get("q") ?? "").trim();
@@ -222,8 +348,15 @@ export async function handleStaticStudioGet<T>(pathUrl: string): Promise<T> {
       lintSummary = computeStaticLintSummary(scene, wordMap);
     }
 
+    const bankRecs = await loadStaticBankRecords();
+    const bankEntries = bankRecs.map((r) => r.entry);
+    registerCustomCatalogProps(bankEntries.map((e) => e.catalogEntry));
+    for (const r of bankRecs) {
+      registerExternalGlbBytes(r.id, base64ToUint8(r.glbBase64));
+    }
+
     return {
-      serverBuildStamp: "iteration-v2.0",
+      serverBuildStamp: "iteration-v3.0",
       episodes: slugs,
       activeSlug: requestedSlug,
       scene,
@@ -232,6 +365,7 @@ export async function handleStaticStudioGet<T>(pathUrl: string): Promise<T> {
       historyMeta: rec ? { cursor: rec.cursor, count: rec.history.length } : { cursor: 0, count: 0 },
       lintSummary,
       channelBrand: db.channelBrand,
+      localAssetBank: bankEntries,
       stylePacks: BUILTIN_STYLE_PACKS.map((p) => ({
         ...p.manifest,
         previewUrl: resolvePreviewUrl(p.manifest.id),
@@ -359,10 +493,22 @@ export async function handleStaticStudioPost<T>(
       body.durationTarget === "full60s"
         ? body.durationTarget
         : undefined;
+    const requestedPolicy: AssetAssemblyPolicy | undefined =
+      body.assetPolicy === "local_only" ||
+      body.assetPolicy === "smart_hybrid" ||
+      body.assetPolicy === "custom_code"
+        ? body.assetPolicy
+        : undefined;
+    const bankRecs = await loadStaticBankRecords();
+    const extraLocalCatalogProps = bankRecs.map((r) => r.entry.catalogEntry);
+    registerCustomCatalogProps(extraLocalCatalogProps);
+
     const baseBuilt = buildInstantSceneFromPrompt({
       episodeSlug: slug,
       prompt,
       preferredStyleId,
+      assetPolicy: requestedPolicy ?? db.channelBrand.defaultAssetPolicy ?? "smart_hybrid",
+      extraLocalCatalogProps,
       durationTarget,
       multiScene: typeof body.multiScene === "boolean" ? body.multiScene : undefined,
     });
@@ -394,9 +540,21 @@ export async function handleStaticStudioPost<T>(
       body.durationTarget === "full60s"
         ? body.durationTarget
         : undefined;
+    const requestedPolicy: AssetAssemblyPolicy | undefined =
+      body.assetPolicy === "local_only" ||
+      body.assetPolicy === "smart_hybrid" ||
+      body.assetPolicy === "custom_code"
+        ? body.assetPolicy
+        : undefined;
+    const bankRecs = await loadStaticBankRecords();
+    const extraLocalCatalogProps = bankRecs.map((r) => r.entry.catalogEntry);
+    registerCustomCatalogProps(extraLocalCatalogProps);
+
     let nextDoc = buildInstantSceneFromPrompt({
       episodeSlug: slug,
       prompt: promptText,
+      assetPolicy: requestedPolicy ?? current.assetPolicy ?? "smart_hybrid",
+      extraLocalCatalogProps,
       durationTarget,
       multiScene: typeof body.multiScene === "boolean" ? body.multiScene : undefined,
       baseScene: current,
@@ -533,6 +691,102 @@ export async function handleStaticStudioPost<T>(
       joints: compiled.conversion.joints,
       attribution: compiled.attribution,
     } as unknown as T;
+  }
+
+  if (pathUrl === "/__studio/api/asset-bank/pin") {
+    const rawUsdaText = typeof body.usdaText === "string" ? body.usdaText.trim() : "";
+    const query = String(body.query ?? body.title ?? "").trim();
+    const dataset =
+      typeof body.dataset === "string" && body.dataset.length > 0
+        ? (body.dataset as Sand3dDatasetShortId)
+        : undefined;
+    const entryId =
+      typeof body.entryId === "string" && body.entryId.length > 0 ? body.entryId : undefined;
+    const usdaPath =
+      typeof body.usdaPath === "string" && body.usdaPath.length > 0 ? body.usdaPath : undefined;
+
+    let pinned: ReturnType<typeof compileSand3dBundleToBankRecord> | null = null;
+    if (rawUsdaText.startsWith("#usda")) {
+      const title = query || "pinned_asset";
+      const ds = dataset ?? "sand3d-objaverse";
+      const eid = entryId ?? `local-${Date.now().toString(36)}`;
+      const runtimeId = computeSand3dRuntimeAssetId({ query: title, dataset: ds, entryId: eid });
+      const conversion = convertSand3dUsdaToGlb(rawUsdaText, { assetId: runtimeId });
+      pinned = compileSand3dBundleToBankRecord(
+        {
+          runtimeAssetId: runtimeId,
+          hit: {
+            dataset: ds,
+            entryId: eid,
+            title,
+            family: title,
+            usdaPath: usdaPath ?? `${eid}.usda`,
+            usdaBytes: rawUsdaText.length,
+            nJoints: conversion.joints.length,
+            nParts: Math.max(1, conversion.joints.length + 1),
+            fScore: 0.9,
+            relevanceScore: 200,
+            license: "CC-BY-4.0",
+            datasetUrl: `https://huggingface.co/datasets/Sandflow/${ds}`,
+            usdaDownloadUrl: `https://huggingface.co/datasets/Sandflow/${ds}`,
+          },
+          conversion,
+          attribution: {
+            runtimeAssetId: runtimeId,
+            dataset: ds,
+            entryId: eid,
+            title,
+            license: "CC-BY-4.0",
+            citation: `Sand3D (${ds}/${eid}, "${title}") — CC-BY-4.0`,
+            sourceUrl: `https://huggingface.co/datasets/Sandflow/${ds}`,
+          },
+        },
+        {
+          customId: typeof body.customId === "string" ? body.customId : undefined,
+          customTitleEn: typeof body.customTitleEn === "string" ? body.customTitleEn : undefined,
+          customTitleId: typeof body.customTitleId === "string" ? body.customTitleId : undefined,
+        },
+      );
+    } else {
+      pinned = await resolveAndPinSand3dToBankRecord({
+        query,
+        dataset,
+        entryId,
+        usdaPath,
+        customId: typeof body.customId === "string" ? body.customId : undefined,
+        customTitleEn: typeof body.customTitleEn === "string" ? body.customTitleEn : undefined,
+        customTitleId: typeof body.customTitleId === "string" ? body.customTitleId : undefined,
+      });
+    }
+
+    if (!pinned) {
+      throw new HttpErrorCtor(404, { ok: false, error: "Unable to pin Sand3D asset in static mode." });
+    }
+
+    const b64 = uint8ToBase64(pinned.glbBytes);
+    await putStaticBankRecord({
+      id: pinned.entry.catalogEntry.id,
+      entry: pinned.entry,
+      glbBase64: b64,
+    });
+    registerExternalGlbBytes(pinned.entry.catalogEntry.id, pinned.glbBytes);
+    const allRecs = await loadStaticBankRecords();
+    const entries = allRecs.map((r) => r.entry);
+    registerCustomCatalogProps(entries.map((e) => e.catalogEntry));
+
+    return {
+      ok: true,
+      entry: pinned.entry,
+      entries,
+      glbBase64: b64,
+    } as unknown as T;
+  }
+
+  if (pathUrl === "/__studio/api/asset-bank/remove") {
+    const id = String(body.id ?? "").trim();
+    await deleteStaticBankRecord(id);
+    const allRecs = await loadStaticBankRecords();
+    return { ok: true, entries: allRecs.map((r) => r.entry) } as unknown as T;
   }
 
   if (pathUrl === "/__studio/api/selection" || pathUrl === "/__studio/api/active-context") {

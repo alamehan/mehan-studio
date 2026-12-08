@@ -1,16 +1,21 @@
-import { Popover, Select, SplitButton, Switch, TextField } from "@mehan-studio/ui";
+import type { AssetAssemblyPolicy } from "@mehan-studio/schema";
+import { Popover, Segmented, Select, SplitButton, Switch, TextField } from "@mehan-studio/ui";
 import { Sparkles, Wand2 } from "lucide-react";
 import { STUDIO_COPY } from "../i18n/copy.js";
 import { type PromptDurationTarget, useStudioStore } from "../store/studioStore.js";
 
 export function CrewProgressRail() {
   const locale = useStudioStore((s) => s.locale);
+  const scene = useStudioStore((s) => s.scene);
+  const patchScene = useStudioStore((s) => s.patchScene);
   const autopilot = useStudioStore((s) => s.autopilot);
   const setAutopilot = useStudioStore((s) => s.setAutopilot);
   const crewPrompt = useStudioStore((s) => s.crewPrompt);
   const setCrewPrompt = useStudioStore((s) => s.setCrewPrompt);
   const crewDurationTarget = useStudioStore((s) => s.crewDurationTarget);
   const setCrewDurationTarget = useStudioStore((s) => s.setCrewDurationTarget);
+  const crewAssetPolicy = useStudioStore((s) => s.crewAssetPolicy);
+  const setCrewAssetPolicy = useStudioStore((s) => s.setCrewAssetPolicy);
   const crewActiveStep = useStudioStore((s) => s.crewActiveStep);
   const triggerCrewBuild = useStudioStore((s) => s.triggerCrewBuild);
   const setByoaiOpen = useStudioStore((s) => s.setByoaiOpen);
@@ -97,6 +102,28 @@ export function CrewProgressRail() {
                   <span>{qr.label}</span>
                 </button>
               ))}
+            </div>
+
+            <div className="ms-section-divider" />
+
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              <span className="ms-eyebrow">{STUDIO_COPY[locale].assetPolicies.label}</span>
+              <Segmented<AssetAssemblyPolicy>
+                ariaLabel={STUDIO_COPY[locale].assetPolicies.label}
+                value={scene?.assetPolicy ?? crewAssetPolicy}
+                onChange={(nextPol) => {
+                  setCrewAssetPolicy(nextPol);
+                  if (scene) {
+                    void patchScene([{ path: "assetPolicy", value: nextPol }]);
+                  }
+                }}
+                testIdPrefix="crew-asset-policy"
+                options={[
+                  { value: "local_only", label: STUDIO_COPY[locale].assetPolicies.localOnlyLabel },
+                  { value: "smart_hybrid", label: STUDIO_COPY[locale].assetPolicies.smartHybridLabel },
+                  { value: "custom_code", label: STUDIO_COPY[locale].assetPolicies.customCodeLabel },
+                ]}
+              />
             </div>
 
             <div className="ms-section-divider" />

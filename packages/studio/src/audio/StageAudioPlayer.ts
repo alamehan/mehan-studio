@@ -21,15 +21,23 @@ export async function buildEpisodeStereoPcmAsync(
   scene: SceneDocumentV1,
   wordMap: EpisodeWordMap,
   baseSha256 = "",
+  options?: { skipColdBrowserModelDownload?: boolean },
 ): Promise<{ left: Float32Array; right: Float32Array; sampleRate: number }> {
   const rev = getVoiceCacheRevision();
   const sha = baseSha256 || computeSceneSha256(scene);
-  const key = `${slug}:${sha}:${wordMap.totalDurationSec.toFixed(3)}:r${rev}`;
+  const modeTag = options?.skipColdBrowserModelDownload ? "draft" : "full";
+  const key = `${slug}:${sha}:${wordMap.totalDurationSec.toFixed(3)}:r${rev}:${modeTag}`;
   const hit = cachedMixByHash.get(key);
   if (hit) return hit;
 
   const sampleRate = 48000;
-  const voiceClips = await resolveEpisodeVoiceClipsAsync(slug, scene, wordMap, `${sha.slice(0, 8)}-${rev}`);
+  const voiceClips = await resolveEpisodeVoiceClipsAsync(
+    slug,
+    scene,
+    wordMap,
+    `${sha.slice(0, 8)}-${rev}`,
+    options,
+  );
 
   const mix = renderOfflineMix({
     scene,
@@ -50,15 +58,18 @@ export async function buildEpisodeStereoPcmAsync(
     if (oldest) cachedMixByHash.delete(oldest);
   }
   const postRev = getVoiceCacheRevision();
-  const postKey = `${slug}:${sha}:${wordMap.totalDurationSec.toFixed(3)}:r${postRev}`;
+  const postKey = `${slug}:${sha}:${wordMap.totalDurationSec.toFixed(3)}:r${postRev}:${modeTag}`;
   cachedMixByHash.set(key, entry);
   cachedMixByHash.set(postKey, entry);
   return entry;
 }
 
+let pendingWarmTimer: ReturnType<typeof setTimeout> | null = null;
+
 /**
  * Pre-warms the episode's `-14.0 LUFS` mastered stereo PCM buffer in the background
- * on load/edit so pressing `Play` starts at `0 ms` latency with real human voice + `sound_kit` SFX.
+ * after the first 3D WebGL stage frame has painted, so initial boot renders `<1s`
+ * while pressing `Play` still starts at `0 ms` latency with real human voice + `sound_kit` SFX.
  */
 export function warmEpisodeMasterAudio(
   slug: string,
@@ -67,7 +78,13 @@ export function warmEpisodeMasterAudio(
   baseSha256 = "",
 ): void {
   if (!slug || !scene || !wordMap || typeof window === "undefined") return;
-  void buildEpisodeStereoPcmAsync(slug, scene, wordMap, baseSha256).catch(() => {});
+  if (pendingWarmTimer !== null) {
+    clearTimeout(pendingWarmTimer);
+  }
+  pendingWarmTimer = setTimeout(() => {
+    pendingWarmTimer = null;
+    void buildEpisodeStereoPcmAsync(slug, scene, wordMap, baseSha256).catch(() => {});
+  }, 350);
 }
 
 class LiveStageAudioController {

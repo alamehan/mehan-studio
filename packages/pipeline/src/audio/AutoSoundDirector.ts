@@ -1,10 +1,38 @@
 import {
+  findCharacterMotionPreset,
+  resolveCharacterMotionClipId,
+} from "@mehan-studio/assets-core";
+import {
   type EpisodeWordMap,
+  type ObjectActionMotion,
   resolveEffectiveSceneActs,
   resolveTimeAnchor,
   type SceneDocumentV1,
 } from "@mehan-studio/schema";
 import { type AmbientToneKind, pickSoundKitKind } from "./SoundKitSynth.js";
+
+function mapObjectMotionToCueKind(
+  motion: ObjectActionMotion,
+): "impact" | "whoosh" | "tick" | "shimmer" | "riser" {
+  switch (motion) {
+    case "drop_bounce":
+    case "shake_impact":
+    case "tip_over":
+      return "impact";
+    case "tilt_reveal":
+      return "shimmer";
+    case "rise_up":
+      return "riser";
+    case "wobble_alert":
+    case "hop_attention":
+      return "tick";
+    case "pop_in":
+    case "slide_in":
+    case "spin_once":
+    default:
+      return "whoosh";
+  }
+}
 
 export interface PlannedSoundCue {
   beatId: string;
@@ -181,8 +209,12 @@ export function deriveEffectiveSoundPlan(
     for (const pa of beat.propActions) {
       if (perBeatAutoCount >= 2) break;
       const paSec = resolveTimeAnchor(pa.at, wordMap).sec;
-      const sfxId =
-        /spin|open|lift|hinge|sail|pitch/i.test(pa.joint) && Math.abs(pa.target) > 0.35
+      const sfxId = pa.motion
+        ? mapObjectMotionToCueKind(pa.motion)
+        : pa.joint &&
+            typeof pa.target === "number" &&
+            /spin|open|lift|hinge|sail|pitch|extend|flap/i.test(pa.joint) &&
+            Math.abs(pa.target) > 0.2
           ? "whoosh"
           : "tick";
       if (overlapsSilenceDrop(paSec, sfxId)) continue;
@@ -213,14 +245,20 @@ export function deriveEffectiveSoundPlan(
 
     for (const act of beat.actions) {
       if (perBeatAutoCount >= 3) break;
-      const actSfx =
-        act.clip === "react_shock"
+      const canonicalClip = resolveCharacterMotionClipId(act.clip);
+      const presetMeta = findCharacterMotionPreset(canonicalClip);
+      const actSfx: "impact" | "shimmer" | "whoosh" | "tick" | null =
+        canonicalClip === "react_shock" || canonicalClip === "jump_hop"
           ? "impact"
-          : act.clip === "celebrate"
+          : canonicalClip === "celebrate" || canonicalClip === "point_up_idea"
             ? "shimmer"
-            : act.clip === "dramatic_turn" || act.clip === "point_camera"
+            : canonicalClip === "dramatic_turn" ||
+                canonicalClip === "point_camera" ||
+                canonicalClip === "run_sprint"
               ? "whoosh"
-              : null;
+              : presetMeta?.defaultSfxId === "tick" && canonicalClip === "clap_applaud"
+                ? "tick"
+                : null;
       if (!actSfx) continue;
       const actSec = resolveTimeAnchor(act.at, wordMap).sec;
       if (actSec < 0.12 || overlapsSilenceDrop(actSec, actSfx)) continue;

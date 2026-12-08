@@ -1,4 +1,9 @@
-import { type SceneDocumentV1, SceneDocumentV1Schema } from "@mehan-studio/schema";
+import type { CatalogPropEntry } from "@mehan-studio/assets-core";
+import {
+  type AssetAssemblyPolicy,
+  type SceneDocumentV1,
+  SceneDocumentV1Schema,
+} from "@mehan-studio/schema";
 import { buildUniversalSceneFromPrompt } from "./UniversalPromptDirector.js";
 
 export interface ShowcaseEpisodeTemplate {
@@ -1543,6 +1548,8 @@ export function buildInstantSceneFromPrompt(options: {
   episodeSlug: string;
   prompt: string;
   preferredStyleId?: string;
+  assetPolicy?: AssetAssemblyPolicy;
+  extraLocalCatalogProps?: readonly CatalogPropEntry[];
   durationTarget?: "test8s" | "short15s" | "standard" | "full60s";
   multiScene?: boolean;
   baseScene?: SceneDocumentV1 | null;
@@ -1551,6 +1558,8 @@ export function buildInstantSceneFromPrompt(options: {
     episodeSlug: options.episodeSlug,
     prompt: options.prompt,
     preferredStyleId: options.preferredStyleId,
+    assetPolicy: options.assetPolicy,
+    extraLocalCatalogProps: options.extraLocalCatalogProps,
     durationTarget: options.durationTarget,
     multiScene: options.multiScene,
     baseScene: options.baseScene ?? undefined,

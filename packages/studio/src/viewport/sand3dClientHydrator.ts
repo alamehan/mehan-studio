@@ -4,7 +4,7 @@ import {
   resolveSand3dRuntimeAssetId,
 } from "@mehan-studio/engine";
 import type { SceneDocumentV1 } from "@mehan-studio/schema";
-import { studioPostJson } from "../security/studioRpcClient.js";
+import { studioGetJson, studioPostJson } from "../security/studioRpcClient.js";
 
 const inflightHydrations = new Map<string, Promise<boolean>>();
 const failedHydrations = new Set<string>();
@@ -69,26 +69,59 @@ export async function hydrateSingleSand3dSource(source: {
   }
 }
 
+export async function hydrateSingleLocalBankAsset(assetId: string): Promise<boolean> {
+  if (hasRegisteredGlbAsset(assetId) || failedHydrations.has(assetId)) {
+    return hasRegisteredGlbAsset(assetId);
+  }
+  try {
+    const res = await studioGetJson<{ ok: boolean; id: string; glbBase64: string }>(
+      `/__studio/api/asset-bank/glb?id=${encodeURIComponent(assetId)}`,
+    );
+    if (!res.ok || !res.glbBase64) {
+      failedHydrations.add(assetId);
+      return false;
+    }
+    registerExternalGlbBytes(assetId, decodeBase64ToBytes(res.glbBase64));
+    return true;
+  } catch {
+    failedHydrations.add(assetId);
+    return false;
+  }
+}
+
 /**
- * Ensures all `prop.source.type === "sand3d"` assets referenced in `scene` are downloaded,
- * converted from `#usda 1.0 -> .glb`, and registered synchronously in `ArticulatedGlb`.
+ * Ensures all `prop.source.type === "sand3d"` assets and user-pinned `custom-library/asset-bank/`
+ * (`bank-*`) catalog assets referenced in `scene` are registered synchronously in `ArticulatedGlb`.
  * Returns `true` if at least one new `.glb` asset was registered during this pass.
  */
 export async function ensureSceneSand3dAssetsHydrated(
   scene: SceneDocumentV1,
 ): Promise<boolean> {
   const allProps = [...scene.props, ...scene.scenes.flatMap((s) => s.props)];
-  const pendingSources = allProps
-    .map((p) => p.source)
-    .filter((s): s is Extract<typeof s, { type: "sand3d" }> => s.type === "sand3d")
-    .filter((s) => {
-      const id = resolveSand3dRuntimeAssetId(s);
-      return !hasRegisteredGlbAsset(id) && !failedHydrations.has(id);
-    });
+  const pendingSources =
+    scene.assetPolicy === "local_only"
+      ? []
+      : allProps
+          .map((p) => p.source)
+          .filter((s): s is Extract<typeof s, { type: "sand3d" }> => s.type === "sand3d")
+          .filter((s) => {
+            const id = resolveSand3dRuntimeAssetId(s);
+            return !hasRegisteredGlbAsset(id) && !failedHydrations.has(id);
+          });
 
-  if (pendingSources.length === 0) return false;
+  const pendingBankIds = Array.from(
+    new Set(
+      allProps
+        .map((p) => p.source)
+        .filter((s): s is Extract<typeof s, { type: "catalog" }> => s.type === "catalog")
+        .map((s) => s.assetId)
+        .filter((id) => !hasRegisteredGlbAsset(id) && !failedHydrations.has(id)),
+    ),
+  );
 
-  const tasks = pendingSources.map((src) => {
+  if (pendingSources.length === 0 && pendingBankIds.length === 0) return false;
+
+  const tasks: Array<Promise<boolean>> = pendingSources.map((src) => {
     const runtimeId = resolveSand3dRuntimeAssetId(src);
     const existing = inflightHydrations.get(runtimeId);
     if (existing) return existing;
@@ -101,6 +134,19 @@ export async function ensureSceneSand3dAssetsHydrated(
     inflightHydrations.set(runtimeId, p);
     return p;
   });
+
+  for (const bankId of pendingBankIds) {
+    const existing = inflightHydrations.get(bankId);
+    if (existing) {
+      tasks.push(existing);
+      continue;
+    }
+    const p = hydrateSingleLocalBankAsset(bankId).finally(() => {
+      inflightHydrations.delete(bankId);
+    });
+    inflightHydrations.set(bankId, p);
+    tasks.push(p);
+  }
 
   const outcomes = await Promise.all(tasks);
   return outcomes.some(Boolean);

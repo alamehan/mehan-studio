@@ -14,9 +14,10 @@ import {
   TextField,
 } from "@mehan-studio/ui";
 import {
-  BookOpen,
+  Box,
   Clapperboard,
   Download,
+  ExternalLink,
   Film,
   Info,
   Moon,
@@ -30,13 +31,14 @@ import { type ReactNode, useEffect, useState } from "react";
 import { ByoaiDrawer } from "./handoff/ByoaiDrawer.js";
 import { STUDIO_COPY } from "./i18n/copy.js";
 import { Sand3dLibraryDrawer } from "./library/Sand3dLibraryDrawer.js";
+import type { AssetAssemblyPolicy } from "@mehan-studio/schema";
 import {
   type PromptDurationTarget,
   type StudioTabId,
   useStudioStore,
 } from "./store/studioStore.js";
+import { AssetsTab } from "./tabs/AssetsTab.js";
 import { FilmsTab } from "./tabs/FilmsTab.js";
-import { GuidesTab } from "./tabs/GuidesTab.js";
 import { SettingsTab } from "./tabs/SettingsTab.js";
 import { StudioTab } from "./tabs/StudioTab.js";
 import { StylesBrandTab } from "./tabs/StylesBrandTab.js";
@@ -69,6 +71,7 @@ export function App() {
   const [newStyleId, setNewStyleId] = useState("cinema-3d");
   const [newFormat, setNewFormat] = useState<"9:16" | "16:9" | "1:1">("9:16");
   const [newDurationTarget, setNewDurationTarget] = useState<PromptDurationTarget>("short15s");
+  const [newAssetPolicy, setNewAssetPolicy] = useState<AssetAssemblyPolicy>("smart_hybrid");
   const [creatingFilm, setCreatingFilm] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
 
@@ -88,6 +91,9 @@ export function App() {
     if (channelBrand?.defaultStyleId) {
       setNewStyleId(channelBrand.defaultStyleId);
     }
+    if (channelBrand?.defaultAssetPolicy) {
+      setNewAssetPolicy(channelBrand.defaultAssetPolicy);
+    }
   }, [channelBrand]);
 
   useEffect(() => {
@@ -101,8 +107,8 @@ export function App() {
   const tabItems: readonly { id: StudioTabId; label: string; icon: ReactNode }[] = [
     { id: "studio", label: t.tabs.studio, icon: <Clapperboard size={14} /> },
     { id: "films", label: t.tabs.films, icon: <Film size={14} /> },
+    { id: "assets", label: t.tabs.assets, icon: <Box size={14} /> },
     { id: "styles-brand", label: t.tabs.stylesBrand, icon: <Palette size={14} /> },
-    { id: "guides", label: t.tabs.guides, icon: <BookOpen size={14} /> },
     { id: "settings", label: t.tabs.settings, icon: <SlidersHorizontal size={14} /> },
   ];
 
@@ -240,8 +246,8 @@ export function App() {
         <main className="ms-page-scroll">
           <div className="ms-page-inner">
             {activeTab === "films" ? <FilmsTab /> : null}
+            {activeTab === "assets" ? <AssetsTab /> : null}
             {activeTab === "styles-brand" ? <StylesBrandTab /> : null}
-            {activeTab === "guides" ? <GuidesTab /> : null}
             {activeTab === "settings" ? <SettingsTab /> : null}
           </div>
         </main>
@@ -346,6 +352,36 @@ export function App() {
           />
         </div>
 
+        <div className="ms-field">
+          <span className="ms-label">{t.assetPolicies.label}</span>
+          <Segmented<AssetAssemblyPolicy>
+            ariaLabel={t.assetPolicies.label}
+            value={newAssetPolicy}
+            onChange={setNewAssetPolicy}
+            testIdPrefix="new-film-asset-policy"
+            options={[
+              { value: "local_only", label: t.assetPolicies.localOnlyLabel },
+              { value: "smart_hybrid", label: t.assetPolicies.smartHybridLabel },
+              { value: "custom_code", label: t.assetPolicies.customCodeLabel },
+            ]}
+          />
+          <span
+            className="ms-help"
+            style={{
+              color:
+                newAssetPolicy === "custom_code"
+                  ? "var(--mds-warning-text, #b45309)"
+                  : "var(--mds-ink-2)",
+            }}
+          >
+            {newAssetPolicy === "local_only"
+              ? t.assetPolicies.localOnlyDesc
+              : newAssetPolicy === "custom_code"
+                ? t.assetPolicies.customCodeWarn
+                : t.assetPolicies.smartHybridDesc}
+          </span>
+        </div>
+
         <Textarea
           label={t.newFilmModal.promptLabel}
           rows={3}
@@ -376,6 +412,7 @@ export function App() {
                   styleId: newStyleId,
                   canvasFormat: newFormat,
                   durationTarget: newDurationTarget,
+                  assetPolicy: newAssetPolicy,
                 });
                 setNewSlug("");
                 setNewPrompt("");
@@ -420,6 +457,52 @@ export function App() {
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <span>{locale === "id" ? "Tutup Panel / Dialog" : "Close Dialog or Drawer"}</span>
             <Kbd>Esc</Kbd>
+          </div>
+        </div>
+
+        <div className="ms-tray-group" style={{ marginTop: 4 }}>
+          <span className="ms-eyebrow">{t.guides.heading}</span>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            {t.guides.cards.map((card) => (
+              <div
+                key={card.badge}
+                style={{
+                  padding: "10px 12px",
+                  borderRadius: 10,
+                  border: "1px solid var(--mds-line, rgba(148,163,184,0.22))",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 4,
+                }}
+              >
+                <span className="ms-badge is-primary" style={{ alignSelf: "flex-start" }}>
+                  {card.badge}
+                </span>
+                <strong style={{ fontSize: 13 }}>{card.title}</strong>
+                <p style={{ margin: 0, fontSize: 12, color: "var(--mds-ink-2)", lineHeight: 1.45 }}>
+                  {card.body}
+                </p>
+                {card.showDirectoryLink ? (
+                  <a
+                    href="https://airace.lol"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 4,
+                      fontSize: 11.5,
+                      fontWeight: 600,
+                      color: "var(--mds-primary-text)",
+                      textDecoration: "none",
+                    }}
+                  >
+                    <span>{t.guides.freeAiDirectoryLabel}</span>
+                    <ExternalLink size={11} />
+                  </a>
+                ) : null}
+              </div>
+            ))}
           </div>
         </div>
       </Dialog>

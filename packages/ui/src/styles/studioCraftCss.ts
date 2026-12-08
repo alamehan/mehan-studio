@@ -1756,6 +1756,13 @@ body.ms-modal-open svg * {
   margin: 0 0 6px;
 }
 
+@media (min-width: 820px) {
+  .ms-audition-sticky-pane {
+    position: sticky;
+    top: 12px;
+  }
+}
+
 @keyframes ms-fade-in {
   from { opacity: 0; }
   to { opacity: 1; }

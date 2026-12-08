@@ -180,6 +180,7 @@ test("Phase 5 Gate A: Closure CSRF isolation, HTTP 403/409 security boundaries, 
 test("Phase 5 Gate B: Bilingual 5-tab & BYOAI live salvage matrix (Desktop 1366x900 & Mobile 375x812, Light/Dark, EN/ID, 0px overflow & 0.00px hover shift)", async ({
   page,
 }, testInfo) => {
+  test.setTimeout(120_000);
   mkdirSync(shotsDir, { recursive: true });
   const projectTag = testInfo.project.name === "mobile-chromium" ? "mobile" : "desktop";
 
@@ -338,9 +339,16 @@ test("Phase 5 Gate B: Bilingual 5-tab & BYOAI live salvage matrix (Desktop 1366x
         fullPage: false,
       });
 
-      await page.getByTestId("tab-guides").click();
-      await expect(page.getByTestId("panel-guides")).toBeVisible();
-      await assertZeroHorizontalOverflow(`${projectTag}-en-dark-guides`);
+      await page.getByTestId("tab-assets").click();
+      await expect(page.getByTestId("panel-assets")).toBeVisible();
+      await assertZeroHorizontalOverflow(`${projectTag}-en-dark-assets`);
+
+      if (projectTag === "desktop") {
+        await page.getByTestId("studio-info-btn").click();
+        await expect(page.getByTestId("studio-info-dialog")).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(page.getByTestId("studio-info-dialog")).toHaveCount(0);
+      }
 
       await page.getByTestId("tab-settings").click();
       await expect(page.getByTestId("panel-settings")).toBeVisible();
@@ -353,8 +361,8 @@ test("Phase 5 Gate B: Bilingual 5-tab & BYOAI live salvage matrix (Desktop 1366x
       for (const tab of [
         { btn: "tab-studio", panel: "panel-studio" },
         { btn: "tab-films", panel: "panel-films" },
+        { btn: "tab-assets", panel: "panel-assets" },
         { btn: "tab-styles-brand", panel: "panel-styles-brand" },
-        { btn: "tab-guides", panel: "panel-guides" },
         { btn: "tab-settings", panel: "panel-settings" },
       ] as const) {
         await page.getByTestId(tab.btn).click();

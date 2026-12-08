@@ -1,4 +1,4 @@
-import { findCatalogCostume } from "@mehan-studio/assets-core";
+import { findCatalogCostume, resolveCharacterMotionClipId } from "@mehan-studio/assets-core";
 import type { CastAccessory, CastRigStyle } from "@mehan-studio/schema";
 import type { StylePackDefinition } from "@mehan-studio/styles";
 import * as THREE from "three";
@@ -28,6 +28,12 @@ export interface PoseEvalInput {
   activeClip: string;
   clipLocalSec: number;
   /**
+   * Optional previous clip for stateless 0.22s smoothstep dual-pose crossfading.
+   */
+  prevClip?: string;
+  prevClipLocalSec?: number;
+  blendWeight01?: number;
+  /**
    * True ONLY when `activeBeat.speaker === "actor:" + actorId`.
    * Prevents background actors from moving their mouths to narrator voiceover.
    */
@@ -36,6 +42,96 @@ export interface PoseEvalInput {
   activeWordText?: string;
   lookAtWorldPos?: THREE.Vector3;
   isSeated?: boolean;
+}
+
+interface RigJointPose {
+  hipsPosX: number;
+  hipsPosY: number;
+  hipsPosZ: number;
+  hipsRotX: number;
+  hipsRotY: number;
+  hipsRotZ: number;
+  chestRotX: number;
+  chestRotY: number;
+  chestRotZ: number;
+  neckRotX: number;
+  neckRotY: number;
+  neckRotZ: number;
+  headRotX: number;
+  headRotY: number;
+  headRotZ: number;
+  shoulderLRotX: number;
+  shoulderLRotY: number;
+  shoulderLRotZ: number;
+  elbowLRotX: number;
+  elbowLRotY: number;
+  elbowLRotZ: number;
+  shoulderRRotX: number;
+  shoulderRRotY: number;
+  shoulderRRotZ: number;
+  elbowRRotX: number;
+  elbowRRotY: number;
+  elbowRRotZ: number;
+  hipLRotX: number;
+  hipLRotY: number;
+  hipLRotZ: number;
+  kneeLRotX: number;
+  hipRRotX: number;
+  hipRRotY: number;
+  hipRRotZ: number;
+  kneeRRotX: number;
+  browLRotZ: number;
+  browRRotZ: number;
+  expressionLidBias: number;
+  forceOpenMouth01: number;
+}
+
+function lerpNum(a: number, b: number, w: number): number {
+  return a + (b - a) * w;
+}
+
+function lerpRigJointPose(a: RigJointPose, b: RigJointPose, w: number): RigJointPose {
+  return {
+    hipsPosX: lerpNum(a.hipsPosX, b.hipsPosX, w),
+    hipsPosY: lerpNum(a.hipsPosY, b.hipsPosY, w),
+    hipsPosZ: lerpNum(a.hipsPosZ, b.hipsPosZ, w),
+    hipsRotX: lerpNum(a.hipsRotX, b.hipsRotX, w),
+    hipsRotY: lerpNum(a.hipsRotY, b.hipsRotY, w),
+    hipsRotZ: lerpNum(a.hipsRotZ, b.hipsRotZ, w),
+    chestRotX: lerpNum(a.chestRotX, b.chestRotX, w),
+    chestRotY: lerpNum(a.chestRotY, b.chestRotY, w),
+    chestRotZ: lerpNum(a.chestRotZ, b.chestRotZ, w),
+    neckRotX: lerpNum(a.neckRotX, b.neckRotX, w),
+    neckRotY: lerpNum(a.neckRotY, b.neckRotY, w),
+    neckRotZ: lerpNum(a.neckRotZ, b.neckRotZ, w),
+    headRotX: lerpNum(a.headRotX, b.headRotX, w),
+    headRotY: lerpNum(a.headRotY, b.headRotY, w),
+    headRotZ: lerpNum(a.headRotZ, b.headRotZ, w),
+    shoulderLRotX: lerpNum(a.shoulderLRotX, b.shoulderLRotX, w),
+    shoulderLRotY: lerpNum(a.shoulderLRotY, b.shoulderLRotY, w),
+    shoulderLRotZ: lerpNum(a.shoulderLRotZ, b.shoulderLRotZ, w),
+    elbowLRotX: lerpNum(a.elbowLRotX, b.elbowLRotX, w),
+    elbowLRotY: lerpNum(a.elbowLRotY, b.elbowLRotY, w),
+    elbowLRotZ: lerpNum(a.elbowLRotZ, b.elbowLRotZ, w),
+    shoulderRRotX: lerpNum(a.shoulderRRotX, b.shoulderRRotX, w),
+    shoulderRRotY: lerpNum(a.shoulderRRotY, b.shoulderRRotY, w),
+    shoulderRRotZ: lerpNum(a.shoulderRRotZ, b.shoulderRRotZ, w),
+    elbowRRotX: lerpNum(a.elbowRRotX, b.elbowRRotX, w),
+    elbowRRotY: lerpNum(a.elbowRRotY, b.elbowRRotY, w),
+    elbowRRotZ: lerpNum(a.elbowRRotZ, b.elbowRRotZ, w),
+    hipLRotX: lerpNum(a.hipLRotX, b.hipLRotX, w),
+    hipLRotY: lerpNum(a.hipLRotY, b.hipLRotY, w),
+    hipLRotZ: lerpNum(a.hipLRotZ, b.hipLRotZ, w),
+    kneeLRotX: lerpNum(a.kneeLRotX, b.kneeLRotX, w),
+    hipRRotX: lerpNum(a.hipRRotX, b.hipRRotX, w),
+    hipRRotY: lerpNum(a.hipRRotY, b.hipRRotY, w),
+    hipRRotZ: lerpNum(a.hipRRotZ, b.hipRRotZ, w),
+    kneeRRotX: lerpNum(a.kneeRRotX, b.kneeRRotX, w),
+    browLRotZ: lerpNum(a.browLRotZ, b.browLRotZ, w),
+    browRRotZ: lerpNum(a.browRRotZ, b.browRRotZ, w),
+    expressionLidBias: lerpNum(a.expressionLidBias, b.expressionLidBias, w),
+    forceOpenMouth01: lerpNum(a.forceOpenMouth01, b.forceOpenMouth01, w),
+  };
 }
 
 const DEFAULT_STICKMAN_ACCENTS = [
@@ -108,9 +204,9 @@ export class MehanRig {
   readonly gripSocketR: THREE.Group;
   readonly hipL: THREE.Group;
   readonly hipR: THREE.Group;
+  readonly kneeL: THREE.Group;
+  readonly kneeR: THREE.Group;
 
-  private readonly kneeL: THREE.Group;
-  private readonly kneeR: THREE.Group;
   private readonly browL: THREE.Mesh;
   private readonly browR: THREE.Mesh;
   private readonly eyelidL: THREE.Mesh;
@@ -838,221 +934,956 @@ export class MehanRig {
     this.kneeR = legR.knee;
   }
 
-  evaluateAt(input: PoseEvalInput): void {
-    const t = input.timeSec;
+  private computeClipJointPose(
+    rawClip: string,
+    clipLocalSec: number,
+    timeSec: number,
+    isSeated: boolean,
+  ): RigJointPose {
+    const t = timeSec;
+    const clipId = resolveCharacterMotionClipId(rawClip, { isSeated });
     const breathe = deterministicWave(t, this.actorHash, 0.38, 1);
     const sway = deterministicWave(t, this.actorHash, 0.24, 2);
     const swayLag = deterministicWave(t - 0.08, this.actorHash, 0.24, 2);
 
-    // 1. Natural asymmetric contrapposto resting silhouette (`characters.md` §1.5: 3–6 deg lean, asymmetric arms!)
-    this.hips.position.set(sway * 0.008, this.baseHipsY + breathe * 0.009, 0);
-    this.hips.rotation.set(0, sway * 0.035, -0.025);
-    this.chest.rotation.set(0.045 + breathe * 0.03, 0.06 + swayLag * 0.045, 0.03);
-    this.neck.rotation.set(0, 0, 0);
-    this.head.rotation.set(-0.032 - breathe * 0.015, -0.04 + swayLag * 0.05, -0.018);
-    this.shoulderL.rotation.set(0.08, 0.06, 0.14 + breathe * 0.018);
-    this.elbowL.rotation.set(-0.28, 0, 0);
-    this.shoulderR.rotation.set(0.04, -0.06, -0.14 - breathe * 0.018);
-    this.elbowR.rotation.set(-0.24, 0, 0);
-    this.hipL.rotation.set(-0.035, 0, -0.03);
-    this.kneeL.rotation.set(0.055, 0, 0);
-    this.hipR.rotation.set(0.03, 0, 0.03);
-    this.kneeR.rotation.set(0.03, 0, 0);
-    this.browL.rotation.set(0, 0, Math.PI * 0.5 + 0.04);
-    this.browR.rotation.set(0, 0, Math.PI * 0.5 - 0.04);
+    const p: RigJointPose = {
+      hipsPosX: sway * 0.008,
+      hipsPosY: this.baseHipsY + breathe * 0.009,
+      hipsPosZ: 0,
+      hipsRotX: 0,
+      hipsRotY: sway * 0.035,
+      hipsRotZ: -0.025,
+      chestRotX: 0.045 + breathe * 0.03,
+      chestRotY: 0.06 + swayLag * 0.045,
+      chestRotZ: 0.03,
+      neckRotX: 0,
+      neckRotY: 0,
+      neckRotZ: 0,
+      headRotX: -0.032 - breathe * 0.015,
+      headRotY: -0.04 + swayLag * 0.05,
+      headRotZ: -0.018,
+      shoulderLRotX: 0.08,
+      shoulderLRotY: 0.06,
+      shoulderLRotZ: 0.14 + breathe * 0.018,
+      elbowLRotX: -0.28,
+      elbowLRotY: 0,
+      elbowLRotZ: 0,
+      shoulderRRotX: 0.04,
+      shoulderRRotY: -0.06,
+      shoulderRRotZ: -0.14 - breathe * 0.018,
+      elbowRRotX: -0.24,
+      elbowRRotY: 0,
+      elbowRRotZ: 0,
+      hipLRotX: -0.035,
+      hipLRotY: 0,
+      hipLRotZ: -0.03,
+      kneeLRotX: 0.055,
+      hipRRotX: 0.03,
+      hipRRotY: 0,
+      hipRRotZ: 0.03,
+      kneeRRotX: 0.03,
+      browLRotZ: Math.PI * 0.5 + 0.04,
+      browRRotZ: Math.PI * 0.5 - 0.04,
+      expressionLidBias: 0,
+      forceOpenMouth01: 0,
+    };
 
-    // 2. Hierarchical `2–4f` Overlapping 3-Phase Action Kinematics (`Anticipation -> Arc -> Settle`)
-    const pHips = evaluateAction3Phase(input.clipLocalSec, 0.0);
-    const pChest = evaluateAction3Phase(input.clipLocalSec, 0.035);
-    const pHead = evaluateAction3Phase(input.clipLocalSec, 0.065);
-    const pArm = evaluateAction3Phase(input.clipLocalSec, 0.075);
-    const pForearm = evaluateAction3Phase(input.clipLocalSec, 0.105);
+    const pHips = evaluateAction3Phase(clipLocalSec, 0.0);
+    const pChest = evaluateAction3Phase(clipLocalSec, 0.035);
+    const pHead = evaluateAction3Phase(clipLocalSec, 0.065);
+    const pArm = evaluateAction3Phase(clipLocalSec, 0.075);
+    const pForearm = evaluateAction3Phase(clipLocalSec, 0.105);
 
-    let expressionLidBias = 0;
-    let forceShockMouth = false;
+    const applySeatedLegs = () => {
+      const targetWorldHipsY = 0.49 + breathe * 0.005;
+      p.hipsPosY = Math.max(0.03, targetWorldHipsY - Math.max(0, this.root.position.y));
+      p.hipsPosX = 0;
+      p.hipsRotX = 0;
+      p.hipsRotZ = 0;
+      p.hipLRotX = -1.52;
+      p.hipLRotY = 0;
+      p.hipLRotZ = -0.06;
+      p.kneeLRotX = 1.5;
+      p.hipRRotX = -1.52;
+      p.hipRRotY = 0;
+      p.hipRRotZ = 0.06;
+      p.kneeRRotX = 1.5;
+    };
 
-    switch (input.activeClip) {
-      case "walk": {
-        // 1.1 Hz brisk expressive stride (`characters.md`: 5% bob, 4–6 deg forward lean, opposing arm swing)
-        const freq = 6.2;
-        const stride = Math.sin(t * freq);
-        const strideLag = Math.sin(t * freq - 0.32);
-        this.hipL.rotation.x = stride * 0.56;
-        this.kneeL.rotation.x = Math.max(0.06, -stride * 0.64);
-        this.hipR.rotation.x = -stride * 0.56;
-        this.kneeR.rotation.x = Math.max(0.06, stride * 0.64);
-        this.shoulderL.rotation.x = -strideLag * 0.48;
-        this.elbowL.rotation.x = -0.36 - Math.max(0, -strideLag) * 0.34;
-        this.shoulderR.rotation.x = strideLag * 0.48;
-        this.elbowR.rotation.x = -0.36 - Math.max(0, strideLag) * 0.34;
-        this.hips.position.y = this.baseHipsY + Math.abs(Math.cos(t * freq)) * 0.036;
-        this.chest.rotation.x = 0.085;
-        this.chest.rotation.y = strideLag * 0.11;
-        this.head.rotation.x = -0.05;
+    switch (clipId) {
+      // =====================================================================
+      // 1. LOCOMOTION & STANCE (14 Presets)
+      // =====================================================================
+      case "idle":
+        break;
+      case "idle_relaxed": {
+        p.hipsPosX = 0.035 + sway * 0.01;
+        p.hipsRotZ = -0.08 * pHips;
+        p.chestRotZ = 0.085 * pChest;
+        p.chestRotX = -0.02 + breathe * 0.03;
+        p.shoulderLRotX = 0.16 * pArm;
+        p.shoulderLRotZ = 0.36 * pArm;
+        p.elbowLRotX = -1.08 * pForearm;
+        p.headRotZ = 0.04 * pHead;
         break;
       }
+      case "idle_attentive": {
+        p.hipsRotZ = 0;
+        p.chestRotX = 0.07 * pChest + breathe * 0.02;
+        p.chestRotY = 0;
+        p.headRotX = -0.04 * pHead;
+        p.shoulderLRotX = -0.22 * pArm;
+        p.elbowLRotX = -0.58 * pForearm;
+        p.shoulderRRotX = -0.22 * pArm;
+        p.elbowRRotX = -0.58 * pForearm;
+        p.browLRotZ = Math.PI * 0.5 - 0.08 * pHead;
+        p.browRRotZ = Math.PI * 0.5 + 0.08 * pHead;
+        break;
+      }
+      case "idle_arms_crossed": {
+        p.chestRotX = -0.03 * pChest + breathe * 0.02;
+        p.shoulderLRotX = -0.68 * pArm;
+        p.shoulderLRotY = -0.46 * pArm;
+        p.shoulderLRotZ = -0.14 * pArm;
+        p.elbowLRotX = -1.42 * pForearm;
+        p.shoulderRRotX = -0.72 * pArm;
+        p.shoulderRRotY = 0.46 * pArm;
+        p.shoulderRRotZ = 0.14 * pArm;
+        p.elbowRRotX = -1.46 * pForearm;
+        p.headRotY = 0.06 * pHead;
+        p.browLRotZ = Math.PI * 0.5 - 0.06 * pHead;
+        p.browRRotZ = Math.PI * 0.5 + 0.12 * pHead;
+        break;
+      }
+      case "walk":
+      case "walk_casual":
+      case "walk_confident":
+      case "walk_hurry": {
+        const freq =
+          clipId === "walk_casual"
+            ? 4.6
+            : clipId === "walk_hurry"
+              ? 8.2
+              : clipId === "walk_confident"
+                ? 5.8
+                : 6.2;
+        const amp =
+          clipId === "walk_casual"
+            ? 0.42
+            : clipId === "walk_hurry"
+              ? 0.66
+              : clipId === "walk_confident"
+                ? 0.62
+                : 0.56;
+        const stride = Math.sin(t * freq);
+        const strideLag = Math.sin(t * freq - 0.32);
+        p.hipLRotX = stride * amp;
+        p.kneeLRotX = Math.max(0.06, -stride * (amp * 1.14));
+        p.hipRRotX = -stride * amp;
+        p.kneeRRotX = Math.max(0.06, stride * (amp * 1.14));
+        p.shoulderLRotX = -strideLag * (amp * 0.86);
+        p.elbowLRotX = -0.36 - Math.max(0, -strideLag) * 0.36;
+        p.shoulderRRotX = strideLag * (amp * 0.86);
+        p.elbowRRotX = -0.36 - Math.max(0, strideLag) * 0.36;
+        p.hipsPosY = this.baseHipsY + Math.abs(Math.cos(t * freq)) * 0.036;
+        p.chestRotX = clipId === "walk_hurry" ? 0.18 : clipId === "walk_confident" ? -0.02 : 0.085;
+        p.chestRotY = strideLag * 0.11;
+        p.headRotX = clipId === "walk_confident" ? -0.06 : -0.04;
+        break;
+      }
+      case "walk_sneak": {
+        const freq = 3.8;
+        const stride = Math.sin(t * freq);
+        p.hipsPosY = this.baseHipsY - 0.11 + Math.abs(Math.cos(t * freq)) * 0.045;
+        p.chestRotX = 0.28;
+        p.headRotX = -0.18;
+        p.headRotY = Math.sin(t * 2.1) * 0.24;
+        p.hipLRotX = -0.25 + stride * 0.46;
+        p.kneeLRotX = 0.48 + Math.max(0, -stride) * 0.45;
+        p.hipRRotX = -0.25 - stride * 0.46;
+        p.kneeRRotX = 0.48 + Math.max(0, stride) * 0.45;
+        p.shoulderLRotX = -0.58 - stride * 0.18;
+        p.elbowLRotX = -1.12;
+        p.shoulderRRotX = -0.58 + stride * 0.18;
+        p.elbowRRotX = -1.12;
+        break;
+      }
+      case "run_jog":
+      case "run_sprint": {
+        const isSprint = clipId === "run_sprint";
+        const freq = isSprint ? 12.6 : 9.4;
+        const amp = isSprint ? 0.92 : 0.72;
+        const stride = Math.sin(t * freq);
+        const strideLag = Math.sin(t * freq - 0.25);
+        p.hipsPosY = this.baseHipsY - 0.03 + Math.abs(Math.cos(t * freq)) * (isSprint ? 0.075 : 0.055);
+        p.chestRotX = isSprint ? 0.32 : 0.19;
+        p.chestRotY = strideLag * 0.18;
+        p.headRotX = isSprint ? -0.16 : -0.09;
+        p.hipLRotX = stride * amp;
+        p.kneeLRotX = 0.18 + Math.max(0, -stride) * 1.15;
+        p.hipRRotX = -stride * amp;
+        p.kneeRRotX = 0.18 + Math.max(0, stride) * 1.15;
+        p.shoulderLRotX = -0.2 - strideLag * (amp * 0.95);
+        p.elbowLRotX = -1.18;
+        p.shoulderRRotX = -0.2 + strideLag * (amp * 0.95);
+        p.elbowRRotX = -1.18;
+        break;
+      }
+      case "jump_hop": {
+        const cyc = (clipLocalSec * 1.35) % 1;
+        const air = cyc < 0.22 ? 0 : cyc < 0.74 ? Math.sin(((cyc - 0.22) / 0.52) * Math.PI) : 0;
+        const crouch = cyc < 0.22 ? Math.sin((cyc / 0.22) * Math.PI) : cyc >= 0.74 ? Math.sin(((cyc - 0.74) / 0.26) * Math.PI) * 0.6 : 0;
+        p.hipsPosY = this.baseHipsY + air * 0.24 - crouch * 0.11;
+        p.hipLRotX = -crouch * 0.52 - air * 0.28;
+        p.kneeLRotX = crouch * 0.95 + air * 0.55;
+        p.hipRRotX = -crouch * 0.52 - air * 0.28;
+        p.kneeRRotX = crouch * 0.95 + air * 0.55;
+        p.shoulderLRotX = -2.1 * air + crouch * 0.35;
+        p.shoulderLRotZ = 0.32;
+        p.elbowLRotX = -0.45;
+        p.shoulderRRotX = -2.1 * air + crouch * 0.35;
+        p.shoulderRRotZ = -0.32;
+        p.elbowRRotX = -0.45;
+        p.chestRotX = crouch * 0.22 - air * 0.1;
+        break;
+      }
+      case "dramatic_turn": {
+        p.hipsRotY = pHips * 0.48;
+        p.chestRotY = pChest * 0.24;
+        p.headRotY = pHead * 0.3;
+        p.shoulderRRotX = -0.38 * pArm;
+        p.shoulderRRotY = -0.1;
+        p.shoulderRRotZ = -0.18;
+        p.elbowRRotX = -0.64 * pForearm;
+        p.browLRotZ = Math.PI * 0.5 - 0.18 * pHead;
+        p.browRRotZ = Math.PI * 0.5 + 0.18 * pHead;
+        break;
+      }
+      case "step_back": {
+        const recoil = settleDirector(clipLocalSec, 3.8, 4.5);
+        p.hipsPosZ = -0.14 * pHips;
+        p.hipsPosY = this.baseHipsY - 0.04 * pHips;
+        p.chestRotX = -0.12 * pChest - recoil * 0.05;
+        p.hipLRotX = -0.34 * pHips;
+        p.kneeLRotX = 0.42 * pHips;
+        p.hipRRotX = 0.18 * pHips;
+        p.kneeRRotX = 0.18 * pHips;
+        p.shoulderLRotX = -0.78 * pArm;
+        p.elbowLRotX = -0.82 * pForearm;
+        p.shoulderRRotX = -0.78 * pArm;
+        p.elbowRRotX = -0.82 * pForearm;
+        break;
+      }
+
+      // =====================================================================
+      // 2. DAILY LIFE & PROP INTERACTION (18 Presets)
+      // =====================================================================
       case "sit":
+      case "sit_relax":
       case "sit_work": {
-        // Seated ergonomically (`worldHipsY ≈ 0.49m`, compensates automatically for `seat` socket `root.position.y`)
-        const targetWorldHipsY = 0.49 + breathe * 0.005;
-        this.hips.position.y = Math.max(0.03, targetWorldHipsY - Math.max(0, this.root.position.y));
-        this.hips.rotation.set(0, 0, 0);
-        this.hipL.rotation.set(-1.52, 0, -0.06);
-        this.kneeL.rotation.set(1.5, 0, 0);
-        this.hipR.rotation.set(-1.52, 0, 0.06);
-        this.kneeR.rotation.set(1.5, 0, 0);
-        if (input.activeClip === "sit_work") {
+        applySeatedLegs();
+        if (clipId === "sit_work") {
           const typeOscL = Math.sin(t * 11.5) * 0.07;
           const typeOscR = Math.cos(t * 12.8) * 0.07;
-          this.chest.rotation.set(0.14, sway * 0.02, 0);
-          this.head.rotation.set(0.18, sway * 0.04, 0);
-          this.shoulderL.rotation.set(-0.78, 0.16, 0.08);
-          this.elbowL.rotation.set(-0.82 + typeOscL, 0, 0);
-          this.shoulderR.rotation.set(-0.78, -0.16, -0.08);
-          this.elbowR.rotation.set(-0.82 + typeOscR, 0, 0);
+          p.chestRotX = 0.14;
+          p.chestRotY = sway * 0.02;
+          p.chestRotZ = 0;
+          p.headRotX = 0.18;
+          p.headRotY = sway * 0.04;
+          p.headRotZ = 0;
+          p.shoulderLRotX = -0.78;
+          p.shoulderLRotY = 0.16;
+          p.shoulderLRotZ = 0.08;
+          p.elbowLRotX = -0.82 + typeOscL;
+          p.shoulderRRotX = -0.78;
+          p.shoulderRRotY = -0.16;
+          p.shoulderRRotZ = -0.08;
+          p.elbowRRotX = -0.82 + typeOscR;
+        } else if (clipId === "sit_relax") {
+          p.chestRotX = -0.16;
+          p.chestRotY = sway * 0.03;
+          p.chestRotZ = 0.04;
+          p.headRotX = -0.06;
+          p.headRotZ = 0.04;
+          p.shoulderLRotX = -0.18;
+          p.shoulderLRotZ = 0.24;
+          p.elbowLRotX = -0.75;
+          p.shoulderRRotX = -0.18;
+          p.shoulderRRotZ = -0.24;
+          p.elbowRRotX = -0.75;
         } else {
-          this.chest.rotation.set(-0.04, sway * 0.03, 0);
-          this.shoulderL.rotation.set(-0.32, 0.08, 0.12);
-          this.elbowL.rotation.set(-0.85, 0, 0);
-          this.shoulderR.rotation.set(-0.32, -0.08, -0.12);
-          this.elbowR.rotation.set(-0.85, 0, 0);
+          p.chestRotX = -0.04;
+          p.chestRotY = sway * 0.03;
+          p.chestRotZ = 0;
+          p.shoulderLRotX = -0.32;
+          p.shoulderLRotY = 0.08;
+          p.shoulderLRotZ = 0.12;
+          p.elbowLRotX = -0.85;
+          p.shoulderRRotX = -0.32;
+          p.shoulderRRotY = -0.08;
+          p.shoulderRRotZ = -0.12;
+          p.elbowRRotX = -0.85;
+        }
+        break;
+      }
+      case "write_notes": {
+        const scribble = Math.sin(t * 13.5) * 0.065;
+        p.chestRotX = 0.18 * pChest;
+        p.headRotX = 0.24 * pHead;
+        p.headRotY = 0.08 + Math.sin(t * 3.2) * 0.04;
+        p.shoulderLRotX = -0.68 * pArm;
+        p.shoulderLRotY = -0.22 * pArm;
+        p.elbowLRotX = -0.92 * pForearm;
+        p.shoulderRRotX = -0.76 * pArm;
+        p.shoulderRRotY = 0.18 * pArm + scribble;
+        p.elbowRRotX = (-0.98 + scribble * 0.6) * pForearm;
+        break;
+      }
+      case "read_book": {
+        const scan = Math.sin(t * 1.9) * 0.08;
+        p.chestRotX = 0.1 * pChest;
+        p.headRotX = 0.22 * pHead;
+        p.headRotY = scan;
+        p.shoulderLRotX = -0.72 * pArm;
+        p.shoulderLRotY = -0.2 * pArm;
+        p.elbowLRotX = -1.08 * pForearm;
+        p.shoulderRRotX = -0.72 * pArm;
+        p.shoulderRRotY = 0.2 * pArm;
+        p.elbowRRotX = -1.08 * pForearm;
+        p.expressionLidBias = 0.08 * pHead;
+        break;
+      }
+      case "phone_scroll": {
+        const swipe = Math.max(0, Math.sin(t * 4.4)) * 0.11;
+        p.chestRotX = 0.11 * pChest;
+        p.headRotX = 0.26 * pHead;
+        p.shoulderLRotX = -0.72 * pArm;
+        p.shoulderLRotY = -0.24 * pArm;
+        p.elbowLRotX = -1.18 * pForearm;
+        p.shoulderRRotX = (-0.78 - swipe * 0.35) * pArm;
+        p.shoulderRRotY = 0.22 * pArm;
+        p.elbowRRotX = (-1.12 - swipe) * pForearm;
+        break;
+      }
+      case "phone_call": {
+        p.chestRotZ = 0.04 * pChest;
+        p.headRotZ = -0.08 * pHead;
+        p.headRotY = -0.08 * pHead + sway * 0.04;
+        p.shoulderRRotX = -1.18 * pArm;
+        p.shoulderRRotY = 0.32 * pArm;
+        p.shoulderRRotZ = -0.22 * pArm;
+        p.elbowRRotX = -1.68 * pForearm;
+        p.shoulderLRotX = -0.18 * pArm;
+        p.elbowLRotX = -0.45 * pForearm;
+        break;
+      }
+      case "drink_sip": {
+        const sip = 0.5 - 0.5 * Math.cos(Math.min(1, (clipLocalSec * 0.55) % 1) * Math.PI * 2);
+        p.chestRotX = -0.04 * sip * pChest;
+        p.headRotX = -0.16 * sip * pHead;
+        p.shoulderRRotX = (-0.65 - 0.58 * sip) * pArm;
+        p.shoulderRRotY = 0.26 * pArm;
+        p.elbowRRotX = (-0.95 - 0.65 * sip) * pForearm;
+        p.expressionLidBias = 0.22 * sip;
+        break;
+      }
+      case "eat_bite": {
+        const bite = 0.5 - 0.5 * Math.cos(Math.min(1, (clipLocalSec * 0.65) % 1) * Math.PI * 2);
+        p.headRotX = (0.08 - 0.14 * bite) * pHead;
+        p.shoulderRRotX = (-0.68 - 0.52 * bite) * pArm;
+        p.shoulderRRotY = 0.28 * pArm;
+        p.elbowRRotX = (-0.98 - 0.62 * bite) * pForearm;
+        p.shoulderLRotX = -0.52 * pArm;
+        p.elbowLRotX = -0.86 * pForearm;
+        p.forceOpenMouth01 = bite > 0.7 ? 0.55 : Math.abs(Math.sin(t * 9.0)) * 0.22;
+        break;
+      }
+      case "cook_stir": {
+        const stirX = Math.sin(t * 5.6) * 0.16;
+        const stirY = Math.cos(t * 5.6) * 0.16;
+        p.chestRotX = 0.12 * pChest;
+        p.headRotX = 0.16 * pHead;
+        p.shoulderRRotX = (-0.78 + stirX) * pArm;
+        p.shoulderRRotY = (0.12 + stirY) * pArm;
+        p.elbowRRotX = -0.82 * pForearm;
+        p.shoulderLRotX = -0.58 * pArm;
+        p.shoulderLRotY = -0.18 * pArm;
+        p.elbowLRotX = -0.88 * pForearm;
+        break;
+      }
+      case "hold_inspect":
+      case "carry": {
+        p.chestRotX += 0.09 * pChest;
+        p.shoulderRRotX = -0.76 * pArm;
+        p.shoulderRRotY = 0.24 * pArm;
+        p.shoulderRRotZ = -0.08;
+        p.elbowRRotX = -0.96 * pForearm;
+        p.shoulderLRotX = -0.62 * pArm;
+        p.shoulderLRotY = -0.22 * pArm;
+        p.shoulderLRotZ = 0.08;
+        p.elbowLRotX = -0.88 * pForearm;
+        p.headRotX = (clipId === "carry" ? 0.04 : 0.2) * pHead;
+        p.browLRotZ = Math.PI * 0.5 - 0.12 * pHead;
+        p.browRRotZ = Math.PI * 0.5 + 0.12 * pHead;
+        p.expressionLidBias = 0.1 * pHead;
+        break;
+      }
+      case "pick_up": {
+        const reach = Math.sin(Math.min(1, clipLocalSec / 1.2) * Math.PI);
+        p.hipsPosY = this.baseHipsY - reach * 0.18;
+        p.hipLRotX = -reach * 0.55;
+        p.kneeLRotX = reach * 0.92;
+        p.hipRRotX = -reach * 0.48;
+        p.kneeRRotX = reach * 0.85;
+        p.chestRotX = 0.08 + reach * 0.52;
+        p.headRotX = 0.12 + reach * 0.18;
+        p.shoulderRRotX = -0.35 - reach * 0.72;
+        p.elbowRRotX = -0.32 * (1 - reach * 0.5);
+        p.shoulderLRotX = -0.25 - reach * 0.45;
+        p.elbowLRotX = -0.42;
+        break;
+      }
+      case "place_down": {
+        const place = Math.sin(Math.min(1, clipLocalSec / 1.1) * Math.PI);
+        p.chestRotX = 0.06 + place * 0.22;
+        p.headRotX = 0.16 * pHead;
+        p.shoulderRRotX = (-0.72 - place * 0.26) * pArm;
+        p.elbowRRotX = (-0.85 + place * 0.35) * pForearm;
+        p.shoulderLRotX = (-0.64 - place * 0.22) * pArm;
+        p.elbowLRotX = (-0.82 + place * 0.32) * pForearm;
+        break;
+      }
+      case "open_pull": {
+        const pull = Math.min(1, clipLocalSec / 0.85);
+        const eased = pull * pull * (3 - 2 * pull);
+        p.chestRotY = -0.14 + eased * 0.28;
+        p.chestRotX = 0.14 * (1 - eased * 0.6);
+        p.shoulderRRotX = (-1.12 + eased * 0.56) * pArm;
+        p.shoulderRRotY = -0.12 * pArm;
+        p.elbowRRotX = (-0.28 - eased * 0.78) * pForearm;
+        break;
+      }
+      case "push_press": {
+        const press = Math.sin(Math.min(1, clipLocalSec / 0.75) * Math.PI);
+        p.chestRotX = 0.06 + press * 0.12;
+        p.shoulderRRotX = (-0.96 - press * 0.32) * pArm;
+        p.elbowRRotX = (-0.62 + press * 0.48) * pForearm;
+        p.headRotX = 0.06 * pHead;
+        break;
+      }
+      case "play_guitar": {
+        const strum = Math.sin(t * 8.8) * 0.24;
+        const groove = Math.sin(t * 4.4);
+        p.hipsRotZ = groove * 0.05;
+        p.chestRotZ = -groove * 0.06;
+        p.headRotX = 0.08 + Math.abs(groove) * 0.07;
+        // Left fret hand forward-left
+        p.shoulderLRotX = -0.82 * pArm;
+        p.shoulderLRotY = -0.28 * pArm;
+        p.shoulderLRotZ = 0.26 * pArm;
+        p.elbowLRotX = -1.15 * pForearm;
+        // Right strumming hand over body
+        p.shoulderRRotX = (-0.58 + strum * 0.4) * pArm;
+        p.shoulderRRotY = 0.34 * pArm;
+        p.elbowRRotX = (-1.12 + strum) * pForearm;
+        break;
+      }
+      case "stretch_wake": {
+        const arch = Math.sin(Math.min(1, clipLocalSec / 1.6) * Math.PI * 0.85);
+        p.chestRotX = -0.18 * arch * pChest;
+        p.headRotX = -0.22 * arch * pHead;
+        p.shoulderLRotX = -2.65 * pArm;
+        p.shoulderLRotZ = 0.28 * pArm;
+        p.elbowLRotX = -0.28 * pForearm;
+        p.shoulderRRotX = -2.65 * pArm;
+        p.shoulderRRotZ = -0.28 * pArm;
+        p.elbowRRotX = -0.28 * pForearm;
+        p.expressionLidBias = 0.35 * arch;
+        break;
+      }
+
+      // =====================================================================
+      // 3. DIALOGUE, TEACHING & PRESENTING (14 Presets)
+      // =====================================================================
+      case "explain":
+      case "explain_calm":
+      case "explain_excited": {
+        const speed = clipId === "explain_excited" ? 8.2 : clipId === "explain_calm" ? 3.2 : 5.2;
+        const amp = clipId === "explain_excited" ? 0.24 : clipId === "explain_calm" ? 0.065 : 0.12;
+        const beatHand = Math.sin(t * speed) * amp;
+        p.chestRotX += (clipId === "explain_excited" ? 0.12 : 0.07) * pChest;
+        p.shoulderRRotX = (-0.72 + beatHand) * pArm;
+        p.shoulderRRotY = -0.22 * pArm;
+        p.shoulderRRotZ = -0.16;
+        p.elbowRRotX = -0.88 * pForearm;
+        p.shoulderLRotX = (-0.58 - beatHand) * pArm;
+        p.shoulderLRotY = 0.2 * pArm;
+        p.shoulderLRotZ = 0.16;
+        p.elbowLRotX = -0.82 * pForearm;
+        p.browLRotZ = Math.PI * 0.5 - 0.1 * pHead;
+        p.browRRotZ = Math.PI * 0.5 + 0.12 * pHead;
+        if (clipId === "explain_excited") {
+          p.hipsPosY += Math.abs(Math.sin(t * 5.5)) * 0.022;
         }
         break;
       }
       case "point_camera":
       case "point_prop": {
-        this.hips.rotation.y -= pHips * 0.09;
-        this.chest.rotation.y = -0.16 * pChest;
-        this.chest.rotation.x += 0.06 * pChest;
-        this.head.rotation.x = -0.05 * pHead;
-        this.shoulderR.rotation.set(-1.24 * pArm, -0.16 * pArm, -0.08);
-        this.elbowR.rotation.set(-0.22 * pForearm, 0, 0);
-        this.shoulderL.rotation.set(0.18 * pArm, 0.08, 0.2);
-        this.elbowL.rotation.set(-0.52 * pForearm, 0, 0);
-        this.browL.rotation.z = Math.PI * 0.5 - 0.14 * pHead;
-        this.browR.rotation.z = Math.PI * 0.5 + 0.2 * pHead;
+        const sideBias = clipId === "point_prop" ? -0.46 : -0.16;
+        p.hipsRotY -= pHips * 0.09;
+        p.chestRotY = -0.16 * pChest;
+        p.chestRotX += 0.06 * pChest;
+        p.headRotX = -0.05 * pHead;
+        p.shoulderRRotX = -1.24 * pArm;
+        p.shoulderRRotY = sideBias * pArm;
+        p.shoulderRRotZ = -0.08;
+        p.elbowRRotX = -0.22 * pForearm;
+        p.shoulderLRotX = 0.18 * pArm;
+        p.shoulderLRotY = 0.08;
+        p.shoulderLRotZ = 0.2;
+        p.elbowLRotX = -0.52 * pForearm;
+        p.browLRotZ = Math.PI * 0.5 - 0.14 * pHead;
+        p.browRRotZ = Math.PI * 0.5 + 0.2 * pHead;
         break;
       }
-      case "explain": {
-        const beatHand = Math.sin(t * 5.2) * 0.12;
-        this.chest.rotation.x += 0.07 * pChest;
-        this.shoulderR.rotation.set((-0.72 + beatHand) * pArm, -0.22 * pArm, -0.16);
-        this.elbowR.rotation.set(-0.88 * pForearm, 0, 0);
-        this.shoulderL.rotation.set((-0.58 - beatHand) * pArm, 0.2 * pArm, 0.16);
-        this.elbowL.rotation.set(-0.82 * pForearm, 0, 0);
-        this.browL.rotation.z = Math.PI * 0.5 - 0.1 * pHead;
-        this.browR.rotation.z = Math.PI * 0.5 + 0.12 * pHead;
+      case "point_up_idea": {
+        const hop = settleDirector(clipLocalSec, 4.0, 5.2);
+        p.hipsPosY += Math.max(0, hop) * 0.038;
+        p.chestRotX = -0.06 * pChest;
+        p.headRotX = -0.1 * pHead;
+        p.shoulderRRotX = -2.35 * pArm;
+        p.shoulderRRotZ = -0.12;
+        p.elbowRRotX = -0.32 * pForearm;
+        p.shoulderLRotX = -0.38 * pArm;
+        p.elbowLRotX = -0.92 * pForearm;
+        p.browLRotZ = Math.PI * 0.5 - 0.22 * pHead;
+        p.browRRotZ = Math.PI * 0.5 + 0.22 * pHead;
         break;
       }
-      case "hold_inspect":
-      case "carry": {
-        this.chest.rotation.x += 0.09 * pChest;
-        this.shoulderR.rotation.set(-0.76 * pArm, 0.24 * pArm, -0.08);
-        this.elbowR.rotation.set(-0.96 * pForearm, 0, 0);
-        this.shoulderL.rotation.set(-0.62 * pArm, -0.22 * pArm, 0.08);
-        this.elbowL.rotation.set(-0.88 * pForearm, 0, 0);
-        this.head.rotation.x = (input.activeClip === "carry" ? 0.04 : 0.2) * pHead;
-        this.browL.rotation.z = Math.PI * 0.5 - 0.12 * pHead;
-        this.browR.rotation.z = Math.PI * 0.5 + 0.12 * pHead;
-        expressionLidBias = 0.1 * pHead;
+      case "present_board": {
+        const sweep = Math.sin(t * 2.8) * 0.22;
+        p.hipsRotY = -0.18 * pHips;
+        p.chestRotY = -0.22 * pChest;
+        p.headRotY = 0.18 * pHead;
+        p.shoulderRRotX = (-1.18 + sweep * 0.5) * pArm;
+        p.shoulderRRotY = (-0.52 + sweep) * pArm;
+        p.shoulderRRotZ = -0.24 * pArm;
+        p.elbowRRotX = -0.36 * pForearm;
+        p.shoulderLRotX = -0.34 * pArm;
+        p.elbowLRotX = -0.78 * pForearm;
         break;
       }
-      case "anxious_glance": {
-        const glance = Math.sin(Math.max(0, input.clipLocalSec - 0.06) * 3.1) * 0.42;
-        this.hips.rotation.y += pHips * 0.08;
-        this.chest.rotation.y = 0.065 + glance * 0.34 * pChest;
-        this.head.rotation.y = glance * pHead;
-        this.shoulderR.rotation.set(-0.54 * pArm, -0.15, -0.12);
-        this.elbowR.rotation.set(-0.92 * pForearm, 0, 0);
-        this.shoulderL.rotation.set(-0.24 * pArm, 0.12, 0.16);
-        this.elbowL.rotation.set(-0.5 * pForearm, 0, 0);
-        this.browL.rotation.z = Math.PI * 0.5 + 0.22 * pHead;
-        this.browR.rotation.z = Math.PI * 0.5 - 0.22 * pHead;
-        expressionLidBias = -0.08 * pHead;
+      case "count_list": {
+        const tap = Math.abs(Math.sin(t * 4.8)) * 0.24;
+        p.chestRotX = 0.08 * pChest;
+        p.shoulderLRotX = -0.76 * pArm;
+        p.shoulderLRotY = -0.18 * pArm;
+        p.elbowLRotX = -1.04 * pForearm;
+        p.shoulderRRotX = (-0.88 - tap) * pArm;
+        p.shoulderRRotY = 0.26 * pArm;
+        p.elbowRRotX = (-1.12 + tap * 0.6) * pForearm;
+        p.headRotX = 0.06 + tap * 0.18;
         break;
       }
-      case "react_shock": {
-        const recoil = settleDirector(input.clipLocalSec, 4.5, 5.0);
-        this.hips.position.y += Math.max(0, recoil) * 0.055;
-        this.chest.rotation.x = -0.18 * pChest - recoil * 0.08;
-        this.head.rotation.x = -0.14 * pHead;
-        this.shoulderL.rotation.set(-1.35 * pArm, 0.2, 0.42 * pArm);
-        this.elbowL.rotation.set(-0.95 * pForearm, 0, 0);
-        this.shoulderR.rotation.set(-1.35 * pArm, -0.2, -0.42 * pArm);
-        this.elbowR.rotation.set(-0.95 * pForearm, 0, 0);
-        this.browL.rotation.z = Math.PI * 0.5 + 0.26 * pHead;
-        this.browR.rotation.z = Math.PI * 0.5 - 0.26 * pHead;
-        expressionLidBias = -0.35;
-        forceShockMouth = input.clipLocalSec < 0.9;
+      case "compare_weigh": {
+        const scale = Math.sin(t * 3.4) * 0.22;
+        p.chestRotZ = scale * 0.18 * pChest;
+        p.headRotZ = -scale * 0.22 * pHead;
+        p.shoulderLRotX = (-0.72 + scale) * pArm;
+        p.shoulderLRotZ = 0.28 * pArm;
+        p.elbowLRotX = -0.92 * pForearm;
+        p.shoulderRRotX = (-0.72 - scale) * pArm;
+        p.shoulderRRotZ = -0.28 * pArm;
+        p.elbowRRotX = -0.92 * pForearm;
         break;
       }
-      case "think": {
-        this.hips.rotation.z = -0.05 * pHips;
-        this.chest.rotation.z = 0.06 * pChest;
-        this.head.rotation.set(0.08 * pHead, 0.12 * pHead, 0.09 * pHead);
-        // Right hand under chin, left hand resting on hip
-        this.shoulderR.rotation.set(-0.98 * pArm, 0.25 * pArm, -0.08);
-        this.elbowR.rotation.set(-1.55 * pForearm, 0, 0);
-        this.shoulderL.rotation.set(0.15 * pArm, 0.1, 0.42 * pArm);
-        this.elbowL.rotation.set(-1.1 * pForearm, 0, 0);
-        this.browL.rotation.z = Math.PI * 0.5 - 0.08 * pHead;
-        this.browR.rotation.z = Math.PI * 0.5 + 0.24 * pHead; // Skeptical asymmetrical brow!
-        break;
-      }
-      case "nod": {
-        const nodOsc = Math.sin(Math.min(1.2, input.clipLocalSec) * Math.PI * 3.3);
-        this.head.rotation.x = nodOsc * 0.22;
-        this.chest.rotation.x += nodOsc * 0.05;
-        this.shoulderR.rotation.set(-0.42 * pArm, -0.1, -0.14);
-        this.elbowR.rotation.set(-0.72 * pForearm, 0, 0);
+      case "welcome_open": {
+        p.chestRotX = -0.05 * pChest;
+        p.shoulderLRotX = -0.78 * pArm;
+        p.shoulderLRotY = 0.36 * pArm;
+        p.shoulderLRotZ = 0.42 * pArm;
+        p.elbowLRotX = -0.45 * pForearm;
+        p.shoulderRRotX = -0.78 * pArm;
+        p.shoulderRRotY = -0.36 * pArm;
+        p.shoulderRRotZ = -0.42 * pArm;
+        p.elbowRRotX = -0.45 * pForearm;
+        p.browLRotZ = Math.PI * 0.5 - 0.14 * pHead;
+        p.browRRotZ = Math.PI * 0.5 + 0.14 * pHead;
         break;
       }
       case "wave":
       case "celebrate": {
         const waveOsc = Math.sin(t * 8.5) * 0.28;
-        this.hips.position.y +=
-          input.activeClip === "celebrate" ? Math.abs(Math.sin(t * 6.5)) * 0.048 : 0;
-        this.shoulderR.rotation.set(-2.55 * pArm, 0, -0.25 + waveOsc);
-        this.elbowR.rotation.set(-0.35 + waveOsc * 0.4, 0, 0);
-        if (input.activeClip === "celebrate") {
-          this.shoulderL.rotation.set(-2.5 * pArm, 0, 0.25 - waveOsc);
-          this.elbowL.rotation.set(-0.35 - waveOsc * 0.4, 0, 0);
-          this.chest.rotation.x = -0.08 * pChest;
+        p.hipsPosY += clipId === "celebrate" ? Math.abs(Math.sin(t * 6.5)) * 0.048 : 0;
+        p.shoulderRRotX = -2.55 * pArm;
+        p.shoulderRRotY = 0;
+        p.shoulderRRotZ = -0.25 + waveOsc;
+        p.elbowRRotX = -0.35 + waveOsc * 0.4;
+        if (clipId === "celebrate") {
+          p.shoulderLRotX = -2.5 * pArm;
+          p.shoulderLRotY = 0;
+          p.shoulderLRotZ = 0.25 - waveOsc;
+          p.elbowLRotX = -0.35 - waveOsc * 0.4;
+          p.chestRotX = -0.08 * pChest;
         }
-        this.browL.rotation.z = Math.PI * 0.5 - 0.18 * pHead;
-        this.browR.rotation.z = Math.PI * 0.5 + 0.18 * pHead;
+        p.browLRotZ = Math.PI * 0.5 - 0.18 * pHead;
+        p.browRRotZ = Math.PI * 0.5 + 0.18 * pHead;
         break;
       }
-      case "dramatic_turn": {
-        this.hips.rotation.y = pHips * 0.48;
-        this.chest.rotation.y = pChest * 0.24;
-        this.head.rotation.y = pHead * 0.3;
-        this.shoulderR.rotation.set(-0.38 * pArm, -0.1, -0.18);
-        this.elbowR.rotation.set(-0.64 * pForearm, 0, 0);
-        this.browL.rotation.z = Math.PI * 0.5 - 0.18 * pHead;
-        this.browR.rotation.z = Math.PI * 0.5 + 0.18 * pHead;
+      case "nod": {
+        const nodOsc = Math.sin(Math.min(1.2, clipLocalSec) * Math.PI * 3.3);
+        p.headRotX = nodOsc * 0.22;
+        p.chestRotX += nodOsc * 0.05;
+        p.shoulderRRotX = -0.42 * pArm;
+        p.shoulderRRotY = -0.1;
+        p.shoulderRRotZ = -0.14;
+        p.elbowRRotX = -0.72 * pForearm;
+        break;
+      }
+      case "head_shake_no": {
+        const shakeOsc = Math.sin(Math.min(1.3, clipLocalSec) * Math.PI * 3.8);
+        p.headRotY = shakeOsc * 0.34;
+        p.shoulderLRotX = -0.56 * pArm;
+        p.elbowLRotX = -0.88 * pForearm;
+        p.shoulderRRotX = -0.62 * pArm;
+        p.shoulderRRotZ = -0.12 + shakeOsc * 0.14;
+        p.elbowRRotX = -0.98 * pForearm;
+        p.browLRotZ = Math.PI * 0.5 + 0.12 * pHead;
+        p.browRRotZ = Math.PI * 0.5 - 0.12 * pHead;
+        break;
+      }
+      case "listen_tilt": {
+        p.chestRotX = 0.06 * pChest;
+        p.headRotZ = 0.16 * pHead;
+        p.headRotY = 0.08 * pHead;
+        p.shoulderRRotX = -0.26 * pArm;
+        p.elbowRRotX = -0.58 * pForearm;
+        p.browLRotZ = Math.PI * 0.5 - 0.12 * pHead;
+        p.browRRotZ = Math.PI * 0.5 + 0.12 * pHead;
+        break;
+      }
+
+      // =====================================================================
+      // 4. EMOTION, ACTING & REACTION (18 Presets)
+      // =====================================================================
+      case "think": {
+        p.hipsRotZ = -0.05 * pHips;
+        p.chestRotZ = 0.06 * pChest;
+        p.headRotX = 0.08 * pHead;
+        p.headRotY = 0.12 * pHead;
+        p.headRotZ = 0.09 * pHead;
+        p.shoulderRRotX = -0.98 * pArm;
+        p.shoulderRRotY = 0.25 * pArm;
+        p.shoulderRRotZ = -0.08;
+        p.elbowRRotX = -1.55 * pForearm;
+        p.shoulderLRotX = 0.15 * pArm;
+        p.shoulderLRotY = 0.1;
+        p.shoulderLRotZ = 0.42 * pArm;
+        p.elbowLRotX = -1.1 * pForearm;
+        p.browLRotZ = Math.PI * 0.5 - 0.08 * pHead;
+        p.browRRotZ = Math.PI * 0.5 + 0.24 * pHead;
+        break;
+      }
+      case "confused_scratch": {
+        const scratch = Math.sin(t * 9.5) * 0.09;
+        p.headRotZ = -0.15 * pHead;
+        p.headRotY = 0.1 * pHead;
+        p.shoulderRRotX = -2.18 * pArm;
+        p.shoulderRRotZ = (-0.28 + scratch) * pArm;
+        p.elbowRRotX = (-1.62 + scratch) * pForearm;
+        p.shoulderLRotX = 0.14 * pArm;
+        p.shoulderLRotZ = 0.34 * pArm;
+        p.elbowLRotX = -0.95 * pForearm;
+        p.browLRotZ = Math.PI * 0.5 + 0.18 * pHead;
+        p.browRRotZ = Math.PI * 0.5 + 0.22 * pHead;
+        break;
+      }
+      case "shrug": {
+        p.chestRotX = -0.04 * pChest;
+        p.headRotZ = 0.13 * pHead;
+        p.shoulderLRotX = -0.58 * pArm;
+        p.shoulderLRotZ = 0.52 * pArm;
+        p.elbowLRotX = -1.16 * pForearm;
+        p.shoulderRRotX = -0.58 * pArm;
+        p.shoulderRRotZ = -0.52 * pArm;
+        p.elbowRRotX = -1.16 * pForearm;
+        p.browLRotZ = Math.PI * 0.5 - 0.18 * pHead;
+        p.browRRotZ = Math.PI * 0.5 + 0.18 * pHead;
+        break;
+      }
+      case "react_shock": {
+        const recoil = settleDirector(clipLocalSec, 4.5, 5.0);
+        p.hipsPosY += Math.max(0, recoil) * 0.055;
+        p.chestRotX = -0.18 * pChest - recoil * 0.08;
+        p.headRotX = -0.14 * pHead;
+        p.shoulderLRotX = -1.35 * pArm;
+        p.shoulderLRotY = 0.2;
+        p.shoulderLRotZ = 0.42 * pArm;
+        p.elbowLRotX = -0.95 * pForearm;
+        p.shoulderRRotX = -1.35 * pArm;
+        p.shoulderRRotY = -0.2;
+        p.shoulderRRotZ = -0.42 * pArm;
+        p.elbowRRotX = -0.95 * pForearm;
+        p.browLRotZ = Math.PI * 0.5 + 0.26 * pHead;
+        p.browRRotZ = Math.PI * 0.5 - 0.26 * pHead;
+        p.expressionLidBias = -0.35;
+        p.forceOpenMouth01 = clipLocalSec < 0.9 ? 1 : 0;
+        break;
+      }
+      case "anxious_glance": {
+        const glance = Math.sin(Math.max(0, clipLocalSec - 0.06) * 3.1) * 0.42;
+        p.hipsRotY += pHips * 0.08;
+        p.chestRotY = 0.065 + glance * 0.34 * pChest;
+        p.headRotY = glance * pHead;
+        p.shoulderRRotX = -0.54 * pArm;
+        p.shoulderRRotY = -0.15;
+        p.shoulderRRotZ = -0.12;
+        p.elbowRRotX = -0.92 * pForearm;
+        p.shoulderLRotX = -0.24 * pArm;
+        p.shoulderLRotY = 0.12;
+        p.shoulderLRotZ = 0.16;
+        p.elbowLRotX = -0.5 * pForearm;
+        p.browLRotZ = Math.PI * 0.5 + 0.22 * pHead;
+        p.browRRotZ = Math.PI * 0.5 - 0.22 * pHead;
+        p.expressionLidBias = -0.08 * pHead;
+        break;
+      }
+      case "clap_applaud": {
+        const clap = Math.abs(Math.sin(t * 10.5));
+        p.chestRotX = 0.06 * pChest;
+        p.headRotX = -0.04 + clap * 0.06;
+        p.shoulderLRotX = -0.86 * pArm;
+        p.shoulderLRotY = (-0.34 + clap * 0.28) * pArm;
+        p.elbowLRotX = -1.08 * pForearm;
+        p.shoulderRRotX = -0.86 * pArm;
+        p.shoulderRRotY = (0.34 - clap * 0.28) * pArm;
+        p.elbowRRotX = -1.08 * pForearm;
+        p.browLRotZ = Math.PI * 0.5 - 0.15 * pHead;
+        p.browRRotZ = Math.PI * 0.5 + 0.15 * pHead;
+        break;
+      }
+      case "fist_pump": {
+        const pump = Math.sin(Math.min(1, clipLocalSec / 0.85) * Math.PI);
+        p.hipsPosY += pump * 0.04;
+        p.chestRotX = -0.08 * pChest + pump * 0.12;
+        p.chestRotY = -0.14 * pChest;
+        p.shoulderRRotX = (-1.65 + pump * 0.55) * pArm;
+        p.shoulderRRotZ = -0.16;
+        p.elbowRRotX = (-1.22 - pump * 0.35) * pForearm;
+        p.shoulderLRotX = -0.45 * pArm;
+        p.elbowLRotX = -1.1 * pForearm;
+        p.browLRotZ = Math.PI * 0.5 - 0.2 * pHead;
+        p.browRRotZ = Math.PI * 0.5 + 0.2 * pHead;
+        break;
+      }
+      case "thumbs_up": {
+        p.chestRotX = -0.03 * pChest;
+        p.headRotZ = 0.06 * pHead;
+        p.shoulderRRotX = -1.08 * pArm;
+        p.shoulderRRotY = -0.12 * pArm;
+        p.elbowRRotX = -0.58 * pForearm;
+        p.shoulderLRotX = 0.14 * pArm;
+        p.shoulderLRotZ = 0.32 * pArm;
+        p.elbowLRotX = -0.85 * pForearm;
+        p.browLRotZ = Math.PI * 0.5 - 0.16 * pHead;
+        p.browRRotZ = Math.PI * 0.5 + 0.16 * pHead;
+        break;
+      }
+      case "laugh_chuckle": {
+        const shake = Math.sin(t * 14.0) * 0.05;
+        p.hipsPosY += Math.abs(shake) * 0.35;
+        p.chestRotX = -0.08 + shake;
+        p.headRotX = -0.12 + shake * 1.1;
+        p.shoulderLRotX = -0.64 * pArm;
+        p.shoulderLRotY = -0.22 * pArm;
+        p.elbowLRotX = -1.25 * pForearm;
+        p.shoulderRRotX = -0.64 * pArm;
+        p.shoulderRRotY = 0.22 * pArm;
+        p.elbowRRotX = -1.25 * pForearm;
+        p.expressionLidBias = 0.42 * pHead;
+        p.forceOpenMouth01 = 0.5 + Math.abs(shake) * 4.0;
+        break;
+      }
+      case "sigh_relief": {
+        const u = Math.min(1, clipLocalSec / 1.4);
+        const inhale = u < 0.35 ? Math.sin((u / 0.35) * Math.PI * 0.5) : Math.cos(((u - 0.35) / 0.65) * Math.PI * 0.5);
+        p.chestRotX = -0.12 * inhale + 0.14 * (1 - inhale) * pChest;
+        p.headRotX = -0.08 * inhale + 0.12 * (1 - inhale);
+        p.shoulderRRotX = -0.78 * inhale - 0.22 * (1 - inhale);
+        p.shoulderRRotY = 0.28 * inhale;
+        p.elbowRRotX = -1.32 * inhale - 0.35 * (1 - inhale);
+        p.expressionLidBias = 0.38 * pHead;
+        break;
+      }
+      case "facepalm": {
+        p.chestRotX = 0.18 * pChest;
+        p.headRotX = 0.26 * pHead;
+        p.headRotY = -0.08 * pHead;
+        p.shoulderRRotX = -1.52 * pArm;
+        p.shoulderRRotY = 0.36 * pArm;
+        p.elbowRRotX = -1.76 * pForearm;
+        p.expressionLidBias = 0.52 * pHead;
+        break;
+      }
+      case "sad_slump": {
+        p.hipsPosY -= 0.03 * pHips;
+        p.chestRotX = 0.24 * pChest;
+        p.headRotX = 0.32 * pHead;
+        p.shoulderLRotX = 0.16 * pArm;
+        p.shoulderLRotZ = 0.08;
+        p.elbowLRotX = -0.14 * pForearm;
+        p.shoulderRRotX = 0.16 * pArm;
+        p.shoulderRRotZ = -0.08;
+        p.elbowRRotX = -0.14 * pForearm;
+        p.browLRotZ = Math.PI * 0.5 + 0.24 * pHead;
+        p.browRRotZ = Math.PI * 0.5 - 0.24 * pHead;
+        p.expressionLidBias = 0.26 * pHead;
+        break;
+      }
+      case "angry_protest": {
+        const jab = Math.abs(Math.sin(t * 7.8)) * 0.22;
+        p.chestRotX = 0.16 * pChest;
+        p.headRotX = 0.08 * pHead;
+        p.shoulderLRotX = (-0.92 - jab) * pArm;
+        p.shoulderLRotZ = 0.24 * pArm;
+        p.elbowLRotX = -1.12 * pForearm;
+        p.shoulderRRotX = (-0.98 - jab) * pArm;
+        p.shoulderRRotZ = -0.24 * pArm;
+        p.elbowRRotX = -1.12 * pForearm;
+        p.browLRotZ = Math.PI * 0.5 - 0.3 * pHead;
+        p.browRRotZ = Math.PI * 0.5 + 0.3 * pHead;
+        break;
+      }
+      case "scared_cower": {
+        const shiver = Math.sin(t * 22.0) * 0.025;
+        p.hipsPosY -= 0.1 * pHips;
+        p.hipLRotX = -0.32 * pHips;
+        p.kneeLRotX = 0.58 * pHips;
+        p.hipRRotX = -0.32 * pHips;
+        p.kneeRRotX = 0.58 * pHips;
+        p.chestRotX = 0.22 * pChest;
+        p.headRotY = shiver;
+        p.shoulderLRotX = -1.36 * pArm;
+        p.shoulderLRotY = -0.26 * pArm;
+        p.elbowLRotX = -1.54 * pForearm;
+        p.shoulderRRotX = -1.36 * pArm;
+        p.shoulderRRotY = 0.26 * pArm;
+        p.elbowRRotX = -1.54 * pForearm;
+        p.browLRotZ = Math.PI * 0.5 + 0.28 * pHead;
+        p.browRRotZ = Math.PI * 0.5 - 0.28 * pHead;
+        p.expressionLidBias = -0.25;
+        break;
+      }
+      case "sleepy_yawn": {
+        const yawn = Math.sin(Math.min(1, clipLocalSec / 1.7) * Math.PI);
+        p.chestRotX = -0.1 * yawn * pChest;
+        p.headRotX = -0.16 * yawn * pHead;
+        p.shoulderRRotX = -1.28 * pArm;
+        p.shoulderRRotY = 0.34 * pArm;
+        p.elbowRRotX = -1.66 * pForearm;
+        p.expressionLidBias = 0.62 * pHead;
+        p.forceOpenMouth01 = yawn * 0.85;
+        break;
+      }
+      case "bow_thank": {
+        const bow = Math.sin(Math.min(1, clipLocalSec / 1.5) * Math.PI);
+        p.chestRotX = 0.52 * bow * pChest;
+        p.headRotX = 0.22 * bow * pHead;
+        p.shoulderLRotX = -0.15 * bow;
+        p.shoulderLRotZ = 0.1;
+        p.elbowLRotX = -0.35;
+        p.shoulderRRotX = -0.45 * bow;
+        p.shoulderRRotY = 0.28 * bow;
+        p.elbowRRotX = -1.18 * bow;
+        p.expressionLidBias = 0.35 * bow;
+        break;
+      }
+      case "salute_ready": {
+        p.hipsRotZ = 0;
+        p.chestRotX = -0.04 * pChest;
+        p.chestRotY = 0;
+        p.headRotX = -0.04 * pHead;
+        p.shoulderRRotX = -1.72 * pArm;
+        p.shoulderRRotZ = -0.48 * pArm;
+        p.elbowRRotX = -1.86 * pForearm;
+        p.shoulderLRotX = 0.04;
+        p.shoulderLRotZ = 0.1;
+        p.elbowLRotX = -0.12;
+        p.hipLRotX = 0;
+        p.kneeLRotX = 0.02;
+        p.hipRRotX = 0;
+        p.kneeRRotX = 0.02;
+        p.browLRotZ = Math.PI * 0.5 - 0.14 * pHead;
+        p.browRRotZ = Math.PI * 0.5 + 0.14 * pHead;
         break;
       }
       default:
         break;
     }
 
-    // Preserve natural seated legs whenever actor is mounted on a chair/bench `seat` socket while performing upper-body acting clips
-    if (
-      input.isSeated &&
-      input.activeClip !== "sit" &&
-      input.activeClip !== "sit_work" &&
-      input.activeClip !== "walk"
-    ) {
-      const targetWorldHipsY = 0.49 + breathe * 0.005;
-      this.hips.position.y = Math.max(0.03, targetWorldHipsY - Math.max(0, this.root.position.y));
-      this.hips.rotation.x = 0;
-      this.hips.rotation.z = 0;
-      this.hipL.rotation.set(-1.52, 0, -0.06);
-      this.kneeL.rotation.set(1.5, 0, 0);
-      this.hipR.rotation.set(-1.52, 0, 0.06);
-      this.kneeR.rotation.set(1.5, 0, 0);
+    // Seated Upper-Body Layering: lock pelvis & legs ergonomically to the chair/bench `seat` socket
+    // while keeping full upper-body acting across all 50+ compatible dialogue/daily/emotion clips.
+    if (isSeated && clipId !== "sit" && clipId !== "sit_relax" && clipId !== "sit_work") {
+      applySeatedLegs();
     }
+
+    return p;
+  }
+
+  evaluateAt(input: PoseEvalInput): void {
+    const t = input.timeSec;
+    const sway = deterministicWave(t, this.actorHash, 0.24, 2);
+    const isSeated = Boolean(input.isSeated);
+
+    const activePose = this.computeClipJointPose(
+      input.activeClip,
+      input.clipLocalSec,
+      t,
+      isSeated,
+    );
+
+    const rawBlend = input.blendWeight01 ?? 1;
+    const blendW = rawBlend < 0 ? 0 : rawBlend > 1 ? 1 : rawBlend;
+    const finalPose =
+      input.prevClip && input.prevClip !== input.activeClip && blendW < 0.9999
+        ? lerpRigJointPose(
+            this.computeClipJointPose(
+              input.prevClip,
+              input.prevClipLocalSec ?? 0,
+              t,
+              isSeated,
+            ),
+            activePose,
+            blendW,
+          )
+        : activePose;
+
+    this.hips.position.set(finalPose.hipsPosX, finalPose.hipsPosY, finalPose.hipsPosZ);
+    this.hips.rotation.set(finalPose.hipsRotX, finalPose.hipsRotY, finalPose.hipsRotZ);
+    this.chest.rotation.set(finalPose.chestRotX, finalPose.chestRotY, finalPose.chestRotZ);
+    this.neck.rotation.set(finalPose.neckRotX, finalPose.neckRotY, finalPose.neckRotZ);
+    this.head.rotation.set(finalPose.headRotX, finalPose.headRotY, finalPose.headRotZ);
+    this.shoulderL.rotation.set(
+      finalPose.shoulderLRotX,
+      finalPose.shoulderLRotY,
+      finalPose.shoulderLRotZ,
+    );
+    this.elbowL.rotation.set(finalPose.elbowLRotX, finalPose.elbowLRotY, finalPose.elbowLRotZ);
+    this.shoulderR.rotation.set(
+      finalPose.shoulderRRotX,
+      finalPose.shoulderRRotY,
+      finalPose.shoulderRRotZ,
+    );
+    this.elbowR.rotation.set(finalPose.elbowRRotX, finalPose.elbowRRotY, finalPose.elbowRRotZ);
+    this.hipL.rotation.set(finalPose.hipLRotX, finalPose.hipLRotY, finalPose.hipLRotZ);
+    this.kneeL.rotation.set(finalPose.kneeLRotX, 0, 0);
+    this.hipR.rotation.set(finalPose.hipRRotX, finalPose.hipRRotY, finalPose.hipRRotZ);
+    this.kneeR.rotation.set(finalPose.kneeRRotX, 0, 0);
+    this.browL.rotation.set(0, 0, finalPose.browLRotZ);
+    this.browR.rotation.set(0, 0, finalPose.browRRotZ);
+
+    const expressionLidBias = finalPose.expressionLidBias;
+    const forceOpenMouth01 = finalPose.forceOpenMouth01;
 
     // 3. Head + Iris/Pupil Gaze Tracking (`lookAtWorldPos` with wrapped ±180 deg yaw)
     let pupilOffsetX = sway * 0.0018;
@@ -1110,9 +1941,10 @@ export class MehanRig {
       this.mouthMark.scale.set(viseme.heightScale, viseme.widthScale, 0.58);
       this.head.rotation.x += Math.sin(t * 9.2) * clampedRms * 0.042;
       this.elbowL.rotation.x -= clampedRms * 0.11;
-    } else if (forceShockMouth) {
-      this.jaw.rotation.x = 0.24;
-      this.mouthMark.scale.set(1.75, 0.8, 0.6);
+    } else if (forceOpenMouth01 > 0.04) {
+      const open01 = Math.min(1, forceOpenMouth01);
+      this.jaw.rotation.x = 0.24 * open01;
+      this.mouthMark.scale.set(1 + 0.75 * open01, 0.44 + 0.36 * open01, 0.5 + 0.1 * open01);
     } else {
       this.jaw.rotation.x = 0;
       this.mouthMark.scale.set(1, 0.44, 0.5);

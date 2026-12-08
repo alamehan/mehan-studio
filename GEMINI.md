@@ -10,7 +10,7 @@
 - **Generated Outputs (Never Hand-Edit):**
   - `GEMINI.md`, `federation.manifest.json`, `templates/starter-workspace/**` <- `pnpm build:skills`
   - `packages/schema/schemas/*.schema.json` <- `pnpm --filter @mehan-studio/schema build`
-  - `packages/assets-core/catalog-index.json`, `packages/assets-core/glb/*.glb`, `packages/engine/src/world/generatedGlbBundle.ts` <- `pnpm build:assets` (from `packages/assets-core` + `tools/asset-foundry/`; `external-glb/*.glb` ships offline, optionally refreshed from git-ignored `extras/_vendor-ref/sand3d-main/`)
+  - `packages/assets-core/catalog-index.json`, `packages/assets-core/glb/*.glb` (`75` offline `.glb`s), `packages/engine/src/world/generatedGlbBundle.ts` <- `pnpm build:assets` (from `packages/assets-core` + `tools/asset-foundry/`; `external-glb/*.glb` ships offline, optionally refreshed from git-ignored `extras/_vendor-ref/sand3d-main/`; user-pinned Sand3D assets persist in `<workspace>/custom-library/asset-bank/`)
   - `packages/styles/previews/*.webp` <- `pnpm mstudio preview-styles`
   - `assets/readme-header-{light,dark}.svg` <- `pnpm build:banners`
   - `dist-web/` <- `pnpm build:web`

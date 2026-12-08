@@ -2,7 +2,7 @@ import { matchUniversalCatalogArchetype } from "@mehan-studio/assets-core";
 import type { Sand3dSearchHit } from "@mehan-studio/pipeline/browser";
 import { resolveActiveSceneActAtTime, type ScenePatchOperation } from "@mehan-studio/schema";
 import { Button, Drawer, EmptyState, PropertyRow, Select, Switch, TextField } from "@mehan-studio/ui";
-import { Box, Check, Plus, RefreshCw, Search, Sparkles } from "lucide-react";
+import { BookmarkPlus, Box, Check, Plus, RefreshCw, Search, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { isStaticWebStudioMode, studioGetJson } from "../security/studioRpcClient.js";
 import { useStudioStore } from "../store/studioStore.js";
@@ -31,6 +31,7 @@ export function Sand3dLibraryDrawer() {
   const selectEntity = useStudioStore((s) => s.selectEntity);
   const showToast = useStudioStore((s) => s.showToast);
   const bumpSand3dHydrationTick = useStudioStore((s) => s.bumpSand3dHydrationTick);
+  const pinSand3dToLocalBank = useStudioStore((s) => s.pinSand3dToLocalBank);
 
   const [query, setQuery] = useState("lamp");
   const [dataset, setDataset] = useState("all");
@@ -376,28 +377,52 @@ export function Sand3dLibraryDrawer() {
                   </span>
                 </div>
 
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={busy || !scene}
-                  onClick={() => void handleImportHit(hit)}
-                  data-testid={`sand3d-import-btn-${hit.entryId}`}
-                >
-                  <Plus size={13} />
-                  <span>
-                    {busy
-                      ? isId
-                        ? "Mengonversi USDA -> GLB..."
-                        : "Compiling USDA -> GLB..."
-                      : targetPropId
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={busy || !scene}
+                    onClick={() => void handleImportHit(hit)}
+                    data-testid={`sand3d-import-btn-${hit.entryId}`}
+                  >
+                    <Plus size={13} />
+                    <span>
+                      {busy
                         ? isId
-                          ? "Ganti ke Objek Ini"
-                          : "Replace Selected Prop"
-                        : isId
-                          ? "Taruh ke Panggung"
-                          : "Add to Stage"}
-                  </span>
-                </Button>
+                          ? "Mengonversi USDA -> GLB..."
+                          : "Compiling USDA -> GLB..."
+                        : targetPropId
+                          ? isId
+                            ? "Ganti ke Objek Ini"
+                            : "Replace Selected Prop"
+                          : isId
+                            ? "Taruh ke Panggung"
+                            : "Add to Stage"}
+                    </span>
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy}
+                    onClick={async () => {
+                      setImportingKey(hitKey);
+                      try {
+                        await pinSand3dToLocalBank({
+                          query: hit.title,
+                          dataset: hit.dataset,
+                          entryId: hit.entryId,
+                          usdaPath: hit.usdaPath,
+                        });
+                      } finally {
+                        setImportingKey(null);
+                      }
+                    }}
+                    data-testid={`sand3d-pin-bank-btn-${hit.entryId}`}
+                  >
+                    <BookmarkPlus size={13} />
+                    <span>{isId ? "Simpan Lokal" : "Save Local"}</span>
+                  </Button>
+                </div>
               </div>
             );
           })}

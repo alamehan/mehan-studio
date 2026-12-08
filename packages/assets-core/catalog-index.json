@@ -1964,6 +1964,1367 @@
         "shelter",
         "halte"
       ]
+    },
+    {
+      "id": "living-sofa",
+      "titleEn": "Two-Seater Mid-Century Living Sofa",
+      "titleId": "Sofa Ruang Tamu Dua Dudukan",
+      "category": "furniture",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        1.92,
+        0.84,
+        0.86
+      ],
+      "primaryRole": "fabric",
+      "secondaryRole": "wood",
+      "primaryTintHex": 3359061,
+      "secondaryTintHex": 8146219,
+      "sockets": {
+        "seat": {
+          "position": [
+            0,
+            0.44,
+            0.06
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "top_surface": {
+          "position": [
+            0,
+            0.44,
+            0.06
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "left": {
+          "position": [
+            -0.48,
+            0.44,
+            0.06
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "right": {
+          "position": [
+            0.48,
+            0.44,
+            0.06
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "recommendedMotions": [
+        "pop_in",
+        "drop_bounce"
+      ],
+      "tags": [
+        "sofa",
+        "couch",
+        "settee",
+        "living-room",
+        "lounge",
+        "sofa-tamu",
+        "ruang-tamu"
+      ]
+    },
+    {
+      "id": "dining-plate",
+      "titleEn": "Ceramic Dining Plate & Meal",
+      "titleId": "Piring Keramik & Hidangan",
+      "category": "artifact",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.28,
+        0.06,
+        0.28
+      ],
+      "primaryRole": "paper",
+      "secondaryRole": "wood",
+      "primaryTintHex": 16317180,
+      "secondaryTintHex": 14251782,
+      "sockets": {
+        "top_surface": {
+          "position": [
+            0,
+            0.04,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "grip_point": {
+          "position": [
+            0,
+            0.03,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "recommendedMotions": [
+        "slide_in",
+        "pop_in",
+        "spin_once"
+      ],
+      "tags": [
+        "plate",
+        "dish",
+        "meal",
+        "food",
+        "dinner",
+        "lunch",
+        "breakfast",
+        "piring",
+        "makanan"
+      ]
+    },
+    {
+      "id": "kitchen-stove",
+      "titleEn": "Four-Burner Kitchen Range & Oven",
+      "titleId": "Kompor Empat Tungku & Oven",
+      "category": "furniture",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.66,
+        0.9,
+        0.64
+      ],
+      "primaryRole": "metal",
+      "secondaryRole": "glass",
+      "primaryTintHex": 14870768,
+      "secondaryTintHex": 1976635,
+      "sockets": {
+        "top_surface": {
+          "position": [
+            0,
+            0.9,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "left": {
+          "position": [
+            -0.16,
+            0.9,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "right": {
+          "position": [
+            0.16,
+            0.9,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "joints": [
+        "oven_door"
+      ],
+      "recommendedMotions": [
+        "shake_impact",
+        "wobble_alert"
+      ],
+      "tags": [
+        "stove",
+        "oven",
+        "kitchen",
+        "cook",
+        "cooking",
+        "chef",
+        "burner",
+        "kompor",
+        "dapur"
+      ]
+    },
+    {
+      "id": "travel-backpack",
+      "titleEn": "Canvas Explorer Daypack",
+      "titleId": "Tas Ransel Kanvas Petualang",
+      "category": "artifact",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.34,
+        0.46,
+        0.22
+      ],
+      "primaryRole": "fabric",
+      "secondaryRole": "metal",
+      "primaryTintHex": 11817737,
+      "secondaryTintHex": 14251782,
+      "sockets": {
+        "grip_point": {
+          "position": [
+            0,
+            0.42,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "recommendedMotions": [
+        "drop_bounce",
+        "hop_attention",
+        "pop_in"
+      ],
+      "tags": [
+        "backpack",
+        "bag",
+        "rucksack",
+        "school-bag",
+        "hiking",
+        "tas",
+        "ransel"
+      ]
+    },
+    {
+      "id": "desktop-monitor",
+      "titleEn": "Ultrawide Studio Display Monitor",
+      "titleId": "Monitor Layar Lebar Studio",
+      "category": "artifact",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.58,
+        0.44,
+        0.18
+      ],
+      "primaryRole": "metal",
+      "secondaryRole": "emissive",
+      "primaryTintHex": 1976635,
+      "secondaryTintHex": 3718648,
+      "sockets": {
+        "grip_point": {
+          "position": [
+            0,
+            0.22,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "joints": [
+        "screen_tilt"
+      ],
+      "recommendedMotions": [
+        "pop_in",
+        "wobble_alert",
+        "tilt_reveal"
+      ],
+      "tags": [
+        "monitor",
+        "screen",
+        "display",
+        "pc",
+        "desktop",
+        "dashboard",
+        "tv",
+        "layar",
+        "komputer"
+      ]
+    },
+    {
+      "id": "tall-bookshelf",
+      "titleEn": "Walnut Four-Tier Study Bookshelf",
+      "titleId": "Rak Buku Kayu Empat Tingkat",
+      "category": "furniture",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        1.12,
+        1.88,
+        0.36
+      ],
+      "primaryRole": "wood",
+      "secondaryRole": "fabric",
+      "primaryTintHex": 7029795,
+      "secondaryTintHex": 2450411,
+      "sockets": {
+        "top_surface": {
+          "position": [
+            0,
+            1.88,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "tier_1": {
+          "position": [
+            0,
+            0.46,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "tier_2": {
+          "position": [
+            0,
+            0.92,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "tier_3": {
+          "position": [
+            0,
+            1.38,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "recommendedMotions": [
+        "shake_impact",
+        "pop_in"
+      ],
+      "tags": [
+        "bookshelf",
+        "bookcase",
+        "library",
+        "archive",
+        "study-shelf",
+        "rak-buku",
+        "perpustakaan"
+      ]
+    },
+    {
+      "id": "standing-mic",
+      "titleEn": "Stage Boom Broadcast Microphone",
+      "titleId": "Mikrofon Panggung & Podcast",
+      "category": "artifact",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.36,
+        1.46,
+        0.36
+      ],
+      "primaryRole": "metal",
+      "secondaryRole": "fabric",
+      "primaryTintHex": 3359061,
+      "secondaryTintHex": 988970,
+      "sockets": {
+        "grip_point": {
+          "position": [
+            0,
+            1.36,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "joints": [
+        "boom_tilt"
+      ],
+      "recommendedMotions": [
+        "pop_in",
+        "wobble_alert"
+      ],
+      "tags": [
+        "microphone",
+        "mic",
+        "podcast",
+        "stage",
+        "singer",
+        "speech",
+        "standup",
+        "mikrofon",
+        "panggung"
+      ]
+    },
+    {
+      "id": "art-easel",
+      "titleEn": "Beechwood Studio Painting Easel",
+      "titleId": "Penyangga Kanvas Lukis Kayu",
+      "category": "furniture",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.68,
+        1.56,
+        0.62
+      ],
+      "primaryRole": "wood",
+      "secondaryRole": "paper",
+      "primaryTintHex": 10250043,
+      "secondaryTintHex": 16710888,
+      "sockets": {
+        "top_surface": {
+          "position": [
+            0,
+            0.96,
+            0.08
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "recommendedMotions": [
+        "tilt_reveal",
+        "pop_in"
+      ],
+      "tags": [
+        "easel",
+        "canvas",
+        "painting",
+        "art",
+        "artist",
+        "gallery",
+        "design",
+        "kanvas",
+        "lukisan"
+      ]
+    },
+    {
+      "id": "first-aid-kit",
+      "titleEn": "Emergency Cross First-Aid Case",
+      "titleId": "Kotak Obat P3K Darurat",
+      "category": "artifact",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.32,
+        0.24,
+        0.14
+      ],
+      "primaryRole": "paper",
+      "secondaryRole": "emissive",
+      "primaryTintHex": 16317180,
+      "secondaryTintHex": 14427686,
+      "sockets": {
+        "grip_point": {
+          "position": [
+            0,
+            0.24,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "top_surface": {
+          "position": [
+            0,
+            0.24,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "joints": [
+        "lid_hinge"
+      ],
+      "recommendedMotions": [
+        "drop_bounce",
+        "wobble_alert",
+        "hop_attention"
+      ],
+      "tags": [
+        "first-aid",
+        "medical",
+        "health",
+        "hospital",
+        "doctor",
+        "medicine",
+        "emergency",
+        "p3k",
+        "obat",
+        "medis"
+      ]
+    },
+    {
+      "id": "soccer-ball",
+      "titleEn": "Classic Panel Match Soccer Ball",
+      "titleId": "Bola Sepak Klasik",
+      "category": "artifact",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.24,
+        0.24,
+        0.24
+      ],
+      "primaryRole": "paper",
+      "secondaryRole": "fabric",
+      "primaryTintHex": 16317180,
+      "secondaryTintHex": 988970,
+      "sockets": {
+        "grip_point": {
+          "position": [
+            0,
+            0.12,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "recommendedMotions": [
+        "drop_bounce",
+        "hop_attention",
+        "spin_once"
+      ],
+      "tags": [
+        "ball",
+        "soccer",
+        "football",
+        "sport",
+        "game",
+        "goal",
+        "play",
+        "bola",
+        "olahraga"
+      ]
+    },
+    {
+      "id": "trophy-cup",
+      "titleEn": "Golden Championship Trophy Cup",
+      "titleId": "Piala Emas Kejuaraan",
+      "category": "artifact",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.24,
+        0.38,
+        0.2
+      ],
+      "primaryRole": "metal",
+      "secondaryRole": "wood",
+      "primaryTintHex": 16498468,
+      "secondaryTintHex": 4528643,
+      "sockets": {
+        "grip_point": {
+          "position": [
+            0,
+            0.18,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "recommendedMotions": [
+        "rise_up",
+        "tilt_reveal",
+        "spin_once"
+      ],
+      "tags": [
+        "trophy",
+        "award",
+        "champion",
+        "winner",
+        "prize",
+        "cup",
+        "victory",
+        "piala",
+        "juara"
+      ]
+    },
+    {
+      "id": "potted-cactus",
+      "titleEn": "Terracotta Ribbed Desert Cactus",
+      "titleId": "Kaktus Pot Terakota",
+      "category": "nature",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.28,
+        0.44,
+        0.28
+      ],
+      "primaryRole": "fabric",
+      "secondaryRole": "stone",
+      "primaryTintHex": 1409085,
+      "secondaryTintHex": 12730636,
+      "sockets": {
+        "grip_point": {
+          "position": [
+            0,
+            0.14,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "recommendedMotions": [
+        "pop_in",
+        "wobble_alert"
+      ],
+      "tags": [
+        "cactus",
+        "succulent",
+        "desert",
+        "desk-plant",
+        "kaktus",
+        "tanaman-meja"
+      ]
+    },
+    {
+      "id": "wooden-crate",
+      "titleEn": "Slatted Warehouse Cargo Crate",
+      "titleId": "Peti Kayu Kargo Gudang",
+      "category": "furniture",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.58,
+        0.58,
+        0.58
+      ],
+      "primaryRole": "wood",
+      "secondaryRole": "metal",
+      "primaryTintHex": 9132587,
+      "secondaryTintHex": 3359061,
+      "sockets": {
+        "top_surface": {
+          "position": [
+            0,
+            0.58,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "grip_point": {
+          "position": [
+            0,
+            0.29,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "recommendedMotions": [
+        "drop_bounce",
+        "shake_impact",
+        "tip_over"
+      ],
+      "tags": [
+        "crate",
+        "cargo",
+        "warehouse",
+        "shipping",
+        "supply",
+        "wood-box",
+        "peti-kayu",
+        "kargo"
+      ]
+    },
+    {
+      "id": "traffic-cone",
+      "titleEn": "Reflective Orange Safety Cone",
+      "titleId": "Kerucut Lalu Lintas Oranye",
+      "category": "street",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.38,
+        0.68,
+        0.38
+      ],
+      "primaryRole": "emissive",
+      "secondaryRole": "paper",
+      "primaryTintHex": 16347926,
+      "secondaryTintHex": 16317180,
+      "sockets": {
+        "grip_point": {
+          "position": [
+            0,
+            0.52,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "recommendedMotions": [
+        "drop_bounce",
+        "tip_over",
+        "wobble_alert"
+      ],
+      "tags": [
+        "cone",
+        "traffic-cone",
+        "warning",
+        "construction",
+        "safety",
+        "roadwork",
+        "kerucut",
+        "rambu-jalan"
+      ]
+    },
+    {
+      "id": "camping-tent",
+      "titleEn": "A-Frame Alpine Expedition Tent",
+      "titleId": "Tenda Kemah Segitiga",
+      "category": "nature",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        1.86,
+        1.32,
+        2.1
+      ],
+      "primaryRole": "fabric",
+      "secondaryRole": "wood",
+      "primaryTintHex": 14251782,
+      "secondaryTintHex": 6043422,
+      "sockets": {
+        "top_surface": {
+          "position": [
+            0,
+            1.32,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "recommendedMotions": [
+        "pop_in",
+        "wobble_alert"
+      ],
+      "tags": [
+        "tent",
+        "camp",
+        "camping",
+        "outdoor",
+        "expedition",
+        "adventure",
+        "tenda",
+        "kemah"
+      ]
+    },
+    {
+      "id": "wooden-rowboat",
+      "titleEn": "Clinker-Planked Timber Rowboat",
+      "titleId": "Perahu Dayung Kayu Danau",
+      "category": "vehicle",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        1.06,
+        0.52,
+        2.36
+      ],
+      "primaryRole": "wood",
+      "secondaryRole": "metal",
+      "primaryTintHex": 8146219,
+      "secondaryTintHex": 4674921,
+      "sockets": {
+        "seat": {
+          "position": [
+            0,
+            0.32,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "top_surface": {
+          "position": [
+            0,
+            0.32,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "recommendedMotions": [
+        "slide_in",
+        "tilt_reveal"
+      ],
+      "tags": [
+        "rowboat",
+        "canoe",
+        "skiff",
+        "dinghy",
+        "river-boat",
+        "lake",
+        "sampan",
+        "perahu-dayung"
+      ]
+    },
+    {
+      "id": "classroom-desk",
+      "titleEn": "Tubular Steel Student Desk",
+      "titleId": "Meja Belajar Siswa Kelas",
+      "category": "furniture",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.76,
+        0.74,
+        0.56
+      ],
+      "primaryRole": "wood",
+      "secondaryRole": "metal",
+      "primaryTintHex": 10250043,
+      "secondaryTintHex": 3359061,
+      "sockets": {
+        "top_surface": {
+          "position": [
+            0,
+            0.74,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "center": {
+          "position": [
+            0,
+            0.74,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "recommendedMotions": [
+        "pop_in",
+        "slide_in"
+      ],
+      "tags": [
+        "school-desk",
+        "classroom",
+        "student",
+        "education",
+        "exam",
+        "lesson",
+        "meja-sekolah",
+        "kelas"
+      ]
+    },
+    {
+      "id": "espresso-machine",
+      "titleEn": "Chrome Cafe Espresso Brewer",
+      "titleId": "Mesin Kopi Espresso Kafe",
+      "category": "artifact",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.34,
+        0.4,
+        0.36
+      ],
+      "primaryRole": "metal",
+      "secondaryRole": "emissive",
+      "primaryTintHex": 13358561,
+      "secondaryTintHex": 14427686,
+      "sockets": {
+        "top_surface": {
+          "position": [
+            0,
+            0.4,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "grip_point": {
+          "position": [
+            0,
+            0.2,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "recommendedMotions": [
+        "wobble_alert",
+        "shake_impact",
+        "pop_in"
+      ],
+      "tags": [
+        "coffee-machine",
+        "espresso",
+        "barista",
+        "cafe-machine",
+        "brew",
+        "mesin-kopi"
+      ]
+    },
+    {
+      "id": "framed-picture",
+      "titleEn": "Gallery Oak Framed Artwork",
+      "titleId": "Bingkai Lukisan & Foto Kayu",
+      "category": "artifact",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.56,
+        0.44,
+        0.06
+      ],
+      "primaryRole": "wood",
+      "secondaryRole": "paper",
+      "primaryTintHex": 6043422,
+      "secondaryTintHex": 14742270,
+      "sockets": {
+        "grip_point": {
+          "position": [
+            0,
+            0.22,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "recommendedMotions": [
+        "tilt_reveal",
+        "pop_in",
+        "wobble_alert"
+      ],
+      "tags": [
+        "frame",
+        "picture",
+        "photo",
+        "portrait",
+        "certificate",
+        "poster",
+        "bingkai",
+        "foto"
+      ]
+    },
+    {
+      "id": "shopping-cart",
+      "titleEn": "Wire Mesh Supermarket Trolley",
+      "titleId": "Troli Keranjang Belanja",
+      "category": "vehicle",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.58,
+        0.96,
+        0.88
+      ],
+      "primaryRole": "metal",
+      "secondaryRole": "emissive",
+      "primaryTintHex": 9741240,
+      "secondaryTintHex": 14427686,
+      "sockets": {
+        "top_surface": {
+          "position": [
+            0,
+            0.52,
+            0.06
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "grip_point": {
+          "position": [
+            0,
+            0.92,
+            -0.4
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "recommendedMotions": [
+        "slide_in",
+        "shake_impact"
+      ],
+      "tags": [
+        "cart",
+        "shopping",
+        "trolley",
+        "market",
+        "grocery",
+        "retail",
+        "store",
+        "troli",
+        "belanja"
+      ]
+    },
+    {
+      "id": "parcel-box",
+      "titleEn": "Taped Kraft Delivery Parcel",
+      "titleId": "Kotak Kardus Paket Kurir",
+      "category": "artifact",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.38,
+        0.32,
+        0.34
+      ],
+      "primaryRole": "paper",
+      "secondaryRole": "wood",
+      "primaryTintHex": 13147500,
+      "secondaryTintHex": 9584654,
+      "sockets": {
+        "top_surface": {
+          "position": [
+            0,
+            0.32,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "grip_point": {
+          "position": [
+            0,
+            0.16,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "joints": [
+        "flap_open"
+      ],
+      "recommendedMotions": [
+        "drop_bounce",
+        "hop_attention",
+        "shake_impact"
+      ],
+      "tags": [
+        "parcel",
+        "cardboard",
+        "package",
+        "delivery",
+        "unboxing",
+        "courier",
+        "paket",
+        "kardus"
+      ]
+    },
+    {
+      "id": "steel-toolbox",
+      "titleEn": "Red Cantilever Mechanic Toolbox",
+      "titleId": "Kotak Perkakas Besi Merah",
+      "category": "artifact",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.46,
+        0.24,
+        0.22
+      ],
+      "primaryRole": "metal",
+      "secondaryRole": "metal",
+      "primaryTintHex": 14427686,
+      "secondaryTintHex": 9741240,
+      "sockets": {
+        "top_surface": {
+          "position": [
+            0,
+            0.24,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "grip_point": {
+          "position": [
+            0,
+            0.24,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "joints": [
+        "lid_open"
+      ],
+      "recommendedMotions": [
+        "drop_bounce",
+        "shake_impact"
+      ],
+      "tags": [
+        "toolbox",
+        "tools",
+        "repair",
+        "wrench",
+        "mechanic",
+        "engineer",
+        "fix",
+        "kotak-perkakas",
+        "bengkel"
+      ]
+    },
+    {
+      "id": "watering-can",
+      "titleEn": "Galvanized Garden Watering Can",
+      "titleId": "Penyiram Tanaman Taman",
+      "category": "artifact",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.38,
+        0.3,
+        0.2
+      ],
+      "primaryRole": "metal",
+      "secondaryRole": "wood",
+      "primaryTintHex": 1483594,
+      "secondaryTintHex": 14251782,
+      "sockets": {
+        "grip_point": {
+          "position": [
+            -0.06,
+            0.26,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "recommendedMotions": [
+        "tilt_reveal",
+        "pop_in"
+      ],
+      "tags": [
+        "watering-can",
+        "garden",
+        "grow",
+        "water-plant",
+        "farming",
+        "penyiram",
+        "kebun"
+      ]
+    },
+    {
+      "id": "luggage-suitcase",
+      "titleEn": "Hard-Shell Rolling Travel Suitcase",
+      "titleId": "Koper Roda Perjalanan",
+      "category": "artifact",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.44,
+        0.68,
+        0.26
+      ],
+      "primaryRole": "metal",
+      "secondaryRole": "fabric",
+      "primaryTintHex": 165063,
+      "secondaryTintHex": 1976635,
+      "sockets": {
+        "grip_point": {
+          "position": [
+            0,
+            0.68,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "top_surface": {
+          "position": [
+            0,
+            0.62,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "joints": [
+        "handle_extend"
+      ],
+      "recommendedMotions": [
+        "slide_in",
+        "drop_bounce",
+        "tip_over"
+      ],
+      "tags": [
+        "suitcase",
+        "luggage",
+        "airport",
+        "trip",
+        "vacation",
+        "journey",
+        "koper",
+        "liburan"
+      ]
+    },
+    {
+      "id": "park-bench-lamp",
+      "titleEn": "Promenade Bench & Warm Lantern Post",
+      "titleId": "Bangku & Lampu Taman Kota",
+      "category": "street",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        1.68,
+        2.45,
+        0.68
+      ],
+      "primaryRole": "wood",
+      "secondaryRole": "emissive",
+      "primaryTintHex": 8146219,
+      "secondaryTintHex": 16498468,
+      "sockets": {
+        "seat": {
+          "position": [
+            0,
+            0.45,
+            0.06
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "top_surface": {
+          "position": [
+            0,
+            0.45,
+            0.06
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "recommendedMotions": [
+        "pop_in"
+      ],
+      "tags": [
+        "street-bench",
+        "promenade",
+        "plaza",
+        "evening-park",
+        "avenue",
+        "taman-kota"
+      ]
     }
   ],
   "costumes": [

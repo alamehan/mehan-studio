@@ -30,6 +30,14 @@
       "type": "string",
       "pattern": "^[a-z]{2}(-[A-Z]{2})?$"
     },
+    "defaultAssetPolicy": {
+      "type": "string",
+      "enum": [
+        "local_only",
+        "smart_hybrid",
+        "custom_code"
+      ]
+    },
     "narratorVoiceId": {
       "default": "phonon-en-default",
       "type": "string",

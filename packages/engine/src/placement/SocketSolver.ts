@@ -232,9 +232,31 @@ export function solveActPlacements(
   } => {
     if (prop.source.type === "catalog") {
       const cat = findCatalogProp(prop.source.assetId);
+      if (cat) {
+        return {
+          dims: cat.dimensions,
+          sockets: cat.sockets,
+        };
+      }
+      const hydrated = getOrParseCatalogGlbTemplate(prop.source.assetId);
+      if (hydrated) {
+        const w = Math.max(0.05, hydrated.boundsMax[0] - hydrated.boundsMin[0]);
+        const h = Math.max(0.05, hydrated.boundsMax[1] - hydrated.boundsMin[1]);
+        const d = Math.max(0.05, hydrated.boundsMax[2] - hydrated.boundsMin[2]);
+        const topY = Math.max(0.05, hydrated.boundsMax[1]);
+        return {
+          dims: [w, h, d],
+          sockets: {
+            top_surface: { position: [0, topY, 0], rotationDeg: [0, 0, 0] },
+            center: { position: [0, topY, 0], rotationDeg: [0, 0, 0] },
+            left: { position: [-w * 0.28, topY, 0], rotationDeg: [0, 0, 0] },
+            right: { position: [w * 0.28, topY, 0], rotationDeg: [0, 0, 0] },
+          },
+        };
+      }
       return {
-        dims: cat?.dimensions ?? customPropDimensions.get(prop.id) ?? [0.35, 0.35, 0.35],
-        sockets: cat?.sockets ?? customPropSockets.get(prop.id),
+        dims: customPropDimensions.get(prop.id) ?? [0.35, 0.35, 0.35],
+        sockets: customPropSockets.get(prop.id),
       };
     }
     if (prop.source.type === "sand3d") {

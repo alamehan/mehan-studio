@@ -29,6 +29,10 @@ import {
 } from "../hud/CaptionHudLayer.js";
 import { DisposablePool } from "../math/DeterministicRng.js";
 import {
+  evaluateObjectMotionsAt,
+  type ScheduledObjectActionMotion,
+} from "../math/ObjectMotionEvaluator.js";
+import {
   type NamedSocketSpec,
   type SolvedSceneLayout,
   solveActPlacements,
@@ -380,17 +384,63 @@ export class StageRuntime {
       const targetGroup = builtCat?.root ?? customMounted?.root;
       if (!targetGroup) return;
 
+      const actBeatIdSet =
+        scene.scenes.length > 0 ? new Set(activeStage.act.beatIds) : null;
+      const jointActionsForProp: Array<{
+        joint: string;
+        startSec: number;
+        durationSec: number;
+        target: number;
+      }> = [];
+      const objectMotionsForProp: ScheduledObjectActionMotion[] = [];
+
+      for (const beat of scene.beats) {
+        if (actBeatIdSet && !actBeatIdSet.has(beat.id)) continue;
+        for (const pa of beat.propActions) {
+          if (pa.propId !== propSpec.id) continue;
+          const startSec = resolveTimeAnchor(pa.at, wordMap).sec;
+          const durationSec = Math.max(1e-4, pa.durationSec ?? 0.6);
+          if (pa.joint && typeof pa.target === "number") {
+            jointActionsForProp.push({
+              joint: pa.joint,
+              startSec,
+              durationSec,
+              target: pa.target,
+            });
+          }
+          if (pa.motion) {
+            objectMotionsForProp.push({
+              motion: pa.motion,
+              startSec,
+              durationSec,
+            });
+          }
+        }
+      }
+
+      const objMotion = evaluateObjectMotionsAt({
+        timeSec: this.currentTimeSec,
+        propOrderIdx,
+        seed: scene.seed,
+        idleMotion: propSpec.idleMotion,
+        actionMotions: objectMotionsForProp,
+      });
+
       if (propSpec.placement.mode === "hold") {
         const holderRig = this.actors.get(propSpec.placement.actorId);
         if (holderRig && holderRig.root.visible) {
           targetGroup.visible = true;
           const handWorld = holderRig.getHandWorldTransform(propSpec.placement.hand);
-          targetGroup.position.copy(handWorld.position);
+          targetGroup.position.set(
+            handWorld.position.x + objMotion.posOffset[0],
+            handWorld.position.y + objMotion.posOffset[1],
+            handWorld.position.z + objMotion.posOffset[2],
+          );
           targetGroup.quaternion.copy(handWorld.quaternion);
           targetGroup.scale.set(
-            solved.scale * clay.scaleXZ,
-            solved.scale * clay.scaleY,
-            solved.scale * clay.scaleXZ,
+            solved.scale * clay.scaleXZ * objMotion.scaleMul[0],
+            solved.scale * clay.scaleY * objMotion.scaleMul[1],
+            solved.scale * clay.scaleXZ * objMotion.scaleMul[2],
           );
         } else {
           targetGroup.visible = false;
@@ -398,63 +448,41 @@ export class StageRuntime {
       } else {
         targetGroup.visible = true;
         targetGroup.position.set(
-          solved.position[0],
-          solved.position[1] + clay.yOffset,
-          solved.position[2],
+          solved.position[0] + objMotion.posOffset[0],
+          solved.position[1] + clay.yOffset + objMotion.posOffset[1],
+          solved.position[2] + objMotion.posOffset[2],
         );
         targetGroup.rotation.set(
-          (solved.rotationDeg[0] * Math.PI) / 180,
-          (solved.rotationDeg[1] * Math.PI) / 180,
-          (solved.rotationDeg[2] * Math.PI) / 180,
+          (solved.rotationDeg[0] * Math.PI) / 180 + objMotion.rotRadOffset[0],
+          (solved.rotationDeg[1] * Math.PI) / 180 + objMotion.rotRadOffset[1],
+          (solved.rotationDeg[2] * Math.PI) / 180 + objMotion.rotRadOffset[2],
         );
         targetGroup.scale.set(
-          solved.scale * clay.scaleXZ,
-          solved.scale * clay.scaleY,
-          solved.scale * clay.scaleXZ,
+          solved.scale * clay.scaleXZ * objMotion.scaleMul[0],
+          solved.scale * clay.scaleY * objMotion.scaleMul[1],
+          solved.scale * clay.scaleXZ * objMotion.scaleMul[2],
         );
       }
 
       // Stateless deterministic articulated joint (`s3d_joint`) actuation via `beat.propActions`
       if (builtCat?.resetJoints) {
         builtCat.resetJoints();
-        if (builtCat.setJointValue) {
-          const actionsForProp: Array<{
-            joint: string;
-            startSec: number;
-            durationSec: number;
-            target: number;
-          }> = [];
-          const actBeatIdSet =
-            scene.scenes.length > 0 ? new Set(activeStage.act.beatIds) : null;
-          for (const beat of scene.beats) {
-            if (actBeatIdSet && !actBeatIdSet.has(beat.id)) continue;
-            for (const pa of beat.propActions) {
-              if (pa.propId !== propSpec.id) continue;
-              actionsForProp.push({
-                joint: pa.joint,
-                startSec: resolveTimeAnchor(pa.at, wordMap).sec,
-                durationSec: Math.max(1e-4, pa.durationSec ?? 0.6),
-                target: pa.target,
-              });
-            }
+        if (builtCat.setJointValue && jointActionsForProp.length > 0) {
+          jointActionsForProp.sort((a, b) => a.startSec - b.startSec);
+          const jointValues = new Map<string, number>();
+          for (const act of jointActionsForProp) {
+            if (this.currentTimeSec < act.startSec) continue;
+            const fromVal =
+              jointValues.get(act.joint) ?? builtCat.getJointInitialValue?.(act.joint) ?? 0;
+            const u = Math.min(
+              1,
+              Math.max(0, (this.currentTimeSec - act.startSec) / act.durationSec),
+            );
+            const eased = u * u * (3 - 2 * u);
+            jointValues.set(act.joint, fromVal + (act.target - fromVal) * eased);
           }
-          if (actionsForProp.length > 0) {
-            actionsForProp.sort((a, b) => a.startSec - b.startSec);
-            const jointValues = new Map<string, number>();
-            for (const act of actionsForProp) {
-              if (this.currentTimeSec < act.startSec) continue;
-              const fromVal =
-                jointValues.get(act.joint) ?? builtCat.getJointInitialValue?.(act.joint) ?? 0;
-              const u = Math.min(
-                1,
-                Math.max(0, (this.currentTimeSec - act.startSec) / act.durationSec),
-              );
-              const eased = u * u * (3 - 2 * u);
-              jointValues.set(act.joint, fromVal + (act.target - fromVal) * eased);
-            }
-            for (const [jointId, val] of jointValues) {
-              builtCat.setJointValue(jointId, val);
-            }
+          for (const [jointId, val] of jointValues) {
+            builtCat.setJointValue(jointId, val);
           }
         }
       }
@@ -527,50 +555,74 @@ export class StageRuntime {
       const solved = this.activeLayout.entities.get(actorSpec.id);
       if (!rig || !solved || !rig.root.visible) continue;
 
-      let activeClip = solved.isSeated ? "sit" : "idle";
+      const defaultClip = solved.isSeated ? "sit" : "idle";
+      let activeClip = defaultClip;
+      let activeStartSec = activeStage.act.startSec;
       let clipLocalSec = actLocalSec;
+      let prevClip: string | undefined;
+      let prevStartSec = activeStage.act.startSec;
       let lookAtWorldPos: THREE.Vector3 | undefined;
 
+      const resolvedActorActions: Array<{
+        sec: number;
+        clip: string;
+        lookAtId?: string;
+      }> = [];
       for (const beat of scene.beats) {
         for (const act of beat.actions) {
           if (act.actorId !== actorSpec.id) continue;
           const actSec = resolveTimeAnchor(act.at, wordMap).sec;
           if (actSec >= actActionFloorSec && actSec <= this.currentTimeSec + 1e-6) {
-            activeClip = act.clip;
-            clipLocalSec = Math.max(0, this.currentTimeSec - actSec);
-            if (act.lookAtId) {
-              const dynPos = dynamicPositions.get(act.lookAtId);
-              const liveActor = this.actors.get(act.lookAtId);
-              const liveCatProp = activeStage.catalogProps.get(act.lookAtId)?.root;
-              const liveCustomProp = activeStage.customProps.find(
-                (cp) => cp.id === act.lookAtId,
-              )?.root;
-              const lookTarget = this.activeLayout.entities.get(act.lookAtId);
-              if (dynPos) {
-                lookAtWorldPos = dynPos.clone();
-              } else if (liveActor && liveActor.root.visible) {
-                const actorH = lookTarget ? lookTarget.dimensions[1] * 0.88 : 1.52;
-                lookAtWorldPos = new THREE.Vector3(
-                  liveActor.root.position.x,
-                  liveActor.root.position.y + actorH,
-                  liveActor.root.position.z,
-                );
-              } else if (liveCatProp || liveCustomProp) {
-                const grp = (liveCatProp ?? liveCustomProp)!;
-                const hOff = lookTarget ? lookTarget.dimensions[1] * 0.6 : 0.35;
-                lookAtWorldPos = new THREE.Vector3(
-                  grp.position.x,
-                  grp.position.y + hOff,
-                  grp.position.z,
-                );
-              } else if (lookTarget) {
-                lookAtWorldPos = new THREE.Vector3(
-                  lookTarget.position[0],
-                  lookTarget.position[1] + lookTarget.dimensions[1] * 0.7,
-                  lookTarget.position[2],
-                );
-              }
-            }
+            resolvedActorActions.push({
+              sec: actSec,
+              clip: act.clip,
+              ...(act.lookAtId ? { lookAtId: act.lookAtId } : {}),
+            });
+          }
+        }
+      }
+      resolvedActorActions.sort((a, b) => a.sec - b.sec);
+
+      for (const item of resolvedActorActions) {
+        if (item.sec > activeStage.act.startSec + 0.03 && item.clip !== activeClip) {
+          prevClip = activeClip;
+          prevStartSec = activeStartSec;
+        }
+        activeClip = item.clip;
+        activeStartSec = item.sec;
+        clipLocalSec = Math.max(0, this.currentTimeSec - item.sec);
+
+        if (item.lookAtId) {
+          const dynPos = dynamicPositions.get(item.lookAtId);
+          const liveActor = this.actors.get(item.lookAtId);
+          const liveCatProp = activeStage.catalogProps.get(item.lookAtId)?.root;
+          const liveCustomProp = activeStage.customProps.find(
+            (cp) => cp.id === item.lookAtId,
+          )?.root;
+          const lookTarget = this.activeLayout.entities.get(item.lookAtId);
+          if (dynPos) {
+            lookAtWorldPos = dynPos.clone();
+          } else if (liveActor && liveActor.root.visible) {
+            const actorH = lookTarget ? lookTarget.dimensions[1] * 0.88 : 1.52;
+            lookAtWorldPos = new THREE.Vector3(
+              liveActor.root.position.x,
+              liveActor.root.position.y + actorH,
+              liveActor.root.position.z,
+            );
+          } else if (liveCatProp || liveCustomProp) {
+            const grp = (liveCatProp ?? liveCustomProp)!;
+            const hOff = lookTarget ? lookTarget.dimensions[1] * 0.6 : 0.35;
+            lookAtWorldPos = new THREE.Vector3(
+              grp.position.x,
+              grp.position.y + hOff,
+              grp.position.z,
+            );
+          } else if (lookTarget) {
+            lookAtWorldPos = new THREE.Vector3(
+              lookTarget.position[0],
+              lookTarget.position[1] + lookTarget.dimensions[1] * 0.7,
+              lookTarget.position[2],
+            );
           }
         }
       }
@@ -579,13 +631,24 @@ export class StageRuntime {
       if (solved.isWalking && activeClip !== "carry") {
         activeClip = "walk";
         clipLocalSec = actLocalSec;
+        prevClip = undefined;
       }
+
+      const crossfadeWindowSec = 0.22;
+      const shouldCrossfade =
+        prevClip !== undefined && prevClip !== activeClip && clipLocalSec < crossfadeWindowSec;
+      const rawFadeU = shouldCrossfade ? clipLocalSec / crossfadeWindowSec : 1;
+      const blendWeight01 = shouldCrossfade ? rawFadeU * rawFadeU * (3 - 2 * rawFadeU) : 1;
+      const prevClipLocalSec = shouldCrossfade
+        ? Math.max(0, this.currentTimeSec - prevStartSec)
+        : undefined;
 
       const isSpeakingThisActor = activeBeat?.speaker === `actor:${actorSpec.id}`;
       rig.evaluateAt({
         timeSec: this.currentTimeSec,
         activeClip,
         clipLocalSec,
+        ...(shouldCrossfade ? { prevClip, prevClipLocalSec, blendWeight01 } : {}),
         isSpeakingThisActor,
         speechRms01: isSpeakingThisActor ? rms01 : 0,
         activeWordText: isSpeakingThisActor ? activeWord?.display : undefined,

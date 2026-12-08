@@ -11,6 +11,7 @@ import { isStaticWebStudioMode, studioPostJson } from "../security/studioRpcClie
 
 const SHOWCASE_SLUGS = new Set([
   "starter-nobel-jar",
+  "story-morning-to-horizon",
   "style-5-harbor-dawn",
   "style-2-galileo-storybook",
   "style-3-archimedes-diorama",
@@ -190,6 +191,7 @@ export async function resolveEpisodeVoiceClipsAsync(
   scene: SceneDocumentV1,
   wordMap: EpisodeWordMap,
   versionKey = "",
+  options?: { skipColdBrowserModelDownload?: boolean },
 ): Promise<BeatVoiceClip[]> {
   const clips: BeatVoiceClip[] = [];
 
@@ -199,7 +201,11 @@ export async function resolveEpisodeVoiceClipsAsync(
     if (!mapped) continue;
 
     let realWav = await fetchAndDecodeBeatWav(slug, beat, versionKey);
-    if (!realWav && beat.rawScript.trim().length > 0) {
+    if (
+      !realWav &&
+      beat.rawScript.trim().length > 0 &&
+      !(options?.skipColdBrowserModelDownload && isStaticWebStudioMode)
+    ) {
       realWav = await autoSynthesizeMissingBeatHumanVoice(slug, scene, beat, i, versionKey);
     }
 

@@ -73,7 +73,9 @@ export async function exportEpisodeMp4InBrowser(
 
     const totalFrames = Math.max(1, Math.round(wordMap.totalDurationSec * fps));
     const expectedSamples = Math.round((totalFrames / fps) * 48000);
-    const pcm = await buildEpisodeStereoPcmAsync(scene.episodeSlug, scene, wordMap);
+    const pcm = await buildEpisodeStereoPcmAsync(scene.episodeSlug, scene, wordMap, "", {
+      skipColdBrowserModelDownload: quality === "draft",
+    });
     const offlineCtx = new OfflineAudioContext(2, expectedSamples, 48000);
 
     const feedAudio = async () => {

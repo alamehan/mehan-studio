@@ -1,11 +1,13 @@
 import {
   type CatalogPropEntry,
   findCatalogProp,
+  getAllAvailableCatalogProps,
   matchUniversalCatalogArchetype,
-  UPSTREAM_PROPS,
 } from "@mehan-studio/assets-core";
 import {
+  type AssetAssemblyPolicy,
   type CastAccessory,
+  type ObjectActionMotion,
   type SceneDocumentV1,
   SceneDocumentV1Schema,
   type StorySceneAct,
@@ -15,6 +17,17 @@ export interface BuildUniversalSceneOptions {
   episodeSlug: string;
   prompt: string;
   preferredStyleId?: string;
+  /**
+   * Asset assembly mode (`"local_only" | "smart_hybrid" | "custom_code"`):
+   * - `"local_only"`: 100% offline Local Bank (75 built-ins + `custom-library/asset-bank/`), 0 external requests
+   * - `"smart_hybrid"` (default): Local Bank first, queries 100K Sand3D Hub only for exotic nouns
+   * - `"custom_code"`: Allows custom module scaffolding (discouraged for token efficiency)
+   */
+  assetPolicy?: AssetAssemblyPolicy;
+  /**
+   * Optional workspace-pinned `custom-library/asset-bank/` entries merged into Tier 1 lookup.
+   */
+  extraLocalCatalogProps?: readonly CatalogPropEntry[];
   /**
    * Controls narrative arc depth:
    * - `"short15s"` (default for 1-2 short sentences unless multi-scene keywords/sentences appear)
@@ -47,6 +60,13 @@ const KNOWN_JOINT_DEFAULTS: Readonly<
   "suspension-bridge": { joint: "deck_bounce", target: -0.05, durationSec: 1.0 },
   "vintage-bicycle": { joint: "handlebar_turn", target: 0.34, durationSec: 1.1 },
   "camera-tripod": { joint: "pan_head", target: 0.52, durationSec: 1.2 },
+  "kitchen-stove": { joint: "oven_door", target: 0.88, durationSec: 1.1 },
+  "desktop-monitor": { joint: "screen_tilt", target: 0.18, durationSec: 0.9 },
+  "standing-mic": { joint: "boom_tilt", target: 0.25, durationSec: 0.8 },
+  "first-aid-kit": { joint: "lid_hinge", target: 1.15, durationSec: 0.9 },
+  "parcel-box": { joint: "flap_open", target: 1.55, durationSec: 1.0 },
+  "steel-toolbox": { joint: "lid_open", target: -1.15, durationSec: 1.0 },
+  "luggage-suitcase": { joint: "handle_extend", target: 0.2, durationSec: 0.9 },
 };
 
 const STOPWORDS = new Set([
@@ -155,7 +175,7 @@ const STOPWORDS = new Set([
 
 /**
  * High-value physical 3D object nouns available in `Sandflow/sand3d-*` (100K `CC-BY-4.0` Hub)
- * when not already covered by our 50 bundled offline `Sand3D` + everyday `.glb` assets.
+ * when not already covered by our 75 bundled offline `Sand3D` + everyday `.glb` assets.
  */
 const SAND3D_PHYSICAL_NOUN_HINTS = new Set([
   "motorcycle",
@@ -250,20 +270,36 @@ const COMPOUND_PHRASE_TO_ASSET: ReadonlyArray<[RegExp, string]> = [
   [/\bsand3d\s+lamps?\b/gi, "sand3d-lamp"],
   [/\bwooden\s+doors?\b/gi, "wooden-door"],
   [/\bcozy\s+beds?\b/gi, "cozy-bed"],
+  [/\brak\s+buku\b/gi, "tall-bookshelf"],
+  [/\bmesin\s+kopi\b/gi, "espresso-machine"],
+  [/\bkotak\s+p3k\b/gi, "first-aid-kit"],
+  [/\bfirst\s+aid(?:\s+kit)?\b/gi, "first-aid-kit"],
+  [/\bkotak\s+perkakas\b/gi, "steel-toolbox"],
+  [/\bpeti\s+kayu\b/gi, "wooden-crate"],
+  [/\bmeja\s+(?:sekolah|kelas)\b/gi, "classroom-desk"],
+  [/\bperahu\s+dayung\b/gi, "wooden-rowboat"],
+  [/\bshopping\s+carts?\b/gi, "shopping-cart"],
+  [/\bcoffee\s+machines?\b/gi, "espresso-machine"],
+  [/\btraffic\s+cones?\b/gi, "traffic-cone"],
+  [/\bsoccer\s+balls?\b/gi, "soccer-ball"],
 ];
 
 const INDONESIAN_NOUN_TO_ENGLISH: Readonly<Record<string, string>> = {
   mercusuar: "lighthouse",
   perahu: "sailboat",
+  sampan: "wooden-rowboat",
   kapal: "sailboat",
   roket: "rocket",
   teleskop: "telescope",
-  komputer: "laptop",
+  komputer: "desktop-monitor",
+  monitor: "desktop-monitor",
+  layar: "desktop-monitor",
   laptop: "laptop",
   ponsel: "smartphone",
   hp: "smartphone",
   meja: "desk",
   kursi: "sand3d-chair",
+  sofa: "living-sofa",
   bangku: "park-bench",
   kasur: "cozy-bed",
   ranjang: "cozy-bed",
@@ -278,6 +314,26 @@ const INDONESIAN_NOUN_TO_ENGLISH: Readonly<Record<string, string>> = {
   pondok: "house-cottage",
   halte: "bus-stop-shelter",
   papan: "standing-whiteboard",
+  kanvas: "art-easel",
+  lukisan: "art-easel",
+  mikrofon: "standing-mic",
+  piring: "dining-plate",
+  kompor: "kitchen-stove",
+  ransel: "travel-backpack",
+  tas: "travel-backpack",
+  koper: "luggage-suitcase",
+  piala: "trophy-cup",
+  bola: "soccer-ball",
+  kaktus: "potted-cactus",
+  tenda: "camping-tent",
+  troli: "shopping-cart",
+  paket: "parcel-box",
+  kardus: "parcel-box",
+  perkakas: "steel-toolbox",
+  penyiram: "watering-can",
+  bingkai: "framed-picture",
+  foto: "framed-picture",
+  kerucut: "traffic-cone",
   tripod: "camera-tripod",
   buku: "books",
   lentera: "lantern",
@@ -552,6 +608,8 @@ function extractPropsFromText(
   defaultDomainAssetIds: readonly string[],
   propPrefix = "prop",
   environmentBuilder?: SceneDocumentV1["environment"]["builder"],
+  assetPolicy: AssetAssemblyPolicy = "smart_hybrid",
+  availableLocalProps: readonly CatalogPropEntry[] = getAllAvailableCatalogProps(),
 ): ExtractedPropCandidate[] {
   let preprocessed = text.toLowerCase();
   for (const [pattern, replacement] of COMPOUND_PHRASE_TO_ASSET) {
@@ -572,15 +630,20 @@ function extractPropsFromText(
       entry.id === "studio-desk" ||
       entry.id === "wooden-workbench" ||
       entry.id === "cafe-round-table" ||
+      entry.id === "classroom-desk" ||
+      entry.id === "kitchen-stove" ||
       entry.id === "sand3d-rack" ||
       entry.id === "glass-display-case";
     const isSeat =
+      Boolean(entry.sockets?.seat) ||
       entry.id === "sand3d-chair" ||
       entry.id === "ergonomic-chair" ||
+      entry.id === "living-sofa" ||
       entry.id === "park-bench" ||
+      entry.id === "park-bench-lamp" ||
       entry.id === "playground-swing";
     const isSmall =
-      entry.dimensions[0] <= 0.45 && entry.dimensions[1] <= 0.6 && entry.dimensions[2] <= 0.45;
+      entry.dimensions[0] <= 0.6 && entry.dimensions[1] <= 0.6 && entry.dimensions[2] <= 0.45;
     return {
       id: `${entry.id.split("-")[0]}-${idx + 1}`,
       label: entry.titleEn,
@@ -613,10 +676,10 @@ function extractPropsFromText(
 
   const findDirectCatalogProp = (word: string): CatalogPropEntry | undefined => {
     const singular = word.endsWith("s") && word.length > 3 ? word.slice(0, -1) : word;
-    // Prefer Sand3D & universal everyday assets when exact ID or tag matches
+    // Prefer pinned Local Asset Bank entries + 75 bundled offline `.glb` props first!
     return (
-      UPSTREAM_PROPS.find((p) => p.id === word || p.id === singular) ??
-      UPSTREAM_PROPS.find((p) => p.tags.includes(word) || p.tags.includes(singular))
+      availableLocalProps.find((p) => p.id === word || p.id === singular) ??
+      availableLocalProps.find((p) => p.tags.includes(word) || p.tags.includes(singular))
     );
   };
 
@@ -632,7 +695,7 @@ function extractPropsFromText(
       continue;
     }
 
-    // Tier 1 (Asset-First): Local offline Sand3D + 50 cleanroom `.glb` catalog
+    // Tier 1 (Asset-First): Local offline 75 cleanroom/Sand3D `.glb`s + pinned `LocalAssetBank`
     const directProp = findDirectCatalogProp(tok);
     if (directProp && !usedCatalogIds.has(directProp.id)) {
       usedCatalogIds.add(directProp.id);
@@ -640,7 +703,8 @@ function extractPropsFromText(
       continue;
     }
 
-    // Tier 2 (Asset-First): 100K `Sandflow/sand3d-*` HuggingFace Hub
+    // Tier 2: Under `local_only`, resolve strictly to the closest offline Local Bank archetype (0 network calls).
+    // Under `smart_hybrid` or `custom_code`, query 100K `Sandflow/sand3d-*` HuggingFace Hub with offline fallback.
     const singular = tok.endsWith("s") && tok.length > 4 ? tok.slice(0, -1) : tok;
     if (
       (SAND3D_PHYSICAL_NOUN_HINTS.has(tok) || SAND3D_PHYSICAL_NOUN_HINTS.has(singular)) &&
@@ -648,6 +712,13 @@ function extractPropsFromText(
     ) {
       usedQueries.add(singular);
       const fallback = matchUniversalCatalogArchetype(singular);
+      if (assetPolicy === "local_only") {
+        if (!usedCatalogIds.has(fallback.id)) {
+          usedCatalogIds.add(fallback.id);
+          chosen.push(makeCatalogCandidate(fallback, chosen.length));
+        }
+        continue;
+      }
       const isSmall =
         fallback.dimensions[0] <= 0.45 &&
         fallback.dimensions[1] <= 0.55 &&
@@ -679,8 +750,11 @@ function extractPropsFromText(
       ? "wooden-workbench"
       : /\b(cafe|coffee|tea|kafe|kopi)\b/i.test(text)
         ? "cafe-round-table"
-        : "studio-desk";
-    const carrierEntry = findCatalogProp(carrierId);
+        : /\b(cook|stove|kitchen|masak|kompor|dapur)\b/i.test(text)
+          ? "kitchen-stove"
+          : "studio-desk";
+    const carrierEntry =
+      availableLocalProps.find((p) => p.id === carrierId) ?? findCatalogProp(carrierId);
     if (carrierEntry && !usedCatalogIds.has(carrierEntry.id)) {
       usedCatalogIds.add(carrierEntry.id);
       chosen.unshift(makeCatalogCandidate(carrierEntry, 0));
@@ -689,7 +763,8 @@ function extractPropsFromText(
 
   if (chosen.length === 0) {
     for (const assetId of defaultDomainAssetIds) {
-      const entry = findCatalogProp(assetId);
+      const entry =
+        availableLocalProps.find((p) => p.id === assetId) ?? findCatalogProp(assetId);
       if (entry && !usedCatalogIds.has(entry.id)) {
         usedCatalogIds.add(entry.id);
         chosen.push(makeCatalogCandidate(entry, chosen.length));
@@ -975,6 +1050,8 @@ function planChaptersFromPrompt(
   styleId: string,
   durationTarget: NonNullable<BuildUniversalSceneOptions["durationTarget"]>,
   forceMultiScene: boolean | undefined,
+  assetPolicy: AssetAssemblyPolicy = "smart_hybrid",
+  availableLocalProps: readonly CatalogPropEntry[] = getAllAvailableCatalogProps(),
 ): PlannedChapterSpec[] {
   const sentences = cleanPrompt
     .split(/(?<=[.!?])\s+|\n+/)
@@ -1001,7 +1078,14 @@ function planChaptersFromPrompt(
 
     // Quick `short15s` / `test8s` single-act composition
     const world = classifyWorldAndMood(cleanPrompt, styleId);
-    const extracted = extractPropsFromText(cleanPrompt, world.defaultDomainProps, "p1", world.builder);
+    const extracted = extractPropsFromText(
+      cleanPrompt,
+      world.defaultDomainProps,
+      "p1",
+      world.builder,
+      assetPolicy,
+      availableLocalProps,
+    );
     const heroLabel = (extracted.find((p) => !p.isSurfaceCarrier) ?? extracted[0])?.label ?? "stage";
     const firstLine =
       sentences[0] ??
@@ -1115,16 +1199,131 @@ function planChaptersFromPrompt(
 /**
  * Universal, Asset-First, Multi-Scene Prompt-to-Film Director:
  * - Defaults cast to the stylized `~3.7 HH` 3D Stickman (`rigStyle: "stickman"`) with optional 2-character dialogue
- * - Prioritizes assembling scenes from the 50 bundled offline `Sand3D` + everyday `.glb` assets (`Tier 1`)
+ * - Prioritizes assembling scenes from the 75 bundled offline `Sand3D` + everyday `.glb` assets (`Tier 1`)
  *   and the 100,000+ `Sandflow/sand3d-*` (`CC-BY-4.0`) Hub (`Tier 2`) with zero build-from-scratch waste
  * - Composes multi-scene `scenes: StorySceneAct[]` (`Adegan 1..N`) traveling across changing environments,
  *   times of day, seated/walking blocking, articulated joints, and automatic `sound_kit` hit-points.
  */
+function inferBeatCharacterClipFromText(
+  line: string,
+  options: {
+    isSeated: boolean;
+    isVeryFirst: boolean;
+    isFilmLast: boolean;
+    chapterCount: number;
+    beatLocalIdx: number;
+  },
+): string {
+  const low = line.toLowerCase();
+  if (/\b(type|typing|code|coding|keyboard|laptop|ketik|mengetik|ngoding)\b/.test(low)) {
+    return "sit_work";
+  }
+  if (/\b(drink|sip|coffee|tea|minum|ngopi|menyeruput)\b/.test(low)) {
+    return "drink_sip";
+  }
+  if (/\b(eat|bite|lunch|dinner|breakfast|makan|sarapan)\b/.test(low)) {
+    return "eat_bite";
+  }
+  if (/\b(cook|stir|stove|chef|masak|memasak|mengaduk)\b/.test(low)) {
+    return "cook_stir";
+  }
+  if (/\b(read|book|study|baca|membaca)\b/.test(low)) {
+    return "read_book";
+  }
+  if (/\b(write|sketch|note|journal|tulis|menulis|mencatat)\b/.test(low)) {
+    return "write_notes";
+  }
+  if (/\b(phone|scroll|texting|smartphone|lihat\s+hp|main\s+hp)\b/.test(low)) {
+    return "phone_scroll";
+  }
+  if (/\b(call|calling|telepon|menelepon)\b/.test(low)) {
+    return "phone_call";
+  }
+  if (/\b(guitar|strum|gitar)\b/.test(low)) {
+    return "play_guitar";
+  }
+  if (/\b(stretch|wake\s+up|morning\s+stretch|bangun|peregangan)\b/.test(low)) {
+    return "stretch_wake";
+  }
+  if (/\b(shock|surprise|gasp|suddenly|kaget|terkejut|mendadak)\b/.test(low)) {
+    return "react_shock";
+  }
+  if (/\b(laugh|funny|chuckle|smile|tertawa|ketawa)\b/.test(low)) {
+    return "laugh_chuckle";
+  }
+  if (/\b(clap|applaud|bravo|tepuk\s+tangan)\b/.test(low)) {
+    return "clap_applaud";
+  }
+  if (/\b(confused|puzzle|strange|weird|bingung|heran)\b/.test(low)) {
+    return "confused_scratch";
+  }
+  if (/\b(idea|eureka|breakthrough|click|aha|terobosan|solusi|ide)\b/.test(low)) {
+    return "point_up_idea";
+  }
+  if (/\b(wave|hello|goodbye|welcome|lambai|menyapa|halo)\b/.test(low)) {
+    return "wave";
+  }
+  if (/\b(whiteboard|teach|present|chart|mengajar|presentasi)\b/.test(low)) {
+    return "present_board";
+  }
+  if (!options.isSeated && /\b(run|sprint|chase|rush|lari|berlari)\b/.test(low)) {
+    return "run_jog";
+  }
+  if (!options.isSeated && /\b(jump|leap|hop|lompat|melompat)\b/.test(low)) {
+    return "jump_hop";
+  }
+
+  if (options.isSeated) {
+    return options.beatLocalIdx === 0 ? "sit" : "explain";
+  }
+  if (options.isVeryFirst) {
+    return "point_camera";
+  }
+  if (options.isFilmLast) {
+    return options.chapterCount >= 3 ? "celebrate" : "dramatic_turn";
+  }
+  return options.beatLocalIdx % 2 === 1 ? "explain" : "think";
+}
+
+function chooseDefaultObjectFormula(prop: ExtractedPropCandidate): ObjectActionMotion {
+  const recommended = prop.catalogFallback.recommendedMotions?.[0];
+  if (
+    recommended === "pop_in" ||
+    recommended === "drop_bounce" ||
+    recommended === "slide_in" ||
+    recommended === "wobble_alert" ||
+    recommended === "shake_impact" ||
+    recommended === "tilt_reveal" ||
+    recommended === "hop_attention" ||
+    recommended === "spin_once" ||
+    recommended === "tip_over" ||
+    recommended === "rise_up"
+  ) {
+    return recommended;
+  }
+  if (prop.catalogFallback.category === "vehicle") return "slide_in";
+  if (prop.canMountOnSurface) return "hop_attention";
+  return "tilt_reveal";
+}
+
 export function buildUniversalSceneFromPrompt(
   options: BuildUniversalSceneOptions,
 ): SceneDocumentV1 {
   const cleanPrompt = options.prompt.trim();
   const low = cleanPrompt.toLowerCase();
+  const effectiveAssetPolicy: AssetAssemblyPolicy =
+    options.assetPolicy ?? options.baseScene?.assetPolicy ?? "smart_hybrid";
+
+  const mergedLocalCatalogProps: CatalogPropEntry[] = (() => {
+    const map = new Map<string, CatalogPropEntry>();
+    for (const p of getAllAvailableCatalogProps()) {
+      map.set(p.id, p);
+    }
+    for (const extra of options.extraLocalCatalogProps ?? []) {
+      map.set(extra.id, extra);
+    }
+    return [...map.values()];
+  })();
 
   const styleId =
     options.preferredStyleId ??
@@ -1154,6 +1353,8 @@ export function buildUniversalSceneFromPrompt(
     styleId,
     effectiveTarget,
     options.multiScene,
+    effectiveAssetPolicy,
+    mergedLocalCatalogProps,
   );
   const primaryWorld = plannedChapters[0]!.world;
 
@@ -1197,6 +1398,8 @@ export function buildUniversalSceneFromPrompt(
       chap.world.defaultDomainProps,
       `${sceneId}p`,
       chap.world.builder,
+      effectiveAssetPolicy,
+      mergedLocalCatalogProps,
     );
     const { stagedProps, focalProp, seatProp } = stageExtractedPropsForAct(
       extracted,
@@ -1272,19 +1475,13 @@ export function buildUniversalSceneFromPrompt(
       const isChapterLast = bLocal === chap.beatLines.length - 1;
       const isFilmLast = cIdx === plannedChapters.length - 1 && isChapterLast;
 
-      const clip = shouldSitLead
-        ? bLocal === 0
-          ? "sit"
-          : "explain"
-        : isVeryFirst
-          ? "point_camera"
-          : isFilmLast
-            ? plannedChapters.length >= 3
-              ? "celebrate"
-              : "dramatic_turn"
-            : bLocal % 2 === 1
-              ? "explain"
-              : "think";
+      const clip = inferBeatCharacterClipFromText(line, {
+        isSeated: shouldSitLead,
+        isVeryFirst,
+        isFilmLast,
+        chapterCount: plannedChapters.length,
+        beatLocalIdx: bLocal,
+      });
 
       const speaker =
         hasTwoActors && globalBeatCounter % 2 === 0
@@ -1300,8 +1497,19 @@ export function buildUniversalSceneFromPrompt(
           : focalProp?.id ?? (hasTwoActors ? "companion" : undefined);
 
       const propActions: SceneDocumentV1["beats"][number]["propActions"] = [];
-      if (isChapterLast && focalProp && focalProp.source.type === "catalog") {
-        const jointCfg = KNOWN_JOINT_DEFAULTS[focalProp.source.assetId];
+      if (isChapterLast && focalProp) {
+        const jointCfg =
+          focalProp.source.type === "catalog"
+            ? KNOWN_JOINT_DEFAULTS[focalProp.source.assetId]
+            : undefined;
+        const customBankJoint =
+          !jointCfg &&
+          focalProp.source.type === "catalog" &&
+          focalProp.catalogFallback.joints &&
+          focalProp.catalogFallback.joints.length > 0
+            ? focalProp.catalogFallback.joints[0]
+            : undefined;
+
         if (jointCfg) {
           propActions.push({
             at: { kind: "word", beatId, wordIndex: 0, offsetSec: 0 },
@@ -1309,6 +1517,22 @@ export function buildUniversalSceneFromPrompt(
             joint: jointCfg.joint,
             target: jointCfg.target,
             durationSec: jointCfg.durationSec,
+          });
+        } else if (customBankJoint) {
+          propActions.push({
+            at: { kind: "word", beatId, wordIndex: 0, offsetSec: 0 },
+            propId: focalProp.id,
+            joint: customBankJoint,
+            target: 0.45,
+            durationSec: 0.9,
+          });
+        } else if (!focalProp.isSurfaceCarrier && !focalProp.isSeatCarrier) {
+          // Zero-token Universal Object Motion Formula for static props (even static Sand3D meshes!)
+          propActions.push({
+            at: { kind: "word", beatId, wordIndex: 0, offsetSec: 0 },
+            propId: focalProp.id,
+            motion: chooseDefaultObjectFormula(focalProp),
+            durationSec: 0.68,
           });
         }
       }
@@ -1425,6 +1649,7 @@ export function buildUniversalSceneFromPrompt(
     canvasFormat: options.baseScene?.canvasFormat ?? "9:16",
     durationMode,
     maxDurationSec,
+    assetPolicy: effectiveAssetPolicy,
     styleId,
     styleParams: options.baseScene?.styleId === styleId ? options.baseScene.styleParams : {},
     seed: hashPromptSeed(cleanPrompt || options.episodeSlug),

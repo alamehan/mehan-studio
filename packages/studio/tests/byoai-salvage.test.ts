@@ -345,6 +345,41 @@ describe("Phase 5 — 6-Layer BYOAI JSON Salvage Engine & Mic DSP", () => {
     expect(report.salvagedScene!.scenes[1]!.props[0]!.source.type).toBe("sand3d");
   });
 
+  it("mechanically enforces assetPolicy === 'local_only' by salvaging explicit BYOAI sand3d props to offline catalog assets", () => {
+    const localOnlyBase = SceneDocumentV1Schema.parse({
+      ...makeBaseScene(),
+      assetPolicy: "local_only",
+    });
+    const pasteWithOnlineSand3d = JSON.stringify({
+      assetPolicy: "smart_hybrid",
+      props: [
+        {
+          id: "sofa-1",
+          source: { type: "sand3d", query: "living room sofa" },
+          placement: { mode: "ground", x: -0.9, z: -1.4, yawDeg: 0 },
+        },
+        {
+          id: "violin-1",
+          source: { type: "sand3d", query: "orchestral violin", fallbackAssetId: "acoustic-guitar" },
+          placement: { mode: "ground", x: 0.9, z: -1.4, yawDeg: 0 },
+        },
+      ],
+    });
+
+    const report = salvageByoaiResponse(pasteWithOnlineSand3d, localOnlyBase);
+    expect(report.ok).toBe(true);
+    expect(report.salvagedScene!.assetPolicy).toBe("local_only");
+    expect(report.salvagedScene!.props.every((p) => p.source.type === "catalog")).toBe(true);
+    expect(report.salvagedScene!.props[0]!.source).toEqual({
+      type: "catalog",
+      assetId: "living-sofa",
+    });
+    expect(report.salvagedScene!.props[1]!.source).toEqual({
+      type: "catalog",
+      assetId: "acoustic-guitar",
+    });
+  });
+
   it("attenuates laptop-fan noise floor and runs MicDspProcessor self-test cleanly", async () => {
     const sr = 24000;
     const quietNoise = new Float32Array(2400).fill(0.001); // ~ -60 dBFS floor

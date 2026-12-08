@@ -5,19 +5,28 @@ import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  registerCustomCatalogProps,
+} from "@mehan-studio/assets-core";
+import {
   alignEpisodeBeats,
   assertVoiceboxModelCommercialSafe,
   buildFlagshipShowcaseTemplates,
   buildInstantSceneFromPrompt,
+  compileSand3dBundleToBankRecord,
   computeSand3dRuntimeAssetId,
+  convertSand3dUsdaToGlb,
   decodeWavToStereo,
   type KokoroVoiceId,
+  loadWorkspaceAssetBankSync,
+  removeEntryFromWorkspaceAssetBankSync,
   resolveAndCompileSand3dAsset,
+  resolveAndPinSand3dToBankRecord,
   runAstGate,
   runMathSafeZoneLinter,
   runRetentionGate,
   type Sand3dAttributionRecord,
   type Sand3dDatasetShortId,
+  saveEntryToWorkspaceAssetBankSync,
   searchSand3dHub,
   selectKokoroVoiceForBeat,
   synthesizeDeterministicDraftSpeech,
@@ -25,6 +34,7 @@ import {
 } from "@mehan-studio/pipeline";
 import {
   ActiveContextSchema,
+  type AssetAssemblyPolicy,
   ChannelBrandSchema,
   computeSceneSha256,
   type EpisodeWordMap,
@@ -83,7 +93,7 @@ function computeLintSummary(scene: SceneDocumentV1, wordMap: EpisodeWordMap) {
 }
 
 const SLUG_RX = /^[a-z0-9-]+$/;
-export const STUDIO_SERVER_BUILD_STAMP = "iteration-v2.0";
+export const STUDIO_SERVER_BUILD_STAMP = "iteration-v3.0";
 
 function resolveSand3dCacheDir(workspaceDir: string): string {
   const dir = path.join(workspaceDir, "custom-library", "sand3d");
@@ -679,6 +689,9 @@ export async function startStudioServer(options: {
             return sendJson(res, 403, { error: "Path traversal rejected." });
           }
 
+          const localBank = loadWorkspaceAssetBankSync(workspaceDir);
+          registerCustomCatalogProps(localBank.manifest.entries.map((e) => e.catalogEntry));
+
           let activeScene: SceneDocumentV1 | null = null;
           let activeSha256 = "";
           let wordMap: EpisodeWordMap | null = null;
@@ -754,7 +767,7 @@ export async function startStudioServer(options: {
             wordMap = ensureWordMapForEpisode(
               epDir,
               activeScene,
-              backfilledFromShowcase || missingSynthBeatIds.size > 0,
+              missingSynthBeatIds.size > 0,
             );
             historyMeta = readHistoryMeta(epDir);
 
@@ -778,6 +791,7 @@ export async function startStudioServer(options: {
             historyMeta,
             lintSummary,
             channelBrand,
+            localAssetBank: localBank.manifest.entries,
             stylePacks: BUILTIN_STYLE_PACKS.map((p) => ({
               ...p.manifest,
               previewUrl: `/__studio/previews/${p.manifest.id}.webp`,
@@ -805,7 +819,12 @@ export async function startStudioServer(options: {
               unlock: Boolean(body.unlock),
             });
             const touchesTiming = ops.some(
-              (op) => op.path === "beats" || op.path.startsWith("beats.") || op.path === "durationMode",
+              (op) =>
+                op.path === "beats" ||
+                op.path === "durationMode" ||
+                /^beats\.\d+\.(rawScript|recordedAudioPath|fallbackDurationSec|speaker)$/.test(
+                  op.path,
+                ),
             );
             const editedBeatIds = new Set<string>();
             for (const op of ops) {
@@ -873,9 +892,17 @@ export async function startStudioServer(options: {
           if (!epDir || !existsSync(path.join(epDir, "scene.json"))) {
             return sendJson(res, 403, { error: "Invalid or forbidden episode slug." });
           }
+          const prevBeatsSig = JSON.stringify(
+            (JSON.parse(readFileSync(path.join(epDir, "scene.json"), "utf8")) as SceneDocumentV1).beats?.map(
+              (b) => [b.id, b.rawScript, b.recordedAudioPath, b.fallbackDurationSec],
+            ),
+          );
           const dir = pathname.endsWith("/undo") ? "undo" : "redo";
           const out = stepUndoRedo(epDir, dir);
-          const wordMap = ensureWordMapForEpisode(epDir, out.scene, true);
+          const nextBeatsSig = JSON.stringify(
+            out.scene.beats.map((b) => [b.id, b.rawScript, b.recordedAudioPath, b.fallbackDurationSec]),
+          );
+          const wordMap = ensureWordMapForEpisode(epDir, out.scene, prevBeatsSig !== nextBeatsSig);
           return sendJson(res, 200, {
             scene: out.scene,
             baseSha256: out.sha256,
@@ -935,7 +962,9 @@ export async function startStudioServer(options: {
                   onlyBeatIds: changedBeatIds,
                 })).scene
               : nextDoc;
-          await prehydrateSceneSand3dPropsOnDisk(workspaceDir, voicedNextDoc);
+          if (voicedNextDoc.assetPolicy !== "local_only") {
+            await prehydrateSceneSand3dPropsOnDisk(workspaceDir, voicedNextDoc);
+          }
 
           const historyMeta = pushUndoSnapshotAndWriteScene(epDir, voicedNextDoc);
           const wordMap = ensureWordMapForEpisode(epDir, voicedNextDoc, true);
@@ -1028,11 +1057,28 @@ export async function startStudioServer(options: {
             body.durationTarget === "full60s"
               ? body.durationTarget
               : undefined;
+          const requestedAssetPolicy: AssetAssemblyPolicy | undefined =
+            body.assetPolicy === "local_only" ||
+            body.assetPolicy === "smart_hybrid" ||
+            body.assetPolicy === "custom_code"
+              ? body.assetPolicy
+              : undefined;
+          const localBank = loadWorkspaceAssetBankSync(workspaceDir);
+          registerCustomCatalogProps(localBank.manifest.entries.map((e) => e.catalogEntry));
+
+          const channelBrandPath = path.join(workspaceDir, "channel-brand.json");
+          const defaultPolicy: AssetAssemblyPolicy = existsSync(channelBrandPath)
+            ? (ChannelBrandSchema.parse(JSON.parse(readFileSync(channelBrandPath, "utf8")))
+                .defaultAssetPolicy ?? "smart_hybrid")
+            : "smart_hybrid";
+          const effectivePolicy = requestedAssetPolicy ?? defaultPolicy;
 
           const baseBuilt = buildInstantSceneFromPrompt({
             episodeSlug: slug,
             prompt,
             preferredStyleId,
+            assetPolicy: effectivePolicy,
+            extraLocalCatalogProps: localBank.manifest.entries.map((e) => e.catalogEntry),
             durationTarget,
             multiScene: typeof body.multiScene === "boolean" ? body.multiScene : undefined,
           });
@@ -1040,7 +1086,9 @@ export async function startStudioServer(options: {
             ? { ...baseBuilt, canvasFormat: requestedFormat }
             : baseBuilt;
           const { scene: newScene } = await synthesizeEpisodeHumanVoices(epDir, rawScene);
-          await prehydrateSceneSand3dPropsOnDisk(workspaceDir, newScene);
+          if (effectivePolicy !== "local_only") {
+            await prehydrateSceneSand3dPropsOnDisk(workspaceDir, newScene);
+          }
           atomicWriteUtf8Sync(path.join(epDir, "scene.json"), `${JSON.stringify(newScene, null, 2)}\n`);
           const histDir = path.join(epDir, ".history");
           mkdirSync(histDir, { recursive: true });
@@ -1069,11 +1117,21 @@ export async function startStudioServer(options: {
             return sendJson(res, 403, { error: "Forbidden episode slug." });
           }
           const promptText = String(body.prompt ?? "").trim();
+          const requestedAssetPolicy: AssetAssemblyPolicy | undefined =
+            body.assetPolicy === "local_only" ||
+            body.assetPolicy === "smart_hybrid" ||
+            body.assetPolicy === "custom_code"
+              ? body.assetPolicy
+              : undefined;
+          const localBank = loadWorkspaceAssetBankSync(workspaceDir);
+          registerCustomCatalogProps(localBank.manifest.entries.map((e) => e.catalogEntry));
+
           const result = await triggerAntigravityFilmBuild({
             workspaceDir,
             episodeSlug: slug,
             prompt: promptText,
             autopilot: Boolean(body.autopilot),
+            assetPolicy: requestedAssetPolicy,
           });
 
           // When running standalone without a live Antigravity daemon, ALSO immediately stage
@@ -1086,6 +1144,8 @@ export async function startStudioServer(options: {
             const current = SceneDocumentV1Schema.parse(
               JSON.parse(readFileSync(path.join(epDir, "scene.json"), "utf8")),
             );
+            const effectivePolicy: AssetAssemblyPolicy =
+              requestedAssetPolicy ?? current.assetPolicy ?? "smart_hybrid";
             const durationTarget: "test8s" | "short15s" | "standard" | "full60s" | undefined =
               body.durationTarget === "test8s" ||
               body.durationTarget === "short15s" ||
@@ -1096,6 +1156,8 @@ export async function startStudioServer(options: {
             let nextDoc = buildInstantSceneFromPrompt({
               episodeSlug: slug,
               prompt: promptText,
+              assetPolicy: effectivePolicy,
+              extraLocalCatalogProps: localBank.manifest.entries.map((e) => e.catalogEntry),
               durationTarget,
               multiScene: typeof body.multiScene === "boolean" ? body.multiScene : undefined,
               baseScene: current,
@@ -1116,7 +1178,9 @@ export async function startStudioServer(options: {
               }
             }
             const { scene: voicedCrewDoc } = await synthesizeEpisodeHumanVoices(epDir, nextDoc);
-            await prehydrateSceneSand3dPropsOnDisk(workspaceDir, voicedCrewDoc);
+            if (effectivePolicy !== "local_only") {
+              await prehydrateSceneSand3dPropsOnDisk(workspaceDir, voicedCrewDoc);
+            }
             const historyMeta = pushUndoSnapshotAndWriteScene(epDir, voicedCrewDoc);
             const wordMap = ensureWordMapForEpisode(epDir, voicedCrewDoc, true);
             return sendJson(res, 200, {
@@ -1350,6 +1414,143 @@ export async function startStudioServer(options: {
           });
         }
 
+        if (req.method === "GET" && pathname === "/__studio/api/asset-bank") {
+          const bank = loadWorkspaceAssetBankSync(workspaceDir);
+          registerCustomCatalogProps(bank.manifest.entries.map((e) => e.catalogEntry));
+          return sendJson(res, 200, { ok: true, entries: bank.manifest.entries });
+        }
+
+        if (req.method === "GET" && pathname === "/__studio/api/asset-bank/glb") {
+          const id = (parsedUrl.searchParams.get("id") ?? "").trim();
+          if (!/^[a-z0-9-]+$/.test(id)) {
+            return sendJson(res, 403, { error: "Invalid Local Asset Bank id." });
+          }
+          const bank = loadWorkspaceAssetBankSync(workspaceDir);
+          const bytes = bank.glbBytesById.get(id);
+          if (!bytes) {
+            return sendJson(res, 404, { ok: false, error: "Local Asset Bank GLB not found." });
+          }
+          return sendJson(res, 200, {
+            ok: true,
+            id,
+            glbBase64: Buffer.from(bytes).toString("base64"),
+          });
+        }
+
+        if (req.method === "POST" && pathname === "/__studio/api/asset-bank/pin") {
+          const body = await readJsonBody(req);
+          const rawUsdaText = typeof body.usdaText === "string" ? body.usdaText.trim() : "";
+          const query = String(body.query ?? body.title ?? "").trim();
+          const dataset =
+            typeof body.dataset === "string" && body.dataset.length > 0
+              ? (body.dataset as Sand3dDatasetShortId)
+              : undefined;
+          const entryId =
+            typeof body.entryId === "string" && body.entryId.length > 0
+              ? body.entryId
+              : undefined;
+          const usdaPath =
+            typeof body.usdaPath === "string" && body.usdaPath.length > 0
+              ? body.usdaPath
+              : undefined;
+
+          let pinnedRecord: ReturnType<typeof compileSand3dBundleToBankRecord> | null = null;
+          if (rawUsdaText.startsWith("#usda")) {
+            const title = query || "pinned_asset";
+            const ds = dataset ?? "sand3d-objaverse";
+            const eid = entryId ?? `local-${Date.now().toString(36)}`;
+            const runtimeId = computeSand3dRuntimeAssetId({ query: title, dataset: ds, entryId: eid });
+            const conversion = convertSand3dUsdaToGlb(rawUsdaText, { assetId: runtimeId });
+            pinnedRecord = compileSand3dBundleToBankRecord(
+              {
+                runtimeAssetId: runtimeId,
+                hit: {
+                  dataset: ds,
+                  entryId: eid,
+                  title,
+                  family: title,
+                  usdaPath: usdaPath ?? `${eid}.usda`,
+                  usdaBytes: rawUsdaText.length,
+                  nJoints: conversion.joints.length,
+                  nParts: Math.max(1, conversion.joints.length + 1),
+                  fScore: 0.9,
+                  relevanceScore: 200,
+                  license: "CC-BY-4.0",
+                  datasetUrl: `https://huggingface.co/datasets/Sandflow/${ds}`,
+                  usdaDownloadUrl: `https://huggingface.co/datasets/Sandflow/${ds}`,
+                },
+                conversion,
+                attribution: {
+                  runtimeAssetId: runtimeId,
+                  dataset: ds,
+                  entryId: eid,
+                  title,
+                  license: "CC-BY-4.0",
+                  citation: `Sand3D (${ds}/${eid}, "${title}") — CC-BY-4.0`,
+                  sourceUrl: `https://huggingface.co/datasets/Sandflow/${ds}`,
+                },
+              },
+              {
+                customId: typeof body.customId === "string" ? body.customId : undefined,
+                customTitleEn: typeof body.customTitleEn === "string" ? body.customTitleEn : undefined,
+                customTitleId: typeof body.customTitleId === "string" ? body.customTitleId : undefined,
+              },
+            );
+          } else {
+            if (!query) {
+              return sendJson(res, 400, { ok: false, error: "Missing Sand3D query to pin." });
+            }
+            pinnedRecord = await resolveAndPinSand3dToBankRecord({
+              query,
+              dataset,
+              entryId,
+              usdaPath,
+              customId: typeof body.customId === "string" ? body.customId : undefined,
+              customTitleEn: typeof body.customTitleEn === "string" ? body.customTitleEn : undefined,
+              customTitleId: typeof body.customTitleId === "string" ? body.customTitleId : undefined,
+            });
+          }
+
+          if (!pinnedRecord) {
+            return sendJson(res, 404, {
+              ok: false,
+              error: "Unable to resolve Sand3D asset for Local Bank pinning.",
+            });
+          }
+
+          const nextManifest = saveEntryToWorkspaceAssetBankSync(
+            workspaceDir,
+            pinnedRecord.entry,
+            pinnedRecord.glbBytes,
+          );
+          registerCustomCatalogProps(nextManifest.entries.map((e) => e.catalogEntry));
+          if (pinnedRecord.entry.sand3dOrigin) {
+            recordSand3dAttribution(workspaceDir, {
+              runtimeAssetId: pinnedRecord.entry.catalogEntry.id,
+              dataset: pinnedRecord.entry.sand3dOrigin.dataset as Sand3dDatasetShortId,
+              entryId: pinnedRecord.entry.sand3dOrigin.entryId,
+              title: pinnedRecord.entry.catalogEntry.titleEn,
+              license: "CC-BY-4.0",
+              citation: pinnedRecord.entry.sand3dOrigin.citation,
+              sourceUrl: pinnedRecord.entry.sand3dOrigin.sourceUrl,
+            });
+          }
+
+          return sendJson(res, 200, {
+            ok: true,
+            entry: pinnedRecord.entry,
+            entries: nextManifest.entries,
+            glbBase64: Buffer.from(pinnedRecord.glbBytes).toString("base64"),
+          });
+        }
+
+        if (req.method === "POST" && pathname === "/__studio/api/asset-bank/remove") {
+          const body = await readJsonBody(req);
+          const id = String(body.id ?? "").trim();
+          const nextManifest = removeEntryFromWorkspaceAssetBankSync(workspaceDir, id);
+          return sendJson(res, 200, { ok: true, entries: nextManifest.entries });
+        }
+
         return sendJson(res, 404, { error: "Unknown Studio RPC endpoint." });
       }
 
@@ -1401,7 +1602,13 @@ export async function startStudioServer(options: {
         statSync(assetFile).isFile() &&
         cleanRel !== "index.html"
       ) {
-        res.writeHead(200, { "Content-Type": contentTypeForExt(path.extname(assetFile)) });
+        const headers: Record<string, string> = {
+          "Content-Type": contentTypeForExt(path.extname(assetFile)),
+        };
+        if (cleanRel.startsWith("assets/")) {
+          headers["Cache-Control"] = "public, max-age=31536000, immutable";
+        }
+        res.writeHead(200, headers);
         res.end(readFileSync(assetFile));
         return;
       }

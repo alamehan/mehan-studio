@@ -216,7 +216,7 @@ export async function handleMcpJsonRpcRequest(
           break;
         case "catalog_search":
         case "query_catalog":
-          payload = runCatalogCommand(String(args.query ?? ""));
+          payload = runCatalogCommand(String(args.query ?? ""), workspaceDir);
           break;
         case "lint_episode":
           payload = runLintCommand(workspaceDir, String(args.slug ?? ""));

@@ -1,6 +1,22 @@
 import type { MaterialRole } from "@mehan-studio/schema";
 import { z } from "zod";
 
+export {
+  CHARACTER_MOTION_CATEGORIES,
+  CHARACTER_MOTION_PRESETS,
+  type CharacterMotionCategory,
+  type CharacterMotionCategoryMeta,
+  type CharacterMotionPreset,
+  findCharacterMotionPreset,
+  formatCompactMotionPromptIndex,
+  OBJECT_ACTION_MOTIONS,
+  OBJECT_IDLE_MOTIONS,
+  type ObjectActionMotionDescriptor,
+  type ObjectIdleMotionDescriptor,
+  resolveCharacterMotionClipId,
+  resolveObjectActionMotion,
+} from "./motionBank.js";
+
 export const CatalogSocketSchema = z.object({
   position: z.tuple([z.number(), z.number(), z.number()]),
   rotationDeg: z.tuple([z.number(), z.number(), z.number()]).default([0, 0, 0]),
@@ -18,6 +34,10 @@ export const CatalogPropEntrySchema = z.object({
   primaryTintHex: z.number().int().optional(),
   secondaryTintHex: z.number().int().optional(),
   sockets: z.record(z.string(), CatalogSocketSchema).default({}),
+  joints: z.array(z.string()).optional(),
+  recommendedMotions: z.array(z.string()).optional(),
+  sourceOrigin: z.enum(["builtin", "local_bank"]).optional(),
+  attribution: z.string().optional(),
   tags: z.array(z.string()).min(1),
 });
 
@@ -914,6 +934,458 @@ export const UPSTREAM_PROPS: readonly CatalogPropEntry[] = [
     },
     tags: ["bus-stop", "bus-shelter", "shelter", "halte"],
   },
+  // --- 25 V3 Local Asset Bank Expansion Everyday Props (50 -> 75 Offline `.glb` Assets) ---
+  {
+    id: "living-sofa",
+    titleEn: "Two-Seater Mid-Century Living Sofa",
+    titleId: "Sofa Ruang Tamu Dua Dudukan",
+    category: "furniture",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [1.92, 0.84, 0.86],
+    primaryRole: "fabric",
+    secondaryRole: "wood",
+    primaryTintHex: 0x334155,
+    secondaryTintHex: 0x7c4d2b,
+    sockets: {
+      seat: { position: [0, 0.44, 0.06], rotationDeg: [0, 0, 0] },
+      top_surface: { position: [0, 0.44, 0.06], rotationDeg: [0, 0, 0] },
+      left: { position: [-0.48, 0.44, 0.06], rotationDeg: [0, 0, 0] },
+      right: { position: [0.48, 0.44, 0.06], rotationDeg: [0, 0, 0] },
+    },
+    recommendedMotions: ["pop_in", "drop_bounce"],
+    tags: ["sofa", "couch", "settee", "living-room", "lounge", "sofa-tamu", "ruang-tamu"],
+  },
+  {
+    id: "dining-plate",
+    titleEn: "Ceramic Dining Plate & Meal",
+    titleId: "Piring Keramik & Hidangan",
+    category: "artifact",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [0.28, 0.06, 0.28],
+    primaryRole: "paper",
+    secondaryRole: "wood",
+    primaryTintHex: 0xf8fafc,
+    secondaryTintHex: 0xd97706,
+    sockets: {
+      top_surface: { position: [0, 0.04, 0], rotationDeg: [0, 0, 0] },
+      grip_point: { position: [0, 0.03, 0], rotationDeg: [0, 0, 0] },
+    },
+    recommendedMotions: ["slide_in", "pop_in", "spin_once"],
+    tags: ["plate", "dish", "meal", "food", "dinner", "lunch", "breakfast", "piring", "makanan"],
+  },
+  {
+    id: "kitchen-stove",
+    titleEn: "Four-Burner Kitchen Range & Oven",
+    titleId: "Kompor Empat Tungku & Oven",
+    category: "furniture",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [0.66, 0.9, 0.64],
+    primaryRole: "metal",
+    secondaryRole: "glass",
+    primaryTintHex: 0xe2e8f0,
+    secondaryTintHex: 0x1e293b,
+    sockets: {
+      top_surface: { position: [0, 0.9, 0], rotationDeg: [0, 0, 0] },
+      left: { position: [-0.16, 0.9, 0], rotationDeg: [0, 0, 0] },
+      right: { position: [0.16, 0.9, 0], rotationDeg: [0, 0, 0] },
+    },
+    joints: ["oven_door"],
+    recommendedMotions: ["shake_impact", "wobble_alert"],
+    tags: ["stove", "oven", "kitchen", "cook", "cooking", "chef", "burner", "kompor", "dapur"],
+  },
+  {
+    id: "travel-backpack",
+    titleEn: "Canvas Explorer Daypack",
+    titleId: "Tas Ransel Kanvas Petualang",
+    category: "artifact",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [0.34, 0.46, 0.22],
+    primaryRole: "fabric",
+    secondaryRole: "metal",
+    primaryTintHex: 0xb45309,
+    secondaryTintHex: 0xd97706,
+    sockets: {
+      grip_point: { position: [0, 0.42, 0], rotationDeg: [0, 0, 0] },
+    },
+    recommendedMotions: ["drop_bounce", "hop_attention", "pop_in"],
+    tags: ["backpack", "bag", "rucksack", "school-bag", "hiking", "tas", "ransel"],
+  },
+  {
+    id: "desktop-monitor",
+    titleEn: "Ultrawide Studio Display Monitor",
+    titleId: "Monitor Layar Lebar Studio",
+    category: "artifact",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [0.58, 0.44, 0.18],
+    primaryRole: "metal",
+    secondaryRole: "emissive",
+    primaryTintHex: 0x1e293b,
+    secondaryTintHex: 0x38bdf8,
+    sockets: {
+      grip_point: { position: [0, 0.22, 0], rotationDeg: [0, 0, 0] },
+    },
+    joints: ["screen_tilt"],
+    recommendedMotions: ["pop_in", "wobble_alert", "tilt_reveal"],
+    tags: ["monitor", "screen", "display", "pc", "desktop", "dashboard", "tv", "layar", "komputer"],
+  },
+  {
+    id: "tall-bookshelf",
+    titleEn: "Walnut Four-Tier Study Bookshelf",
+    titleId: "Rak Buku Kayu Empat Tingkat",
+    category: "furniture",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [1.12, 1.88, 0.36],
+    primaryRole: "wood",
+    secondaryRole: "fabric",
+    primaryTintHex: 0x6b4423,
+    secondaryTintHex: 0x2563eb,
+    sockets: {
+      top_surface: { position: [0, 1.88, 0], rotationDeg: [0, 0, 0] },
+      tier_1: { position: [0, 0.46, 0], rotationDeg: [0, 0, 0] },
+      tier_2: { position: [0, 0.92, 0], rotationDeg: [0, 0, 0] },
+      tier_3: { position: [0, 1.38, 0], rotationDeg: [0, 0, 0] },
+    },
+    recommendedMotions: ["shake_impact", "pop_in"],
+    tags: ["bookshelf", "bookcase", "library", "archive", "study-shelf", "rak-buku", "perpustakaan"],
+  },
+  {
+    id: "standing-mic",
+    titleEn: "Stage Boom Broadcast Microphone",
+    titleId: "Mikrofon Panggung & Podcast",
+    category: "artifact",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [0.36, 1.46, 0.36],
+    primaryRole: "metal",
+    secondaryRole: "fabric",
+    primaryTintHex: 0x334155,
+    secondaryTintHex: 0x0f172a,
+    sockets: {
+      grip_point: { position: [0, 1.36, 0], rotationDeg: [0, 0, 0] },
+    },
+    joints: ["boom_tilt"],
+    recommendedMotions: ["pop_in", "wobble_alert"],
+    tags: ["microphone", "mic", "podcast", "stage", "singer", "speech", "standup", "mikrofon", "panggung"],
+  },
+  {
+    id: "art-easel",
+    titleEn: "Beechwood Studio Painting Easel",
+    titleId: "Penyangga Kanvas Lukis Kayu",
+    category: "furniture",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [0.68, 1.56, 0.62],
+    primaryRole: "wood",
+    secondaryRole: "paper",
+    primaryTintHex: 0x9c673b,
+    secondaryTintHex: 0xfefce8,
+    sockets: {
+      top_surface: { position: [0, 0.96, 0.08], rotationDeg: [0, 0, 0] },
+    },
+    recommendedMotions: ["tilt_reveal", "pop_in"],
+    tags: ["easel", "canvas", "painting", "art", "artist", "gallery", "design", "kanvas", "lukisan"],
+  },
+  {
+    id: "first-aid-kit",
+    titleEn: "Emergency Cross First-Aid Case",
+    titleId: "Kotak Obat P3K Darurat",
+    category: "artifact",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [0.32, 0.24, 0.14],
+    primaryRole: "paper",
+    secondaryRole: "emissive",
+    primaryTintHex: 0xf8fafc,
+    secondaryTintHex: 0xdc2626,
+    sockets: {
+      grip_point: { position: [0, 0.24, 0], rotationDeg: [0, 0, 0] },
+      top_surface: { position: [0, 0.24, 0], rotationDeg: [0, 0, 0] },
+    },
+    joints: ["lid_hinge"],
+    recommendedMotions: ["drop_bounce", "wobble_alert", "hop_attention"],
+    tags: ["first-aid", "medical", "health", "hospital", "doctor", "medicine", "emergency", "p3k", "obat", "medis"],
+  },
+  {
+    id: "soccer-ball",
+    titleEn: "Classic Panel Match Soccer Ball",
+    titleId: "Bola Sepak Klasik",
+    category: "artifact",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [0.24, 0.24, 0.24],
+    primaryRole: "paper",
+    secondaryRole: "fabric",
+    primaryTintHex: 0xf8fafc,
+    secondaryTintHex: 0x0f172a,
+    sockets: {
+      grip_point: { position: [0, 0.12, 0], rotationDeg: [0, 0, 0] },
+    },
+    recommendedMotions: ["drop_bounce", "hop_attention", "spin_once"],
+    tags: ["ball", "soccer", "football", "sport", "game", "goal", "play", "bola", "olahraga"],
+  },
+  {
+    id: "trophy-cup",
+    titleEn: "Golden Championship Trophy Cup",
+    titleId: "Piala Emas Kejuaraan",
+    category: "artifact",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [0.24, 0.38, 0.2],
+    primaryRole: "metal",
+    secondaryRole: "wood",
+    primaryTintHex: 0xfbbf24,
+    secondaryTintHex: 0x451a03,
+    sockets: {
+      grip_point: { position: [0, 0.18, 0], rotationDeg: [0, 0, 0] },
+    },
+    recommendedMotions: ["rise_up", "tilt_reveal", "spin_once"],
+    tags: ["trophy", "award", "champion", "winner", "prize", "cup", "victory", "piala", "juara"],
+  },
+  {
+    id: "potted-cactus",
+    titleEn: "Terracotta Ribbed Desert Cactus",
+    titleId: "Kaktus Pot Terakota",
+    category: "nature",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [0.28, 0.44, 0.28],
+    primaryRole: "fabric",
+    secondaryRole: "stone",
+    primaryTintHex: 0x15803d,
+    secondaryTintHex: 0xc2410c,
+    sockets: {
+      grip_point: { position: [0, 0.14, 0], rotationDeg: [0, 0, 0] },
+    },
+    recommendedMotions: ["pop_in", "wobble_alert"],
+    tags: ["cactus", "succulent", "desert", "desk-plant", "kaktus", "tanaman-meja"],
+  },
+  {
+    id: "wooden-crate",
+    titleEn: "Slatted Warehouse Cargo Crate",
+    titleId: "Peti Kayu Kargo Gudang",
+    category: "furniture",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [0.58, 0.58, 0.58],
+    primaryRole: "wood",
+    secondaryRole: "metal",
+    primaryTintHex: 0x8b5a2b,
+    secondaryTintHex: 0x334155,
+    sockets: {
+      top_surface: { position: [0, 0.58, 0], rotationDeg: [0, 0, 0] },
+      grip_point: { position: [0, 0.29, 0], rotationDeg: [0, 0, 0] },
+    },
+    recommendedMotions: ["drop_bounce", "shake_impact", "tip_over"],
+    tags: ["crate", "cargo", "warehouse", "shipping", "supply", "wood-box", "peti-kayu", "kargo"],
+  },
+  {
+    id: "traffic-cone",
+    titleEn: "Reflective Orange Safety Cone",
+    titleId: "Kerucut Lalu Lintas Oranye",
+    category: "street",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [0.38, 0.68, 0.38],
+    primaryRole: "emissive",
+    secondaryRole: "paper",
+    primaryTintHex: 0xf97316,
+    secondaryTintHex: 0xf8fafc,
+    sockets: {
+      grip_point: { position: [0, 0.52, 0], rotationDeg: [0, 0, 0] },
+    },
+    recommendedMotions: ["drop_bounce", "tip_over", "wobble_alert"],
+    tags: ["cone", "traffic-cone", "warning", "construction", "safety", "roadwork", "kerucut", "rambu-jalan"],
+  },
+  {
+    id: "camping-tent",
+    titleEn: "A-Frame Alpine Expedition Tent",
+    titleId: "Tenda Kemah Segitiga",
+    category: "nature",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [1.86, 1.32, 2.1],
+    primaryRole: "fabric",
+    secondaryRole: "wood",
+    primaryTintHex: 0xd97706,
+    secondaryTintHex: 0x5c371e,
+    sockets: {
+      top_surface: { position: [0, 1.32, 0], rotationDeg: [0, 0, 0] },
+    },
+    recommendedMotions: ["pop_in", "wobble_alert"],
+    tags: ["tent", "camp", "camping", "outdoor", "expedition", "adventure", "tenda", "kemah"],
+  },
+  {
+    id: "wooden-rowboat",
+    titleEn: "Clinker-Planked Timber Rowboat",
+    titleId: "Perahu Dayung Kayu Danau",
+    category: "vehicle",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [1.06, 0.52, 2.36],
+    primaryRole: "wood",
+    secondaryRole: "metal",
+    primaryTintHex: 0x7c4d2b,
+    secondaryTintHex: 0x475569,
+    sockets: {
+      seat: { position: [0, 0.32, 0], rotationDeg: [0, 0, 0] },
+      top_surface: { position: [0, 0.32, 0], rotationDeg: [0, 0, 0] },
+    },
+    recommendedMotions: ["slide_in", "tilt_reveal"],
+    tags: ["rowboat", "canoe", "skiff", "dinghy", "river-boat", "lake", "sampan", "perahu-dayung"],
+  },
+  {
+    id: "classroom-desk",
+    titleEn: "Tubular Steel Student Desk",
+    titleId: "Meja Belajar Siswa Kelas",
+    category: "furniture",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [0.76, 0.74, 0.56],
+    primaryRole: "wood",
+    secondaryRole: "metal",
+    primaryTintHex: 0x9c673b,
+    secondaryTintHex: 0x334155,
+    sockets: {
+      top_surface: { position: [0, 0.74, 0], rotationDeg: [0, 0, 0] },
+      center: { position: [0, 0.74, 0], rotationDeg: [0, 0, 0] },
+    },
+    recommendedMotions: ["pop_in", "slide_in"],
+    tags: ["school-desk", "classroom", "student", "education", "exam", "lesson", "meja-sekolah", "kelas"],
+  },
+  {
+    id: "espresso-machine",
+    titleEn: "Chrome Cafe Espresso Brewer",
+    titleId: "Mesin Kopi Espresso Kafe",
+    category: "artifact",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [0.34, 0.4, 0.36],
+    primaryRole: "metal",
+    secondaryRole: "emissive",
+    primaryTintHex: 0xcbd5e1,
+    secondaryTintHex: 0xdc2626,
+    sockets: {
+      top_surface: { position: [0, 0.4, 0], rotationDeg: [0, 0, 0] },
+      grip_point: { position: [0, 0.2, 0], rotationDeg: [0, 0, 0] },
+    },
+    recommendedMotions: ["wobble_alert", "shake_impact", "pop_in"],
+    tags: ["coffee-machine", "espresso", "barista", "cafe-machine", "brew", "mesin-kopi"],
+  },
+  {
+    id: "framed-picture",
+    titleEn: "Gallery Oak Framed Artwork",
+    titleId: "Bingkai Lukisan & Foto Kayu",
+    category: "artifact",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [0.56, 0.44, 0.06],
+    primaryRole: "wood",
+    secondaryRole: "paper",
+    primaryTintHex: 0x5c371e,
+    secondaryTintHex: 0xe0f2fe,
+    sockets: {
+      grip_point: { position: [0, 0.22, 0], rotationDeg: [0, 0, 0] },
+    },
+    recommendedMotions: ["tilt_reveal", "pop_in", "wobble_alert"],
+    tags: ["frame", "picture", "photo", "portrait", "certificate", "poster", "bingkai", "foto"],
+  },
+  {
+    id: "shopping-cart",
+    titleEn: "Wire Mesh Supermarket Trolley",
+    titleId: "Troli Keranjang Belanja",
+    category: "vehicle",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [0.58, 0.96, 0.88],
+    primaryRole: "metal",
+    secondaryRole: "emissive",
+    primaryTintHex: 0x94a3b8,
+    secondaryTintHex: 0xdc2626,
+    sockets: {
+      top_surface: { position: [0, 0.52, 0.06], rotationDeg: [0, 0, 0] },
+      grip_point: { position: [0, 0.92, -0.4], rotationDeg: [0, 0, 0] },
+    },
+    recommendedMotions: ["slide_in", "shake_impact"],
+    tags: ["cart", "shopping", "trolley", "market", "grocery", "retail", "store", "troli", "belanja"],
+  },
+  {
+    id: "parcel-box",
+    titleEn: "Taped Kraft Delivery Parcel",
+    titleId: "Kotak Kardus Paket Kurir",
+    category: "artifact",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [0.38, 0.32, 0.34],
+    primaryRole: "paper",
+    secondaryRole: "wood",
+    primaryTintHex: 0xc89d6c,
+    secondaryTintHex: 0x92400e,
+    sockets: {
+      top_surface: { position: [0, 0.32, 0], rotationDeg: [0, 0, 0] },
+      grip_point: { position: [0, 0.16, 0], rotationDeg: [0, 0, 0] },
+    },
+    joints: ["flap_open"],
+    recommendedMotions: ["drop_bounce", "hop_attention", "shake_impact"],
+    tags: ["parcel", "cardboard", "package", "delivery", "unboxing", "courier", "paket", "kardus"],
+  },
+  {
+    id: "steel-toolbox",
+    titleEn: "Red Cantilever Mechanic Toolbox",
+    titleId: "Kotak Perkakas Besi Merah",
+    category: "artifact",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [0.46, 0.24, 0.22],
+    primaryRole: "metal",
+    secondaryRole: "metal",
+    primaryTintHex: 0xdc2626,
+    secondaryTintHex: 0x94a3b8,
+    sockets: {
+      top_surface: { position: [0, 0.24, 0], rotationDeg: [0, 0, 0] },
+      grip_point: { position: [0, 0.24, 0], rotationDeg: [0, 0, 0] },
+    },
+    joints: ["lid_open"],
+    recommendedMotions: ["drop_bounce", "shake_impact"],
+    tags: ["toolbox", "tools", "repair", "wrench", "mechanic", "engineer", "fix", "kotak-perkakas", "bengkel"],
+  },
+  {
+    id: "watering-can",
+    titleEn: "Galvanized Garden Watering Can",
+    titleId: "Penyiram Tanaman Taman",
+    category: "artifact",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [0.38, 0.3, 0.2],
+    primaryRole: "metal",
+    secondaryRole: "wood",
+    primaryTintHex: 0x16a34a,
+    secondaryTintHex: 0xd97706,
+    sockets: {
+      grip_point: { position: [-0.06, 0.26, 0], rotationDeg: [0, 0, 0] },
+    },
+    recommendedMotions: ["tilt_reveal", "pop_in"],
+    tags: ["watering-can", "garden", "grow", "water-plant", "farming", "penyiram", "kebun"],
+  },
+  {
+    id: "luggage-suitcase",
+    titleEn: "Hard-Shell Rolling Travel Suitcase",
+    titleId: "Koper Roda Perjalanan",
+    category: "artifact",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [0.44, 0.68, 0.26],
+    primaryRole: "metal",
+    secondaryRole: "fabric",
+    primaryTintHex: 0x0284c7,
+    secondaryTintHex: 0x1e293b,
+    sockets: {
+      grip_point: { position: [0, 0.68, 0], rotationDeg: [0, 0, 0] },
+      top_surface: { position: [0, 0.62, 0], rotationDeg: [0, 0, 0] },
+    },
+    joints: ["handle_extend"],
+    recommendedMotions: ["slide_in", "drop_bounce", "tip_over"],
+    tags: ["suitcase", "luggage", "airport", "trip", "vacation", "journey", "koper", "liburan"],
+  },
+  {
+    id: "park-bench-lamp",
+    titleEn: "Promenade Bench & Warm Lantern Post",
+    titleId: "Bangku & Lampu Taman Kota",
+    category: "street",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [1.68, 2.45, 0.68],
+    primaryRole: "wood",
+    secondaryRole: "emissive",
+    primaryTintHex: 0x7c4d2b,
+    secondaryTintHex: 0xfbbf24,
+    sockets: {
+      seat: { position: [0, 0.45, 0.06], rotationDeg: [0, 0, 0] },
+      top_surface: { position: [0, 0.45, 0.06], rotationDeg: [0, 0, 0] },
+    },
+    recommendedMotions: ["pop_in"],
+    tags: ["street-bench", "promenade", "plaza", "evening-park", "avenue", "taman-kota"],
+  },
 ];
 
 export const UPSTREAM_STEM_PACKS: readonly CatalogStemPackEntry[] = [
@@ -972,10 +1444,48 @@ export const UPSTREAM_SFX_CUES: readonly CatalogSfxEntry[] = [
   { id: "impact-heavy", category: "impact", durationSec: 0.65, license: "PROCEDURAL-CLEANROOM", tags: ["crash", "hit", "physics"] },
 ];
 
+const customBankPropsMap = new Map<string, CatalogPropEntry>();
+
+/**
+ * Registers user-pinned `custom-library/asset-bank/` `.glb` prop metadata at runtime
+ * so `findCatalogProp`, `buildCatalogIndex`, `matchUniversalCatalogArchetype`, and `queryCatalog`
+ * treat Local Asset Bank entries as first-class offline catalog props.
+ */
+export function registerCustomCatalogProps(entries: readonly CatalogPropEntry[]): void {
+  for (const entry of entries) {
+    customBankPropsMap.set(entry.id, {
+      ...entry,
+      sourceOrigin: entry.sourceOrigin ?? "local_bank",
+    });
+  }
+}
+
+export function getRegisteredCustomCatalogProps(): CatalogPropEntry[] {
+  return [...customBankPropsMap.values()];
+}
+
+export function clearCustomCatalogProps(): void {
+  customBankPropsMap.clear();
+}
+
+export function getAllAvailableCatalogProps(): CatalogPropEntry[] {
+  if (customBankPropsMap.size === 0) {
+    return [...UPSTREAM_PROPS];
+  }
+  const merged = new Map<string, CatalogPropEntry>();
+  for (const p of UPSTREAM_PROPS) {
+    merged.set(p.id, p);
+  }
+  for (const [id, entry] of customBankPropsMap) {
+    merged.set(id, entry);
+  }
+  return [...merged.values()];
+}
+
 export function buildCatalogIndex(): CatalogIndexV1 {
   return {
     schemaVersion: 1,
-    props: [...UPSTREAM_PROPS],
+    props: getAllAvailableCatalogProps(),
     costumes: [...UPSTREAM_COSTUMES],
     stemPacks: [...UPSTREAM_STEM_PACKS],
     sfx: [...UPSTREAM_SFX_CUES],
@@ -983,7 +1493,7 @@ export function buildCatalogIndex(): CatalogIndexV1 {
 }
 
 export function findCatalogProp(propId: string): CatalogPropEntry | undefined {
-  return UPSTREAM_PROPS.find((p) => p.id === propId);
+  return customBankPropsMap.get(propId) ?? UPSTREAM_PROPS.find((p) => p.id === propId);
 }
 
 export function findCatalogCostume(costumeId: string): CatalogCostumeEntry | undefined {
@@ -992,7 +1502,7 @@ export function findCatalogCostume(costumeId: string): CatalogCostumeEntry | und
 
 /**
  * Deterministically resolves any natural-language object noun or `sand3d` search query
- * to the closest built-in cleanroom `.glb` archetype for `0ms` offline fallback.
+ * to the closest built-in or pinned Local Bank `.glb` archetype for `0ms` offline fallback.
  */
 export function matchUniversalCatalogArchetype(rawQuery: string): CatalogPropEntry {
   const tokens = rawQuery
@@ -1000,10 +1510,11 @@ export function matchUniversalCatalogArchetype(rawQuery: string): CatalogPropEnt
     .split(/[^a-z0-9]+/)
     .filter((t) => t.length >= 2);
 
-  let best: CatalogPropEntry = UPSTREAM_PROPS.find((p) => p.id === "studio-desk") ?? UPSTREAM_PROPS[0]!;
+  const allProps = getAllAvailableCatalogProps();
+  let best: CatalogPropEntry = allProps.find((p) => p.id === "studio-desk") ?? allProps[0]!;
   let bestScore = -1;
 
-  for (const prop of UPSTREAM_PROPS) {
+  for (const prop of allProps) {
     let score = 0;
     const idLower = prop.id.toLowerCase();
     const titleLower = `${prop.titleEn} ${prop.titleId}`.toLowerCase();
@@ -1031,13 +1542,13 @@ export function queryCatalog(query: string): {
   sfx: CatalogSfxEntry[];
 } {
   const q = query.trim().toLowerCase();
+  const allProps = getAllAvailableCatalogProps();
   if (!q) {
-    const full = buildCatalogIndex();
     return {
-      props: full.props,
-      costumes: full.costumes,
-      stemPacks: full.stemPacks,
-      sfx: full.sfx,
+      props: allProps,
+      costumes: [...UPSTREAM_COSTUMES],
+      stemPacks: [...UPSTREAM_STEM_PACKS],
+      sfx: [...UPSTREAM_SFX_CUES],
     };
   }
   const matches = (id: string, tags: readonly string[], title = "") =>
@@ -1046,9 +1557,9 @@ export function queryCatalog(query: string): {
     tags.some((t) => t.toLowerCase().includes(q));
 
   return {
-    props: UPSTREAM_PROPS.filter((p) => matches(p.id, p.tags, p.titleEn)),
-    costumes: UPSTREAM_COSTUMES.filter((c) => matches(c.id, c.tags, c.titleEn)),
-    stemPacks: UPSTREAM_STEM_PACKS.filter((s) => matches(s.id, s.tags, s.titleEn)),
+    props: allProps.filter((p) => matches(p.id, p.tags, `${p.titleEn} ${p.titleId}`)),
+    costumes: UPSTREAM_COSTUMES.filter((c) => matches(c.id, c.tags, `${c.titleEn} ${c.titleId}`)),
+    stemPacks: UPSTREAM_STEM_PACKS.filter((s) => matches(s.id, s.tags, `${s.titleEn} ${s.titleId}`)),
     sfx: UPSTREAM_SFX_CUES.filter((x) => matches(x.id, x.tags)),
   };
 }
