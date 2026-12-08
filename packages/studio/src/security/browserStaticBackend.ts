@@ -40,7 +40,19 @@ interface StaticWorkspaceDb {
   episodes: Record<string, StoredEpisodeRecord>;
 }
 
-const STORAGE_KEY = "mehan-studio-static-ws-v3";
+const STORAGE_KEY = "mehan-studio-static-ws-v4";
+const LEGACY_STORAGE_KEYS = ["mehan-studio-static-ws-v3"] as const;
+
+function computeStaticLintSummary(scene: SceneDocumentV1, wordMap: EpisodeWordMap) {
+  const sp = runMathSafeZoneLinter(scene, wordMap);
+  const rt = runRetentionGate(scene, wordMap);
+  const all = [...sp.diagnostics, ...rt.diagnostics];
+  return {
+    ok: sp.ok && rt.ok,
+    errorCount: all.filter((d) => d.severity === "error").length,
+    warnCount: all.filter((d) => d.severity === "warn").length,
+  };
+}
 
 async function alignSceneInBrowserAsync(
   slug: string,
@@ -92,6 +104,23 @@ function loadDb(): StaticWorkspaceDb {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
       const seeded = createInitialStaticDb();
+      // Preserve any custom user-created episodes from earlier static-web schema revisions
+      for (const legacyKey of LEGACY_STORAGE_KEYS) {
+        const legacyRaw = localStorage.getItem(legacyKey);
+        if (!legacyRaw) continue;
+        try {
+          const legacyParsed = JSON.parse(legacyRaw) as Partial<StaticWorkspaceDb>;
+          if (legacyParsed.episodes && typeof legacyParsed.episodes === "object") {
+            for (const [epSlug, epRec] of Object.entries(legacyParsed.episodes)) {
+              if (!(epSlug in seeded.episodes) && epRec) {
+                seeded.episodes[epSlug] = epRec;
+              }
+            }
+          }
+        } catch {
+          // Ignore malformed legacy cache
+        }
+      }
       localStorage.setItem(STORAGE_KEY, JSON.stringify(seeded));
       return seeded;
     }
@@ -190,18 +219,11 @@ export async function handleStaticStudioGet<T>(pathUrl: string): Promise<T> {
     const wordMap = scene ? await alignSceneInBrowserAsync(requestedSlug, scene) : null;
     let lintSummary = { ok: true, errorCount: 0, warnCount: 0 };
     if (scene && wordMap) {
-      const sp = runMathSafeZoneLinter(scene, wordMap);
-      const rt = runRetentionGate(scene, wordMap);
-      const all = [...sp.diagnostics, ...rt.diagnostics];
-      lintSummary = {
-        ok: sp.ok && rt.ok,
-        errorCount: all.filter((d) => d.severity === "error").length,
-        warnCount: all.filter((d) => d.severity === "warn").length,
-      };
+      lintSummary = computeStaticLintSummary(scene, wordMap);
     }
 
     return {
-      serverBuildStamp: "wave4a-20261207",
+      serverBuildStamp: "iteration-v2.0",
       episodes: slugs,
       activeSlug: requestedSlug,
       scene,
@@ -245,11 +267,13 @@ export async function handleStaticStudioPost<T>(
       );
       pushHistory(rec, patched.document);
       saveDb(db);
+      const wm = await alignSceneInBrowserAsync(slug, patched.document);
       return {
         scene: patched.document,
         baseSha256: patched.nextSha256,
         historyMeta: { cursor: rec.cursor, count: rec.history.length },
-        wordMap: await alignSceneInBrowserAsync(slug, patched.document),
+        wordMap: wm,
+        lintSummary: computeStaticLintSummary(patched.document, wm),
       } as unknown as T;
     } catch (err) {
       throw new HttpErrorCtor(409, { error: err instanceof Error ? err.message : String(err) });
@@ -281,11 +305,13 @@ export async function handleStaticStudioPost<T>(
     }
     pushHistory(rec, nextDoc);
     saveDb(db);
+    const wm = await alignSceneInBrowserAsync(slug, nextDoc);
     return {
       scene: nextDoc,
       baseSha256: computeSceneSha256(nextDoc),
       historyMeta: { cursor: rec.cursor, count: rec.history.length },
-      wordMap: await alignSceneInBrowserAsync(slug, nextDoc),
+      wordMap: wm,
+      lintSummary: computeStaticLintSummary(nextDoc, wm),
     } as unknown as T;
   }
 
@@ -302,11 +328,13 @@ export async function handleStaticStudioPost<T>(
     if (pathUrl.endsWith("/redo") && rec.cursor < rec.history.length) rec.cursor += 1;
     saveDb(db);
     const doc = SceneDocumentV1Schema.parse(rec.history[rec.cursor - 1]);
+    const wm = await alignSceneInBrowserAsync(slug, doc);
     return {
       scene: doc,
       baseSha256: computeSceneSha256(doc),
       historyMeta: { cursor: rec.cursor, count: rec.history.length },
-      wordMap: await alignSceneInBrowserAsync(slug, doc),
+      wordMap: wm,
+      lintSummary: computeStaticLintSummary(doc, wm),
     } as unknown as T;
   }
 
@@ -341,13 +369,15 @@ export async function handleStaticStudioPost<T>(
     const newScene = requestedFormat ? { ...baseBuilt, canvasFormat: requestedFormat } : baseBuilt;
     db.episodes[slug] = { slug, history: [newScene], cursor: 1 };
     saveDb(db);
+    const wm = await alignSceneInBrowserAsync(slug, newScene);
     return {
       ok: true,
       slug,
       scene: newScene,
       baseSha256: computeSceneSha256(newScene),
       historyMeta: { cursor: 1, count: 1 },
-      wordMap: await alignSceneInBrowserAsync(slug, newScene),
+      wordMap: wm,
+      lintSummary: computeStaticLintSummary(newScene, wm),
     } as unknown as T;
   }
 
@@ -386,6 +416,7 @@ export async function handleStaticStudioPost<T>(
     }
     pushHistory(rec, nextDoc);
     saveDb(db);
+    const wm = await alignSceneInBrowserAsync(slug, nextDoc);
     return {
       mode: "job_queue_fallback",
       jobId: `web-${Date.now()}`,
@@ -393,7 +424,8 @@ export async function handleStaticStudioPost<T>(
       scene: nextDoc,
       baseSha256: computeSceneSha256(nextDoc),
       historyMeta: { cursor: rec.cursor, count: rec.history.length },
-      wordMap: await alignSceneInBrowserAsync(slug, nextDoc),
+      wordMap: wm,
+      lintSummary: computeStaticLintSummary(nextDoc, wm),
     } as unknown as T;
   }
 

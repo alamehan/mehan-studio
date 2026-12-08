@@ -66,6 +66,7 @@ interface PatchOrUndoResponse {
   baseSha256: string;
   historyMeta: UndoMetaState;
   wordMap: EpisodeWordMap;
+  lintSummary?: LintSummaryState;
 }
 
 export interface StudioStoreState {
@@ -355,6 +356,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
         baseSha256: string;
         historyMeta: UndoMetaState;
         wordMap: EpisodeWordMap;
+        lintSummary?: LintSummaryState;
       }>("/__studio/api/episode/create", {
         slug,
         prompt,
@@ -375,6 +377,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
         baseSha256: res.baseSha256,
         historyMeta: res.historyMeta,
         wordMap: res.wordMap,
+        ...(res.lintSummary ? { lintSummary: res.lintSummary } : {}),
         playheadSec: restingPlayhead,
         isPlaying: false,
         newFilmOpen: false,
@@ -459,6 +462,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
         baseSha256: out.baseSha256,
         historyMeta: out.historyMeta,
         wordMap: out.wordMap,
+        ...(out.lintSummary ? { lintSummary: out.lintSummary } : {}),
         isPlaying: false,
       });
       warmEpisodeMasterAudio(activeSlug, out.scene, out.wordMap, out.baseSha256);
@@ -491,6 +495,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
         baseSha256: out.baseSha256,
         historyMeta: out.historyMeta,
         wordMap: out.wordMap,
+        ...(out.lintSummary ? { lintSummary: out.lintSummary } : {}),
         isPlaying: false,
         toastMessage: STUDIO_COPY[get().locale].toasts.sceneUpdated,
       });
@@ -583,6 +588,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
         baseSha256?: string;
         historyMeta?: UndoMetaState;
         wordMap?: EpisodeWordMap;
+        lintSummary?: LintSummaryState;
       }>("/__studio/api/crew/build", {
         slug: activeSlug,
         prompt: crewPrompt.trim() || "Polish visual pacing and camera framing",
@@ -601,6 +607,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
           baseSha256: res.baseSha256,
           historyMeta: res.historyMeta,
           wordMap: res.wordMap,
+          ...(res.lintSummary ? { lintSummary: res.lintSummary } : {}),
           playheadSec: restingPlayhead,
           toastMessage:
             locale === "id"
@@ -639,6 +646,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
         baseSha256: out.baseSha256,
         historyMeta: out.historyMeta,
         wordMap: out.wordMap,
+        ...(out.lintSummary ? { lintSummary: out.lintSummary } : {}),
         isPlaying: false,
         toastMessage:
           locale === "id"
@@ -671,6 +679,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
         baseSha256: out.baseSha256,
         historyMeta: out.historyMeta,
         wordMap: out.wordMap,
+        ...(out.lintSummary ? { lintSummary: out.lintSummary } : {}),
         isPlaying: false,
         toastMessage:
           locale === "id"

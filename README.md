@@ -29,16 +29,17 @@ Creating standout animated 3D Shorts usually forces creators into an expensive c
 | :--- | :--- |
 | Understand the product vision, market positioning, and federation design | [Master Product & Architecture Charter →](./docs/MASTER-CHARTER.md) |
 | Review the phased technical architecture, schemas, and edge-case matrix | [Execution Blueprint & Risk Audit →](./docs/EXECUTION-BLUEPRINT.md) |
-| Inspect the starter story episode ready to play out of the box | [Starter Episode (`starter-nobel-jar`) →](./templates/starter-workspace/episodes/starter-nobel-jar/script.md) |
+| Inspect a complete ~1-minute 5-scene multi-location story out of the box | [5-Scene Full Story (`story-morning-to-horizon`) →](./templates/starter-workspace/episodes/story-morning-to-horizon/script.md) · [15s Starter (`starter-nobel-jar`) →](./templates/starter-workspace/episodes/starter-nobel-jar/script.md) |
 | Check commercial output rights and permissive third-party attributions | [License](./LICENSE) · [Third-Party Notices](./THIRD_PARTY_NOTICES.md) |
 
 ## Highlights
 
+- **Simple on Surface, Power on Demand:** Calm progressive-disclosure Studio UI built on **Mehan Design System** (`v1.1` Tactile Depth)—start any story from one plain sentence at the top bar, switch scenes visually across the Multi-Scene Strip, and open detailed voice, socket/cutaway, or sound controls only when you want them.
+- **Universal Multi-Scene Full Stories (`15s` Shorts to Multi-Minute Films):** Compose multi-location stories (`scenes[]`) traveling across bedrooms, city streets, cafes, parks, harbors, or outer worlds—complete with stylized 3D Stickman characters (`rigStyle: "stickman"`), seated `"seat"` socket poses, `walkTo` stage locomotion, and crisp scene transitions (`cut`, `whip_pan`, `crossfade`, `flash_cut`).
+- **Asset-First `Sand3D` Assembly (Zero Token Waste):** Stages assemble automatically from bundled offline `Sand3D` (`Apache-2.0`) & articulated everyday `.glb` props first, then pull on demand from 100,000+ open-source `Sand3D` (`CC-BY-4.0`) 3D assets—only writing custom 3D code when an object genuinely does not exist.
 - **Zero Extra Monthly Subscriptions:** Neural `Kokoro-82M` voice synthesis, podcast-grade laptop microphone cleanup, word-level caption timing, copyright-safe acoustic scores, automatic frame-accurate hit-point sound effects & stereo room tone, and hardware-accelerated 60fps video export all run locally on your machine.
-- **One Story, Five Scalable Visual Style Packs:** Swap an entire episode between *Tactical 3D Cinema*, *Multi-Plane Illustrated 2D*, *Ink & Painted Storybook*, *Crisp Pixel-3D Diorama*, and *Architectural Whitebox* in one click—backed by 26 built-in articulated `.glb` archetypes plus on-demand access to 100,000+ open-source `Sand3D` (`CC-BY-4.0`) 3D props.
-- **Native Antigravity Crew + Free Web-AI Handoff:** Co-direct automatically inside Google Antigravity through six progressive film-crew skills (or MCP job-queue polling), or open the built-in BYOAI drawer to copy a prompt into any free web chat and auto-salvage the reply back onto the 3D stage.
-- **Conflict-Free Visual Co-Directing:** Drag the 3D camera orbit pad to frame your shot at 60fps (automatically locking your edit so AI revisions never overwrite it), sketch revision boxes right over the stage, and step backward or forward across restarts.
-- **Broadcast-Checked Publish Packs & 6-Cues Scorecard:** Instant mathematical linters verify caption safe zones across `9:16`, `16:9`, and `1:1` while `mstudio score` audits tonal lighting, surface texture, zero frozen frames, `-14 LUFS` loudness, and `<=1.5`-frame hit-point audio sync before streaming crisp `60fps` MP4 video.
+- **One Story, Five Scalable Visual Style Packs + Free Web-AI (BYOAI):** Swap an entire multi-scene film between *Tactical 3D Cinema*, *Multi-Plane Illustrated 2D*, *Ink & Painted Storybook*, *Crisp Pixel-3D Diorama*, and *Architectural Whitebox* in one click, or paste replies from any free web AI chat with automatic JSON & asset self-healing.
+- **Broadcast-Checked Publish Packs & 6-Cues Scorecard:** Instant mathematical linters verify per-scene spatial grounding and caption safe zones across `9:16`, `16:9`, and `1:1` while `mstudio score` audits tonal lighting, surface texture, zero frozen frames, `-14 LUFS` loudness, and `<=1.5`-frame hit-point audio sync before streaming crisp `60fps` MP4 video.
 
 ---
 
@@ -55,7 +56,7 @@ Requires **Node.js `>= 22.20.0`** and **pnpm `>= 11.0.0`**.
 pnpm install
 pnpm build
 
-# Launch the local Studio immediately with 5 pre-voiced showcase films (or double-click START-STUDIO.cmd on Windows)
+# Launch the local Studio immediately with pre-voiced multi-scene & single-scene showcase films (or double-click START-STUDIO.cmd on Windows)
 pnpm dev
 
 # Build a 100% static serverless web bundle (dist-web/) ready for GitHub Pages (e.g. /mehan-studio/) with in-browser MP4 export
@@ -129,14 +130,14 @@ flowchart LR
 
 | Package | Responsibility |
 | :--- | :--- |
-| `@mehan-studio/schema` | Zod contracts (`SceneDocumentV1Schema`, `PhysicsBakeSpecV1Schema`), `[[Display\|Spoken]]` stitcher, `MSTK` binary `TakeBuffer`, `scene-patcher`, and generated JSON Schemas |
-| `@mehan-studio/ui` | Offline-locked **Mehan Design System** (`design-system.css` + SIL OFL WOFF2 fonts) and tactile primitives |
+| `@mehan-studio/schema` | Zod contracts (`SceneDocumentV1Schema` incl. multi-scene `scenes[]`, `StorySceneActSchema`, `CastRigStyleSchema`, `PhysicsBakeSpecV1Schema`), `[[Display\|Spoken]]` stitcher, `MSTK` binary `TakeBuffer`, `scene-patcher`, and generated JSON Schemas |
+| `@mehan-studio/ui` | Offline-locked **Mehan Design System** (`v1.1` `design-system.css` + SIL OFL WOFF2 fonts) and progressive-disclosure primitives (`Collapsible`, `Popover`, `ChoiceTiles`, `SplitButton`, `Drawer`) |
 | `@mehan-studio/sdk-sandbox` | Typed `defineProp()`, `defineBeat()`, and semantic `ctx.material(role)` sandbox API |
 | `@mehan-studio/styles` | Pluggable `defineStylePack()` registry, 3-octave procedural surface/sky maps + 5 launch styles (`cinema-3d`, `illustrated-2d`, `ink-storybook`, `pixel-diorama`, `whitebox-lab`) |
-| `@mehan-studio/assets-core` | 26 cleanroom articulated `.glb` archetypes + `CC0` prop/costume/stem/SFX catalog (`catalog-index.json`) with `0` Mixamo files |
-| `@mehan-studio/engine` | Deterministic Vanilla `Three.js` `StageRuntime.renderAt(t)`, `MehanRig` v2 (blinks, pupil tracking, visemes & 12-principles overlap), `StageAtmosphereFx`, `KitbashCore` (`three-bvh-csg`), `CameraSolver`, `TakePlayer`, and `CaptionHudLayer` |
-| `@mehan-studio/pipeline` | Local `Kokoro-82M` TTS/Voicebox bridge, `ViterbiAligner`, `SoundKitSynth` + `AutoSoundDirector`, `-14 LUFS` EBU R128 `OfflineMixer`, pure-TS `Sand3D` (`#usda 1.0 -> .glb`) compiler, `UniversalPromptDirector`, `JoltBaker`, and `<50ms` gates |
-| `@mehan-studio/studio` | Bilingual (`EN`/`ID`) 5-tab React 19 + Vite Visual Studio, `Sand3dLibraryDrawer`, `MicDspProcessor`, 6-layer `ByoaiDrawer`, `agyBridge`, and hardened `127.0.0.1` RPC server |
+| `@mehan-studio/assets-core` | Offline `Sand3D` (`Apache-2.0`) + articulated everyday `.glb` prop library (`50` offline `.glb`s), pre-voiced showcase audio, and `CC0` prop/costume/stem/SFX catalog (`catalog-index.json`, `0` Mixamo files) |
+| `@mehan-studio/engine` | Deterministic Vanilla `Three.js` multi-scene `StageRuntime.renderAt(t)`, stylized 3D Stickman & `MehanRig` v2 (seated `"seat"` sockets, `walkTo` locomotion, blinks, pupil tracking & visemes), `StageAtmosphereFx`, `KitbashCore`, `CameraSolver`, `TakePlayer`, and `CaptionHudLayer` |
+| `@mehan-studio/pipeline` | Local `Kokoro-82M` TTS/Voicebox bridge, `ViterbiAligner`, `SoundKitSynth` + `AutoSoundDirector`, `-14 LUFS` EBU R128 `OfflineMixer`, pure-TS `Sand3D` (`#usda 1.0 -> .glb`) compiler, multi-scene `UniversalPromptDirector`, `JoltBaker`, and `<50ms` gates |
+| `@mehan-studio/studio` | Bilingual (`EN`/`ID`) progressive-disclosure React 19 + Vite Visual Studio (Multi-Scene Strip, `Look & Mood` Popover, `Sand3dLibraryDrawer`, `MicDspProcessor`, self-healing `ByoaiDrawer`, `agyBridge`, and hardened `127.0.0.1` RPC server) |
 | `@mehan-studio/cli` | `mstudio` / `short` CLI, `stdio` MCP server, `X-Write-Offset` `WebCodecsRunner`, `VisualAudioScoreGate`, and 6-check `Mp4Probe` |
 | `create-mehan-studio` | Zero-dependency `MIT` workspace scaffolder and `.tgz` bundle installer |
 

@@ -69,6 +69,7 @@ export function App() {
   const [newStyleId, setNewStyleId] = useState("cinema-3d");
   const [newFormat, setNewFormat] = useState<"9:16" | "16:9" | "1:1">("9:16");
   const [newDurationTarget, setNewDurationTarget] = useState<PromptDurationTarget>("short15s");
+  const [creatingFilm, setCreatingFilm] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
 
   useEffect(() => {
@@ -360,25 +361,38 @@ export function App() {
           </Button>
           <Button
             variant="primary"
-            onClick={() => {
-              void createNewEpisode({
-                slug: newSlug,
-                prompt:
-                  newPrompt.trim() ||
-                  (locale === "id"
-                    ? "Pagi hari di kamar, Raka membuka pintu kayu lalu melangkah memulai perjalanan baru."
-                    : "In a quiet morning room, Milo opens the wooden door and steps out toward a new horizon."),
-                styleId: newStyleId,
-                canvasFormat: newFormat,
-                durationTarget: newDurationTarget,
-              });
-              setNewSlug("");
-              setNewPrompt("");
+            disabled={creatingFilm}
+            onClick={async () => {
+              if (creatingFilm) return;
+              setCreatingFilm(true);
+              try {
+                await createNewEpisode({
+                  slug: newSlug,
+                  prompt:
+                    newPrompt.trim() ||
+                    (locale === "id"
+                      ? "Pagi hari di kamar, Raka membuka pintu kayu lalu melangkah memulai perjalanan baru."
+                      : "In a quiet morning room, Milo opens the wooden door and steps out toward a new horizon."),
+                  styleId: newStyleId,
+                  canvasFormat: newFormat,
+                  durationTarget: newDurationTarget,
+                });
+                setNewSlug("");
+                setNewPrompt("");
+              } finally {
+                setCreatingFilm(false);
+              }
             }}
             data-testid="new-film-create-submit"
           >
             <Clapperboard size={15} />
-            <span>{t.newFilmModal.submitBtn}</span>
+            <span>
+              {creatingFilm
+                ? locale === "id"
+                  ? "Menyusun & Mengisi Suara..."
+                  : "Staging & Voicing..."
+                : t.newFilmModal.submitBtn}
+            </span>
           </Button>
         </div>
       </Dialog>

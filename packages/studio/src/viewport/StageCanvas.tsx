@@ -277,7 +277,9 @@ export function StageCanvas() {
 
   const handleUnlockCamera = () => {
     if (!scene) return;
-    const firstCastOrProp = scene.cast[0]?.id ?? scene.props[0]?.id ?? "narrator";
+    const firstScenePropId = scene.scenes.flatMap((s) => s.props)[0]?.id;
+    const firstCastOrProp =
+      scene.cast[0]?.id ?? scene.props[0]?.id ?? firstScenePropId ?? "narrator";
     void patchScene(
       [
         {

@@ -424,7 +424,10 @@ export class StageRuntime {
             durationSec: number;
             target: number;
           }> = [];
+          const actBeatIdSet =
+            scene.scenes.length > 0 ? new Set(activeStage.act.beatIds) : null;
           for (const beat of scene.beats) {
+            if (actBeatIdSet && !actBeatIdSet.has(beat.id)) continue;
             for (const pa of beat.propActions) {
               if (pa.propId !== propSpec.id) continue;
               actionsForProp.push({

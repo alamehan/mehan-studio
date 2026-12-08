@@ -39,20 +39,14 @@ const KNOWN_JOINT_DEFAULTS: Readonly<
   "world-globe": { joint: "globe_spin", target: 2.8, durationSec: 2.0 },
   "pendulum-clock": { joint: "pendulum_swing", target: -0.26, durationSec: 1.0 },
   "glass-display-case": { joint: "hood_lift", target: 0.36, durationSec: 1.1 },
-  "aqua-regia-jar": { joint: "stopper_lift", target: 0.14, durationSec: 0.8 },
+  "aqua-regia-jar": { joint: "lid_lift", target: 0.14, durationSec: 0.8 },
   microscope: { joint: "focus_rack", target: 0.03, durationSec: 0.8 },
-  "wooden-door": { joint: "door_open", target: 1.12, durationSec: 1.2 },
+  "wooden-door": { joint: "door_hinge", target: 1.12, durationSec: 1.2 },
   "washing-machine": { joint: "drum_spin", target: 6.28, durationSec: 2.0 },
-  "cafe-round-table": { joint: "top_swivel", target: 0.4, durationSec: 1.1 },
   "playground-swing": { joint: "swing_arc", target: 0.48, durationSec: 1.5 },
   "suspension-bridge": { joint: "deck_bounce", target: -0.05, durationSec: 1.0 },
-  "vintage-bicycle": { joint: "handle_steer", target: 0.34, durationSec: 1.1 },
-  "wooden-signpost": { joint: "arrow_spin", target: 0.62, durationSec: 1.1 },
-  "standing-whiteboard": { joint: "board_flip", target: 0.32, durationSec: 1.1 },
+  "vintage-bicycle": { joint: "handlebar_turn", target: 0.34, durationSec: 1.1 },
   "camera-tripod": { joint: "pan_head", target: 0.52, durationSec: 1.2 },
-  "acoustic-guitar": { joint: "neck_tilt", target: 0.18, durationSec: 1.0 },
-  "house-cottage": { joint: "front_door", target: 1.05, durationSec: 1.2 },
-  "bus-stop-shelter": { joint: "sign_sway", target: 0.14, durationSec: 1.0 },
 };
 
 const STOPWORDS = new Set([
@@ -836,7 +830,7 @@ function buildComplementaryArcSteps(
 ): PlannedChapterSpec[] {
   const openingClause =
     cleanPrompt
-      .split(/\b(?:lalu|kemudian|hingga|sampai|menuju|then|until|towards|to\s+the)\b/i)[0]
+      .split(/,|\b(?:lalu|kemudian|hingga|sampai|menuju|then|until|towards|to\s+the)\b/i)[0]
       ?.trim() || cleanPrompt;
   const closingClause = cleanPrompt.includes(openingClause) && cleanPrompt.length > openingClause.length + 6
     ? cleanPrompt.slice(openingClause.length).trim()

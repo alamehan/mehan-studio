@@ -11,11 +11,14 @@ export interface ShowcaseEpisodeTemplate {
 }
 
 /**
- * Canonical 4 Flagship Showcase Films — 1 rich, multi-shot, multi-prop sample per Launch StylePack:
+ * Canonical 6 Flagship Showcase Films — featuring a complete ~60-Second 5-Scene Animated Story
+ * plus 1 rich multi-shot sample per Launch StylePack:
  * 1. `starter-nobel-jar` (`cinema-3d` — Tactical 3D Cinema)
- * 2. `style-2-galileo-storybook` (`ink-storybook` — Ink & Painted Storybook)
- * 3. `style-3-archimedes-diorama` (`pixel-diorama` — Crisp Pixel-3D Diorama)
- * 4. `style-4-rage-whitebox` (`whitebox-lab` — Architectural Crash-Test Whitebox)
+ * 2. `story-morning-to-horizon` (`cinema-3d` — Complete ~60s 5-Scene Multi-Location Stickman + Sand3D Story)
+ * 3. `style-5-harbor-dawn` (`illustrated-2d` — Multi-Plane Illustrated 2D)
+ * 4. `style-2-galileo-storybook` (`ink-storybook` — Ink & Painted Storybook)
+ * 5. `style-3-archimedes-diorama` (`pixel-diorama` — Crisp Pixel-3D Diorama)
+ * 6. `style-4-rage-whitebox` (`whitebox-lab` — Architectural Crash-Test Whitebox)
  */
 export function buildFlagshipShowcaseTemplates(options?: {
   includeRecordedWavPaths?: boolean;
@@ -123,7 +126,7 @@ export function buildFlagshipShowcaseTemplates(options?: {
           {
             at: { kind: "word", beatId: "b01", wordIndex: 6 },
             propId: "jar",
-            joint: "stopper_lift",
+            joint: "lid_lift",
             target: 0.14,
             durationSec: 0.9,
           },
@@ -693,6 +696,792 @@ export function buildFlagshipShowcaseTemplates(options?: {
     },
   });
 
+  const morningToHorizonScene = SceneDocumentV1Schema.parse({
+    schemaVersion: 1,
+    episodeSlug: "story-morning-to-horizon",
+    title: "One Day to the Horizon",
+    episodeLang: "en",
+    storyGenre: "fiction",
+    canvasFormat: "9:16",
+    durationMode: "standard",
+    maxDurationSec: 90,
+    styleId: "cinema-3d",
+    seed: 2026,
+    introTransition: "clay_drop",
+    loopBridge: "whip_pan",
+    environment: {
+      builder: "interior_room",
+      lightMood: "golden_hour",
+      timeOfDay01: 0.24,
+    },
+    cast: [
+      {
+        id: "milo",
+        displayName: "Milo",
+        rigStyle: "stickman",
+        accessory: "glasses",
+        costumeId: "casual-hoodie",
+        bodyBuild: "regular",
+        initialPlacement: { mode: "ground", x: -0.62, z: -0.18, yawDeg: 18 },
+      },
+      {
+        id: "nora",
+        displayName: "Nora",
+        rigStyle: "stickman",
+        accessory: "cap",
+        costumeId: "maritime-parka",
+        bodyBuild: "regular",
+        initialPlacement: { mode: "ground", x: 0.64, z: -0.24, yawDeg: -20 },
+      },
+    ],
+    props: [],
+    scenes: [
+      {
+        id: "s01",
+        title: "Scene 1 · Morning Room",
+        transition: "cut",
+        environment: {
+          builder: "interior_room",
+          params: {},
+          lightMood: "golden_hour",
+          timeOfDay01: 0.24,
+        },
+        castPlacements: [
+          {
+            actorId: "milo",
+            placement: { mode: "ground", x: -0.62, z: -0.18, yawDeg: 18 },
+            visible: true,
+          },
+          {
+            actorId: "nora",
+            placement: { mode: "ground", x: 1.45, z: -0.5, yawDeg: -20 },
+            visible: false,
+          },
+        ],
+        props: [
+          {
+            id: "s01-bed",
+            source: { type: "catalog", assetId: "cozy-bed" },
+            placement: { mode: "ground", x: -1.88, z: -1.65, yawDeg: 0 },
+          },
+          {
+            id: "s01-desk",
+            source: { type: "catalog", assetId: "studio-desk" },
+            placement: { mode: "ground", x: 0.78, z: -1.42, yawDeg: -10 },
+          },
+          {
+            id: "s01-lamp",
+            source: { type: "catalog", assetId: "sand3d-lamp" },
+            placement: { mode: "surface", targetId: "s01-desk", align: "left" },
+          },
+          {
+            id: "s01-chair",
+            source: { type: "catalog", assetId: "sand3d-chair" },
+            placement: { mode: "ground", x: 0.74, z: -0.62, yawDeg: 170 },
+          },
+          {
+            id: "s01-door",
+            source: { type: "catalog", assetId: "wooden-door" },
+            placement: { mode: "ground", x: 2.28, z: -2.55, yawDeg: -16 },
+          },
+        ],
+      },
+      {
+        id: "s02",
+        title: "Scene 2 · City Avenue",
+        transition: "whip_pan",
+        environment: {
+          builder: "exterior_road",
+          params: {},
+          lightMood: "daylight",
+          timeOfDay01: 0.4,
+        },
+        castPlacements: [
+          {
+            actorId: "milo",
+            placement: { mode: "ground", x: -1.25, z: -0.22, yawDeg: 58 },
+            walkTo: { x: 0.48, z: -0.16, yawDeg: 18 },
+            visible: true,
+          },
+          {
+            actorId: "nora",
+            placement: { mode: "ground", x: 1.5, z: -0.4, yawDeg: -20 },
+            visible: false,
+          },
+        ],
+        props: [
+          {
+            id: "s02-shelter",
+            source: { type: "catalog", assetId: "bus-stop-shelter" },
+            placement: { mode: "ground", x: -0.35, z: -2.25, yawDeg: 0 },
+          },
+          {
+            id: "s02-bike",
+            source: { type: "catalog", assetId: "vintage-bicycle" },
+            placement: { mode: "ground", x: 1.65, z: -1.55, yawDeg: -52 },
+          },
+          {
+            id: "s02-lamp",
+            source: { type: "catalog", assetId: "street-lamp" },
+            placement: { mode: "ground", x: -2.25, z: -1.95, yawDeg: 0 },
+          },
+          {
+            id: "s02-sign",
+            source: { type: "catalog", assetId: "wooden-signpost" },
+            placement: { mode: "ground", x: 2.35, z: -2.65, yawDeg: -18 },
+          },
+        ],
+      },
+      {
+        id: "s03",
+        title: "Scene 3 · Corner Cafe",
+        transition: "crossfade",
+        environment: {
+          builder: "editorial_cyclorama",
+          params: {},
+          lightMood: "studio_bright",
+          timeOfDay01: 0.46,
+        },
+        castPlacements: [
+          {
+            actorId: "milo",
+            placement: { mode: "ground", x: -0.82, z: -0.26, yawDeg: 22 },
+            visible: true,
+          },
+          {
+            actorId: "nora",
+            placement: {
+              mode: "surface",
+              targetId: "s03-chair",
+              socket: "seat",
+              align: "center",
+            },
+            visible: true,
+          },
+        ],
+        props: [
+          {
+            id: "s03-table",
+            source: { type: "catalog", assetId: "cafe-round-table" },
+            placement: { mode: "ground", x: 0.16, z: -1.08, yawDeg: 0 },
+          },
+          {
+            id: "s03-laptop",
+            source: { type: "catalog", assetId: "modern-laptop" },
+            placement: { mode: "surface", targetId: "s03-table", align: "left" },
+          },
+          {
+            id: "s03-mug",
+            source: { type: "catalog", assetId: "ceramic-mug" },
+            placement: { mode: "surface", targetId: "s03-table", align: "right" },
+          },
+          {
+            id: "s03-chair",
+            source: { type: "catalog", assetId: "sand3d-chair" },
+            placement: { mode: "ground", x: 0.96, z: -0.68, yawDeg: -16 },
+          },
+          {
+            id: "s03-board",
+            source: { type: "catalog", assetId: "standing-whiteboard" },
+            placement: { mode: "ground", x: -1.68, z: -1.68, yawDeg: 18 },
+          },
+        ],
+      },
+      {
+        id: "s04",
+        title: "Scene 4 · Garden Park",
+        transition: "cut",
+        environment: {
+          builder: "forest_clearing",
+          params: {},
+          lightMood: "daylight",
+          timeOfDay01: 0.44,
+        },
+        castPlacements: [
+          {
+            actorId: "milo",
+            placement: {
+              mode: "surface",
+              targetId: "s04-bench",
+              socket: "seat",
+              align: "center",
+            },
+            visible: true,
+          },
+          {
+            actorId: "nora",
+            placement: { mode: "ground", x: 0.78, z: -0.26, yawDeg: -22 },
+            visible: true,
+          },
+        ],
+        props: [
+          {
+            id: "s04-bench",
+            source: { type: "catalog", assetId: "park-bench" },
+            placement: { mode: "ground", x: -0.78, z: -0.88, yawDeg: 12 },
+          },
+          {
+            id: "s04-guitar",
+            source: { type: "catalog", assetId: "acoustic-guitar" },
+            placement: { mode: "ground", x: 0.36, z: -1.12, yawDeg: -16 },
+          },
+          {
+            id: "s04-pond",
+            source: { type: "catalog", assetId: "sand3d-pond" },
+            placement: { mode: "ground", x: 2.15, z: -2.55, yawDeg: 0 },
+          },
+          {
+            id: "s04-gate",
+            source: { type: "catalog", assetId: "sand3d-gate" },
+            placement: { mode: "ground", x: -2.35, z: -2.65, yawDeg: 16 },
+          },
+          {
+            id: "s04-stone",
+            source: { type: "catalog", assetId: "sand3d-boulder" },
+            placement: { mode: "ground", x: -0.25, z: -2.95, yawDeg: -12 },
+          },
+        ],
+      },
+      {
+        id: "s05",
+        title: "Scene 5 · Harbor Sunset",
+        transition: "crossfade",
+        environment: {
+          builder: "coastal_water",
+          params: {},
+          lightMood: "golden_hour",
+          timeOfDay01: 0.26,
+        },
+        castPlacements: [
+          {
+            actorId: "milo",
+            placement: { mode: "ground", x: -0.58, z: -0.22, yawDeg: 18 },
+            visible: true,
+          },
+          {
+            actorId: "nora",
+            placement: { mode: "ground", x: 0.56, z: -0.26, yawDeg: -20 },
+            visible: true,
+          },
+        ],
+        props: [
+          {
+            id: "s05-lighthouse",
+            source: { type: "catalog", assetId: "coastal-lighthouse" },
+            placement: { mode: "ground", x: 1.48, z: -2.35, yawDeg: -18 },
+          },
+          {
+            id: "s05-sailboat",
+            source: { type: "catalog", assetId: "wooden-sailboat" },
+            placement: { mode: "ground", x: -1.85, z: -4.45, yawDeg: 28 },
+          },
+          {
+            id: "s05-campfire",
+            source: { type: "catalog", assetId: "sand3d-campfire" },
+            placement: { mode: "ground", x: 0.02, z: -1.32, yawDeg: 0 },
+          },
+          {
+            id: "s05-tripod",
+            source: { type: "catalog", assetId: "camera-tripod" },
+            placement: { mode: "ground", x: -1.85, z: -1.45, yawDeg: 28 },
+          },
+        ],
+      },
+    ],
+    beats: [
+      {
+        id: "b01",
+        sceneId: "s01",
+        speaker: "actor:milo",
+        rawScript:
+          "Every big adventure begins in a quiet room when one rough sketch refuses to stay still.",
+        ...(withWav ? { recordedAudioPath: "audio/b01.wav" } : {}),
+        actions: [
+          {
+            at: { kind: "word", beatId: "b01", wordIndex: 0 },
+            actorId: "milo",
+            clip: "think",
+            lookAtId: "s01-lamp",
+          },
+          {
+            at: { kind: "word", beatId: "b01", wordIndex: 6 },
+            actorId: "milo",
+            clip: "hold_inspect",
+            lookAtId: "s01-desk",
+          },
+        ],
+        hudOverlays: [
+          {
+            at: { kind: "word", beatId: "b01", wordIndex: 0 },
+            durationSec: 2.2,
+            kind: "year_stamp",
+            content: "06:30 · MORNING ROOM",
+          },
+          {
+            at: { kind: "word", beatId: "b01", wordIndex: 10 },
+            durationSec: 2.2,
+            kind: "sketch_circle",
+            content: "FIRST SKETCH",
+            targetId: "s01-lamp",
+          },
+        ],
+      },
+      {
+        id: "b02",
+        sceneId: "s01",
+        speaker: "narrator",
+        rawScript:
+          "Milo packs his notebook, swings open the wooden door, and steps into the morning light.",
+        ...(withWav ? { recordedAudioPath: "audio/b02.wav" } : {}),
+        actions: [
+          {
+            at: { kind: "word", beatId: "b02", wordIndex: 0 },
+            actorId: "milo",
+            clip: "nod",
+            lookAtId: "s01-door",
+          },
+          {
+            at: { kind: "word", beatId: "b02", wordIndex: 9 },
+            actorId: "milo",
+            clip: "wave",
+          },
+        ],
+        propActions: [
+          {
+            at: { kind: "word", beatId: "b02", wordIndex: 4 },
+            propId: "s01-door",
+            joint: "door_hinge",
+            target: 1.05,
+            durationSec: 1.4,
+          },
+        ],
+        sfxCues: [
+          { at: { kind: "word", beatId: "b02", wordIndex: 4 }, sfxId: "whoosh", gainDb: -4 },
+        ],
+      },
+      {
+        id: "b03",
+        sceneId: "s02",
+        speaker: "narrator",
+        rawScript:
+          "Out on the busy city street, fresh air turns scattered notes into a clear direction forward.",
+        ...(withWav ? { recordedAudioPath: "audio/b03.wav" } : {}),
+        hudOverlays: [
+          {
+            at: { kind: "word", beatId: "b03", wordIndex: 0 },
+            durationSec: 2.2,
+            kind: "year_stamp",
+            content: "08:15 · CITY AVENUE",
+          },
+        ],
+        propActions: [
+          {
+            at: { kind: "word", beatId: "b03", wordIndex: 5 },
+            propId: "s02-bike",
+            joint: "wheel_spin",
+            target: 6.28,
+            durationSec: 2.2,
+          },
+        ],
+      },
+      {
+        id: "b04",
+        sceneId: "s02",
+        speaker: "actor:milo",
+        rawScript:
+          "Passing the transit shelter and crimson bicycle, I finally know who can help build this.",
+        ...(withWav ? { recordedAudioPath: "audio/b04.wav" } : {}),
+        actions: [
+          {
+            at: { kind: "word", beatId: "b04", wordIndex: 0 },
+            actorId: "milo",
+            clip: "point_prop",
+            lookAtId: "s02-bike",
+          },
+          {
+            at: { kind: "word", beatId: "b04", wordIndex: 9 },
+            actorId: "milo",
+            clip: "explain",
+          },
+        ],
+        propActions: [
+          {
+            at: { kind: "word", beatId: "b04", wordIndex: 5 },
+            propId: "s02-bike",
+            joint: "handlebar_turn",
+            target: 0.38,
+            durationSec: 1.1,
+          },
+        ],
+        sfxCues: [
+          { at: { kind: "word", beatId: "b04", wordIndex: 5 }, sfxId: "tick", gainDb: -5 },
+        ],
+      },
+      {
+        id: "b05",
+        sceneId: "s03",
+        speaker: "actor:nora",
+        rawScript:
+          "Show me the storyboard at the cafe table, Milo, and let us map every single transition.",
+        ...(withWav ? { recordedAudioPath: "audio/b05.wav" } : {}),
+        actions: [
+          {
+            at: { kind: "word", beatId: "b05", wordIndex: 0 },
+            actorId: "nora",
+            clip: "sit_work",
+            lookAtId: "s03-laptop",
+          },
+          {
+            at: { kind: "word", beatId: "b05", wordIndex: 10 },
+            actorId: "milo",
+            clip: "explain",
+            lookAtId: "s03-board",
+          },
+        ],
+        hudOverlays: [
+          {
+            at: { kind: "word", beatId: "b05", wordIndex: 0 },
+            durationSec: 2.2,
+            kind: "year_stamp",
+            content: "11:00 · CORNER CAFE",
+          },
+        ],
+        propActions: [
+          {
+            at: { kind: "word", beatId: "b05", wordIndex: 5 },
+            propId: "s03-laptop",
+            joint: "lid_open",
+            target: 0.35,
+            durationSec: 1.2,
+          },
+        ],
+      },
+      {
+        id: "b06",
+        sceneId: "s03",
+        speaker: "actor:milo",
+        rawScript:
+          "Five distinct locations, two simple characters, and ready-made props keep the entire story moving fast.",
+        ...(withWav ? { recordedAudioPath: "audio/b06.wav" } : {}),
+        actions: [
+          {
+            at: { kind: "word", beatId: "b06", wordIndex: 0 },
+            actorId: "milo",
+            clip: "point_prop",
+            lookAtId: "s03-board",
+          },
+          {
+            at: { kind: "word", beatId: "b06", wordIndex: 9 },
+            actorId: "nora",
+            clip: "nod",
+          },
+        ],
+        hudOverlays: [
+          {
+            at: { kind: "word", beatId: "b06", wordIndex: 5 },
+            durationSec: 2.3,
+            kind: "sketch_circle",
+            content: "5 SCENES",
+            targetId: "s03-board",
+          },
+        ],
+        sfxCues: [
+          { at: { kind: "word", beatId: "b06", wordIndex: 5 }, sfxId: "shimmer", gainDb: -4 },
+        ],
+      },
+      {
+        id: "b07",
+        sceneId: "s04",
+        speaker: "narrator",
+        rawScript:
+          "By afternoon in the quiet park, acoustic chords beside the garden pond set a warm rhythm.",
+        ...(withWav ? { recordedAudioPath: "audio/b07.wav" } : {}),
+        actions: [
+          {
+            at: { kind: "word", beatId: "b07", wordIndex: 0 },
+            actorId: "milo",
+            clip: "sit",
+            lookAtId: "s04-pond",
+          },
+          {
+            at: { kind: "word", beatId: "b07", wordIndex: 6 },
+            actorId: "nora",
+            clip: "think",
+            lookAtId: "s04-pond",
+          },
+        ],
+        hudOverlays: [
+          {
+            at: { kind: "word", beatId: "b07", wordIndex: 0 },
+            durationSec: 2.2,
+            kind: "year_stamp",
+            content: "15:40 · GARDEN PARK",
+          },
+        ],
+        sfxCues: [
+          { at: { kind: "word", beatId: "b07", wordIndex: 10 }, sfxId: "shimmer", gainDb: -5 },
+        ],
+      },
+      {
+        id: "b08",
+        sceneId: "s04",
+        speaker: "actor:nora",
+        rawScript:
+          "Listen to how gentle pacing lets the calm moment breathe right before the final horizon reveal.",
+        ...(withWav ? { recordedAudioPath: "audio/b08.wav" } : {}),
+        actions: [
+          {
+            at: { kind: "word", beatId: "b08", wordIndex: 0 },
+            actorId: "nora",
+            clip: "explain",
+            lookAtId: "milo",
+          },
+          {
+            at: { kind: "word", beatId: "b08", wordIndex: 6 },
+            actorId: "milo",
+            clip: "sit_work",
+            lookAtId: "s04-guitar",
+          },
+          {
+            at: { kind: "word", beatId: "b08", wordIndex: 11 },
+            actorId: "nora",
+            clip: "point_camera",
+          },
+        ],
+      },
+      {
+        id: "b09",
+        sceneId: "s05",
+        speaker: "narrator",
+        rawScript:
+          "At golden dusk by the harbor pier, the stone lighthouse sweeps its warm beam across water.",
+        ...(withWav ? { recordedAudioPath: "audio/b09.wav" } : {}),
+        actions: [
+          {
+            at: { kind: "word", beatId: "b09", wordIndex: 0 },
+            actorId: "milo",
+            clip: "dramatic_turn",
+            lookAtId: "s05-lighthouse",
+          },
+        ],
+        hudOverlays: [
+          {
+            at: { kind: "word", beatId: "b09", wordIndex: 0 },
+            durationSec: 2.2,
+            kind: "year_stamp",
+            content: "18:10 · HARBOR SUNSET",
+          },
+        ],
+        propActions: [
+          {
+            at: { kind: "word", beatId: "b09", wordIndex: 5 },
+            propId: "s05-lighthouse",
+            joint: "beacon_spin",
+            target: 3.14,
+            durationSec: 2.4,
+          },
+          {
+            at: { kind: "word", beatId: "b09", wordIndex: 11 },
+            propId: "s05-tripod",
+            joint: "pan_head",
+            target: 0.45,
+            durationSec: 1.4,
+          },
+        ],
+        sfxCues: [
+          { at: { kind: "word", beatId: "b09", wordIndex: 10 }, sfxId: "riser", gainDb: -4 },
+        ],
+      },
+      {
+        id: "b10",
+        sceneId: "s05",
+        speaker: "actor:milo",
+        rawScript:
+          "As the wooden sailboat catches evening wind, our simple sketch finally sails as a complete film.",
+        ...(withWav ? { recordedAudioPath: "audio/b10.wav" } : {}),
+        silenceDropBeforeWordIndex: 9,
+        actions: [
+          {
+            at: { kind: "word", beatId: "b10", wordIndex: 0 },
+            actorId: "milo",
+            clip: "point_prop",
+            lookAtId: "s05-sailboat",
+          },
+          {
+            at: { kind: "word", beatId: "b10", wordIndex: 5 },
+            actorId: "nora",
+            clip: "celebrate",
+          },
+          {
+            at: { kind: "word", beatId: "b10", wordIndex: 9 },
+            actorId: "milo",
+            clip: "celebrate",
+          },
+        ],
+        propActions: [
+          {
+            at: { kind: "word", beatId: "b10", wordIndex: 5 },
+            propId: "s05-sailboat",
+            joint: "sail_trim",
+            target: 0.52,
+            durationSec: 1.8,
+          },
+        ],
+        sfxCues: [
+          { at: { kind: "word", beatId: "b10", wordIndex: 9 }, sfxId: "splash", gainDb: -3 },
+        ],
+      },
+    ],
+    cameraTrack: [
+      {
+        id: "cam-01",
+        at: { kind: "sec", sec: 0 },
+        framing: { kind: "preset", shot: "establishing_wide", subjectId: "milo" },
+      },
+      {
+        id: "cam-02",
+        at: { kind: "word", beatId: "b01", wordIndex: 6 },
+        framing: { kind: "preset", shot: "low_angle_close_up", subjectId: "milo" },
+      },
+      {
+        id: "cam-03",
+        at: { kind: "word", beatId: "b01", wordIndex: 11 },
+        framing: { kind: "preset", shot: "over_shoulder", subjectId: "milo" },
+      },
+      {
+        id: "cam-04",
+        at: { kind: "word", beatId: "b02", wordIndex: 0 },
+        framing: { kind: "preset", shot: "establishing_wide", subjectId: "milo" },
+      },
+      {
+        id: "cam-05",
+        at: { kind: "word", beatId: "b02", wordIndex: 5 },
+        framing: { kind: "preset", shot: "medium_two_shot", subjectId: "milo" },
+      },
+      {
+        id: "cam-06",
+        at: { kind: "word", beatId: "b02", wordIndex: 10 },
+        framing: { kind: "preset", shot: "over_shoulder", subjectId: "milo" },
+      },
+      {
+        id: "cam-07",
+        at: { kind: "word", beatId: "b03", wordIndex: 0 },
+        framing: { kind: "preset", shot: "establishing_wide", subjectId: "milo" },
+      },
+      {
+        id: "cam-08",
+        at: { kind: "word", beatId: "b03", wordIndex: 6 },
+        framing: { kind: "preset", shot: "medium_two_shot", subjectId: "milo" },
+      },
+      {
+        id: "cam-09",
+        at: { kind: "word", beatId: "b03", wordIndex: 11 },
+        framing: { kind: "preset", shot: "over_shoulder", subjectId: "milo" },
+      },
+      {
+        id: "cam-10",
+        at: { kind: "word", beatId: "b04", wordIndex: 0 },
+        framing: { kind: "preset", shot: "low_angle_close_up", subjectId: "milo" },
+      },
+      {
+        id: "cam-11",
+        at: { kind: "word", beatId: "b04", wordIndex: 9 },
+        framing: { kind: "preset", shot: "medium_two_shot", subjectId: "milo" },
+      },
+      {
+        id: "cam-12",
+        at: { kind: "word", beatId: "b05", wordIndex: 0 },
+        framing: { kind: "preset", shot: "establishing_wide", subjectId: "milo" },
+      },
+      {
+        id: "cam-13",
+        at: { kind: "word", beatId: "b05", wordIndex: 5 },
+        framing: { kind: "preset", shot: "medium_two_shot", subjectId: "nora" },
+      },
+      {
+        id: "cam-14",
+        at: { kind: "word", beatId: "b05", wordIndex: 11 },
+        framing: { kind: "preset", shot: "over_shoulder", subjectId: "milo" },
+      },
+      {
+        id: "cam-15",
+        at: { kind: "word", beatId: "b06", wordIndex: 0 },
+        framing: { kind: "preset", shot: "low_angle_close_up", subjectId: "milo" },
+      },
+      {
+        id: "cam-16",
+        at: { kind: "word", beatId: "b06", wordIndex: 9 },
+        framing: { kind: "preset", shot: "medium_two_shot", subjectId: "nora" },
+      },
+      {
+        id: "cam-17",
+        at: { kind: "word", beatId: "b07", wordIndex: 0 },
+        framing: { kind: "preset", shot: "establishing_wide", subjectId: "milo" },
+      },
+      {
+        id: "cam-18",
+        at: { kind: "word", beatId: "b07", wordIndex: 6 },
+        framing: { kind: "preset", shot: "medium_two_shot", subjectId: "nora" },
+      },
+      {
+        id: "cam-19",
+        at: { kind: "word", beatId: "b07", wordIndex: 11 },
+        framing: { kind: "preset", shot: "over_shoulder", subjectId: "milo" },
+      },
+      {
+        id: "cam-20",
+        at: { kind: "word", beatId: "b08", wordIndex: 0 },
+        framing: { kind: "preset", shot: "low_angle_close_up", subjectId: "nora" },
+      },
+      {
+        id: "cam-21",
+        at: { kind: "word", beatId: "b08", wordIndex: 6 },
+        framing: { kind: "preset", shot: "medium_two_shot", subjectId: "milo" },
+      },
+      {
+        id: "cam-22",
+        at: { kind: "word", beatId: "b08", wordIndex: 11 },
+        framing: { kind: "preset", shot: "establishing_wide", subjectId: "nora" },
+      },
+      {
+        id: "cam-23",
+        at: { kind: "word", beatId: "b09", wordIndex: 0 },
+        framing: { kind: "preset", shot: "establishing_wide", subjectId: "milo" },
+      },
+      {
+        id: "cam-24",
+        at: { kind: "word", beatId: "b09", wordIndex: 5 },
+        framing: { kind: "preset", shot: "medium_two_shot", subjectId: "nora" },
+      },
+      {
+        id: "cam-25",
+        at: { kind: "word", beatId: "b09", wordIndex: 11 },
+        framing: { kind: "preset", shot: "over_shoulder", subjectId: "milo" },
+      },
+      {
+        id: "cam-26",
+        at: { kind: "word", beatId: "b10", wordIndex: 0 },
+        framing: { kind: "preset", shot: "low_angle_close_up", subjectId: "milo" },
+      },
+      {
+        id: "cam-27",
+        at: { kind: "word", beatId: "b10", wordIndex: 5 },
+        framing: { kind: "preset", shot: "medium_two_shot", subjectId: "nora" },
+      },
+      {
+        id: "cam-28",
+        at: { kind: "word", beatId: "b10", wordIndex: 9 },
+        framing: { kind: "preset", shot: "establishing_wide", subjectId: "milo" },
+      },
+    ],
+    music: {
+      stemPackId: "storybook-warm-01",
+      climaxAt: { kind: "word", beatId: "b10", wordIndex: 9 },
+      autoSfx: true,
+      ambientTone: "auto",
+    },
+  });
+
   return [
     {
       slug: "starter-nobel-jar",
@@ -701,6 +1490,14 @@ export function buildFlagshipShowcaseTemplates(options?: {
       styleBadge: "Tactical 3D Cinema",
       scriptMd: `# The Nobel Medals Hidden in Acid (1940)\n\n- **Style:** \`cinema-3d\`\n- **b01:** ${nobelScene.beats[0]!.rawScript}\n- **b02:** ${nobelScene.beats[1]!.rawScript}\n`,
       scene: nobelScene,
+    },
+    {
+      slug: "story-morning-to-horizon",
+      titleEn: "One Day to the Horizon (1m 5-Scene Story)",
+      titleId: "Sehari Menuju Cakrawala (Cerita Utuh 5 Adegan)",
+      styleBadge: "5-Scene Full Story",
+      scriptMd: `# One Day to the Horizon — Complete 5-Scene Animated Story\n\n- **Style:** \`cinema-3d\` (\`Stickman 3D\` + \`Sand3D\` Asset-First Assembly)\n${morningToHorizonScene.beats.map((b) => `- **${b.id} (${b.sceneId} · ${b.speaker}):** ${b.rawScript}`).join("\n")}\n`,
+      scene: morningToHorizonScene,
     },
     {
       slug: "style-5-harbor-dawn",

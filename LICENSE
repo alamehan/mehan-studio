@@ -26,9 +26,9 @@ Copyright (c) 2026 M. Raihan Rafiiful Allaam (@alamehan). All Rights Reserved.
    - The standalone workspace bootstrapper package (packages/create-mehan-studio)
      is licensed separately under the MIT License.
    - Mehan Studio links exclusively against permissive third-party open-source
-     software and public-domain assets (MIT, Apache-2.0, MPL-2.0, OFL-1.1, and
-     CC0-1.0; zero GPL, LGPL, or AGPL components). Full attributions are listed
-     in THIRD_PARTY_NOTICES.md.
+     software and open/public-domain assets (MIT, Apache-2.0, MPL-2.0, OFL-1.1,
+     CC0-1.0, and CC-BY-4.0; zero GPL, LGPL, or AGPL components). Full
+     attributions are listed in THIRD_PARTY_NOTICES.md.
 
 5. No Warranty
    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR

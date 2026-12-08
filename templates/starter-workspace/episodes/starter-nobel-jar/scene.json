@@ -178,7 +178,7 @@
             "offsetSec": 0
           },
           "propId": "jar",
-          "joint": "stopper_lift",
+          "joint": "lid_lift",
           "target": 0.14,
           "durationSec": 0.9
         }

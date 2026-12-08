@@ -4,7 +4,7 @@
     {
       "id": "scene-schema-guard",
       "description": "Enforce SceneDocumentV1Schema, relative word[i] anchors, and userLockedPaths whenever editing episodes/*/scene.json.",
-      "body": "- Always patch `scene.json` via `mstudio patch-scene` or MCP tool `patch_scene` so `baseSha256` optimistic concurrency and `userLockedPaths` are respected.\n- Prefer semantic placements (`ground`, `surface`, `hold`) and bone-shot camera presets (`establishing_wide`, `medium_two_shot`, `over_shoulder`, `low_angle_close_up`, `macro_prop`, `top_down`) over manual `[x, y, z]` coordinates.\n- Never inline physics keyframe arrays in `scene.json`; reference binary `MSTK` `takes/*.f32.bin` tracks via `bakedTracks`."
+      "body": "- Always patch `scene.json` via `mstudio patch-scene` or MCP tool `patch_scene` so `baseSha256` optimistic concurrency and `userLockedPaths` are respected.\n- Prefer semantic placements (`ground`, `surface` incl. `socket: 'seat'`, `hold`) and camera presets (`establishing_wide`, `medium_two_shot`, `over_shoulder`, `low_angle_close_up`, `macro_prop`, `isometric_telephoto`, `top_down`) over manual `[x, y, z]` coordinates.\n- For multi-location stories (30s-3m), compose `scenes: [{ id: 's01', title, transition, environment, castPlacements, props }]` and link each beat via `beat.sceneId`.\n- Never inline physics keyframe arrays in `scene.json`; reference binary `MSTK` `takes/*.f32.bin` tracks via `bakedTracks`."
     },
     {
       "id": "sandbox-ast-guard",
@@ -46,8 +46,8 @@
       "id": "mstudio-stage",
       "description": "Assemble `90%` declarative `scene.json` worlds, cast placements, camera splines, and deterministic `takes/*.f32.bin` Jolt bakes.",
       "steps": [
-        "Query built-in rigs, 26 sculpted cleanroom `.glb` props, acoustic stems, and Foley SFX via `mstudio catalog --query <tag>` (or MCP `query_catalog`), or reference ANY physical 3D object from the 100,000+ open-source Sand3D (`CC-BY-4.0`) library directly via `source: { \"type\": \"sand3d\", \"query\": \"<english physical noun>\" }` without building geometry from scratch.",
-        "Compose `environment` (`open_horizon`, `coastal_water`, `planet_surface`, `forest_clearing`, `editorial_cyclorama`, `interior_room`, `diorama_island`, `exterior_road`, `whitebox_arena`), `cast`, `props`, `cameraTrack`, and `music` in `episodes/<slug>/scene.json` using semantic placements (`ground`, `surface`, `hold`) and `<2.5s` shot spacing.",
+        "Follow Asset-First staging: query the 50 bundled offline `Sand3D` + everyday articulated `.glb` props via `mstudio catalog --query <tag>` (or MCP `query_catalog`), or pull from the 100,000+ open-source Sand3D (`CC-BY-4.0`) Hub via `source: { \"type\": \"sand3d\", \"query\": \"<english physical noun>\" }`—only write custom `defineProp` code when an object genuinely does not exist.",
+        "Default characters to stylized 3D Stickman (`rigStyle: \"stickman\"`, `accessory: \"none\" | \"glasses\" | \"cap\" | \"tie\" | \"headband\" | \"hardhat\"`). For multi-scene full stories, populate `scenes[]` (`s01..sN`, each with its own `environment`, `transition`, `props`, and `castPlacements` incl. `walkTo` or seated `socket: \"seat\"`) and tag every beat with `sceneId`.",
         "When rigid-body impacts or glass shatters are needed, write `episodes/<slug>/physics-spec.json` (`PhysicsBakeSpecV1Schema`) and run `mstudio bake <slug>` (or MCP `bake_physics`) to emit aligned `MSTK` `takes/*.f32.bin` tracks."
       ]
     },

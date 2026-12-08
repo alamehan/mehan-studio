@@ -795,6 +795,7 @@ export async function renderEpisodeContactSheet(options: {
   const scene = loadEpisodeScene(episodeDir);
   const { wordMap } = ensureEpisodeAudioAndAlignment(episodeDir, scene);
   const bundleJs = await buildEpisodeBrowserBundle(episodeDir, options.workspaceDir, scene);
+  const sand3dGlbBase64 = await resolveSand3dGlbBase64ForRender(options.workspaceDir, scene);
 
   const spec = getCanvasSafeZoneSpec(scene.canvasFormat);
   const tileW = Math.round(spec.widthPx / 3);
@@ -838,10 +839,17 @@ export async function renderEpisodeContactSheet(options: {
     await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: "load" });
 
     const out = await page.evaluate(
-      async ({ sceneData, wordMapData, tileWidth, tileHeight }) => {
+      async ({ sceneData, wordMapData, tileWidth, tileHeight, externalGlbMap }) => {
         const { Engine, Schema, customProps, customBeats } = (
           window as unknown as { __MS_HARNESS: Record<string, any> }
         ).__MS_HARNESS;
+
+        for (const [assetId, b64] of Object.entries(externalGlbMap)) {
+          const binStr = atob(b64);
+          const bytes = new Uint8Array(binStr.length);
+          for (let i = 0; i < binStr.length; i += 1) bytes[i] = binStr.charCodeAt(i);
+          Engine.registerExternalGlbBytes(assetId, bytes);
+        }
 
         const stageCanvas = document.getElementById("stage") as HTMLCanvasElement;
         const sheetCanvas = document.getElementById("sheet") as HTMLCanvasElement;
@@ -888,7 +896,13 @@ export async function renderEpisodeContactSheet(options: {
         stage.dispose();
         return { dataUrl: sheetCanvas.toDataURL("image/png"), timestampsSec };
       },
-      { sceneData: scene, wordMapData: wordMap, tileWidth: tileW, tileHeight: tileH },
+      {
+        sceneData: scene,
+        wordMapData: wordMap,
+        tileWidth: tileW,
+        tileHeight: tileH,
+        externalGlbMap: sand3dGlbBase64,
+      },
     );
 
     const cacheDir = path.join(episodeDir, ".cache");

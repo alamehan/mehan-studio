@@ -400,6 +400,7 @@ export async function unpackAndNormalizeCuratedSand3dGlbs(repoRoot: string): Pro
     normBox.getSize(finalSize);
     const spec: FoundryAssetSpec = {
       assetId: entry.assetId,
+      copyright: "Copyright (c) Sand.ai (Sandflow/sand3d) — Licensed under Apache-2.0",
       rootNodes,
     };
     const glbBytes = encodeFoundryAssetToGlb(spec);

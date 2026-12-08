@@ -34,6 +34,7 @@ export interface FoundryNodeSpec {
 
 export interface FoundryAssetSpec {
   assetId: string;
+  copyright?: string;
   rootNodes: FoundryNodeSpec[];
 }
 
@@ -451,7 +452,7 @@ export function encodeFoundryAssetToGlb(rawAsset: FoundryAssetSpec): Uint8Array 
     asset: {
       version: "2.0",
       generator: "Mehan Studio Cleanroom GLB Foundry v1",
-      copyright: "PROCEDURAL-CLEANROOM (@alamehan)",
+      copyright: asset.copyright ?? "PROCEDURAL-CLEANROOM (@alamehan)",
     },
     scene: 0,
     scenes: [

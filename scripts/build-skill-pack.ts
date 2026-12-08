@@ -336,7 +336,7 @@ ${stepsList}
     );
   }
 
-  // 4. Pre-bake all 4 interactive 60fps Flagship Showcase Episodes (1 per StylePack) with real Kokoro-82M human voices + word-map
+  // 4. Pre-bake all 6 interactive 60fps Flagship Showcase Episodes (incl. ~60s 5-scene story) with real Kokoro-82M human voices + word-map
   await buildFlagshipStarterEpisodes(repoRoot, starterDir);
 
   const estimatedAlwaysOnTokens = Math.ceil(alwaysOnBytes / 4);

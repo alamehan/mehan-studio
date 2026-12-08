@@ -71,6 +71,17 @@ function resolveStudioAssetDirs(): {
   };
 }
 
+function computeLintSummary(scene: SceneDocumentV1, wordMap: EpisodeWordMap) {
+  const sp = runMathSafeZoneLinter(scene, wordMap);
+  const rt = runRetentionGate(scene, wordMap);
+  const allDiags = [...sp.diagnostics, ...rt.diagnostics];
+  return {
+    ok: sp.ok && rt.ok,
+    errorCount: allDiags.filter((d) => d.severity === "error").length,
+    warnCount: allDiags.filter((d) => d.severity === "warn").length,
+  };
+}
+
 const SLUG_RX = /^[a-z0-9-]+$/;
 export const STUDIO_SERVER_BUILD_STAMP = "iteration-v2.0";
 
@@ -747,14 +758,7 @@ export async function startStudioServer(options: {
             );
             historyMeta = readHistoryMeta(epDir);
 
-            const sp = runMathSafeZoneLinter(activeScene, wordMap);
-            const rt = runRetentionGate(activeScene, wordMap);
-            const allDiags = [...sp.diagnostics, ...rt.diagnostics];
-            lintSummary = {
-              ok: sp.ok && rt.ok,
-              errorCount: allDiags.filter((d) => d.severity === "error").length,
-              warnCount: allDiags.filter((d) => d.severity === "warn").length,
-            };
+            lintSummary = computeLintSummary(activeScene, wordMap);
           }
 
           const channelBrandPath = path.join(workspaceDir, "channel-brand.json");
@@ -843,6 +847,7 @@ export async function startStudioServer(options: {
               baseSha256: computeSceneSha256(finalDoc),
               historyMeta,
               wordMap,
+              lintSummary: computeLintSummary(finalDoc, wordMap),
             });
           } catch (err) {
             if (err instanceof SceneConflictError) {
@@ -876,6 +881,7 @@ export async function startStudioServer(options: {
             baseSha256: out.sha256,
             historyMeta: out.meta,
             wordMap,
+            lintSummary: computeLintSummary(out.scene, wordMap),
           });
         }
 
@@ -939,6 +945,7 @@ export async function startStudioServer(options: {
             baseSha256: computeSceneSha256(voicedNextDoc),
             historyMeta,
             wordMap,
+            lintSummary: computeLintSummary(voicedNextDoc, wordMap),
           });
         }
 
@@ -1050,6 +1057,7 @@ export async function startStudioServer(options: {
             baseSha256: computeSceneSha256(newScene),
             historyMeta: { cursor: 1, count: 1 },
             wordMap,
+            lintSummary: computeLintSummary(newScene, wordMap),
           });
         }
 
@@ -1117,6 +1125,7 @@ export async function startStudioServer(options: {
               baseSha256: computeSceneSha256(voicedCrewDoc),
               historyMeta,
               wordMap,
+              lintSummary: computeLintSummary(voicedCrewDoc, wordMap),
             });
           }
 
@@ -1162,6 +1171,7 @@ export async function startStudioServer(options: {
             baseSha256: computeSceneSha256(nextDoc),
             historyMeta,
             wordMap,
+            lintSummary: computeLintSummary(nextDoc, wordMap),
           });
         }
 
@@ -1197,6 +1207,7 @@ export async function startStudioServer(options: {
             baseSha256: computeSceneSha256(voicedDoc),
             historyMeta,
             wordMap,
+            lintSummary: computeLintSummary(voicedDoc, wordMap),
           });
         }
 

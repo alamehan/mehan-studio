@@ -10,6 +10,7 @@ import {
   resolveActiveSceneActAtTime,
   resolveEffectiveSceneActs,
   resolveTimeAnchor,
+  type SceneBeat,
   type ScenePatchOperation,
   type StorySceneAct,
 } from "@mehan-studio/schema";
@@ -539,26 +540,81 @@ export function StudioTab() {
     const remainingScenes = scene.scenes.filter((s) => s.id !== removeId);
     const fallbackSceneId = remainingScenes[Math.max(0, activeActIdx - 1)]!.id;
     const remainingBeats = scene.beats.filter((b) => b.sceneId !== removeId);
-    const safeBeats =
+    const rawSafeBeats =
       remainingBeats.length > 0
         ? remainingBeats
         : scene.beats.slice(0, 1).map((b) => ({ ...b, sceneId: fallbackSceneId }));
-    const keptBeatIds = new Set(safeBeats.map((b) => b.id));
+    const keptBeatIds = new Set(rawSafeBeats.map((b) => b.id));
+    const keptPropIds = new Set<string>([
+      ...scene.props.map((p) => p.id),
+      ...remainingScenes.flatMap((s) => s.props.map((p) => p.id)),
+    ]);
+
+    const reanchorToOwnBeat = (
+      at: SceneBeat["actions"][number]["at"],
+      ownBeatId: string,
+    ): SceneBeat["actions"][number]["at"] =>
+      at.kind === "word" && !keptBeatIds.has(at.beatId)
+        ? { kind: "word", beatId: ownBeatId, wordIndex: 0, offsetSec: 0 }
+        : at;
+
+    const safeBeats = rawSafeBeats.map((b) => ({
+      ...b,
+      actions: b.actions.map((a) => ({ ...a, at: reanchorToOwnBeat(a.at, b.id) })),
+      hudOverlays: b.hudOverlays.map((h) => ({ ...h, at: reanchorToOwnBeat(h.at, b.id) })),
+      propActions: b.propActions
+        .filter((pa) => keptPropIds.has(pa.propId))
+        .map((pa) => ({ ...pa, at: reanchorToOwnBeat(pa.at, b.id) })),
+      sfxCues: b.sfxCues.map((sfx) => ({ ...sfx, at: reanchorToOwnBeat(sfx.at, b.id) })),
+    }));
+
     const safeCameras = scene.cameraTrack.filter((kf) =>
       kf.at.kind === "word" ? keptBeatIds.has(kf.at.beatId) : true,
     );
+    const fallbackSubjectId =
+      scene.cast[0]?.id ?? remainingScenes[0]?.props[0]?.id ?? scene.props[0]?.id ?? "lead";
+    const finalCameraTrack =
+      safeCameras.length > 0
+        ? safeCameras
+        : [
+            {
+              id: "cam-01",
+              at: { kind: "sec" as const, sec: 0 },
+              framing: {
+                kind: "preset" as const,
+                shot: "establishing_wide" as const,
+                subjectId: fallbackSubjectId,
+                orbitDeg: 0,
+                fovDeg: 35,
+              },
+              shakePreset: "handheld_subtle" as const,
+            },
+          ];
 
-    const ok = await patchScene(
-      [
-        { path: "scenes", value: remainingScenes },
-        { path: "beats", value: safeBeats },
-        {
-          path: "cameraTrack",
-          value: safeCameras.length > 0 ? safeCameras : [scene.cameraTrack[0]!],
+    const ops: ScenePatchOperation[] = [
+      { path: "scenes", value: remainingScenes },
+      { path: "beats", value: safeBeats },
+      { path: "cameraTrack", value: finalCameraTrack },
+    ];
+    if (
+      scene.music.climaxAt?.kind === "word" &&
+      !keptBeatIds.has(scene.music.climaxAt.beatId)
+    ) {
+      ops.push({
+        path: "music",
+        value: {
+          ...scene.music,
+          climaxAt: {
+            kind: "word" as const,
+            beatId: safeBeats[safeBeats.length - 1]!.id,
+            wordIndex: 0,
+            offsetSec: 0,
+          },
         },
-      ],
-      { unlock: true },
-    );
+      });
+    }
+
+    const ok = await patchScene(ops, { unlock: true });
     if (ok) {
       setIsPlaying(false);
       setPlayheadSec(0);
@@ -628,7 +684,25 @@ export function StudioTab() {
           ? "is-right-collapsed"
           : "";
 
-  const surfaceCarrier = activePropsList.find((p) => p.id !== selectedProp?.id);
+  const surfaceCarrier = activePropsList.find((p) => {
+    if (p.id === selectedProp?.id) return false;
+    // Prevent 2-prop `A <-> B` surface mounting cycles and only offer genuine surface carriers
+    let cursorCarrierId = p.placement.mode === "surface" ? p.placement.targetId : null;
+    const seen = new Set<string>([p.id]);
+    while (cursorCarrierId) {
+      if (cursorCarrierId === selectedProp?.id || seen.has(cursorCarrierId)) return false;
+      seen.add(cursorCarrierId);
+      const nextParent = activePropsList.find((cand) => cand.id === cursorCarrierId);
+      cursorCarrierId =
+        nextParent?.placement.mode === "surface" ? nextParent.placement.targetId : null;
+    }
+    const pSource = p.source;
+    if (pSource.type === "catalog") {
+      const cat = UPSTREAM_PROPS.find((c) => c.id === pSource.assetId);
+      return Boolean(cat?.sockets && ("top_surface" in cat.sockets || "center" in cat.sockets));
+    }
+    return true;
+  });
   const availableStyles =
     stylePacks.length > 0
       ? stylePacks
@@ -1043,17 +1117,18 @@ export function StudioTab() {
                 <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                   {activePropsList.map((prop) => {
                     const active = selectedEntityId === prop.id;
+                    const propSource = prop.source;
                     const isSand3d =
-                      prop.source.type === "sand3d" ||
-                      (prop.source.type === "catalog" &&
-                        prop.source.assetId.startsWith("sand3d-"));
+                      propSource.type === "sand3d" ||
+                      (propSource.type === "catalog" &&
+                        propSource.assetId.startsWith("sand3d-"));
                     const friendlyName =
-                      prop.source.type === "catalog"
-                        ? (UPSTREAM_PROPS.find((u) => u.id === prop.source.assetId)?.[
+                      propSource.type === "catalog"
+                        ? (UPSTREAM_PROPS.find((u) => u.id === propSource.assetId)?.[
                             isId ? "titleId" : "titleEn"
                           ] ?? prop.id)
-                        : prop.source.type === "sand3d"
-                          ? prop.source.query
+                        : propSource.type === "sand3d"
+                          ? propSource.query
                           : prop.id;
                     return (
                       <button

@@ -29,16 +29,17 @@ Membuat video animasi 3D pendek yang berkarakter biasanya memaksa kreator memili
 | :--- | :--- |
 | Memahami visi produk, perbandingan pasar, dan peran di federasi `@alamehan` | [Master Product & Architecture Charter →](./docs/MASTER-CHARTER.md) |
 | Meninjau arsitektur teknis per fase, skema data, dan matriks pengaman *edge-case* | [Execution Blueprint & Risk Audit →](./docs/EXECUTION-BLUEPRINT.md) |
-| Melihat contoh naskah episode bawaan yang langsung siap diputar `60fps` | [Starter Episode (`starter-nobel-jar`) →](./templates/starter-workspace/episodes/starter-nobel-jar/script.md) |
+| Melihat contoh cerita utuh ~1 menit lintas 5 lokasi yang langsung siap diputar `60fps` | [Cerita Utuh 5 Adegan (`story-morning-to-horizon`) →](./templates/starter-workspace/episodes/story-morning-to-horizon/script.md) · [Starter 15d (`starter-nobel-jar`) →](./templates/starter-workspace/episodes/starter-nobel-jar/script.md) |
 | Memeriksa hak komersial hasil karya video serta daftar lisensi komponen pihak ketiga | [Lisensi](./LICENSE) · [Third-Party Notices](./THIRD_PARTY_NOTICES.md) |
 
 ## Keunggulan Utama
 
+- **Ringkas di Permukaan, Lengkap Saat Dibutuhkan:** Tampilan Visual Studio yang tenang mengikuti prinsip *progressive disclosure* **Mehan Design System** (`v1.1` Tactile Depth)—cukup tulis ide cerita di baris atas, berpindah lokasi lewat Baris Multi-Adegan, dan buka detail suara, soket/bedah 3D, atau efek audio hanya saat diperlukan.
+- **Cerita Utuh Multi-Adegan Universal (15 Detik hingga Beberapa Menit):** Rangkai cerita penuh lintas berbagai lokasi (`scenes[]`) mulai dari kamar pagi, jalan kota, kafe, taman, pelabuhan, hingga dunia luar—lengkap dengan karakter Stickman 3D proporsional (`rigStyle: "stickman"`), pose duduk presisi di kursi/bangku (`socket: "seat"`), langkah jalan `walkTo`, dan transisi adegan (`cut`, `whip_pan`, `crossfade`, `flash_cut`).
+- **Perakitan *Asset-First* `Sand3D` (Hemat Kuota Token):** Panggung otomatis disusun dari aset `Sand3D` (`Apache-2.0`) & properti `.glb` berartikulasi bawaan terlebih dahulu, lalu menarik aset dari 100.000+ pustaka `Sand3D` (`CC-BY-4.0`) sesuai kebutuhan—tanpa boros token membuat geometri dari nol kecuali objek benar-benar belum ada.
 - **Tanpa Biaya Langganan Tambahan (`$0 / Rp0`):** Sintesis suara neural `Kokoro-82M` multi-karakter, penjernih rekaman mikrofon laptop setara podcast, perata kata otomatis, musik latar akustik bebas klaim hak cipta, efek suara otomatis tepat di titik aksi & *room tone* stereo, hingga ekspor video `60fps` berjalan penuh di komputer lokal.
-- **Satu Cerita, Lima Paket Gaya Visual 3D & 2D:** Ubah suasana seluruh episode antara *Tactical 3D Cinema*, *Multi-Plane Illustrated 2D*, *Ink & Painted Storybook*, *Crisp Pixel-3D Diorama*, dan *Architectural Whitebox* dalam satu klik—didukung 26 properti `.glb` berartikulasi bawaan serta akses *on-demand* ke 100.000+ aset 3D `Sand3D` (`CC-BY-4.0`).
-- **Kru Film Otomatis di Antigravity + Mode Chat AI Web Gratis (BYOAI):** Sutradarai film secara otomatis di Google Antigravity lewat enam keahlian bertahap (atau antrean kerja MCP), atau buka laci BYOAI untuk menyalin prompt ke chat AI web gratis dan menyelamatkan balasannya secara otomatis ke panggung 3D.
-- **Ko-Sutradara Visual Anti-Bentrok:** Geser pad orbit kamera 3D secara langsung pada `60fps` (otomatis mengunci posisi agar tidak ditimpa AI), gambar kotak catatan revisi di atas layar, serta gunakan Undo/Redo yang tetap tersimpan meski server dimatikan.
-- **Paket Siap Unggah & Kartu Skor 6-Cues Terverifikasi:** Pemeriksa matematis instan memastikan teks aman di rasio `9:16`, `16:9`, dan `1:1`, sementara `mstudio score` mengaudit rentang cahaya, tekstur permukaan, nol frame beku, kekerasan suara `-14 LUFS`, dan sinkronisasi efek suara `<=1.5` frame sebelum merender MP4 `60fps`.
+- **Lima Paket Gaya Visual 3D & 2D + Mode Chat AI Web Gratis (BYOAI):** Ubah suasana seluruh film multi-adegan antara *Tactical 3D Cinema*, *Multi-Plane Illustrated 2D*, *Ink & Painted Storybook*, *Crisp Pixel-3D Diorama*, dan *Architectural Whitebox* dalam satu klik, atau tempel balasan dari chat AI web gratis lengkap dengan pemulihan aset otomatis.
+- **Paket Siap Unggah & Kartu Skor 6-Cues Terverifikasi:** Pemeriksa matematis instan memastikan pijakan objek per adegan serta teks aman di rasio `9:16`, `16:9`, dan `1:1`, sementara `mstudio score` mengaudit rentang cahaya, tekstur permukaan, nol frame beku, kekerasan suara `-14 LUFS`, dan sinkronisasi efek suara `<=1.5` frame sebelum merender MP4 `60fps`.
 
 ---
 
@@ -55,7 +56,7 @@ Membutuhkan **Node.js `>= 22.20.0`** dan **pnpm `>= 11.0.0`**.
 pnpm install
 pnpm build
 
-# Jalankan Visual Studio lokal lengkap dengan 5 film contoh bersuara (atau klik ganda START-STUDIO.cmd di Windows)
+# Jalankan Visual Studio lokal lengkap dengan koleksi film contoh multi-adegan & singkat bersuara (atau klik ganda START-STUDIO.cmd di Windows)
 pnpm dev
 
 # Bangun bundel web statis murni tanpa server (dist-web/) siap rilis ke GitHub Pages (mis. /mehan-studio/) lengkap dengan ekspor MP4 di peramban
@@ -129,14 +130,14 @@ flowchart LR
 
 | Paket | Tanggung Jawab |
 | :--- | :--- |
-| `@mehan-studio/schema` | Skema Zod (`SceneDocumentV1Schema`, `PhysicsBakeSpecV1Schema`), parser `[[Display\|Spoken]]`, codec biner `MSTK` `TakeBuffer`, `scene-patcher`, dan JSON Schema |
-| `@mehan-studio/ui` | Kunci offline **Mehan Design System** (`design-system.css` + fon WOFF2 SIL OFL) dan komponen UI taktil |
+| `@mehan-studio/schema` | Skema Zod (`SceneDocumentV1Schema` termasuk multi-adegan `scenes[]`, `StorySceneActSchema`, `CastRigStyleSchema`, `PhysicsBakeSpecV1Schema`), parser `[[Display\|Spoken]]`, codec biner `MSTK` `TakeBuffer`, `scene-patcher`, dan JSON Schema |
+| `@mehan-studio/ui` | Kunci offline **Mehan Design System** (`v1.1` `design-system.css` + fon WOFF2 SIL OFL) dan komponen *progressive disclosure* (`Collapsible`, `Popover`, `ChoiceTiles`, `SplitButton`, `Drawer`) |
 | `@mehan-studio/sdk-sandbox` | Kontrak sandbox `defineProp()`, `defineBeat()`, dan slot material semantik `ctx.material(role)` |
 | `@mehan-studio/styles` | Registri `defineStylePack()`, tekstur permukaan/langit prosedural 3-oktaf + 5 gaya bawaan (`cinema-3d`, `illustrated-2d`, `ink-storybook`, `pixel-diorama`, `whitebox-lab`) |
-| `@mehan-studio/assets-core` | 26 properti `.glb` berartikulasi bawaan + katalog aset `CC0` (`catalog-index.json`) tanpa ketergantungan berkas Mixamo |
-| `@mehan-studio/engine` | Mesin Vanilla `Three.js` deterministik `StageRuntime.renderAt(t)`, `MehanRig` v2 (kedipan mata, pelacakan pupil, viseme & overlap 12-prinsip), `StageAtmosphereFx`, `KitbashCore`, `CameraSolver`, `TakePlayer`, dan `CaptionHudLayer` |
-| `@mehan-studio/pipeline` | Jembatan TTS neural `Kokoro-82M`/Voicebox, `ViterbiAligner`, `SoundKitSynth` + `AutoSoundDirector`, mixer EBU R128 `-14 LUFS`, kompilator `Sand3D` (`#usda 1.0 -> .glb`), `UniversalPromptDirector`, `JoltBaker`, dan gerbang `<50ms` |
-| `@mehan-studio/studio` | Aplikasi Visual Studio React 19 + Vite 5-tab (`EN`/`ID`), `Sand3dLibraryDrawer`, `MicDspProcessor`, penyelamat 6-lapis `ByoaiDrawer`, `agyBridge`, dan server RPC `127.0.0.1` |
+| `@mehan-studio/assets-core` | Pustaka offline `Sand3D` (`Apache-2.0`) + properti `.glb` keseharian berartikulasi (`50` `.glb` offline), rekaman suara contoh, serta katalog aset `CC0` (`catalog-index.json`, `0` berkas Mixamo) |
+| `@mehan-studio/engine` | Mesin Vanilla `Three.js` multi-adegan deterministik `StageRuntime.renderAt(t)`, Stickman 3D proporsional & `MehanRig` v2 (soket duduk `"seat"`, langkah `walkTo`, kedipan mata, pelacakan pupil & viseme), `StageAtmosphereFx`, `KitbashCore`, `CameraSolver`, `TakePlayer`, dan `CaptionHudLayer` |
+| `@mehan-studio/pipeline` | Jembatan TTS neural `Kokoro-82M`/Voicebox, `ViterbiAligner`, `SoundKitSynth` + `AutoSoundDirector`, mixer EBU R128 `-14 LUFS`, kompilator `Sand3D` (`#usda 1.0 -> .glb`), `UniversalPromptDirector` multi-adegan, `JoltBaker`, dan gerbang `<50ms` |
+| `@mehan-studio/studio` | Aplikasi Visual Studio React 19 + Vite *progressive disclosure* (`EN`/`ID`), Baris Multi-Adegan, Popover `Gaya & Suasana`, `Sand3dLibraryDrawer`, `MicDspProcessor`, penyelamat `ByoaiDrawer`, `agyBridge`, dan server RPC `127.0.0.1` |
 | `@mehan-studio/cli` | CLI `mstudio` / `short`, server MCP `stdio`, `WebCodecsRunner` `X-Write-Offset`, `VisualAudioScoreGate`, dan 6-cek `Mp4Probe` |
 | `create-mehan-studio` | Scaffolder workspace dan pemasang bundel `.tgz` tanpa dependensi eksternal (`MIT`) |
 

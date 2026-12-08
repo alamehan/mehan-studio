@@ -580,6 +580,35 @@ export function salvageByoaiResponse(
       ),
     );
 
+    const rawScenesArr = Array.isArray(mergedCandidate.scenes)
+      ? mergedCandidate.scenes
+      : baseScene.scenes;
+    const validSceneIds = new Set(
+      rawScenesArr
+        .map((s: unknown) =>
+          s && typeof s === "object" && "id" in s ? String((s as { id: unknown }).id) : "",
+        )
+        .filter((id) => id.length > 0),
+    );
+    const rawRootProps = Array.isArray(mergedCandidate.props)
+      ? mergedCandidate.props
+      : baseScene.props;
+    const allKnownPropIds = new Set<string>();
+    for (const p of rawRootProps) {
+      if (p && typeof p === "object" && "id" in p) {
+        allKnownPropIds.add(String((p as { id: unknown }).id));
+      }
+    }
+    for (const s of rawScenesArr) {
+      if (s && typeof s === "object" && "props" in s && Array.isArray((s as { props: unknown[] }).props)) {
+        for (const p of (s as { props: unknown[] }).props) {
+          if (p && typeof p === "object" && "id" in p) {
+            allKnownPropIds.add(String((p as { id: unknown }).id));
+          }
+        }
+      }
+    }
+
     for (let i = 0; i < mergedCandidate.beats.length; i += 1) {
       const rawBeat = mergedCandidate.beats[i];
       const beatParsed = BeatSchema.safeParse(rawBeat);
@@ -588,7 +617,10 @@ export function salvageByoaiResponse(
         const speakerActorOk =
           !b.speaker.startsWith("actor:") || castIds.has(b.speaker.slice("actor:".length));
         const actionsOk = b.actions.every((a) => castIds.has(a.actorId));
-        if (speakerActorOk && actionsOk) {
+        const sceneIdOk =
+          !b.sceneId || validSceneIds.size === 0 || validSceneIds.has(b.sceneId);
+        const propActionsOk = b.propActions.every((pa) => allKnownPropIds.has(pa.propId));
+        if (speakerActorOk && actionsOk && sceneIdOk && propActionsOk) {
           validBeats.push(b);
           continue;
         }
@@ -609,11 +641,26 @@ export function salvageByoaiResponse(
         validBeats.every((b) => baseBeatIds.has(b.id));
 
       const patchedById = new Map(validBeats.map((b) => [b.id, b] as const));
-      const effectiveBeats: SceneBeat[] = isPartialSubsetPatch
+      const rawEffectiveBeats: SceneBeat[] = isPartialSubsetPatch
         ? baseScene.beats.map((orig) => patchedById.get(orig.id) ?? structuredClone(orig))
         : validBeats;
 
-      const salvagedBeatIds = new Set(effectiveBeats.map((b) => b.id));
+      const salvagedBeatIds = new Set(rawEffectiveBeats.map((b) => b.id));
+      const healBeatAnchor = <T extends { kind: string; beatId?: string; wordIndex?: number; offsetSec?: number }>(
+        at: T,
+        ownBeatId: string,
+      ): T =>
+        at.kind === "word" && at.beatId && !salvagedBeatIds.has(at.beatId)
+          ? ({ kind: "word", beatId: ownBeatId, wordIndex: 0, offsetSec: 0 } as unknown as T)
+          : at;
+
+      const effectiveBeats: SceneBeat[] = rawEffectiveBeats.map((b) => ({
+        ...b,
+        actions: b.actions.map((a) => ({ ...a, at: healBeatAnchor(a.at, b.id) })),
+        hudOverlays: b.hudOverlays.map((h) => ({ ...h, at: healBeatAnchor(h.at, b.id) })),
+        propActions: b.propActions.map((pa) => ({ ...pa, at: healBeatAnchor(pa.at, b.id) })),
+        sfxCues: b.sfxCues.map((sfx) => ({ ...sfx, at: healBeatAnchor(sfx.at, b.id) })),
+      }));
       const rawCam = Array.isArray(mergedCandidate.cameraTrack)
         ? mergedCandidate.cameraTrack
         : baseScene.cameraTrack;

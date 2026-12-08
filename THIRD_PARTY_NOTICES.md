@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-**Mehan Studio** (`@mehan-studio/*`) is commercial software distributed under the Mehan Studio Single-Seat Engine License and incorporates or adapts permissive open-source software, fonts, and public-domain (`CC0-1.0`) assets listed below. This ledger is maintained statically in source control and never mutated at runtime.
+**Mehan Studio** (`@mehan-studio/*`) is commercial software distributed under the Mehan Studio Single-Seat Engine License and incorporates or adapts permissive open-source software, fonts, and open/public-domain (`CC0-1.0` / `CC-BY-4.0`) assets listed below. This ledger is maintained statically in source control and never mutated at runtime.
 
 ---
 
@@ -10,7 +10,6 @@
 - **React & React DOM (`react`, `react-dom`)** — Copyright (c) Meta Platforms, Inc. and affiliates. Licensed under the MIT License.
 - **Zustand (`zustand`)** — Copyright (c) Paul Henschel and contributors. Licensed under the MIT License.
 - **Lucide (`lucide-react`)** — Copyright (c) Cole Bemis and Lucide Contributors. Licensed under the ISC License.
-- **Animation Timeline Control (`animation-timeline-js`)** — Copyright (c) Ievgen Naida. Licensed under the MIT License.
 - **Bundled Typefaces (`packages/ui/vendor/fonts/`)** — Licensed under the SIL Open Font License 1.1 (`OFL-1.1`):
   - **Bricolage Grotesque** — Copyright (c) Mathieu Triay (`OFL-1.1`).
   - **Figtree** — Copyright (c) Erik Kennedy (`OFL-1.1`).

@@ -14,7 +14,7 @@
 - **Pinned Workspace Stack (`pnpm-workspace.yaml` `catalog:`):**
   - **Language & Bundler:** `TypeScript ^5.8.3` (`strict: true`, `noUncheckedIndexedAccess: true`, `verbatimModuleSyntax: true`), `Vite ^8.1.3` (or `>=6.x`), `esbuild` (compiling user/library `beats/*.ts`, `props/*.ts`, and `styles/*.ts` modules after `AstGate`).
   - **3D, Physics & Media:** **Single pinned `three` (`^0.179.0`+)** satisfying both `three-bvh-csg` (`>=0.179.0`) and `@dgreenheck/ez-tree` (`>=0.167.0`) with zero duplicate `THREE` instances; `jolt-physics` (`wasm-compat`, `MIT`); `mediabunny` (`MPL-2.0`).
-  - **UI & Design Authority:** `React ^19.1.0`, `Zustand ^5.x`, `lucide-react`, `ievgennaida/animation-timeline-control`, and vendored **Mehan Design System** (*Tactile Depth* `design-system.css` + SIL OFL `Bricolage Grotesque`, `Figtree`, `Geist Mono` WOFF2 fonts).
+  - **UI & Design Authority:** `React ^19.1.0`, `Zustand ^5.x`, `lucide-react`, and vendored **Mehan Design System** (`v1.1` *Tactile Depth* `design-system.css` + SIL OFL `Bricolage Grotesque`, `Figtree`, `Fraunces`, `Geist Mono` WOFF2 fonts).
   - **Verification:** `Vitest ^3.1.3` (`30s` timeout) and `@playwright/test` (`1366×900` Desktop & `375×812` Mobile Light/Dark E2E, `3×3` `contact-sheet`, & WebCodecs headless runner).
   - **Zero-Tolerance Legal & Runtime Ban:** `0` Python runtime, `0` external FFmpeg binary/WASM (`0` `GPL` and `0` `LGPL-2.1`), `0` Blender dependency, `0` `AGPL`/`SUL`/`PolyForm-NC` code, `0` `CC-BY-NC` voice weights, and `0` Adobe Mixamo `Xbot.glb` redistribution.
 
@@ -54,12 +54,14 @@ mehan-studio/
 ├── scripts/
 │   ├── sync-ds.ts                          # Syncs from ../mehan-design-system (fallback ../portfolio-v5/design-system); --check verifies committed lock offline
 │   ├── check-license-gate.ts               # Automated lockfile, asset & model-weight license firewall
-│   ├── build-assets.ts                     # Meshopt normalization + 26 cleanroom .glb + catalog-index.json generator -> packages/assets-core
+│   ├── build-assets.ts                     # Meshopt normalization + 50 offline Sand3D/everyday .glb + catalog-index.json generator -> packages/assets-core
 │   ├── build-readme-banners.ts             # Generates assets/readme-header-{light,dark}.svg from local WOFF2 fonts
 │   ├── build-skill-pack.ts                 # Generates GEMINI.md, federation.manifest.json & starter-workspace from skills-src/
 │   ├── build-web.ts                        # Builds 100% static GitHub Pages Studio bundle in dist-web/ (`pnpm build:web`)
 │   ├── pack-release.ts                     # Builds minified dist-only commercial release tarball + standalone bin/mstudio.mjs (0 *.ts, sourcemap: false)
 │   └── spikes/                             # Phase-0 runtime verification spikes (U-01 .. U-06)
+├── tools/
+│   └── asset-foundry/                      # [UPSTREAM] Cleanroom .glb binary foundry (`build-glb-foundry.ts`, `universalStoryFoundry.ts`, `glbBinaryWriter.ts`, `sand3dDracoNormalizer.ts` & committed offline `external-glb/*.glb`)
 ├── skills-src/                             # [UPSTREAM] Single-source templates for the 6 progressive agent skills & rules
 ├── packages/
 │   ├── schema/                             # @mehan-studio/schema — Deterministic contracts, codecs & patchers
@@ -79,7 +81,7 @@ mehan-studio/
 │   │   ├── vendor/                         # Committed design-system.css, WOFF2 fonts & ds-sync.lock.json
 │   │   └── src/
 │   │       ├── i18n.ts                     # Type-safe EN | ID UI & Guide dictionary helper t(en, id)
-│   │       ├── primitives/                 # Button, SplitButton, ChoiceTiles, VisualTile, Segmented, Slider, Tabs, Dialog, Drawer
+│   │       ├── primitives/                 # Button, SplitButton, ChoiceTiles, VisualTile, Segmented, Slider, Tabs, Dialog, Drawer, Collapsible, Popover
 │   │       └── index.ts
 │   ├── styles/                             # @mehan-studio/styles — Pluggable 1..N Visual Style Registry
 │   │   ├── previews/                       # [GENERATED] Deterministic <styleId>.webp preview cards (`mstudio preview-styles`)
@@ -94,10 +96,10 @@ mehan-studio/
 │   │       │   ├── pixel-diorama/          # Style 4: Cutaway tabletop base, HD-2D tilt-shift & pixel quantization pass
 │   │       │   └── whitebox-lab/           # Style 5: 10m/1m architectural grid, #ff4d00 joints, cyan glass, clearcoat
 │   │       └── index.ts
-│   ├── assets-core/                        # @mehan-studio/assets-core — Zero-blocker cleanroom .glb + CC0 catalog
-│   │   ├── catalog-index.json              # [GENERATED] Bounding boxes, semantic sockets & tags for 26 props, 8 costumes, stems & SFX
-│   │   ├── glb/                            # [GENERATED] 26 articulated cleanroom .glb prop binaries (0 Mixamo files)
-│   │   └── showcase-audio/                 # Pre-baked Kokoro-82M neural human .wav voiceovers for all 5 flagship showcase films
+│   ├── assets-core/                        # @mehan-studio/assets-core — Offline Sand3D (Apache-2.0) + everyday .glb + CC0 catalog
+│   │   ├── catalog-index.json              # [GENERATED] Bounding boxes, semantic sockets & tags for 50 props, 8 costumes, stems & SFX
+│   │   ├── glb/                            # [GENERATED] 50 offline Sand3D & articulated everyday .glb prop binaries (0 Mixamo files)
+│   │   └── showcase-audio/                 # Pre-baked Kokoro-82M neural human .wav voiceovers for all 6 flagship showcase films (incl. ~60s 5-scene story)
 │   ├── engine/                             # @mehan-studio/engine — Deterministic Vanilla Three.js Stage
 │   │   └── src/
 │   │       ├── core/StageRuntime.ts        # init(), seek(t)/renderAt(t), resize(), setStyle(), setQuality(), dispose()
@@ -105,6 +107,7 @@ mehan-studio/
 │   │       ├── fx/StageAtmosphereFx.ts     # Stateless deterministic living air motes, contact shadows & landing dust puffs
 │   │       ├── math/AnimationDirectorKinematics.ts # Closed-form ease, key, settle, 3-phase overlap & volume-preserving squash-stretch
 │   │       ├── world/KitbashCore.ts        # 10 universal 3-plane environments, CSG rooms/trenches & articulated .glb props
+│   │       ├── world/generatedGlbBundle.ts # [GENERATED] Isomorphic Base64 bundle of all 50 offline .glb prop binaries (`pnpm build:assets`)
 │   │       ├── placement/SocketSolver.ts   # Deterministic ground, surface, hold/gripSocket & manual gizmo transforms
 │   │       ├── camera/CameraSolver.ts      # 34 deg lens presets, one-way shot push-in, raycast pull-in & seeded camera breathe
 │   │       ├── takes/TakePlayer.ts         # O(1) Float32Array frame slerp/lerp reader + dynamic entity spawner over takes/*.f32.bin
@@ -121,7 +124,7 @@ mehan-studio/
 │   │       ├── audio/AutoSoundDirector.ts  # Zero-config hit-point SFX & ambient tone planner with manual override support
 │   │       ├── audio/OfflineMixer.ts       # -14 LUFS EBU R128 normalizer, vocal EQ carving, 0.25s Silence Drop & 3D stereo pan
 │   │       ├── sand3d/                     # Pure-TS #usda 1.0 -> articulated .glb compiler + 100K HuggingFace Sand3D (CC-BY-4.0) client
-│   │       ├── showcase/                   # 5 flagship showcase films + universal zero-bias Prompt-to-Scene Director
+│   │       ├── showcase/                   # 6 flagship showcase films (incl. ~60s 5-scene story) + universal multi-scene Prompt-to-Scene Director
 │   │       ├── physics/JoltBaker.ts        # Seeded deterministic jolt-physics WASM baker (physics-spec.json -> takes/*.f32.bin)
 │   │       └── lint/                       # MathSafeZoneLinter (<25ms), AstGate (<15ms), RetentionGate (<5ms)
 │   ├── studio/                             # @mehan-studio/studio — Local Bilingual 5-Tab Visual Studio
@@ -165,7 +168,9 @@ mehan-studio/
         │   └── styles/                     # Drop-in user or expansion StylePack folders (compiled through AstGate)
         ├── episodes/
         │   ├── AGENTS.md                   # Directory-scoped Antigravity rules (<24 KB) active only inside episodes/
-        │   └── starter-nobel-jar/          # Complete 60fps interactive Starter Episode (pre-baked .wav audio + word-map.json)
+        │   ├── starter-nobel-jar/          # Complete 15s 60fps Starter Episode (pre-baked .wav audio + word-map.json)
+        │   ├── story-morning-to-horizon/   # Complete ~60s 5-Scene Multi-Location Stickman + Sand3D Story (`s01..s05`)
+        │   └── style-2..5-*/               # 4 additional pre-voiced showcase episodes (1 per Launch StylePack)
         └── .agents/
             ├── rules/                      # trigger: model_decision rules (scene-schema-guard.md, sandbox-ast-guard.md)
             └── skills/                     # 6 progressive skills (mstudio-router, ideate, voice, stage, custom-fx, qa-export)
@@ -179,7 +184,7 @@ mehan-studio/
 | `../mehan-design-system` *(fallback `../portfolio-v5/design-system`)* | `pnpm sync:ds` (`--check` offline) | `packages/ui/vendor/{design-system.css,fonts/*,ds-sync.lock.json}` | `packages/ui/tests/ds-lock.test.ts` |
 | `brand.config.json` + `skills-src/**` | `pnpm build:skills` | `templates/starter-workspace/{AGENTS.md,episodes/AGENTS.md,mcp_config.json,.agents/**}` | `packages/cli/tests/skills-hygiene.test.ts` |
 | `packages/schema/src/*.schema.ts` | `pnpm --filter @mehan-studio/schema build` | `packages/schema/schemas/*.schema.json` + `packages/schema/dist/*` | `packages/schema/tests/json-schema-parity.test.ts` |
-| `packages/assets-core` builders + `CC0` manifest | `pnpm build:assets` | `packages/assets-core/catalog-index.json` | `packages/assets-core/tests/catalog-drift.test.ts` |
+| `packages/assets-core` + `tools/asset-foundry/*` *(commits normalized `external-glb/*.glb` offline; optionally refreshes from git-ignored `extras/_vendor-ref/sand3d-main/` when present)* | `pnpm build:assets` | `packages/assets-core/{catalog-index.json,glb/*.glb}` + `packages/engine/src/world/generatedGlbBundle.ts` | `packages/assets-core/tests/catalog-drift.test.ts` |
 | `packages/styles/src/packs/*` | `pnpm mstudio preview-styles` | `packages/styles/previews/<styleId>.webp` | `packages/styles/tests/style-registry.test.ts` |
 | `packages/ui/vendor/fonts/*` | `pnpm build:banners` | `assets/readme-header-{light,dark}.svg` | `tests/e2e/phase6-starter-boot-and-lifecycle.spec.ts` |
 | `episodes/<slug>/script.md` + audio | `mstudio align <slug>` | `episodes/<slug>/{word-map.json,word-digest.txt}` | `MathSafeZoneLinter` (`ANCHOR_SYNC`) |
@@ -283,10 +288,33 @@ export const BakedTrackRefSchema = z.object({
   startAt: TimeAnchorSchema,
 });
 
+export const ActorWalkTargetSchema = z.object({
+  x: z.number(),
+  z: z.number(),
+  yawDeg: z.number().optional(),
+});
+
+export const ActorStageBlockSchema = z.object({
+  actorId: z.string().regex(/^[a-z0-9-]+$/),
+  placement: SemanticPlacementSchema,
+  walkTo: ActorWalkTargetSchema.optional(),
+  visible: z.boolean().default(true),
+});
+
+export const StorySceneActSchema = z.object({
+  id: z.string().regex(/^s\d{2,3}$/),
+  title: z.string().min(1).max(120),
+  transition: z.enum(["cut", "crossfade", "whip_pan", "flash_cut"]).default("cut"),
+  environment: EnvironmentSpecSchema,
+  castPlacements: z.array(ActorStageBlockSchema).default([]),
+  props: z.array(PropSpecSchema).default([]),
+});
+
 export const SceneDocumentV1Schema = z
   .object({
     schemaVersion: z.literal(1),
     episodeSlug: z.string().regex(/^[a-z0-9-]+$/),
+    title: z.string().min(1).max(140).optional(),
     episodeLang: z.string().regex(/^[a-z]{2}(-[A-Z]{2})?$/).default("en"), // BCP-47 e.g. "en", "id"
     storyGenre: z.enum(["factual", "fiction", "promo", "simulation_take"]).default("factual"),
     canvasFormat: z.enum(["9:16", "16:9", "1:1"]).default("9:16"),
@@ -328,12 +356,17 @@ export const SceneDocumentV1Schema = z
     cast: z.array(
       z.object({
         id: z.string().regex(/^[a-z0-9-]+$/),
+        displayName: z.string().min(1).max(60).optional(),
+        rigStyle: z.enum(["stickman", "mannequin"]).default("stickman"),
+        accessory: z.enum(["none", "glasses", "cap", "tie", "headband", "hardhat"]).default("none"),
+        accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
         costumeId: z.string(),
         bodyBuild: z.enum(["slim", "regular", "stocky"]).default("regular"),
         voiceProfileId: z.string().optional(),
         initialPlacement: SemanticPlacementSchema,
       }),
     ),
+    scenes: z.array(StorySceneActSchema).default([]),
     props: z.array(
       z.object({
         id: z.string().regex(/^[a-z0-9-]+$/),
@@ -364,6 +397,7 @@ export const SceneDocumentV1Schema = z
     beats: z.array(
       z.object({
         id: z.string().regex(/^b\d{2,3}$/),
+        sceneId: z.string().regex(/^s\d{2,3}$/).optional(),
         speaker: z.string().regex(/^(narrator|actor:[a-z0-9-]+)$/),
         rawScript: z.string(),
         recordedAudioPath: z.string().regex(/^audio\/[a-z0-9-]+\.(opus|wav)$/).optional(), // MicDspProcessor output
@@ -558,7 +592,7 @@ Every phase holds equal engineering rigor; **no phase advances until its falsifi
   4. `scene-patcher` rejects stale `baseSha256` (`ConflictError`) and refuses mutations on `userLockedPaths` without `--unlock`; `RetentionGate` enforces `>=2` sources on `"factual"` and `<=180s` duration caps.
 
 ### Phase 2 · `@mehan-studio/styles` (`1..N` Registry) & `@mehan-studio/engine` (`renderAt(t)`)
-- **Deliverables:** `defineStylePack()` + 5 built-in StylePacks (`cinema-3d`, `illustrated-2d`, `ink-storybook`, `pixel-diorama`, `whitebox-lab`), `MehanRig` v2 (clean-room IK + costumes + blinks/pupil tracking/visemes/overlap + speaker-gated `Life-Rig` RMS), `StageAtmosphereFx`, `KitbashCore` (10 universal 3-plane worlds, `three-bvh-csg`, `ez-tree`, vehicles, Voronoi `BreakableGlass`, 26 articulated `.glb` props), `SocketSolver`, `CameraSolver`, `TakePlayer` (spawning `MSTK` dynamic entities), `ClayDrop`, `CaptionHudLayer` (`9:16`, `16:9`, `1:1` pixel-fit + projected `hudOverlays`), token-isolated `CustomHost`, and `MathSafeZoneLinter`.
+- **Deliverables:** `defineStylePack()` + 5 built-in StylePacks (`cinema-3d`, `illustrated-2d`, `ink-storybook`, `pixel-diorama`, `whitebox-lab`), stylized 3D Stickman + `MehanRig` v2 (seated `"seat"` sockets, `walkTo` locomotion, blinks/pupil tracking/visemes/overlap + speaker-gated `Life-Rig` RMS), multi-scene `StageRuntime` (`actStages`), `StageAtmosphereFx`, `KitbashCore` (10 universal 3-plane worlds, `three-bvh-csg`, `ez-tree`, vehicles, Voronoi `BreakableGlass`, `50` offline `Sand3D` & articulated everyday `.glb` props), `SocketSolver`, `CameraSolver`, `TakePlayer` (spawning `MSTK` dynamic entities), `ClayDrop`, `CaptionHudLayer` (`9:16`, `16:9`, `1:1` pixel-fit + projected `hudOverlays`), token-isolated `CustomHost`, and `MathSafeZoneLinter`.
 - **Falsifiable Gate (`Vitest` + `Playwright`):**
   1. **Out-of-Order Pixel Determinism:** Calling `renderAt(4.50)` $\rightarrow$ `renderAt(16.80)` $\rightarrow$ `renderAt(4.50)` produces `100%` byte-identical canvas SHA-256 hashes across all 5 `StylePack`s and a `defineProp` + `defineBeat` + `TakePlayer` scene.
   2. **Hot Style Swap & Memory Proof:** Switching `styleId` across all 5 packs updates `ctx.material(role)` meshes with `0` leaked WebGL geometries/programs (`renderer.info.memory` assertion).

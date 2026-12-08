@@ -19,11 +19,11 @@ import * as esbuild from "esbuild";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-test("Phase 4 Gate 1 & 2: 60s 60fps (3,600-frame 1080x1920) X-Write-Offset MP4 export (<600 MB RSS) + Mp4Probe Black-Flash & Frozen-Frame rejection", async ({
-  page,
-}, testInfo) => {
+test.describe.configure({ mode: "parallel" });
+
+test("Phase 4 Gate 1: 60s 60fps (3,600-frame 1080x1920) X-Write-Offset MP4 export (<600 MB RSS), 3x3 contact-sheet & style previews", async ({}, testInfo) => {
   test.skip(testInfo.project.name !== "desktop-chromium", "Heavy 3,600-frame WebCodecs soak runs once");
-  test.setTimeout(240_000);
+  test.setTimeout(300_000);
 
   const tempWs = mkdtempSync(path.join(os.tmpdir(), "ms-phase4-render-"));
 
@@ -206,8 +206,20 @@ test("Phase 4 Gate 1 & 2: 60s 60fps (3,600-frame 1080x1920) X-Write-Offset MP4 e
     const previewsDir = path.join(repoRoot, "packages", "styles", "previews");
     const previewFiles = await renderStylePackPreviews(previewsDir);
     expect(previewFiles).toHaveLength(5);
+  } finally {
+    rmSync(tempWs, { recursive: true, force: true });
+  }
+});
 
-    // 2. Falsifiable Gate 2: Encode standalone corrupt MP4s (2 black frames & 10 frozen frames)
+test("Phase 4 Gate 2: Standalone Mp4Probe Black-Flash & Frozen-Frame physical decode rejection", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-chromium", "Mp4Probe corrupt-video decode runs once");
+  test.setTimeout(120_000);
+
+  const tempWs = mkdtempSync(path.join(os.tmpdir(), "ms-phase4-probe-"));
+  try {
+    // Falsifiable Gate 2: Encode standalone corrupt MP4s (2 black frames & 10 frozen frames)
     // and prove standalone `probeMp4File` physically decodes and rejects BOTH!
     const mbBundle = await esbuild.build({
       stdin: {

@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { UPSTREAM_PROPS } from "@mehan-studio/assets-core";
 import {
   buildCatalogPropObject,
@@ -89,10 +92,23 @@ describe("Wave A — Multi-Scene Engine, Proper 3D Stickman & 50-Prop Sand3D Ass
         stylePack,
         pool,
       });
-      builtDoor.setJointValue?.("door_open", 0.9);
+      builtDoor.setJointValue?.("door_hinge", 0.9);
       expect(builtDoor.root.children.length).toBeGreaterThan(0);
     }
     pool.disposeAll();
+
+    // Verify all 9 bundled Sandflow/sand3d (`Apache-2.0`) binaries retain upstream Sand.ai copyright inside glTF JSON chunk
+    const hereDir = path.dirname(fileURLToPath(import.meta.url));
+    const glbDir = path.resolve(hereDir, "..", "..", "assets-core", "glb");
+    for (const sandId of requiredSand3dAndEverydayIds.filter((x) => x.startsWith("sand3d-"))) {
+      const glbBuf = readFileSync(path.join(glbDir, `${sandId}.glb`));
+      const jsonLen = glbBuf.readUInt32LE(12);
+      const gltfJson = JSON.parse(glbBuf.subarray(20, 20 + jsonLen).toString("utf8")) as {
+        asset?: { copyright?: string };
+      };
+      expect(gltfJson.asset?.copyright).toContain("Sand.ai");
+      expect(gltfJson.asset?.copyright).toContain("Apache-2.0");
+    }
   });
 
   it("builds Proper Stylized 3D Stickman (~3.7 HH) with accessories, seated socket compensation, walkTo locomotion, and speaker-gated mouth", () => {

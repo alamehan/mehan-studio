@@ -1,5 +1,6 @@
 import {
   type EpisodeWordMap,
+  resolveEffectiveSceneActs,
   resolveTimeAnchor,
   type SceneDocumentV1,
 } from "@mehan-studio/schema";
@@ -122,6 +123,22 @@ export function runRetentionGate(
   const visualChangePoints: number[] = [0, totalSec];
   let openingEventsCount = scene.introTransition === "clay_drop" ? 1 : 0;
 
+  // Multi-scene location cuts & walkTo locomotion striding across acts
+  if (scene.scenes.length > 0) {
+    const acts = resolveEffectiveSceneActs(scene, wordMap);
+    for (const act of acts) {
+      visualChangePoints.push(act.startSec);
+      if (act.startSec > 0 && act.startSec <= 3.0) openingEventsCount += 1;
+      const hasWalkTo = [...act.castBlocks.values()].some((cp) => Boolean(cp.walkTo));
+      if (hasWalkTo) {
+        for (let t = act.startSec; t <= act.endSec; t += 1.2) {
+          visualChangePoints.push(t);
+        }
+        if (act.startSec <= 3.0) openingEventsCount += 1;
+      }
+    }
+  }
+
   for (const cam of scene.cameraTrack) {
     const sec = resolveTimeAnchor(cam.at, wordMap).sec;
     visualChangePoints.push(sec);
@@ -153,6 +170,12 @@ export function runRetentionGate(
       const sec = resolveTimeAnchor(hud.at, wordMap).sec;
       visualChangePoints.push(sec);
       visualChangePoints.push(Math.min(totalSec, sec + hud.durationSec));
+      if (sec <= 3.0) openingEventsCount += 1;
+    }
+    for (const pa of beat.propActions) {
+      const sec = resolveTimeAnchor(pa.at, wordMap).sec;
+      visualChangePoints.push(sec);
+      visualChangePoints.push(Math.min(totalSec, sec + (pa.durationSec ?? 0.8)));
       if (sec <= 3.0) openingEventsCount += 1;
     }
     for (const sfx of beat.sfxCues) {
