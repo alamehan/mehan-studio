@@ -105,6 +105,7 @@ npx mstudio upgrade --bundle ../release/mehan-studio-bundle-v0.1.1.tgz
 | `mstudio render <slug>` | Mengekspor video `60fps` WebCodecs (`X-Write-Offset`, RAM `<600 MB`), lolos `Mp4Probe`, ke `publish-pack/` |
 | `mstudio upgrade [--bundle <tgz>]` | Memperbarui `.mehan-studio/packages/` dan `.agents/` dengan `0` perubahan pada episode kreator |
 | `mstudio mcp` | Menjalankan server MCP JSON-RPC 2.0 `stdio` yang terdaftar di `mcp_config.json` |
+| `pnpm harvest:sand3d [--shards N]` | Mengemas `1.000` aset `.glb` `Sand3D` (`CC-BY-4.0`) per 1 berkas `.s3dpack` ke `custom-library/sand3d-packs/` (akses acak offline `<1ms`) |
 
 </details>
 
@@ -136,7 +137,7 @@ flowchart LR
 | `@mehan-studio/styles` | Registri `defineStylePack()`, tekstur permukaan/langit prosedural 3-oktaf + 5 gaya bawaan (`cinema-3d`, `illustrated-2d`, `ink-storybook`, `pixel-diorama`, `whitebox-lab`) |
 | `@mehan-studio/assets-core` | Pustaka offline `Sand3D` (`Apache-2.0`) + properti `.glb` keseharian berartikulasi (`75` `.glb` offline + penggabung katalog `LocalAssetBank`), **`64` preset gerak karakter + `16` rumus gerak objek** (`motionBank.ts`), rekaman suara contoh, serta katalog aset `CC0` (`catalog-index.json`, `0` berkas Mixamo) |
 | `@mehan-studio/engine` | Mesin Vanilla `Three.js` multi-adegan deterministik `StageRuntime.renderAt(t)`, Stickman 3D proporsional & `MehanRig` v2 (`64` preset, *crossfade* `0,22d`, *seated upper-body layering*, langkah `walkTo`, kedipan mata, pelacakan pupil & viseme), `ObjectMotionEvaluator`, `StageAtmosphereFx`, `KitbashCore`, `CameraSolver`, `TakePlayer`, dan `CaptionHudLayer` |
-| `@mehan-studio/pipeline` | Jembatan TTS neural `Kokoro-82M`/Voicebox, `ViterbiAligner`, `SoundKitSynth` + `AutoSoundDirector`, mixer EBU R128 `-14 LUFS`, kompilator `Sand3D` (`#usda 1.0 -> .glb`), `LocalAssetBank` (`custom-library/asset-bank/`), `UniversalPromptDirector` 3-mode `assetPolicy`, `JoltBaker`, dan gerbang `<50ms` |
+| `@mehan-studio/pipeline` | Jembatan TTS neural `Kokoro-82M`/Voicebox, `ViterbiAligner`, `SoundKitSynth` + `AutoSoundDirector`, mixer EBU R128 `-14 LUFS`, kompilator `Sand3D` (`#usda 1.0 -> .glb`), `Sand3dPackCodec` / `Sand3dPackVault` (shard lokal `.s3dpack` `1.000` aset/berkas), `LocalAssetBank` (`custom-library/asset-bank/`), `UniversalPromptDirector` 3-mode `assetPolicy`, `JoltBaker`, dan gerbang `<50ms` |
 | `@mehan-studio/studio` | Aplikasi Visual Studio 5-tab React 19 + Vite *progressive disclosure* (`EN`/`ID`: `Studio \| Film \| Aset \| Gaya & Brand \| Pengaturan`), Panggung Audisi 3D `AssetsTab` `60fps`, Baris Multi-Adegan, `Sand3dLibraryDrawer`, `MicDspProcessor`, penyelamat `ByoaiDrawer`, `agyBridge`, dan server RPC `127.0.0.1` |
 | `@mehan-studio/cli` | CLI `mstudio` / `short`, server MCP `stdio`, `WebCodecsRunner` `X-Write-Offset`, `VisualAudioScoreGate`, dan 6-cek `Mp4Probe` |
 | `create-mehan-studio` | Scaffolder workspace dan pemasang bundel `.tgz` tanpa dependensi eksternal (`MIT`) |

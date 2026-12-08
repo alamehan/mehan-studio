@@ -14,7 +14,11 @@ import {
   computeSand3dRuntimeAssetId,
   decodeWavToStereo,
   encodeWavStereo16,
+  extractSand3dPackAssetGlbSync,
+  extractSand3dPackRecordGlbSync,
+  findSand3dPackEntryByOriginSync,
   loadWorkspaceAssetBankSync,
+  resolveSceneReferencedSand3dPackEntriesSync,
   measureEbuR128,
   renderOfflineMix,
   resolveAndCompileSand3dAsset,
@@ -398,14 +402,19 @@ export async function resolveSand3dGlbBase64ForRender(
 ): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
   const localBank = loadWorkspaceAssetBankSync(workspaceDir);
-  registerCustomCatalogProps(localBank.manifest.entries.map((e) => e.catalogEntry));
+  registerCustomCatalogProps([
+    ...localBank.manifest.entries.map((e) => e.catalogEntry),
+    ...resolveSceneReferencedSand3dPackEntriesSync(workspaceDir, scene),
+  ]);
   const cacheDir = path.join(workspaceDir, "custom-library", "sand3d");
   mkdirSync(cacheDir, { recursive: true });
 
   const allProps = [...scene.props, ...scene.scenes.flatMap((s) => s.props)];
   for (const prop of allProps) {
     if (prop.source.type === "catalog") {
-      const bankGlb = localBank.glbBytesById.get(prop.source.assetId);
+      const bankGlb =
+        localBank.glbBytesById.get(prop.source.assetId) ??
+        extractSand3dPackAssetGlbSync(workspaceDir, prop.source.assetId);
       if (bankGlb && !out[prop.source.assetId]) {
         out[prop.source.assetId] = Buffer.from(bankGlb).toString("base64");
       }
@@ -414,6 +423,18 @@ export async function resolveSand3dGlbBase64ForRender(
     if (prop.source.type !== "sand3d" || scene.assetPolicy === "local_only") continue;
     const runtimeId = computeSand3dRuntimeAssetId(prop.source);
     if (out[runtimeId]) continue;
+
+    if (prop.source.dataset && prop.source.entryId) {
+      const shardRec = findSand3dPackEntryByOriginSync(
+        workspaceDir,
+        prop.source.dataset,
+        prop.source.entryId,
+      );
+      if (shardRec) {
+        out[runtimeId] = Buffer.from(extractSand3dPackRecordGlbSync(shardRec)).toString("base64");
+        continue;
+      }
+    }
 
     const cachedFile = path.join(cacheDir, `${runtimeId}.glb`);
     if (existsSync(cachedFile)) {
@@ -453,9 +474,12 @@ export async function renderEpisodeToPublishPack(
   const episodeDir = path.resolve(options.workspaceDir, "episodes", options.episodeSlug);
   const scene = loadEpisodeScene(episodeDir);
   await ensureNeuralVoicesOnDiskForRender(episodeDir, scene);
-  const localBankCatalogEntries = loadWorkspaceAssetBankSync(options.workspaceDir).manifest.entries.map(
-    (e) => e.catalogEntry,
-  );
+  const localBankCatalogEntries = [
+    ...loadWorkspaceAssetBankSync(options.workspaceDir).manifest.entries.map(
+      (e) => e.catalogEntry,
+    ),
+    ...resolveSceneReferencedSand3dPackEntriesSync(options.workspaceDir, scene),
+  ];
   const sand3dGlbMap = await resolveSand3dGlbBase64ForRender(options.workspaceDir, scene);
   const { wordMap, masterWavPath } = ensureEpisodeAudioAndAlignment(episodeDir, scene);
 
@@ -824,9 +848,12 @@ export async function renderEpisodeContactSheet(options: {
   const scene = loadEpisodeScene(episodeDir);
   const { wordMap } = ensureEpisodeAudioAndAlignment(episodeDir, scene);
   const bundleJs = await buildEpisodeBrowserBundle(episodeDir, options.workspaceDir, scene);
-  const localBankCatalogEntries = loadWorkspaceAssetBankSync(options.workspaceDir).manifest.entries.map(
-    (e) => e.catalogEntry,
-  );
+  const localBankCatalogEntries = [
+    ...loadWorkspaceAssetBankSync(options.workspaceDir).manifest.entries.map(
+      (e) => e.catalogEntry,
+    ),
+    ...resolveSceneReferencedSand3dPackEntriesSync(options.workspaceDir, scene),
+  ];
   const sand3dGlbBase64 = await resolveSand3dGlbBase64ForRender(options.workspaceDir, scene);
 
   const spec = getCanvasSafeZoneSpec(scene.canvasFormat);

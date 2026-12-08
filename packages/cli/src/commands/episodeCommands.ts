@@ -6,10 +6,13 @@ import { fileURLToPath } from "node:url";
 import { queryCatalog, registerCustomCatalogProps } from "@mehan-studio/assets-core";
 import {
   bakeJoltPhysicsSpec,
+  getSand3dPackVaultStatsSync,
   loadWorkspaceAssetBankSync,
+  resolveSceneReferencedSand3dPackEntriesSync,
   runAstGate,
   runMathSafeZoneLinter,
   runRetentionGate,
+  searchSand3dPackVaultSync,
 } from "@mehan-studio/pipeline";
 import {
   patchSceneDocument,
@@ -148,7 +151,15 @@ export async function runDoctorCommand(): Promise<{
 export function runCatalogCommand(query = "", workspaceDir?: string) {
   if (workspaceDir) {
     const localBank = loadWorkspaceAssetBankSync(workspaceDir);
-    registerCustomCatalogProps(localBank.manifest.entries.map((e) => e.catalogEntry));
+    const shardMatches = searchSand3dPackVaultSync(workspaceDir, { query, limit: 60 }).items;
+    registerCustomCatalogProps([
+      ...localBank.manifest.entries.map((e) => e.catalogEntry),
+      ...shardMatches,
+    ]);
+    return {
+      ...queryCatalog(query),
+      sand3dPackStats: getSand3dPackVaultStatsSync(workspaceDir),
+    };
   }
   return queryCatalog(query);
 }
@@ -274,9 +285,12 @@ function collectTsFilesInDir(dirPath: string): string[] {
 export function runLintCommand(workspaceDir: string, slug: string): UnifiedLintReport {
   const t0 = performance.now();
   const localBank = loadWorkspaceAssetBankSync(workspaceDir);
-  registerCustomCatalogProps(localBank.manifest.entries.map((e) => e.catalogEntry));
   const epDir = resolveEpisodeDir(workspaceDir, slug);
   const scene = loadEpisodeScene(epDir);
+  registerCustomCatalogProps([
+    ...localBank.manifest.entries.map((e) => e.catalogEntry),
+    ...resolveSceneReferencedSand3dPackEntriesSync(workspaceDir, scene),
+  ]);
   const wordMap = loadEpisodeWordMapIfPresent(epDir);
 
   const spatial = runMathSafeZoneLinter(scene, wordMap);

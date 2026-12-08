@@ -6,6 +6,7 @@ import {
   getAllAvailableCatalogProps,
   OBJECT_ACTION_MOTIONS,
   OBJECT_IDLE_MOTIONS,
+  registerCustomCatalogProps,
   resolveCharacterMotionClipId,
   UPSTREAM_COSTUMES,
 } from "@mehan-studio/assets-core";
@@ -68,6 +69,7 @@ type AssetsSubview = "characters" | "props" | "sand3d";
 type PropCategoryFilter =
   | "all"
   | "local_bank"
+  | "sand3d_shard"
   | "furniture"
   | "artifact"
   | "street"
@@ -97,6 +99,7 @@ export function AssetsTab() {
   const selectEntity = useStudioStore((s) => s.selectEntity);
   const showToast = useStudioStore((s) => s.showToast);
   const localAssetBank = useStudioStore((s) => s.localAssetBank);
+  const sand3dPackStats = useStudioStore((s) => s.sand3dPackStats);
   const pinSand3dToLocalBank = useStudioStore((s) => s.pinSand3dToLocalBank);
   const removeLocalBankAsset = useStudioStore((s) => s.removeLocalBankAsset);
   const crewAssetPolicy = useStudioStore((s) => s.crewAssetPolicy);
@@ -130,6 +133,7 @@ export function AssetsTab() {
   const [auditionActionMotion, setAuditionActionMotion] = useState<ObjectActionMotion | null>(null);
   const [actionTriggerClockSec, setActionTriggerClockSec] = useState(0);
   const [jointOverrides, setJointOverrides] = useState<Record<string, number>>({});
+  const [shardSearchItems, setShardSearchItems] = useState<CatalogPropEntry[]>([]);
 
   // --- Sub-view 3: 100K Sand3D Hub -> Save Local state ---
   const [hubQuery, setHubQuery] = useState("teapot");
@@ -174,12 +178,46 @@ export function AssetsTab() {
     }
   };
 
-  // All local props = 75 built-ins + user's pinned `custom-library/asset-bank/`
+  // Built-in 75 props + user's pinned `custom-library/asset-bank/`
   const allLocalProps = useMemo(() => {
     void localAssetBank;
     void sand3dHydrationTick;
-    return getAllAvailableCatalogProps();
+    return getAllAvailableCatalogProps().filter((p) => p.sourceOrigin !== "sand3d_shard");
   }, [localAssetBank, sand3dHydrationTick]);
+
+  // Paginated <2ms offline search across `custom-library/sand3d-packs/*.s3dpack` (1,000..100,000+ assets)
+  useEffect(() => {
+    const totalPacked = sand3dPackStats?.totalAssets ?? 0;
+    if (subview !== "props" || totalPacked === 0 || propFilter === "local_bank") {
+      setShardSearchItems([]);
+      return;
+    }
+    let cancelled = false;
+    const catParam =
+      propFilter !== "all" && propFilter !== "sand3d_shard" ? propFilter : "all";
+    const qs = new URLSearchParams({
+      q: propSearch.trim(),
+      category: catParam,
+      limit: "48",
+    });
+    void studioGetJson<{ ok: boolean; items?: CatalogPropEntry[] }>(
+      `/__studio/api/sand3d-packs/search?${qs.toString()}`,
+    )
+      .then((res) => {
+        if (cancelled) return;
+        const items = res.items ?? [];
+        if (items.length > 0) {
+          registerCustomCatalogProps(items);
+        }
+        setShardSearchItems(items);
+      })
+      .catch(() => {
+        if (!cancelled) setShardSearchItems([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [subview, sand3dPackStats?.totalAssets, propSearch, propFilter]);
 
   const filteredCharacterMotions = useMemo(() => {
     const q = motionSearch.trim().toLowerCase();
@@ -198,8 +236,11 @@ export function AssetsTab() {
   }, [motionSearch, motionCat]);
 
   const filteredLocalProps = useMemo(() => {
+    if (propFilter === "sand3d_shard") {
+      return shardSearchItems;
+    }
     const q = propSearch.trim().toLowerCase();
-    return allLocalProps.filter((p) => {
+    const baseMatches = allLocalProps.filter((p) => {
       if (propFilter === "local_bank" && p.sourceOrigin !== "local_bank") return false;
       if (
         propFilter !== "all" &&
@@ -216,7 +257,15 @@ export function AssetsTab() {
         p.tags.some((tag) => tag.toLowerCase().includes(q))
       );
     });
-  }, [allLocalProps, propSearch, propFilter]);
+    if (propFilter === "local_bank" || shardSearchItems.length === 0) {
+      return baseMatches;
+    }
+    const seen = new Set(baseMatches.map((p) => p.id));
+    const shardSlice = shardSearchItems
+      .filter((p) => !seen.has(p.id))
+      .slice(0, q.length > 0 ? 48 : 24);
+    return [...baseMatches, ...shardSlice];
+  }, [allLocalProps, shardSearchItems, propSearch, propFilter]);
 
   const activeAuditionPropId =
     subview === "sand3d" && previewedHubRuntimeId ? previewedHubRuntimeId : selectedPropAssetId;
@@ -228,14 +277,20 @@ export function AssetsTab() {
   }, [activeAuditionPropId, sand3dHydrationTick]);
 
   const activeSelectedCatalogProp: CatalogPropEntry | undefined = useMemo(
-    () => allLocalProps.find((p) => p.id === selectedPropAssetId) ?? allLocalProps[0],
-    [allLocalProps, selectedPropAssetId],
+    () =>
+      allLocalProps.find((p) => p.id === selectedPropAssetId) ??
+      shardSearchItems.find((p) => p.id === selectedPropAssetId) ??
+      allLocalProps[0],
+    [allLocalProps, shardSearchItems, selectedPropAssetId],
   );
 
-  // Hydrate pinned `local_bank` `.glb` bytes on selection if not yet in memory
+  // Hydrate pinned `local_bank` or packed `sand3d_shard` `.glb` bytes on selection if not yet in memory
   useEffect(() => {
     if (subview !== "props") return;
-    if (activeSelectedCatalogProp?.sourceOrigin === "local_bank") {
+    if (
+      activeSelectedCatalogProp?.sourceOrigin === "local_bank" ||
+      activeSelectedCatalogProp?.sourceOrigin === "sand3d_shard"
+    ) {
       void hydrateSingleLocalBankAsset(activeSelectedCatalogProp.id).then((loaded) => {
         if (loaded) bumpSand3dHydrationTick();
       });
@@ -744,6 +799,9 @@ export function AssetsTab() {
     }
   };
 
+  const totalOfflinePropsCount = allLocalProps.length + (sand3dPackStats?.totalAssets ?? 0);
+  const formattedOfflinePropsCount = totalOfflinePropsCount.toLocaleString(isId ? "id-ID" : "en-US");
+
   const activePresetMeta =
     CHARACTER_MOTION_PRESETS.find((p) => p.id === selectedClipId) ?? CHARACTER_MOTION_PRESETS[0]!;
 
@@ -773,8 +831,8 @@ export function AssetsTab() {
             </h2>
             <p style={{ margin: 0, fontSize: 13, color: "var(--mds-ink-2)" }}>
               {isId
-                ? `${allLocalProps.length} aset 3D lokal siap pakai offline, 64 gerak karakter, & 16 rumus gerak objek instan.`
-                : `${allLocalProps.length} offline-ready 3D props, 64 character acting clips, & 16 instant object motion formulas.`}
+                ? `${formattedOfflinePropsCount} aset 3D lokal siap pakai offline, 64 gerak karakter, & 16 rumus gerak objek instan.`
+                : `${formattedOfflinePropsCount} offline-ready 3D props, 64 character acting clips, & 16 instant object motion formulas.`}
             </p>
           </div>
 
@@ -816,8 +874,8 @@ export function AssetsTab() {
               {
                 value: "props",
                 label: isId
-                  ? `Aset 3D Lokal (${allLocalProps.length})`
-                  : `Local 3D Props (${allLocalProps.length})`,
+                  ? `Aset 3D Lokal (${formattedOfflinePropsCount})`
+                  : `Local 3D Props (${formattedOfflinePropsCount})`,
               },
               {
                 value: "sand3d",
@@ -974,19 +1032,32 @@ export function AssetsTab() {
               <div className="ms-quick-chips">
                 {(
                   [
-                    { id: "all", en: `All (${allLocalProps.length})`, idLabel: `Semua (${allLocalProps.length})` },
                     {
-                      id: "local_bank",
+                      id: "all" as const,
+                      en: `All (${(allLocalProps.length + (sand3dPackStats?.totalAssets ?? 0)).toLocaleString()})`,
+                      idLabel: `Semua (${(allLocalProps.length + (sand3dPackStats?.totalAssets ?? 0)).toLocaleString("id-ID")})`,
+                    },
+                    {
+                      id: "local_bank" as const,
                       en: `Saved Bank (${localAssetBank.length})`,
                       idLabel: `Simpanan (${localAssetBank.length})`,
                     },
-                    { id: "furniture", en: "Furniture", idLabel: "Perabot" },
-                    { id: "artifact", en: "Everyday", idLabel: "Sehari-hari" },
-                    { id: "street", en: "Street & City", idLabel: "Jalan & Kota" },
-                    { id: "nature", en: "Nature", idLabel: "Alam" },
-                    { id: "vehicle", en: "Vehicle", idLabel: "Kendaraan" },
-                    { id: "laboratory", en: "Science", idLabel: "Sains" },
-                  ] as const
+                    ...(sand3dPackStats && sand3dPackStats.totalAssets > 0
+                      ? [
+                          {
+                            id: "sand3d_shard" as const,
+                            en: `Sand3D Shards (${sand3dPackStats.totalAssets.toLocaleString()} · ${sand3dPackStats.shardCount} file)`,
+                            idLabel: `Shard Offline (${sand3dPackStats.totalAssets.toLocaleString("id-ID")} · ${sand3dPackStats.shardCount} file)`,
+                          },
+                        ]
+                      : []),
+                    { id: "furniture" as const, en: "Furniture", idLabel: "Perabot" },
+                    { id: "artifact" as const, en: "Everyday", idLabel: "Sehari-hari" },
+                    { id: "street" as const, en: "Street & City", idLabel: "Jalan & Kota" },
+                    { id: "nature" as const, en: "Nature", idLabel: "Alam" },
+                    { id: "vehicle" as const, en: "Vehicle", idLabel: "Kendaraan" },
+                    { id: "laboratory" as const, en: "Science", idLabel: "Sains" },
+                  ]
                 ).map((pill) => (
                   <button
                     key={pill.id}
@@ -1044,6 +1115,7 @@ export function AssetsTab() {
                   {filteredLocalProps.map((prop) => {
                     const active = prop.id === selectedPropAssetId;
                     const isPinned = prop.sourceOrigin === "local_bank";
+                    const isShard = prop.sourceOrigin === "sand3d_shard";
                     const isBundledSand3d = prop.id.startsWith("sand3d-");
                     return (
                       <button
@@ -1078,16 +1150,20 @@ export function AssetsTab() {
                         </div>
                         <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
                           <span
-                            className={`ms-badge ${isPinned ? "is-success" : isBundledSand3d ? "is-primary" : ""}`}
+                            className={`ms-badge ${isPinned ? "is-success" : isShard || isBundledSand3d ? "is-primary" : ""}`}
                             style={{ fontSize: 10 }}
                           >
                             {isPinned
                               ? isId
                                 ? "Simpanan Lokal"
                                 : "Pinned Local"
-                              : isBundledSand3d
-                                ? "Sand3D Offline"
-                                : "Offline .glb"}
+                              : isShard
+                                ? isId
+                                  ? "Shard Offline"
+                                  : "Offline Shard"
+                                : isBundledSand3d
+                                  ? "Sand3D Offline"
+                                  : "Offline .glb"}
                           </span>
                           <span className="ms-mono ms-help" style={{ fontSize: 10.5 }}>
                             {prop.dimensions[0].toFixed(1)}×{prop.dimensions[1].toFixed(1)}m

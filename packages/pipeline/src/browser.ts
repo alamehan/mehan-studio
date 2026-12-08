@@ -89,6 +89,13 @@ export {
   type UsdaToGlbConvertOptions,
 } from "./sand3d/UsdaToGlbConverter.js";
 export {
+  type Sand3dPackEntryMeta,
+  type Sand3dPackShardSummary,
+  type Sand3dPackTocV1,
+  type Sand3dPackVaultStats,
+  sanitizeSand3dShardAssetId,
+} from "./sand3d/Sand3dPackTypes.js";
+export {
   buildFlagshipShowcaseTemplates,
   buildInstantSceneFromPrompt,
   type ShowcaseEpisodeTemplate,

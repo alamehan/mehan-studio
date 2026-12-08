@@ -36,7 +36,7 @@ export const CatalogPropEntrySchema = z.object({
   sockets: z.record(z.string(), CatalogSocketSchema).default({}),
   joints: z.array(z.string()).optional(),
   recommendedMotions: z.array(z.string()).optional(),
-  sourceOrigin: z.enum(["builtin", "local_bank"]).optional(),
+  sourceOrigin: z.enum(["builtin", "local_bank", "sand3d_shard"]).optional(),
   attribution: z.string().optional(),
   tags: z.array(z.string()).min(1),
 });

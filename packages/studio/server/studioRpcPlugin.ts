@@ -16,11 +16,16 @@ import {
   computeSand3dRuntimeAssetId,
   convertSand3dUsdaToGlb,
   decodeWavToStereo,
+  extractSand3dPackAssetGlbSync,
+  extractSand3dPackRecordGlbSync,
+  findSand3dPackEntryByOriginSync,
+  getSand3dPackVaultStatsSync,
   type KokoroVoiceId,
   loadWorkspaceAssetBankSync,
   removeEntryFromWorkspaceAssetBankSync,
   resolveAndCompileSand3dAsset,
   resolveAndPinSand3dToBankRecord,
+  resolveSceneReferencedSand3dPackEntriesSync,
   runAstGate,
   runMathSafeZoneLinter,
   runRetentionGate,
@@ -28,6 +33,7 @@ import {
   type Sand3dDatasetShortId,
   saveEntryToWorkspaceAssetBankSync,
   searchSand3dHub,
+  searchSand3dPackVaultSync,
   selectKokoroVoiceForBeat,
   synthesizeDeterministicDraftSpeech,
   synthesizeKokoroNeuralNode,
@@ -81,7 +87,17 @@ function resolveStudioAssetDirs(): {
   };
 }
 
-function computeLintSummary(scene: SceneDocumentV1, wordMap: EpisodeWordMap) {
+function computeLintSummary(
+  scene: SceneDocumentV1,
+  wordMap: EpisodeWordMap,
+  workspaceDir?: string,
+) {
+  if (workspaceDir) {
+    const referencedShardEntries = resolveSceneReferencedSand3dPackEntriesSync(workspaceDir, scene);
+    if (referencedShardEntries.length > 0) {
+      registerCustomCatalogProps(referencedShardEntries);
+    }
+  }
   const sp = runMathSafeZoneLinter(scene, wordMap);
   const rt = runRetentionGate(scene, wordMap);
   const allDiags = [...sp.diagnostics, ...rt.diagnostics];
@@ -771,7 +787,7 @@ export async function startStudioServer(options: {
             );
             historyMeta = readHistoryMeta(epDir);
 
-            lintSummary = computeLintSummary(activeScene, wordMap);
+            lintSummary = computeLintSummary(activeScene, wordMap, workspaceDir);
           }
 
           const channelBrandPath = path.join(workspaceDir, "channel-brand.json");
@@ -780,6 +796,10 @@ export async function startStudioServer(options: {
             : ChannelBrandSchema.parse({ schemaVersion: 1, channelName: "Mehan Studio" });
 
           const agyStatus = await probeAntigravityBridge(workspaceDir);
+          const sand3dPackStats = getSand3dPackVaultStatsSync(workspaceDir);
+          const scenePackCatalogProps = activeScene
+            ? resolveSceneReferencedSand3dPackEntriesSync(workspaceDir, activeScene)
+            : [];
 
           return sendJson(res, 200, {
             serverBuildStamp: STUDIO_SERVER_BUILD_STAMP,
@@ -792,6 +812,8 @@ export async function startStudioServer(options: {
             lintSummary,
             channelBrand,
             localAssetBank: localBank.manifest.entries,
+            sand3dPackStats,
+            scenePackCatalogProps,
             stylePacks: BUILTIN_STYLE_PACKS.map((p) => ({
               ...p.manifest,
               previewUrl: `/__studio/previews/${p.manifest.id}.webp`,
@@ -866,7 +888,7 @@ export async function startStudioServer(options: {
               baseSha256: computeSceneSha256(finalDoc),
               historyMeta,
               wordMap,
-              lintSummary: computeLintSummary(finalDoc, wordMap),
+              lintSummary: computeLintSummary(finalDoc, wordMap, workspaceDir),
             });
           } catch (err) {
             if (err instanceof SceneConflictError) {
@@ -908,7 +930,7 @@ export async function startStudioServer(options: {
             baseSha256: out.sha256,
             historyMeta: out.meta,
             wordMap,
-            lintSummary: computeLintSummary(out.scene, wordMap),
+            lintSummary: computeLintSummary(out.scene, wordMap, workspaceDir),
           });
         }
 
@@ -974,7 +996,7 @@ export async function startStudioServer(options: {
             baseSha256: computeSceneSha256(voicedNextDoc),
             historyMeta,
             wordMap,
-            lintSummary: computeLintSummary(voicedNextDoc, wordMap),
+            lintSummary: computeLintSummary(voicedNextDoc, wordMap, workspaceDir),
           });
         }
 
@@ -1073,12 +1095,23 @@ export async function startStudioServer(options: {
             : "smart_hybrid";
           const effectivePolicy = requestedAssetPolicy ?? defaultPolicy;
 
+          const shardMatchedCatalog = searchSand3dPackVaultSync(workspaceDir, {
+            query: prompt,
+            limit: 24,
+          }).items;
+          if (shardMatchedCatalog.length > 0) {
+            registerCustomCatalogProps(shardMatchedCatalog);
+          }
+
           const baseBuilt = buildInstantSceneFromPrompt({
             episodeSlug: slug,
             prompt,
             preferredStyleId,
             assetPolicy: effectivePolicy,
-            extraLocalCatalogProps: localBank.manifest.entries.map((e) => e.catalogEntry),
+            extraLocalCatalogProps: [
+              ...localBank.manifest.entries.map((e) => e.catalogEntry),
+              ...shardMatchedCatalog,
+            ],
             durationTarget,
             multiScene: typeof body.multiScene === "boolean" ? body.multiScene : undefined,
           });
@@ -1105,7 +1138,7 @@ export async function startStudioServer(options: {
             baseSha256: computeSceneSha256(newScene),
             historyMeta: { cursor: 1, count: 1 },
             wordMap,
-            lintSummary: computeLintSummary(newScene, wordMap),
+            lintSummary: computeLintSummary(newScene, wordMap, workspaceDir),
           });
         }
 
@@ -1153,11 +1186,21 @@ export async function startStudioServer(options: {
               body.durationTarget === "full60s"
                 ? body.durationTarget
                 : undefined;
+            const crewShardMatchedCatalog = searchSand3dPackVaultSync(workspaceDir, {
+              query: promptText,
+              limit: 24,
+            }).items;
+            if (crewShardMatchedCatalog.length > 0) {
+              registerCustomCatalogProps(crewShardMatchedCatalog);
+            }
             let nextDoc = buildInstantSceneFromPrompt({
               episodeSlug: slug,
               prompt: promptText,
               assetPolicy: effectivePolicy,
-              extraLocalCatalogProps: localBank.manifest.entries.map((e) => e.catalogEntry),
+              extraLocalCatalogProps: [
+                ...localBank.manifest.entries.map((e) => e.catalogEntry),
+                ...crewShardMatchedCatalog,
+              ],
               durationTarget,
               multiScene: typeof body.multiScene === "boolean" ? body.multiScene : undefined,
               baseScene: current,
@@ -1189,7 +1232,7 @@ export async function startStudioServer(options: {
               baseSha256: computeSceneSha256(voicedCrewDoc),
               historyMeta,
               wordMap,
-              lintSummary: computeLintSummary(voicedCrewDoc, wordMap),
+              lintSummary: computeLintSummary(voicedCrewDoc, wordMap, workspaceDir),
             });
           }
 
@@ -1235,7 +1278,7 @@ export async function startStudioServer(options: {
             baseSha256: computeSceneSha256(nextDoc),
             historyMeta,
             wordMap,
-            lintSummary: computeLintSummary(nextDoc, wordMap),
+            lintSummary: computeLintSummary(nextDoc, wordMap, workspaceDir),
           });
         }
 
@@ -1271,8 +1314,43 @@ export async function startStudioServer(options: {
             baseSha256: computeSceneSha256(voicedDoc),
             historyMeta,
             wordMap,
-            lintSummary: computeLintSummary(voicedDoc, wordMap),
+            lintSummary: computeLintSummary(voicedDoc, wordMap, workspaceDir),
           });
+        }
+
+        if (req.method === "GET" && pathname === "/__studio/api/sand3d-packs/stats") {
+          return sendJson(res, 200, {
+            ok: true,
+            stats: getSand3dPackVaultStatsSync(workspaceDir),
+          });
+        }
+
+        if (req.method === "GET" && pathname === "/__studio/api/sand3d-packs/search") {
+          const query = (parsedUrl.searchParams.get("q") ?? "").trim();
+          const catRaw = (parsedUrl.searchParams.get("category") ?? "all").trim();
+          const validCats = [
+            "all",
+            "furniture",
+            "laboratory",
+            "nature",
+            "street",
+            "vehicle",
+            "artifact",
+          ] as const;
+          const category = validCats.includes(catRaw as (typeof validCats)[number])
+            ? (catRaw as (typeof validCats)[number])
+            : "all";
+          const articulatedOnly = parsedUrl.searchParams.get("articulated") === "1";
+          const limit = Number.parseInt(parsedUrl.searchParams.get("limit") ?? "60", 10) || 60;
+          const offset = Number.parseInt(parsedUrl.searchParams.get("offset") ?? "0", 10) || 0;
+          const result = searchSand3dPackVaultSync(workspaceDir, {
+            query,
+            category,
+            articulatedOnly,
+            limit,
+            offset,
+          });
+          return sendJson(res, 200, { ok: true, ...result });
         }
 
         if (req.method === "GET" && pathname === "/__studio/api/sand3d/search") {
@@ -1290,13 +1368,27 @@ export async function startStudioServer(options: {
           const dsFilter = validDatasets.includes(datasetParam as Sand3dDatasetShortId)
             ? [datasetParam as Sand3dDatasetShortId]
             : undefined;
-          const hits = await searchSand3dHub({
+          const localPackHits = searchSand3dPackVaultSync(workspaceDir, {
             query,
-            datasets: dsFilter,
-            preferArticulated: articulated,
-            limit: 18,
-          });
-          return sendJson(res, 200, { ok: true, hits });
+            dataset: dsFilter?.[0],
+            articulatedOnly: articulated,
+            limit: 12,
+          }).hits;
+          const seenHitKeys = new Set(localPackHits.map((h) => `${h.dataset}:${h.entryId}`));
+          let remoteHits: Awaited<ReturnType<typeof searchSand3dHub>> = [];
+          if (localPackHits.length < 18) {
+            remoteHits = await searchSand3dHub({
+              query,
+              datasets: dsFilter,
+              preferArticulated: articulated,
+              limit: 18,
+            });
+          }
+          const mergedHits = [
+            ...localPackHits,
+            ...remoteHits.filter((h) => !seenHitKeys.has(`${h.dataset}:${h.entryId}`)),
+          ].slice(0, 18);
+          return sendJson(res, 200, { ok: true, hits: mergedHits });
         }
 
         if (req.method === "GET" && pathname === "/__studio/api/sand3d/thumb") {
@@ -1379,6 +1471,23 @@ export async function startStudioServer(options: {
             });
           }
 
+          if (dataset && entryId) {
+            const shardRec = findSand3dPackEntryByOriginSync(workspaceDir, dataset, entryId);
+            if (shardRec) {
+              const glbBytes = extractSand3dPackRecordGlbSync(shardRec);
+              return sendJson(res, 200, {
+                ok: true,
+                cached: true,
+                fromLocalShard: shardRec.shardId,
+                runtimeAssetId: requestedRuntimeId,
+                requestedRuntimeId,
+                glbBase64: Buffer.from(glbBytes).toString("base64"),
+                dimensions: shardRec.entry.catalogEntry.dimensions,
+                triangleCount: shardRec.entry.triangleCount,
+              });
+            }
+          }
+
           const compiled = await resolveAndCompileSand3dAsset({
             query,
             dataset,
@@ -1426,7 +1535,8 @@ export async function startStudioServer(options: {
             return sendJson(res, 403, { error: "Invalid Local Asset Bank id." });
           }
           const bank = loadWorkspaceAssetBankSync(workspaceDir);
-          const bytes = bank.glbBytesById.get(id);
+          const bytes =
+            bank.glbBytesById.get(id) ?? extractSand3dPackAssetGlbSync(workspaceDir, id);
           if (!bytes) {
             return sendJson(res, 404, { ok: false, error: "Local Asset Bank GLB not found." });
           }

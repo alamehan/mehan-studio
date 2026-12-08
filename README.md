@@ -105,6 +105,7 @@ npx mstudio upgrade --bundle ../release/mehan-studio-bundle-v0.1.1.tgz
 | `mstudio render <slug>` | Stream `60fps` WebCodecs video (`X-Write-Offset`, `<600 MB` RAM), run `Mp4Probe`, and emit `publish-pack/` |
 | `mstudio upgrade [--bundle <tgz>]` | Update `.mehan-studio/packages/` and `.agents/` with `0` diff to user episodes |
 | `mstudio mcp` | Start the JSON-RPC 2.0 `stdio` MCP server registered in `mcp_config.json` |
+| `pnpm harvest:sand3d [--shards N]` | Pack `1,000` `Sand3D` (`CC-BY-4.0`) `.glb` assets per single `.s3dpack` shard file into `custom-library/sand3d-packs/` (`<1ms` offline random access) |
 
 </details>
 
@@ -136,7 +137,7 @@ flowchart LR
 | `@mehan-studio/styles` | Pluggable `defineStylePack()` registry, 3-octave procedural surface/sky maps + 5 launch styles (`cinema-3d`, `illustrated-2d`, `ink-storybook`, `pixel-diorama`, `whitebox-lab`) |
 | `@mehan-studio/assets-core` | Offline `Sand3D` (`Apache-2.0`) + articulated everyday `.glb` prop library (`75` offline `.glb`s + runtime `LocalAssetBank` catalog merger), **`64` character motion presets + `16` object motion formulas** (`motionBank.ts`), pre-voiced showcase audio, and `CC0` prop/costume/stem/SFX catalog (`catalog-index.json`, `0` Mixamo files) |
 | `@mehan-studio/engine` | Deterministic Vanilla `Three.js` multi-scene `StageRuntime.renderAt(t)`, stylized 3D Stickman & `MehanRig` v2 (`64` presets, stateless `0.22s` crossfade, seated upper-body layering, `walkTo` locomotion, blinks, pupil tracking & visemes), `ObjectMotionEvaluator`, `StageAtmosphereFx`, `KitbashCore`, `CameraSolver`, `TakePlayer`, and `CaptionHudLayer` |
-| `@mehan-studio/pipeline` | Local `Kokoro-82M` TTS/Voicebox bridge, `ViterbiAligner`, `SoundKitSynth` + `AutoSoundDirector`, `-14 LUFS` EBU R128 `OfflineMixer`, pure-TS `Sand3D` (`#usda 1.0 -> .glb`) compiler, `LocalAssetBank` (`custom-library/asset-bank/`), 3-mode `assetPolicy` `UniversalPromptDirector`, `JoltBaker`, and `<50ms` gates |
+| `@mehan-studio/pipeline` | Local `Kokoro-82M` TTS/Voicebox bridge, `ViterbiAligner`, `SoundKitSynth` + `AutoSoundDirector`, `-14 LUFS` EBU R128 `OfflineMixer`, pure-TS `Sand3D` (`#usda 1.0 -> .glb`) compiler, `Sand3dPackCodec` / `Sand3dPackVault` (`1,000`-asset `.s3dpack` local shards), `LocalAssetBank` (`custom-library/asset-bank/`), 3-mode `assetPolicy` `UniversalPromptDirector`, `JoltBaker`, and `<50ms` gates |
 | `@mehan-studio/studio` | Bilingual (`EN`/`ID`) progressive-disclosure React 19 + Vite 5-tab Visual Studio (`Studio \| Films \| Assets \| Styles & Brand \| Settings`, Single-Context `60fps` `AssetsTab` 3D Audition Stage, Multi-Scene Strip, `Sand3dLibraryDrawer`, `MicDspProcessor`, self-healing `ByoaiDrawer`, `agyBridge`, and hardened `127.0.0.1` RPC server) |
 | `@mehan-studio/cli` | `mstudio` / `short` CLI, `stdio` MCP server, `X-Write-Offset` `WebCodecsRunner`, `VisualAudioScoreGate`, and 6-check `Mp4Probe` |
 | `create-mehan-studio` | Zero-dependency `MIT` workspace scaffolder and `.tgz` bundle installer |

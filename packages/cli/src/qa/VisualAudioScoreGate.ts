@@ -6,6 +6,7 @@ import { getCanvasSafeZoneSpec } from "@mehan-studio/engine";
 import {
   decodeWavToStereo,
   loadWorkspaceAssetBankSync,
+  resolveSceneReferencedSand3dPackEntriesSync,
   measureEbuR128,
 } from "@mehan-studio/pipeline";
 import {
@@ -337,9 +338,12 @@ export async function scoreEpisodeQuality(options: {
   }
 
   // 2. Sample StageRuntime WebGL frames in headless Chromium using canonical buyer-bundle-compatible `__MS_HARNESS`
-  const customCatalogProps = loadWorkspaceAssetBankSync(options.workspaceDir).manifest.entries.map(
-    (e) => e.catalogEntry,
-  );
+  const customCatalogProps = [
+    ...loadWorkspaceAssetBankSync(options.workspaceDir).manifest.entries.map(
+      (e) => e.catalogEntry,
+    ),
+    ...resolveSceneReferencedSand3dPackEntriesSync(options.workspaceDir, scene),
+  ];
   const sand3dGlbBase64Map = await resolveSand3dGlbBase64ForRender(options.workspaceDir, scene);
   const bundleJs = await buildEpisodeBrowserBundle(epDir, options.workspaceDir, scene);
 

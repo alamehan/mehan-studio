@@ -320,6 +320,31 @@ export async function handleStaticStudioGet<T>(pathUrl: string): Promise<T> {
     return { ok: true, id, glbBase64: found.glbBase64 } as unknown as T;
   }
 
+  if (parsed.pathname === "/__studio/api/sand3d-packs/stats") {
+    return {
+      ok: true,
+      stats: {
+        packsDir: "",
+        shardCount: 0,
+        totalAssets: 0,
+        totalPackBytes: 0,
+        totalRawGlbBytes: 0,
+        shards: [],
+      },
+    } as unknown as T;
+  }
+
+  if (parsed.pathname === "/__studio/api/sand3d-packs/search") {
+    return {
+      ok: true,
+      totalMatches: 0,
+      totalVaultAssets: 0,
+      shardCount: 0,
+      items: [],
+      hits: [],
+    } as unknown as T;
+  }
+
   if (parsed.pathname === "/__studio/api/sand3d/search") {
     const query = (parsed.searchParams.get("q") ?? "").trim();
     const dsParam = parsed.searchParams.get("dataset") ?? "";
@@ -366,6 +391,15 @@ export async function handleStaticStudioGet<T>(pathUrl: string): Promise<T> {
       lintSummary,
       channelBrand: db.channelBrand,
       localAssetBank: bankEntries,
+      sand3dPackStats: {
+        packsDir: "",
+        shardCount: 0,
+        totalAssets: 0,
+        totalPackBytes: 0,
+        totalRawGlbBytes: 0,
+        shards: [],
+      },
+      scenePackCatalogProps: [],
       stylePacks: BUILTIN_STYLE_PACKS.map((p) => ({
         ...p.manifest,
         previewUrl: resolvePreviewUrl(p.manifest.id),

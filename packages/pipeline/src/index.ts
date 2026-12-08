@@ -104,6 +104,40 @@ export {
   type UsdaToGlbConvertOptions,
 } from "./sand3d/UsdaToGlbConverter.js";
 export {
+  byteShuffle4,
+  byteUnshuffle4,
+  compileSand3dBundleToPackItem,
+  encodeSand3dPackBuffer,
+  extractSand3dPackGlbFromFileSync,
+  type LoadedSand3dPackHeader,
+  readSand3dPackTocFromFileSync,
+  SAND3D_PACK_HEADER_BYTES,
+  SAND3D_PACK_MAGIC,
+  type Sand3dPackCompressionCodec,
+  trimGlbFloat32Mantissas,
+  type UnpackedSand3dShardItem,
+  writeSand3dPackFileAtomicSync,
+} from "./sand3d/Sand3dPackCodec.js";
+export {
+  type Sand3dPackEntryMeta,
+  type Sand3dPackShardSummary,
+  type Sand3dPackTocV1,
+  type Sand3dPackVaultStats,
+  sanitizeSand3dShardAssetId,
+} from "./sand3d/Sand3dPackTypes.js";
+export {
+  extractSand3dPackAssetGlbSync,
+  extractSand3dPackRecordGlbSync,
+  findSand3dPackEntryByOriginSync,
+  getSand3dPackEntryByIdSync,
+  getSand3dPackVaultStatsSync,
+  resolveSceneReferencedSand3dPackEntriesSync,
+  resolveWorkspaceSand3dPacksDir,
+  type Sand3dPackIndexedRecord,
+  type SearchSand3dPackOptions,
+  searchSand3dPackVaultSync,
+} from "./sand3d/Sand3dPackVault.js";
+export {
   buildFlagshipShowcaseTemplates,
   buildInstantSceneFromPrompt,
   type ShowcaseEpisodeTemplate,

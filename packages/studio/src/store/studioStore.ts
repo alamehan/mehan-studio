@@ -1,6 +1,9 @@
-import { registerCustomCatalogProps } from "@mehan-studio/assets-core";
+import { type CatalogPropEntry, registerCustomCatalogProps } from "@mehan-studio/assets-core";
 import { registerExternalGlbBytes } from "@mehan-studio/engine";
-import type { LocalAssetBankEntry } from "@mehan-studio/pipeline/browser";
+import type {
+  LocalAssetBankEntry,
+  Sand3dPackVaultStats,
+} from "@mehan-studio/pipeline/browser";
 import type {
   AssetAssemblyPolicy,
   ChannelBrand,
@@ -62,6 +65,8 @@ interface StudioApiStatePayload {
   lintSummary: LintSummaryState;
   channelBrand: ChannelBrand;
   localAssetBank?: LocalAssetBankEntry[];
+  sand3dPackStats?: Sand3dPackVaultStats;
+  scenePackCatalogProps?: CatalogPropEntry[];
   stylePacks: StylePackCardInfo[];
   agyStatus: AgyBridgeStatus;
 }
@@ -91,6 +96,7 @@ export interface StudioStoreState {
   lintSummary: LintSummaryState;
   channelBrand: ChannelBrand | null;
   localAssetBank: LocalAssetBankEntry[];
+  sand3dPackStats: Sand3dPackVaultStats | null;
   stylePacks: StylePackCardInfo[];
   agyStatus: AgyBridgeStatus;
 
@@ -201,6 +207,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
   lintSummary: { ok: true, errorCount: 0, warnCount: 0 },
   channelBrand: null,
   localAssetBank: [],
+  sand3dPackStats: null,
   stylePacks: [],
   agyStatus: { mode: "standalone_queue", connected: false },
 
@@ -346,8 +353,12 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
         !isStaticWebStudioMode && payload.serverBuildStamp !== CLIENT_STUDIO_BUILD_STAMP;
 
       const bankEntries = payload.localAssetBank ?? [];
-      if (bankEntries.length > 0) {
-        registerCustomCatalogProps(bankEntries.map((e) => e.catalogEntry));
+      const scenePackProps = payload.scenePackCatalogProps ?? [];
+      if (bankEntries.length > 0 || scenePackProps.length > 0) {
+        registerCustomCatalogProps([
+          ...bankEntries.map((e) => e.catalogEntry),
+          ...scenePackProps,
+        ]);
       }
 
       set({
@@ -361,6 +372,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
         lintSummary: payload.lintSummary,
         channelBrand: payload.channelBrand,
         localAssetBank: bankEntries,
+        sand3dPackStats: payload.sand3dPackStats ?? null,
         crewAssetPolicy:
           payload.scene?.assetPolicy ??
           payload.channelBrand?.defaultAssetPolicy ??
