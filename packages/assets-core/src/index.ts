@@ -1,4 +1,4 @@
-import type { MaterialRole } from "@mehan-studio/schema";
+import { FoundryRigContractSchema, type MaterialRole } from "@mehan-studio/schema";
 import { z } from "zod";
 
 export {
@@ -16,6 +16,21 @@ export {
   resolveCharacterMotionClipId,
   resolveObjectActionMotion,
 } from "./motionBank.js";
+export {
+  clearCustomMotionClips,
+  findMotionClipById,
+  getAllAvailableMotionClips,
+  getCompatibleMotionClipsForAsset,
+  getCustomMotionClips,
+  isHumanoidAssetMetadata,
+  isMotionClipCompatibleWithAsset,
+  normalizeAssetIdSlug,
+  registerCustomMotionClips,
+  registerCustomMotionLibraries,
+  removeCustomMotionClip,
+  STARTER_MOTION_CLIPS,
+  STARTER_MOTION_LIBRARY,
+} from "./starterMotionLibrary.js";
 
 export const CatalogSocketSchema = z.object({
   position: z.tuple([z.number(), z.number(), z.number()]),
@@ -33,6 +48,7 @@ export const CatalogPropEntrySchema = z.object({
   secondaryRole: z.string().optional(),
   primaryTintHex: z.number().int().optional(),
   secondaryTintHex: z.number().int().optional(),
+  rig: FoundryRigContractSchema.optional(),
   sockets: z.record(z.string(), CatalogSocketSchema).default({}),
   joints: z.array(z.string()).optional(),
   parts: z.array(z.string()).optional(),

@@ -20,33 +20,47 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   clearCustomCatalogProps,
+  clearCustomMotionClips,
   findCatalogProp,
   registerCustomCatalogProps,
+  registerCustomMotionLibraries,
 } from "@mehan-studio/assets-core";
 import { getRawGlbBytesForAssetSync } from "@mehan-studio/engine";
 import {
   alignEpisodeBeats,
+  applyFoundryPatch,
   assertVoiceboxModelCommercialSafe,
+  autoSnapAuthoringToGround,
   buildFlagshipShowcaseTemplates,
   buildInstantSceneFromPrompt,
+  buildMigrationTableFromStrictSpec,
+  classifyExternalAiJsonPayload,
+  type CompiledFoundryBankRecord,
+  compileAuthoringToStrictSpec,
   compileDeclarativeFoundryPayloadToBankRecords,
   compileDeclarativeFoundrySpecToBankRecord,
   compileExternalGlbBytesToBankRecord,
   compileSand3dBundleToBankRecord,
   computeSand3dRuntimeAssetId,
   convertSand3dUsdaToGlb,
+  DeclarativeFoundrySpecSchema,
   decodeWavToStereo,
   ensureSand3dVaultAssetBakedAsync,
+  extractJsonFromAiReply,
   extractSand3dPackAssetGlbSync,
   extractSand3dPackAssetProxyOnlySync,
   extractSand3dPackRecordGlbSync,
   findSand3dPackEntryByOriginSync,
+  formatJointTableForPrompt5,
   getSand3dPackEntryByIdSync,
   getSand3dPackVaultStatsSync,
   type KokoroVoiceId,
   loadWorkspaceAssetBankSync,
+  loadWorkspaceMotionBankSync,
+  parseMotionLibraryPayload,
   promoteAssetPartToJoint,
   removeEntryFromWorkspaceAssetBankSync,
+  removeLibraryFromWorkspaceMotionBankSync,
   resolveAndCompileSand3dAsset,
   resolveAndPinSand3dToBankRecord,
   resolveSceneReferencedSand3dPackEntriesSync,
@@ -57,12 +71,15 @@ import {
   type Sand3dAttributionRecord,
   type Sand3dDatasetShortId,
   type Sand3dVaultDomainId,
+  sanitizeLocalBankAssetId,
   saveEntryToWorkspaceAssetBankSync,
+  saveLibraryToWorkspaceMotionBankSync,
   searchSand3dHub,
   searchSand3dPackVaultSync,
   selectKokoroVoiceForBeat,
   synthesizeDeterministicDraftSpeech,
   synthesizeKokoroNeuralNode,
+  validateStrictFoundrySpec,
 } from "@mehan-studio/pipeline";
 import {
   ActiveContextSchema,
@@ -566,8 +583,20 @@ function resolveEffectiveStudioWorkspace(rawWorkspaceDir: string): string {
         const entry = rootBank.manifest.entries[i]!;
         const glbBytes = rootBank.glbBytesById.get(entry.catalogEntry.id);
         if (glbBytes) {
-          saveEntryToWorkspaceAssetBankSync(devSandbox, entry, glbBytes);
+          saveEntryToWorkspaceAssetBankSync(
+            devSandbox,
+            entry,
+            glbBytes,
+            rootBank.authoringSpecsById.get(entry.catalogEntry.id),
+          );
         }
+      }
+    }
+    const rootMotionBankDir = path.join(abs, "custom-library", "motion-bank");
+    if (existsSync(path.join(rootMotionBankDir, "motion-manifest.json"))) {
+      const rootMotionBank = loadWorkspaceMotionBankSync(abs);
+      for (let i = rootMotionBank.libraries.length - 1; i >= 0; i -= 1) {
+        saveLibraryToWorkspaceMotionBankSync(devSandbox, rootMotionBank.libraries[i]!);
       }
     }
     for (const epEntry of readdirSync(path.join(monorepoStarter, "episodes"), {
@@ -888,6 +917,9 @@ export async function startStudioServer(options: {
 
           const agyStatus = await probeAntigravityBridge(workspaceDir);
           const sand3dPackStats = getSand3dPackVaultStatsSync(workspaceDir);
+          const motionBank = loadWorkspaceMotionBankSync(workspaceDir);
+          clearCustomMotionClips();
+          registerCustomMotionLibraries(motionBank.libraries);
           const scenePackCatalogProps = activeScene
             ? resolveSceneReferencedSand3dPackEntriesSync(workspaceDir, activeScene)
             : [];
@@ -903,6 +935,7 @@ export async function startStudioServer(options: {
             lintSummary,
             channelBrand,
             localAssetBank: localBank.manifest.entries,
+            customMotionLibraries: motionBank.libraries,
             sand3dPackStats,
             scenePackCatalogProps,
             stylePacks: BUILTIN_STYLE_PACKS.map((p) => ({
@@ -1748,6 +1781,114 @@ export async function startStudioServer(options: {
           return sendJson(res, 200, { ok: true, entries: bank.manifest.entries });
         }
 
+        if (req.method === "GET" && pathname === "/__studio/api/asset-bank/spec") {
+          const id = (parsedUrl.searchParams.get("id") ?? "").trim();
+          if (!/^[a-z0-9-]+$/.test(id)) {
+            return sendJson(res, 403, { ok: false, error: "Invalid Local Asset Bank id." });
+          }
+          const bank = loadWorkspaceAssetBankSync(workspaceDir);
+          const authoringSpec = bank.authoringSpecsById.get(id) ?? null;
+          if (!authoringSpec) {
+            return sendJson(res, 200, { ok: true, id, authoringSpec: null });
+          }
+          try {
+            const strictRaw = compileAuthoringToStrictSpec(authoringSpec);
+            const strictSpec = DeclarativeFoundrySpecSchema.parse(strictRaw);
+            const validation = validateStrictFoundrySpec(strictSpec);
+            const jointTableText = formatJointTableForPrompt5(
+              strictSpec,
+              validation.restDimensions[1] || 0.5,
+            );
+            const migrationTable = buildMigrationTableFromStrictSpec(strictSpec);
+            return sendJson(res, 200, {
+              ok: true,
+              id,
+              authoringSpec,
+              strictSpec,
+              validation,
+              jointTableText,
+              migrationTable,
+            });
+          } catch (err) {
+            return sendJson(res, 200, {
+              ok: true,
+              id,
+              authoringSpec,
+              error: err instanceof Error ? err.message : String(err),
+            });
+          }
+        }
+
+        if (req.method === "POST" && pathname === "/__studio/api/asset-bank/auto-snap") {
+          const body = await readJsonBody(req);
+          const id = String(body.id ?? "").trim();
+          const bank = loadWorkspaceAssetBankSync(workspaceDir);
+          const authoringSpec = bank.authoringSpecsById.get(id);
+          if (!authoringSpec) {
+            return sendJson(res, 404, {
+              ok: false,
+              error: `No authoring JSON stored for '${id}'.`,
+            });
+          }
+          try {
+            const strictBefore = compileAuthoringToStrictSpec(authoringSpec);
+            const valBefore = validateStrictFoundrySpec(strictBefore);
+            const snappedAuthoring = autoSnapAuthoringToGround(authoringSpec, valBefore.restMinY);
+            const compiled = compileDeclarativeFoundrySpecToBankRecord(snappedAuthoring);
+            const nextManifest = saveEntryToWorkspaceAssetBankSync(
+              workspaceDir,
+              compiled.entry,
+              compiled.glbBytes,
+              compiled.authoringSpec,
+            );
+            const rawRootAbs = path.resolve(options.workspaceDir);
+            if (
+              rawRootAbs !== workspaceDir &&
+              existsSync(path.join(rawRootAbs, "pnpm-workspace.yaml"))
+            ) {
+              saveEntryToWorkspaceAssetBankSync(
+                rawRootAbs,
+                compiled.entry,
+                compiled.glbBytes,
+                compiled.authoringSpec,
+              );
+            }
+            registerCustomCatalogProps(nextManifest.entries.map((e) => e.catalogEntry));
+            return sendJson(res, 200, {
+              ok: true,
+              entry: compiled.entry,
+              glbBase64: Buffer.from(compiled.glbBytes).toString("base64"),
+              authoringSpec: compiled.authoringSpec,
+              validation: compiled.validation,
+              entries: nextManifest.entries,
+            });
+          } catch (err) {
+            return sendJson(res, 400, {
+              ok: false,
+              error: err instanceof Error ? err.message : String(err),
+            });
+          }
+        }
+
+        if (req.method === "POST" && pathname === "/__studio/api/motion-bank/remove") {
+          const body = await readJsonBody(req);
+          const id = String(body.id ?? "").trim();
+          const updated = removeLibraryFromWorkspaceMotionBankSync(workspaceDir, id);
+          const rawRootAbs = path.resolve(options.workspaceDir);
+          if (
+            rawRootAbs !== workspaceDir &&
+            existsSync(path.join(rawRootAbs, "pnpm-workspace.yaml"))
+          ) {
+            removeLibraryFromWorkspaceMotionBankSync(rawRootAbs, id);
+          }
+          clearCustomMotionClips();
+          registerCustomMotionLibraries(updated.libraries);
+          return sendJson(res, 200, {
+            ok: true,
+            customMotionLibraries: updated.libraries,
+          });
+        }
+
         if (req.method === "GET" && pathname === "/__studio/api/asset-bank/glb") {
           const id = (parsedUrl.searchParams.get("id") ?? "").trim();
           const preferProxyOnly = parsedUrl.searchParams.get("lod") === "proxy";
@@ -1985,6 +2126,7 @@ export async function startStudioServer(options: {
             workspaceDir,
             compiled.entry,
             compiled.glbBytes,
+            compiled.authoringSpec,
           );
           registerCustomCatalogProps(nextManifest.entries.map((e) => e.catalogEntry));
           return sendJson(res, 200, {
@@ -1992,25 +2134,95 @@ export async function startStudioServer(options: {
             entry: compiled.entry,
             entries: nextManifest.entries,
             glbBase64: Buffer.from(compiled.glbBytes).toString("base64"),
+            validation: compiled.validation,
           });
         }
 
         if (req.method === "POST" && pathname === "/__studio/api/asset-bank/import") {
           const body = await readJsonBody(req);
           const kind = String(body.kind ?? "foundry_json").trim();
+          const rawRootAbs = path.resolve(options.workspaceDir);
+          const mirrorToMonorepoRoot =
+            body.persistToRoot !== false &&
+            rawRootAbs !== workspaceDir &&
+            existsSync(path.join(rawRootAbs, "pnpm-workspace.yaml"));
+
           const compiledRecords: Array<{
             entry: ReturnType<typeof compileDeclarativeFoundrySpecToBankRecord>["entry"];
             glbBytes: Uint8Array;
+            authoringSpec?: Record<string, unknown>;
+            validation?: CompiledFoundryBankRecord["validation"];
           }> = [];
+          let resultKind: "foundry_asset" | "foundry_patch" | "glb" | "usda" = "foundry_asset";
 
           try {
-            if (kind === "foundry_json") {
+            if (
+              kind === "foundry_json" ||
+              kind === "auto_json" ||
+              kind === "foundry_patch" ||
+              kind === "motion_library"
+            ) {
               const rawPayload =
                 typeof body.jsonText === "string"
-                  ? JSON.parse(body.jsonText)
+                  ? extractJsonFromAiReply(body.jsonText)
                   : (body.payload ?? body.specs ?? body.spec ?? body);
-              compiledRecords.push(...compileDeclarativeFoundryPayloadToBankRecords(rawPayload));
+              const detected =
+                kind === "motion_library"
+                  ? "motion_library"
+                  : kind === "foundry_patch"
+                    ? "foundry_patch"
+                    : classifyExternalAiJsonPayload(rawPayload);
+
+              if (detected === "motion_library") {
+                const libs = parseMotionLibraryPayload(rawPayload);
+                let latestMotionBank = loadWorkspaceMotionBankSync(workspaceDir);
+                for (let i = libs.length - 1; i >= 0; i -= 1) {
+                  latestMotionBank = saveLibraryToWorkspaceMotionBankSync(workspaceDir, libs[i]!);
+                  if (mirrorToMonorepoRoot) {
+                    saveLibraryToWorkspaceMotionBankSync(rawRootAbs, libs[i]!);
+                  }
+                }
+                clearCustomMotionClips();
+                registerCustomMotionLibraries(latestMotionBank.libraries);
+                return sendJson(res, 200, {
+                  ok: true,
+                  resultKind: "motion_library",
+                  importedLibraries: libs,
+                  customMotionLibraries: latestMotionBank.libraries,
+                });
+              }
+
+              if (detected === "foundry_patch") {
+                resultKind = "foundry_patch";
+                const patches = Array.isArray(rawPayload) ? rawPayload : [rawPayload];
+                const bank = loadWorkspaceAssetBankSync(workspaceDir);
+                for (const patchObj of patches) {
+                  const targetRaw = String(
+                    (patchObj as { targetAssetId?: string }).targetAssetId ??
+                      body.targetAssetId ??
+                      "",
+                  );
+                  const sanitizedTarget = sanitizeLocalBankAssetId(targetRaw);
+                  const baseAuthoring =
+                    (body.baseAuthoringSpec as Record<string, unknown> | undefined) ??
+                    bank.authoringSpecsById.get(targetRaw) ??
+                    bank.authoringSpecsById.get(sanitizedTarget);
+                  if (!baseAuthoring) {
+                    return sendJson(res, 404, {
+                      ok: false,
+                      error: `Target asset '${targetRaw}' does not have stored Authoring JSON in Local Asset Bank yet. Import its base Turn-1 / Authoring JSON first.`,
+                    });
+                  }
+                  const patchedAuthoring = applyFoundryPatch(baseAuthoring, patchObj);
+                  const rec = compileDeclarativeFoundrySpecToBankRecord(patchedAuthoring);
+                  bank.authoringSpecsById.set(rec.entry.catalogEntry.id, rec.authoringSpec);
+                  compiledRecords.push(rec);
+                }
+              } else {
+                compiledRecords.push(...compileDeclarativeFoundryPayloadToBankRecords(rawPayload));
+              }
             } else if (kind === "glb") {
+              resultKind = "glb";
               const glbBase64 = String(body.glbBase64 ?? "").trim();
               if (!glbBase64) {
                 return sendJson(res, 400, { ok: false, error: "Missing glbBase64 payload." });
@@ -2029,6 +2241,7 @@ export async function startStudioServer(options: {
               });
               compiledRecords.push(rec);
             } else if (kind === "usda") {
+              resultKind = "usda";
               const usdaText = String(body.usdaText ?? "").trim();
               if (!usdaText) {
                 return sendJson(res, 400, { ok: false, error: "Missing usdaText payload." });
@@ -2086,12 +2299,6 @@ export async function startStudioServer(options: {
             });
           }
 
-          const rawRootAbs = path.resolve(options.workspaceDir);
-          const mirrorToMonorepoRoot =
-            body.persistToRoot !== false &&
-            rawRootAbs !== workspaceDir &&
-            existsSync(path.join(rawRootAbs, "pnpm-workspace.yaml"));
-
           let latestManifest = loadWorkspaceAssetBankSync(workspaceDir).manifest;
           // Save in reverse order so item[0] ends up at index 0 of `bank-manifest.json`
           for (let i = compiledRecords.length - 1; i >= 0; i -= 1) {
@@ -2100,18 +2307,27 @@ export async function startStudioServer(options: {
               workspaceDir,
               rec.entry,
               rec.glbBytes,
+              rec.authoringSpec,
             );
             if (mirrorToMonorepoRoot) {
-              saveEntryToWorkspaceAssetBankSync(rawRootAbs, rec.entry, rec.glbBytes);
+              saveEntryToWorkspaceAssetBankSync(
+                rawRootAbs,
+                rec.entry,
+                rec.glbBytes,
+                rec.authoringSpec,
+              );
             }
           }
           registerCustomCatalogProps(latestManifest.entries.map((e) => e.catalogEntry));
 
           return sendJson(res, 200, {
             ok: true,
+            resultKind,
             imported: compiledRecords.map((rec) => ({
               entry: rec.entry,
               glbBase64: Buffer.from(rec.glbBytes).toString("base64"),
+              ...(rec.authoringSpec ? { authoringSpec: rec.authoringSpec } : {}),
+              ...(rec.validation ? { validation: rec.validation } : {}),
             })),
             entries: latestManifest.entries,
           });
@@ -2221,6 +2437,13 @@ export async function startStudioServer(options: {
           const body = await readJsonBody(req);
           const id = String(body.id ?? "").trim();
           const nextManifest = removeEntryFromWorkspaceAssetBankSync(workspaceDir, id);
+          const rawRootAbs = path.resolve(options.workspaceDir);
+          if (
+            rawRootAbs !== workspaceDir &&
+            existsSync(path.join(rawRootAbs, "pnpm-workspace.yaml"))
+          ) {
+            removeEntryFromWorkspaceAssetBankSync(rawRootAbs, id);
+          }
           clearCustomCatalogProps("local_bank");
           registerCustomCatalogProps(nextManifest.entries.map((e) => e.catalogEntry));
           return sendJson(res, 200, { ok: true, entries: nextManifest.entries });

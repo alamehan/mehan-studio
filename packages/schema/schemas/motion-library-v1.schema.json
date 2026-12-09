@@ -1,0 +1,233 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "kind": {
+      "type": "string",
+      "const": "mehan.motion-library/v1"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+    },
+    "titleEn": {
+      "type": "string",
+      "minLength": 1
+    },
+    "titleId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "clips": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "titleEn": {
+            "type": "string",
+            "minLength": 1
+          },
+          "titleId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "universal",
+              "role",
+              "humanoid",
+              "asset"
+            ]
+          },
+          "requires": {
+            "default": {},
+            "type": "object",
+            "properties": {
+              "roles": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "hinge",
+                    "slide",
+                    "press",
+                    "spin",
+                    "yaw",
+                    "pitch",
+                    "roll",
+                    "steer",
+                    "flex"
+                  ]
+                }
+              },
+              "rig": {
+                "type": "string",
+                "const": "humanoid"
+              },
+              "assetId": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "additionalProperties": false
+          },
+          "intent": {
+            "type": "string",
+            "enum": [
+              "entrance",
+              "idle_loop",
+              "action",
+              "reaction",
+              "gesture",
+              "locomotion",
+              "exit"
+            ]
+          },
+          "tags": {
+            "default": [
+              "motion"
+            ],
+            "minItems": 1,
+            "maxItems": 16,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "durationSec": {
+            "type": "number",
+            "minimum": 0.2,
+            "maximum": 12
+          },
+          "loop": {
+            "default": false,
+            "type": "boolean"
+          },
+          "entrance": {
+            "type": "boolean"
+          },
+          "notesEn": {
+            "type": "string"
+          },
+          "tracks": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "target": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "channel": {
+                  "type": "string",
+                  "enum": [
+                    "translate",
+                    "rotateDeg",
+                    "scale",
+                    "value",
+                    "norm"
+                  ]
+                },
+                "unit": {
+                  "type": "string",
+                  "enum": [
+                    "m",
+                    "h"
+                  ]
+                },
+                "keys": {
+                  "minItems": 2,
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "prefixItems": [
+                      {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "array",
+                            "prefixItems": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "number"
+                              }
+                            ],
+                            "items": false,
+                            "minItems": 3,
+                            "maxItems": 3
+                          }
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "linear",
+                          "easeIn",
+                          "easeOut",
+                          "easeInOut",
+                          "easeOutBack",
+                          "spring",
+                          "bounce",
+                          "step"
+                        ]
+                      }
+                    ],
+                    "items": false,
+                    "minItems": 3,
+                    "maxItems": 3
+                  }
+                }
+              },
+              "required": [
+                "target",
+                "channel",
+                "keys"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "titleEn",
+          "titleId",
+          "scope",
+          "requires",
+          "intent",
+          "tags",
+          "durationSec",
+          "loop",
+          "tracks"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "kind",
+    "id",
+    "titleEn",
+    "titleId",
+    "clips"
+  ],
+  "additionalProperties": false
+}

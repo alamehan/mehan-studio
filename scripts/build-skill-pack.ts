@@ -226,6 +226,8 @@ export async function buildSkillPack(repoRoot: string): Promise<{
 node_modules/
 .cache/
 .mehan-studio/
+custom-library/asset-bank/
+custom-library/motion-bank/
 custom-library/sand3d/
 custom-library/sand3d-vault/
 custom-library/sand3d-packs/

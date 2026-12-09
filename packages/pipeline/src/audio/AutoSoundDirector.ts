@@ -211,19 +211,27 @@ export function deriveEffectiveSoundPlan(
       const paSec = resolveTimeAnchor(pa.at, wordMap).sec;
       const sfxId = pa.motion
         ? mapObjectMotionToCueKind(pa.motion)
-        : pa.joint &&
-            typeof pa.target === "number" &&
-            /spin|open|lift|hinge|sail|pitch|extend|flap/i.test(pa.joint) &&
-            Math.abs(pa.target) > 0.2
-          ? "whoosh"
-          : pa.part
-            ? pa.rotateDeg &&
-              Math.hypot(pa.rotateDeg[0], pa.rotateDeg[1], pa.rotateDeg[2]) >= 18
+        : pa.clip
+          ? /drop|bounce|slam|snap|pop|press|click|squat/i.test(pa.clip)
+            ? "impact"
+            : /slide|spin|open|wave|bow|point|walk|flip|swing|sweep|cheer/i.test(pa.clip)
               ? "whoosh"
-              : pa.visible === false
+              : /sparkle|float|pulse|breathe|reveal/i.test(pa.clip)
                 ? "shimmer"
                 : "tick"
-            : "tick";
+          : pa.joint &&
+              typeof pa.target === "number" &&
+              /spin|open|lift|hinge|sail|pitch|extend|flap/i.test(pa.joint) &&
+              Math.abs(pa.target) > 0.2
+            ? "whoosh"
+            : pa.part
+              ? pa.rotateDeg &&
+                Math.hypot(pa.rotateDeg[0], pa.rotateDeg[1], pa.rotateDeg[2]) >= 18
+                ? "whoosh"
+                : pa.visible === false
+                  ? "shimmer"
+                  : "tick"
+              : "tick";
       if (overlapsSilenceDrop(paSec, sfxId)) continue;
       autoCandidates.push({
         beatId: beat.id,

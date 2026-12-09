@@ -1,5 +1,5 @@
 import type { CatalogPropEntry } from "@mehan-studio/assets-core";
-import type { MaterialRole } from "@mehan-studio/schema";
+import { FoundryRigContractSchema, type MaterialRole } from "@mehan-studio/schema";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { z } from "zod";
@@ -7,6 +7,14 @@ import {
   type LocalAssetBankEntry,
   sanitizeLocalBankAssetId,
 } from "../asset-bank/LocalAssetBank.js";
+import {
+  compileAuthoringToStrictSpec,
+  extractJsonFromAiReply,
+} from "./AuthoringCompiler.js";
+import {
+  type FoundryValidationReport,
+  validateStrictFoundrySpec,
+} from "./FoundryValidator.js";
 
 export interface PromotePartToJointOptions {
   sourceGlbBytes: Uint8Array;
@@ -296,6 +304,7 @@ export const DeclarativeFoundrySpecSchema = z.object({
     .enum(["furniture", "laboratory", "nature", "street", "vehicle", "artifact"])
     .default("artifact"),
   tags: z.array(z.string().min(1)).default(["custom", "foundry"]),
+  rig: FoundryRigContractSchema.optional(),
   sockets: z
     .record(
       z.string(),
@@ -332,7 +341,7 @@ function buildGeometryFromShape(
         shape.radialSegments ?? 20,
       );
     case "sphere":
-      return new THREE.SphereGeometry(shape.radius, shape.segments ?? 20, shape.segments ?? 16);
+      return new THREE.SphereGeometry(shape.radius, shape.segments ?? 20, shape.segments ?? 20);
     case "torus":
       return new THREE.TorusGeometry(
         shape.radius,
@@ -344,18 +353,31 @@ function buildGeometryFromShape(
   }
 }
 
-/**
- * Level-2 Pure-TypeScript Declarative Custom Foundry (`0` Python/Blender required):
- * Compiles a `DeclarativeFoundrySpec` into a grounded 3-Level `.glb` (Joints + Named Sub-Parts + True PBR)
- * and `LocalAssetBankEntry` ready for `custom-library/asset-bank/`.
- */
-export function compileDeclarativeFoundrySpecToBankRecord(
-  rawSpec: DeclarativeFoundrySpec | unknown,
-): {
+export interface CompiledFoundryBankRecord {
   entry: LocalAssetBankEntry;
   glbBytes: Uint8Array;
-} {
-  const spec = DeclarativeFoundrySpecSchema.parse(rawSpec);
+  authoringSpec: Record<string, unknown>;
+  strictSpec: DeclarativeFoundrySpec;
+  validation: FoundryValidationReport;
+}
+
+/**
+ * Level-2 Pure-TypeScript Declarative Custom Foundry (`0` Python/Blender required):
+ * Accepts either a `v5` Authoring JSON (`humanoidRig`, `boneMeshes`, `mirrorX`, `at`, `#RRGGBB`)
+ * or a Strict `DeclarativeFoundrySpec` and compiles it into a grounded 3-Level `.glb` + `LocalAssetBankEntry`.
+ */
+export function compileDeclarativeFoundrySpecToBankRecord(
+  rawSpecInput: DeclarativeFoundrySpec | unknown,
+): CompiledFoundryBankRecord {
+  const parsedInput =
+    typeof rawSpecInput === "string" ? extractJsonFromAiReply(rawSpecInput) : rawSpecInput;
+  if (!parsedInput || typeof parsedInput !== "object" || Array.isArray(parsedInput)) {
+    throw new Error("Expected a JSON object for DeclarativeFoundrySpec.");
+  }
+  const authoringSpec = JSON.parse(JSON.stringify(parsedInput)) as Record<string, unknown>;
+  const expandedStrict = compileAuthoringToStrictSpec(authoringSpec);
+  const spec = DeclarativeFoundrySpecSchema.parse(expandedStrict);
+  const validation = validateStrictFoundrySpec(spec);
   const id = sanitizeLocalBankAssetId(spec.id);
 
   const gltfNodes: Array<Record<string, unknown>> = [];
@@ -369,6 +391,10 @@ export function compileDeclarativeFoundrySpecToBankRecord(
 
   const jointIds: string[] = [];
   const partIds: string[] = [];
+  const discoveredNodeSockets: Record<
+    string,
+    { position: [number, number, number]; rotationDeg: [number, number, number] }
+  > = {};
   let primaryRole: MaterialRole = "wood";
   let hasPrimaryRole = false;
 
@@ -489,6 +515,19 @@ export function compileDeclarativeFoundrySpecToBankRecord(
       }
     }
     const worldMat = parentMat.clone().multiply(localMat);
+    if (!node.shape && /^socket_/i.test(node.name)) {
+      const sp = new THREE.Vector3().setFromMatrixPosition(worldMat);
+      const cleanPos: [number, number, number] = [
+        Number(sp.x.toFixed(4)),
+        Number(sp.y.toFixed(4)),
+        Number(sp.z.toFixed(4)),
+      ];
+      discoveredNodeSockets[node.name] = { position: cleanPos, rotationDeg: [0, 0, 0] };
+      const shortName = node.name.replace(/^socket_/i, "");
+      if (shortName) {
+        discoveredNodeSockets[shortName] = { position: cleanPos, rotationDeg: [0, 0, 0] };
+      }
+    }
 
     const nodeObj: Record<string, unknown> = { name: node.name };
     if (Math.hypot(t[0], t[1], t[2]) > 1e-6) nodeObj.translation = t;
@@ -648,6 +687,13 @@ export function compileDeclarativeFoundrySpecToBankRecord(
       const curT = (rn.translation as [number, number, number] | undefined) ?? [0, 0, 0];
       rn.translation = [curT[0], Number((curT[1] + dy).toFixed(5)), curT[2]];
     }
+    for (const sock of Object.values(discoveredNodeSockets)) {
+      sock.position = [
+        sock.position[0],
+        Number((sock.position[1] + dy).toFixed(4)),
+        sock.position[2],
+      ];
+    }
     globalMaxY += dy;
     globalMinY = 0;
   }
@@ -702,6 +748,14 @@ export function compileDeclarativeFoundrySpecToBankRecord(
   const h = Number(Math.max(0.05, Number.isFinite(globalMaxY) ? globalMaxY - globalMinY : 0.4).toFixed(4));
   const d = Number(Math.max(0.05, Number.isFinite(globalMaxZ) ? globalMaxZ - globalMinZ : 0.4).toFixed(4));
 
+  const mergedSockets: CatalogPropEntry["sockets"] = {
+    top_surface: { position: [0, h, 0], rotationDeg: [0, 0, 0] },
+    center: { position: [0, Number((h * 0.5).toFixed(4)), 0], rotationDeg: [0, 0, 0] },
+    grip_point: { position: [0, Number((h * 0.5).toFixed(4)), 0], rotationDeg: [0, 0, 0] },
+    ...discoveredNodeSockets,
+    ...(spec.sockets ?? {}),
+  };
+
   const catalogEntry: CatalogPropEntry = {
     id,
     titleEn: spec.titleEn,
@@ -710,37 +764,49 @@ export function compileDeclarativeFoundrySpecToBankRecord(
     license: "PROCEDURAL-CLEANROOM",
     dimensions: [w, h, d],
     primaryRole,
-    sockets: spec.sockets ?? {
-      top_surface: { position: [0, h, 0], rotationDeg: [0, 0, 0] },
-      center: { position: [0, Number((h * 0.5).toFixed(4)), 0], rotationDeg: [0, 0, 0] },
-      grip_point: { position: [0, Number((h * 0.5).toFixed(4)), 0], rotationDeg: [0, 0, 0] },
-    },
+    ...(spec.rig ? { rig: spec.rig } : {}),
+    sockets: mergedSockets,
     ...(jointIds.length > 0 ? { joints: jointIds } : {}),
-    ...(partIds.length > 0 ? { parts: partIds.slice(0, 32) } : {}),
+    ...(partIds.length > 0 ? { parts: partIds.slice(0, 64) } : {}),
     recommendedMotions: ["pop_in", "drop_bounce", "tilt_reveal"],
     sourceOrigin: "local_bank",
-    tags: Array.from(new Set(["local-bank", "custom-foundry", ...spec.tags])).slice(0, 18),
+    tags: Array.from(
+      new Set([
+        "local-bank",
+        "custom-foundry",
+        ...(spec.rig?.kind === "humanoid" ? ["character", "humanoid"] : []),
+        ...spec.tags,
+      ]),
+    ).slice(0, 18),
   };
 
   return {
     entry: {
       catalogEntry,
       glbFileName: `glb/${id}.glb`,
+      authoringFileName: `specs/${id}.authoring.json`,
       byteLength: glbBytes.byteLength,
       triangleCount: Math.max(1, triangleCount),
       pinnedAtIso: new Date().toISOString(),
     },
     glbBytes,
+    authoringSpec,
+    strictSpec: spec,
+    validation,
   };
 }
 
 /**
- * Compiles either a single `DeclarativeFoundrySpec`, an array of specs (`DeclarativeFoundrySpec[]`),
- * or `{ spec }` / `{ specs }` wrapper objects into ready-to-save `LocalAssetBankEntry` + `.glb` records.
+ * Compiles either a single Authoring/Strict `DeclarativeFoundrySpec`, an array of specs,
+ * `{ spec }` / `{ specs }` wrapper objects, or a raw AI Markdown reply into ready-to-save `CompiledFoundryBankRecord[]`.
  */
 export function compileDeclarativeFoundryPayloadToBankRecords(
-  rawPayload: unknown,
-): Array<{ entry: LocalAssetBankEntry; glbBytes: Uint8Array }> {
+  rawPayloadInput: unknown,
+): CompiledFoundryBankRecord[] {
+  const rawPayload =
+    typeof rawPayloadInput === "string"
+      ? extractJsonFromAiReply(rawPayloadInput)
+      : rawPayloadInput;
   const unwrapped =
     typeof rawPayload === "object" && rawPayload !== null && !Array.isArray(rawPayload)
       ? Array.isArray((rawPayload as { specs?: unknown }).specs)

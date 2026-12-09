@@ -13,6 +13,7 @@ export {
   sanitizeLocalBankAssetId,
 } from "./asset-bank/LocalAssetBank.js";
 export {
+  type CompiledFoundryBankRecord,
   compileDeclarativeFoundryPayloadToBankRecords,
   compileDeclarativeFoundrySpecToBankRecord,
   compileExternalGlbBytesToBankRecord,
@@ -24,6 +25,46 @@ export {
   type PromotePartToJointOptions,
   promoteAssetPartToJoint,
 } from "./foundry/CustomAssetFoundry.js";
+export {
+  applyFoundryPatch,
+  autoSnapAuthoringToGround,
+  buildMigrationTableFromStrictSpec,
+  compileAuthoringToStrictSpec,
+  extractJsonFromAiReply,
+  formatJointTableForPrompt5,
+  type FoundryPatchV1,
+  type HumanoidAuthoringRigSpec,
+  mirrorAuthoringName,
+  mirrorAuthoringNode,
+  parseAuthoringColor,
+} from "./foundry/AuthoringCompiler.js";
+export {
+  computeExactShapeTriangles,
+  type FoundryValidationReport,
+  validateStrictFoundrySpec,
+} from "./foundry/FoundryValidator.js";
+export {
+  type BuildPrefilledPromptOptions,
+  buildPrefilledPromptText,
+  PROMPT_KIT_CARDS,
+  type PromptKitCardDescriptor,
+  type PromptKitCardId,
+} from "./foundry/PromptKitRegistry.js";
+export {
+  classifyExternalAiJsonPayload,
+  type MotionBankManifest,
+  type MotionBankManifestEntry,
+  MotionBankManifestSchema,
+  parseMotionLibraryPayload,
+  sanitizeMotionLibraryId,
+} from "./asset-bank/MotionBank.js";
+export {
+  type LoadedWorkspaceMotionBank,
+  loadWorkspaceMotionBankSync,
+  removeLibraryFromWorkspaceMotionBankSync,
+  resolveWorkspaceMotionBankDir,
+  saveLibraryToWorkspaceMotionBankSync,
+} from "./asset-bank/MotionBankFs.js";
 export {
   type LoadedWorkspaceAssetBank,
   loadWorkspaceAssetBankSync,

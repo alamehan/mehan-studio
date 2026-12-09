@@ -6,6 +6,7 @@ import { getCanvasSafeZoneSpec } from "@mehan-studio/engine";
 import {
   decodeWavToStereo,
   loadWorkspaceAssetBankSync,
+  loadWorkspaceMotionBankSync,
   resolveSceneReferencedSand3dPackEntriesSync,
   measureEbuR128,
 } from "@mehan-studio/pipeline";
@@ -223,7 +224,7 @@ function collectExpectedHitPoints(
     for (const pa of beat.propActions) {
       const sec = resolveTimeAnchor(pa.at, wordMap).sec;
       raw.push({
-        name: `prop:${pa.propId}:${pa.joint ?? pa.part ?? pa.motion ?? "motion"}`,
+        name: `prop:${pa.propId}:${pa.clip ?? pa.joint ?? pa.part ?? pa.motion ?? "motion"}`,
         timeSec: sec,
         frame: Math.round(sec * fps),
       });
@@ -344,6 +345,7 @@ export async function scoreEpisodeQuality(options: {
     ),
     ...resolveSceneReferencedSand3dPackEntriesSync(options.workspaceDir, scene),
   ];
+  const customMotionLibs = loadWorkspaceMotionBankSync(options.workspaceDir).libraries;
   const sand3dGlbBase64Map = await resolveSand3dGlbBase64ForRender(options.workspaceDir, scene);
   const bundleJs = await buildEpisodeBrowserBundle(epDir, options.workspaceDir, scene);
 
@@ -403,6 +405,12 @@ export async function scoreEpisodeQuality(options: {
           typeof Engine.registerCustomCatalogProps === "function"
         ) {
           Engine.registerCustomCatalogProps(arg.customCatalogProps);
+        }
+        if (
+          Array.isArray(arg.customMotionLibs) &&
+          typeof Engine.registerCustomMotionLibraries === "function"
+        ) {
+          Engine.registerCustomMotionLibraries(arg.customMotionLibs);
         }
         if (arg.sand3dGlbBase64Map && typeof Engine.registerExternalGlbBytes === "function") {
           for (const [id, b64] of Object.entries(arg.sand3dGlbBase64Map as Record<string, string>)) {
@@ -572,6 +580,7 @@ export async function scoreEpisodeQuality(options: {
         durationSec,
         sand3dGlbBase64Map,
         customCatalogProps,
+        customMotionLibs,
       },
     );
   } finally {

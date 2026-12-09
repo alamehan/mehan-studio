@@ -1,4 +1,8 @@
-export { registerCustomCatalogProps } from "@mehan-studio/assets-core";
+export {
+  clearCustomMotionClips,
+  registerCustomCatalogProps,
+  registerCustomMotionLibraries,
+} from "@mehan-studio/assets-core";
 export { evaluateCameraAt, type SolvedCameraPose } from "./camera/CameraSolver.js";
 export {
   type LoadEpisodeOptions,
@@ -39,6 +43,14 @@ export {
   statelessRand01,
 } from "./math/DeterministicRng.js";
 export {
+  type EvaluatedMotionClipState,
+  evaluateMotionClipsAt,
+  evaluateMotionEase,
+  mapNormalizedRoleValue,
+  type ScheduledMotionClipAction,
+  sampleMotionTrackAt,
+} from "./math/MotionClipEvaluator.js";
+export {
   evaluateObjectMotionsAt,
   type ObjectMotionTransformDelta,
   type ScheduledObjectActionMotion,
@@ -51,7 +63,19 @@ export {
   solveScenePlacements,
 } from "./placement/SocketSolver.js";
 export { StylePostProcessor } from "./post/StylePostProcessor.js";
-export { type BuildRigOptions, MehanRig, type PoseEvalInput } from "./rig/MehanRig.js";
+export {
+  applyRetargetedCharacterPresetToGlb,
+  computeAxisAlignmentSign,
+  resolveActualHumanoidJointId,
+  retargetMehanRigPoseToHumanoidJoints,
+} from "./rig/HumanoidRigRetargeter.js";
+export {
+  type BuildRigOptions,
+  evaluateMehanRigPoseStatic,
+  MehanRig,
+  type PoseEvalInput,
+  type RigJointPose,
+} from "./rig/MehanRig.js";
 export {
   createSandboxContext,
   type MountedCustomBeat,

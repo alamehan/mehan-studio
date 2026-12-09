@@ -1,4 +1,10 @@
-import { matchUniversalCatalogArchetype } from "@mehan-studio/assets-core";
+import {
+  findCatalogProp,
+  findCharacterMotionPreset,
+  findMotionClipById,
+  isHumanoidAssetMetadata,
+  matchUniversalCatalogArchetype,
+} from "@mehan-studio/assets-core";
 import {
   type DecodedTakeBuffer,
   type EpisodeWordMap,
@@ -31,6 +37,10 @@ import {
 } from "../hud/CaptionHudLayer.js";
 import { DisposablePool } from "../math/DeterministicRng.js";
 import {
+  evaluateMotionClipsAt,
+  type ScheduledMotionClipAction,
+} from "../math/MotionClipEvaluator.js";
+import {
   evaluateObjectMotionsAt,
   type ScheduledObjectActionMotion,
 } from "../math/ObjectMotionEvaluator.js";
@@ -40,6 +50,7 @@ import {
   solveActPlacements,
 } from "../placement/SocketSolver.js";
 import { StylePostProcessor } from "../post/StylePostProcessor.js";
+import { applyRetargetedCharacterPresetToGlb } from "../rig/HumanoidRigRetargeter.js";
 import { MehanRig } from "../rig/MehanRig.js";
 import {
   createSandboxContext,
@@ -49,7 +60,10 @@ import {
 import { TakePlayer } from "../takes/TakePlayer.js";
 import { evaluateClayDropAt } from "../transitions/ClayDrop.js";
 import {
+  type ArticulatedGlbInstance,
+  type ArticulatedJointSpec,
   applyObjectCutawayPlane,
+  getOrParseCatalogGlbTemplate,
   hasRegisteredGlbAsset,
   resolveSand3dRuntimeAssetId,
 } from "../world/ArticulatedGlb.js";
@@ -463,6 +477,30 @@ export class StageRuntime {
         tintHex?: number;
       }> = [];
       const objectMotionsForProp: ScheduledObjectActionMotion[] = [];
+      const scheduledLibraryClips: ScheduledMotionClipAction[] = [];
+      const scheduledHumanoidPresets: Array<{ startSec: number; presetId: string }> = [];
+
+      const catEntry = builtCat ? findCatalogProp(builtCat.assetId) : undefined;
+      const glbTpl = builtCat ? getOrParseCatalogGlbTemplate(builtCat.assetId) : undefined;
+      const templateJoints: ReadonlyMap<string, ArticulatedJointSpec> =
+        glbTpl?.joints ?? new Map();
+      const isHumanoidProp = isHumanoidAssetMetadata({
+        rig: catEntry?.rig,
+        jointIds: builtCat?.jointIds ?? catEntry?.joints,
+        tags: catEntry?.tags,
+      });
+
+      const resolveClipRef = (rawClipId: string) => {
+        const foundLib = findMotionClipById(rawClipId);
+        if (foundLib) return { kind: "library" as const, clip: foundLib };
+        if (rawClipId.startsWith("humanoid:")) {
+          return { kind: "humanoid_preset" as const, presetId: rawClipId.slice(9) };
+        }
+        if (isHumanoidProp && findCharacterMotionPreset(rawClipId)) {
+          return { kind: "humanoid_preset" as const, presetId: rawClipId };
+        }
+        return null;
+      };
 
       for (const beat of scene.beats) {
         if (actBeatIdSet && !actBeatIdSet.has(beat.id)) continue;
@@ -470,6 +508,21 @@ export class StageRuntime {
           if (pa.propId !== propSpec.id) continue;
           const startSec = resolveTimeAnchor(pa.at, wordMap).sec;
           const durationSec = Math.max(1e-4, pa.durationSec ?? 0.6);
+          if (pa.clip) {
+            const resolvedClip = resolveClipRef(pa.clip);
+            if (resolvedClip?.kind === "library") {
+              scheduledLibraryClips.push({
+                clip: resolvedClip.clip,
+                startSec,
+                ...(pa.clipSpeed ? { speed: pa.clipSpeed } : {}),
+              });
+            } else if (resolvedClip?.kind === "humanoid_preset") {
+              scheduledHumanoidPresets.push({
+                startSec,
+                presetId: resolvedClip.presetId,
+              });
+            }
+          }
           if (pa.joint && typeof pa.target === "number") {
             jointActionsForProp.push({
               joint: pa.joint,
@@ -500,6 +553,20 @@ export class StageRuntime {
         }
       }
 
+      const resolvedIdleClip = propSpec.idleClip ? resolveClipRef(propSpec.idleClip) : null;
+      const clipEval =
+        resolvedIdleClip?.kind === "library" || scheduledLibraryClips.length > 0
+          ? evaluateMotionClipsAt({
+              timeSec: this.currentTimeSec,
+              restHeightM: solved.dimensions[1],
+              joints: templateJoints,
+              rig: catEntry?.rig,
+              idleClip: resolvedIdleClip?.kind === "library" ? resolvedIdleClip.clip : undefined,
+              scheduledClips: scheduledLibraryClips,
+              sceneStartSec: activeStage.act.startSec,
+            })
+          : null;
+
       const objMotion = evaluateObjectMotionsAt({
         timeSec: this.currentTimeSec,
         propOrderIdx,
@@ -509,21 +576,31 @@ export class StageRuntime {
         sceneStartSec: activeStage.act.startSec,
       });
 
+      const posOffX = objMotion.posOffset[0] + (clipEval?.posOffset[0] ?? 0);
+      const posOffY = objMotion.posOffset[1] + (clipEval?.posOffset[1] ?? 0);
+      const posOffZ = objMotion.posOffset[2] + (clipEval?.posOffset[2] ?? 0);
+      const rotOffX = objMotion.rotRadOffset[0] + (clipEval?.rotRadOffset[0] ?? 0);
+      const rotOffY = objMotion.rotRadOffset[1] + (clipEval?.rotRadOffset[1] ?? 0);
+      const rotOffZ = objMotion.rotRadOffset[2] + (clipEval?.rotRadOffset[2] ?? 0);
+      const scaleMulX = objMotion.scaleMul[0] * (clipEval?.scaleMul[0] ?? 1);
+      const scaleMulY = objMotion.scaleMul[1] * (clipEval?.scaleMul[1] ?? 1);
+      const scaleMulZ = objMotion.scaleMul[2] * (clipEval?.scaleMul[2] ?? 1);
+
       if (propSpec.placement.mode === "hold") {
         const holderRig = this.actors.get(propSpec.placement.actorId);
         if (holderRig && holderRig.root.visible) {
           targetGroup.visible = true;
           const handWorld = holderRig.getHandWorldTransform(propSpec.placement.hand);
           targetGroup.position.set(
-            handWorld.position.x + objMotion.posOffset[0],
-            handWorld.position.y + objMotion.posOffset[1],
-            handWorld.position.z + objMotion.posOffset[2],
+            handWorld.position.x + posOffX,
+            handWorld.position.y + posOffY,
+            handWorld.position.z + posOffZ,
           );
           targetGroup.quaternion.copy(handWorld.quaternion);
           targetGroup.scale.set(
-            solved.scale * clay.scaleXZ * objMotion.scaleMul[0],
-            solved.scale * clay.scaleY * objMotion.scaleMul[1],
-            solved.scale * clay.scaleXZ * objMotion.scaleMul[2],
+            solved.scale * clay.scaleXZ * scaleMulX,
+            solved.scale * clay.scaleY * scaleMulY,
+            solved.scale * clay.scaleXZ * scaleMulZ,
           );
         } else {
           targetGroup.visible = false;
@@ -531,68 +608,121 @@ export class StageRuntime {
       } else {
         targetGroup.visible = true;
         targetGroup.position.set(
-          solved.position[0] + objMotion.posOffset[0],
-          solved.position[1] + clay.yOffset + objMotion.posOffset[1],
-          solved.position[2] + objMotion.posOffset[2],
+          solved.position[0] + posOffX,
+          solved.position[1] + clay.yOffset + posOffY,
+          solved.position[2] + posOffZ,
         );
         targetGroup.rotation.set(
-          (solved.rotationDeg[0] * Math.PI) / 180 + objMotion.rotRadOffset[0],
-          (solved.rotationDeg[1] * Math.PI) / 180 + objMotion.rotRadOffset[1],
-          (solved.rotationDeg[2] * Math.PI) / 180 + objMotion.rotRadOffset[2],
+          (solved.rotationDeg[0] * Math.PI) / 180 + rotOffX,
+          (solved.rotationDeg[1] * Math.PI) / 180 + rotOffY,
+          (solved.rotationDeg[2] * Math.PI) / 180 + rotOffZ,
         );
         targetGroup.scale.set(
-          solved.scale * clay.scaleXZ * objMotion.scaleMul[0],
-          solved.scale * clay.scaleY * objMotion.scaleMul[1],
-          solved.scale * clay.scaleXZ * objMotion.scaleMul[2],
+          solved.scale * clay.scaleXZ * scaleMulX,
+          solved.scale * clay.scaleY * scaleMulY,
+          solved.scale * clay.scaleXZ * scaleMulZ,
         );
       }
 
-      // Stateless deterministic articulated joint (`s3d_joint`) actuation via `beat.propActions`
+      // Stateless deterministic articulated joint (`s3d_joint`) actuation via clips, retargeted presets, & `beat.propActions`
       if (builtCat?.resetJoints) {
         builtCat.resetJoints();
-        if (builtCat.setJointValue && jointActionsForProp.length > 0) {
-          jointActionsForProp.sort((a, b) => a.startSec - b.startSec);
-          const jointValues = new Map<string, number>();
-          for (const act of jointActionsForProp) {
-            if (this.currentTimeSec < act.startSec) continue;
-            const fromVal =
-              jointValues.get(act.joint) ?? builtCat.getJointInitialValue?.(act.joint) ?? 0;
-            const u = Math.min(
-              1,
-              Math.max(0, (this.currentTimeSec - act.startSec) / act.durationSec),
-            );
-            const eased = u * u * (3 - 2 * u);
-            jointValues.set(act.joint, fromVal + (act.target - fromVal) * eased);
+        if (builtCat.setJointValue) {
+          // 1. Retargeted 64-preset humanoid acting (when `idleClip: "humanoid:idle"` or `propActions[].clip: "humanoid:wave"`)
+          const defaultHumanoidPreset =
+            resolvedIdleClip?.kind === "humanoid_preset" ? resolvedIdleClip.presetId : null;
+          if (defaultHumanoidPreset || scheduledHumanoidPresets.length > 0) {
+            scheduledHumanoidPresets.sort((a, b) => a.startSec - b.startSec);
+            let activePreset = defaultHumanoidPreset ?? (solved.isSeated ? "sit" : "idle");
+            let activeStart = activeStage.act.startSec;
+            let prevPreset: string | undefined;
+            for (const hp of scheduledHumanoidPresets) {
+              if (hp.startSec <= this.currentTimeSec + 1e-6) {
+                if (hp.startSec > activeStage.act.startSec + 0.03 && hp.presetId !== activePreset) {
+                  prevPreset = activePreset;
+                }
+                activePreset = hp.presetId;
+                activeStart = hp.startSec;
+              }
+            }
+            const sinceSwitch = Math.max(0, this.currentTimeSec - activeStart);
+            const rawBlend = prevPreset && sinceSwitch < 0.22 ? sinceSwitch / 0.22 : 1;
+            const blendW = rawBlend * rawBlend * (3 - 2 * rawBlend);
+            applyRetargetedCharacterPresetToGlb({
+              instance: builtCat as ArticulatedGlbInstance,
+              joints: templateJoints,
+              rig: catEntry?.rig,
+              restHeightM: solved.dimensions[1],
+              activeClip: activePreset,
+              clipLocalSec: sinceSwitch,
+              timeSec: this.currentTimeSec,
+              prevClip: prevPreset,
+              prevClipLocalSec: sinceSwitch + 0.6,
+              blendWeight01: blendW,
+              isSeated: Boolean(solved.isSeated),
+              actorId: propSpec.id,
+              seed: scene.seed,
+            });
           }
-          for (const [jointId, val] of jointValues) {
-            builtCat.setJointValue(jointId, val);
+
+          // 2. `mehan.motion-library/v1` joint & role tracks
+          if (clipEval) {
+            for (const [jId, val] of clipEval.jointValues) {
+              builtCat.setJointValue(jId, val);
+            }
+          }
+
+          // 3. Explicit `propActions[].joint` overrides
+          if (jointActionsForProp.length > 0) {
+            jointActionsForProp.sort((a, b) => a.startSec - b.startSec);
+            const jointValues = new Map<string, number>(clipEval?.jointValues ?? []);
+            for (const act of jointActionsForProp) {
+              if (this.currentTimeSec < act.startSec) continue;
+              const fromVal =
+                jointValues.get(act.joint) ?? builtCat.getJointInitialValue?.(act.joint) ?? 0;
+              const u = Math.min(
+                1,
+                Math.max(0, (this.currentTimeSec - act.startSec) / act.durationSec),
+              );
+              const eased = u * u * (3 - 2 * u);
+              jointValues.set(act.joint, fromVal + (act.target - fromVal) * eased);
+            }
+            for (const [jointId, val] of jointValues) {
+              builtCat.setJointValue(jointId, val);
+            }
           }
         }
       }
 
-      // Stateless deterministic Level-2 named sub-part (`s3d_part`) actuation via `beat.propActions`
+      // Stateless deterministic Level-2 named sub-part (`s3d_part`) actuation via clips & `beat.propActions`
       if (builtCat?.resetParts) {
         builtCat.resetParts();
-        if (builtCat.setPartOverride && partActionsForProp.length > 0) {
-          partActionsForProp.sort((a, b) => a.startSec - b.startSec);
-          const partStates = new Map<
-            string,
-            {
-              rotateDeg: [number, number, number];
-              translate: [number, number, number];
-              scale: [number, number, number];
-              visible: boolean;
-              tintHex?: number;
+        if (builtCat.setPartOverride) {
+          if (clipEval && clipEval.partOverrides.size > 0) {
+            for (const [partId, ov] of clipEval.partOverrides) {
+              builtCat.setPartOverride(partId, ov);
             }
-          >();
-          for (const act of partActionsForProp) {
-            if (this.currentTimeSec < act.startSec) continue;
-            const prev = partStates.get(act.part) ?? {
-              rotateDeg: [0, 0, 0] as [number, number, number],
-              translate: [0, 0, 0] as [number, number, number],
-              scale: [1, 1, 1] as [number, number, number],
-              visible: true,
-            };
+          }
+          if (partActionsForProp.length > 0) {
+            partActionsForProp.sort((a, b) => a.startSec - b.startSec);
+            const partStates = new Map<
+              string,
+              {
+                rotateDeg: [number, number, number];
+                translate: [number, number, number];
+                scale: [number, number, number];
+                visible: boolean;
+                tintHex?: number;
+              }
+            >();
+            for (const act of partActionsForProp) {
+              if (this.currentTimeSec < act.startSec) continue;
+              const prev = partStates.get(act.part) ?? {
+                rotateDeg: [0, 0, 0] as [number, number, number],
+                translate: [0, 0, 0] as [number, number, number],
+                scale: [1, 1, 1] as [number, number, number],
+                visible: true,
+              };
             const u = Math.min(
               1,
               Math.max(0, (this.currentTimeSec - act.startSec) / act.durationSec),
@@ -621,8 +751,9 @@ export class StageRuntime {
                   : {}),
             });
           }
-          for (const [partId, st] of partStates) {
-            builtCat.setPartOverride(partId, st);
+            for (const [partId, st] of partStates) {
+              builtCat.setPartOverride(partId, st);
+            }
           }
         }
       }

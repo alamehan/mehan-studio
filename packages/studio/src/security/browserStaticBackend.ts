@@ -1,33 +1,47 @@
 import {
   clearCustomCatalogProps,
+  clearCustomMotionClips,
   findCatalogProp,
   registerCustomCatalogProps,
+  registerCustomMotionLibraries,
 } from "@mehan-studio/assets-core";
 import { getRawGlbBytesForAssetSync, registerExternalGlbBytes } from "@mehan-studio/engine";
 import {
   alignEpisodeBeats,
+  applyFoundryPatch,
+  autoSnapAuthoringToGround,
   buildFlagshipShowcaseTemplates,
   buildInstantSceneFromPrompt,
+  buildMigrationTableFromStrictSpec,
+  classifyExternalAiJsonPayload,
+  type CompiledFoundryBankRecord,
+  compileAuthoringToStrictSpec,
   compileDeclarativeFoundryPayloadToBankRecords,
   compileDeclarativeFoundrySpecToBankRecord,
   compileExternalGlbBytesToBankRecord,
   compileSand3dBundleToBankRecord,
   computeSand3dRuntimeAssetId,
   convertSand3dUsdaToGlb,
+  DeclarativeFoundrySpecSchema,
   decodeWavToStereo,
+  extractJsonFromAiReply,
+  formatJointTableForPrompt5,
   type KokoroVoiceId,
   type LocalAssetBankEntry,
+  parseMotionLibraryPayload,
   promoteAssetPartToJoint,
   resolveAndCompileSand3dAsset,
   resolveAndPinSand3dToBankRecord,
   runMathSafeZoneLinter,
   runRetentionGate,
   type Sand3dDatasetShortId,
+  sanitizeLocalBankAssetId,
   searchSand3dHub,
   selectKokoroVoiceForBeat,
   type StereoAudioBuffer,
   synthesizeDeterministicDraftSpeech,
   synthesizeKokoroNeuralInBrowser,
+  validateStrictFoundrySpec,
 } from "@mehan-studio/pipeline/browser";
 import {
   type AssetAssemblyPolicy,
@@ -35,6 +49,8 @@ import {
   ChannelBrandSchema,
   computeSceneSha256,
   type EpisodeWordMap,
+  type MotionLibraryV1,
+  MotionLibraryV1Schema,
   normalizeScenePath,
   patchSceneDocument,
   type SceneDocumentV1,
@@ -210,11 +226,48 @@ interface StaticIdbBankRecord {
   id: string;
   entry: LocalAssetBankEntry;
   glbBase64: string;
+  authoringSpec?: Record<string, unknown>;
 }
 
 const IDB_BANK_DB_NAME = "ms-static-asset-bank-v1";
 const IDB_BANK_STORE = "entries";
+const STATIC_MOTION_STORAGE_KEY = "ms-static-motion-bank-v1";
 const memoryFallbackBank = new Map<string, StaticIdbBankRecord>();
+const memoryFallbackMotions = new Map<string, MotionLibraryV1>();
+
+function loadStaticMotionLibraries(): MotionLibraryV1[] {
+  if (typeof localStorage === "undefined") return [...memoryFallbackMotions.values()];
+  try {
+    const raw = localStorage.getItem(STATIC_MOTION_STORAGE_KEY);
+    if (!raw) return [...memoryFallbackMotions.values()];
+    const arr = JSON.parse(raw) as unknown[];
+    if (!Array.isArray(arr)) return [];
+    const libs: MotionLibraryV1[] = [];
+    for (const item of arr) {
+      const parsed = MotionLibraryV1Schema.safeParse(item);
+      if (parsed.success) {
+        libs.push(parsed.data);
+        memoryFallbackMotions.set(parsed.data.id, parsed.data);
+      }
+    }
+    return libs;
+  } catch {
+    return [...memoryFallbackMotions.values()];
+  }
+}
+
+function saveStaticMotionLibraries(libs: MotionLibraryV1[]): void {
+  memoryFallbackMotions.clear();
+  for (const l of libs) {
+    memoryFallbackMotions.set(l.id, l);
+  }
+  if (typeof localStorage === "undefined") return;
+  try {
+    localStorage.setItem(STATIC_MOTION_STORAGE_KEY, JSON.stringify(libs));
+  } catch {
+    // Ignore quota errors
+  }
+}
 
 function openStaticBankIdb(): Promise<IDBDatabase | null> {
   if (typeof indexedDB === "undefined") return Promise.resolve(null);
@@ -328,6 +381,41 @@ export async function handleStaticStudioGet<T>(pathUrl: string): Promise<T> {
     return { ok: true, id, glbBase64: found.glbBase64 } as unknown as T;
   }
 
+  if (parsed.pathname === "/__studio/api/asset-bank/spec") {
+    const id = (parsed.searchParams.get("id") ?? "").trim();
+    const recs = await loadStaticBankRecords();
+    const found = recs.find((r) => r.id === id);
+    if (!found?.authoringSpec) {
+      return { ok: true, id, authoringSpec: null } as unknown as T;
+    }
+    try {
+      const strictRaw = compileAuthoringToStrictSpec(found.authoringSpec);
+      const strictSpec = DeclarativeFoundrySpecSchema.parse(strictRaw);
+      const validation = validateStrictFoundrySpec(strictSpec);
+      const jointTableText = formatJointTableForPrompt5(
+        strictSpec,
+        validation.restDimensions[1] || 0.5,
+      );
+      const migrationTable = buildMigrationTableFromStrictSpec(strictSpec);
+      return {
+        ok: true,
+        id,
+        authoringSpec: found.authoringSpec,
+        strictSpec,
+        validation,
+        jointTableText,
+        migrationTable,
+      } as unknown as T;
+    } catch (err) {
+      return {
+        ok: true,
+        id,
+        authoringSpec: found.authoringSpec,
+        error: err instanceof Error ? err.message : String(err),
+      } as unknown as T;
+    }
+  }
+
   if (parsed.pathname === "/__studio/api/sand3d-packs/stats") {
     return {
       ok: true,
@@ -387,6 +475,9 @@ export async function handleStaticStudioGet<T>(pathUrl: string): Promise<T> {
     for (const r of bankRecs) {
       registerExternalGlbBytes(r.id, base64ToUint8(r.glbBase64));
     }
+    const motionLibs = loadStaticMotionLibraries();
+    clearCustomMotionClips();
+    registerCustomMotionLibraries(motionLibs);
 
     return {
       serverBuildStamp: "iteration-v3.0",
@@ -399,6 +490,7 @@ export async function handleStaticStudioGet<T>(pathUrl: string): Promise<T> {
       lintSummary,
       channelBrand: db.channelBrand,
       localAssetBank: bankEntries,
+      customMotionLibraries: motionLibs,
       sand3dPackStats: {
         packsDir: "",
         shardCount: 0,
@@ -718,12 +810,14 @@ export async function handleStaticStudioPost<T>(
     });
     pushHistory(rec, nextDoc);
     saveDb(db);
+    const wm = await alignSceneInBrowserAsync(slug, nextDoc);
     return {
       ok: true,
       scene: nextDoc,
       baseSha256: computeSceneSha256(nextDoc),
       historyMeta: { cursor: rec.cursor, count: rec.history.length },
-      wordMap: await alignSceneInBrowserAsync(slug, nextDoc),
+      wordMap: wm,
+      lintSummary: computeStaticLintSummary(nextDoc, wm),
     } as unknown as T;
   }
 
@@ -758,13 +852,15 @@ export async function handleStaticStudioPost<T>(
     const nextDoc = SceneDocumentV1Schema.parse({ ...current, beats: nextBeats });
     pushHistory(rec, nextDoc);
     saveDb(db);
+    const wm = await alignSceneInBrowserAsync(slug, nextDoc);
     return {
       ok: true,
       engineUsed,
       scene: nextDoc,
       baseSha256: computeSceneSha256(nextDoc),
       historyMeta: { cursor: rec.cursor, count: rec.history.length },
-      wordMap: await alignSceneInBrowserAsync(slug, nextDoc),
+      wordMap: wm,
+      lintSummary: computeStaticLintSummary(nextDoc, wm),
     } as unknown as T;
   }
 
@@ -955,6 +1051,7 @@ export async function handleStaticStudioPost<T>(
       id: compiled.entry.catalogEntry.id,
       entry: compiled.entry,
       glbBase64: b64,
+      authoringSpec: compiled.authoringSpec,
     });
     registerExternalGlbBytes(compiled.entry.catalogEntry.id, compiled.glbBytes);
     const allRecs = await loadStaticBankRecords();
@@ -965,7 +1062,49 @@ export async function handleStaticStudioPost<T>(
       entry: compiled.entry,
       entries,
       glbBase64: b64,
+      validation: compiled.validation,
     } as unknown as T;
+  }
+
+  if (pathUrl === "/__studio/api/asset-bank/auto-snap") {
+    const id = String(body.id ?? "").trim();
+    const recs = await loadStaticBankRecords();
+    const found = recs.find((r) => r.id === id);
+    if (!found?.authoringSpec) {
+      throw new HttpErrorCtor(404, { ok: false, error: `No authoring JSON stored for '${id}'.` });
+    }
+    const strictBefore = compileAuthoringToStrictSpec(found.authoringSpec);
+    const valBefore = validateStrictFoundrySpec(strictBefore);
+    const snapped = autoSnapAuthoringToGround(found.authoringSpec, valBefore.restMinY);
+    const compiled = compileDeclarativeFoundrySpecToBankRecord(snapped);
+    const b64 = uint8ToBase64(compiled.glbBytes);
+    await putStaticBankRecord({
+      id: compiled.entry.catalogEntry.id,
+      entry: compiled.entry,
+      glbBase64: b64,
+      authoringSpec: compiled.authoringSpec,
+    });
+    registerExternalGlbBytes(compiled.entry.catalogEntry.id, compiled.glbBytes);
+    const allRecs = await loadStaticBankRecords();
+    const entries = allRecs.map((r) => r.entry);
+    registerCustomCatalogProps(entries.map((e) => e.catalogEntry));
+    return {
+      ok: true,
+      entry: compiled.entry,
+      glbBase64: b64,
+      authoringSpec: compiled.authoringSpec,
+      validation: compiled.validation,
+      entries,
+    } as unknown as T;
+  }
+
+  if (pathUrl === "/__studio/api/motion-bank/remove") {
+    const id = String(body.id ?? "").trim();
+    const next = loadStaticMotionLibraries().filter((l) => l.id !== id);
+    saveStaticMotionLibraries(next);
+    clearCustomMotionClips();
+    registerCustomMotionLibraries(next);
+    return { ok: true, customMotionLibraries: next } as unknown as T;
   }
 
   if (pathUrl === "/__studio/api/asset-bank/import") {
@@ -973,81 +1112,190 @@ export async function handleStaticStudioPost<T>(
     const compiledRecords: Array<{
       entry: LocalAssetBankEntry;
       glbBytes: Uint8Array;
+      authoringSpec?: Record<string, unknown>;
+      validation?: CompiledFoundryBankRecord["validation"];
     }> = [];
-    if (kind === "foundry_json") {
-      const rawPayload =
-        typeof body.jsonText === "string"
-          ? JSON.parse(body.jsonText)
-          : (body.payload ?? body.specs ?? body.spec ?? body);
-      compiledRecords.push(...compileDeclarativeFoundryPayloadToBankRecords(rawPayload));
-    } else if (kind === "glb") {
-      const glbBase64 = String(body.glbBase64 ?? "").trim();
-      compiledRecords.push(
-        compileExternalGlbBytesToBankRecord({
-          glbBytes: base64ToUint8(glbBase64),
-          id: typeof body.customId === "string" ? body.customId : undefined,
-          fileName: typeof body.fileName === "string" ? body.fileName : undefined,
-          titleEn: typeof body.titleEn === "string" ? body.titleEn : undefined,
-          titleId: typeof body.titleId === "string" ? body.titleId : undefined,
-        }),
-      );
-    } else if (kind === "usda") {
-      const usdaText = String(body.usdaText ?? "").trim();
-      const title = String(body.title ?? "External OpenUSD Asset").trim() || "External OpenUSD Asset";
-      const runtimeId = computeSand3dRuntimeAssetId({
-        query: title,
-        dataset: "sand3d-articraft",
-        entryId: body.customId ? String(body.customId) : title,
+    let resultKind: "foundry_asset" | "foundry_patch" | "glb" | "usda" = "foundry_asset";
+
+    try {
+      if (
+        kind === "foundry_json" ||
+        kind === "auto_json" ||
+        kind === "foundry_patch" ||
+        kind === "motion_library"
+      ) {
+        const rawPayload =
+          typeof body.jsonText === "string"
+            ? extractJsonFromAiReply(body.jsonText)
+            : (body.payload ?? body.specs ?? body.spec ?? body);
+        const detected =
+          kind === "motion_library"
+            ? "motion_library"
+            : kind === "foundry_patch"
+              ? "foundry_patch"
+              : classifyExternalAiJsonPayload(rawPayload);
+
+        if (detected === "motion_library") {
+          const libs = parseMotionLibraryPayload(rawPayload);
+          const existing = loadStaticMotionLibraries();
+          const byId = new Map(existing.map((l) => [l.id, l]));
+          for (const l of libs) {
+            byId.set(l.id, l);
+          }
+          const mergedLibs = [...libs, ...existing.filter((e) => !libs.some((l) => l.id === e.id))];
+          saveStaticMotionLibraries(mergedLibs);
+          clearCustomMotionClips();
+          registerCustomMotionLibraries(mergedLibs);
+          return {
+            ok: true,
+            resultKind: "motion_library",
+            importedLibraries: libs,
+            customMotionLibraries: mergedLibs,
+          } as unknown as T;
+        }
+
+        if (detected === "foundry_patch") {
+          resultKind = "foundry_patch";
+          const patches = Array.isArray(rawPayload) ? rawPayload : [rawPayload];
+          const recs = await loadStaticBankRecords();
+          const specMap = new Map<string, Record<string, unknown>>();
+          for (const r of recs) {
+            if (r.authoringSpec) specMap.set(r.id, r.authoringSpec);
+          }
+          for (const patchObj of patches) {
+            const targetRaw = String(
+              (patchObj as { targetAssetId?: string }).targetAssetId ?? body.targetAssetId ?? "",
+            );
+            const sanitizedTarget = sanitizeLocalBankAssetId(targetRaw);
+            const baseAuthoring =
+              (body.baseAuthoringSpec as Record<string, unknown> | undefined) ??
+              specMap.get(targetRaw) ??
+              specMap.get(sanitizedTarget);
+            if (!baseAuthoring) {
+              throw new Error(
+                `Target asset '${targetRaw}' does not have stored Authoring JSON yet.`,
+              );
+            }
+            const patched = applyFoundryPatch(baseAuthoring, patchObj);
+            const rec = compileDeclarativeFoundrySpecToBankRecord(patched);
+            specMap.set(rec.entry.catalogEntry.id, rec.authoringSpec);
+            compiledRecords.push(rec);
+          }
+        } else {
+          compiledRecords.push(...compileDeclarativeFoundryPayloadToBankRecords(rawPayload));
+        }
+      } else if (kind === "glb") {
+        resultKind = "glb";
+        const glbBase64 = String(body.glbBase64 ?? "").trim();
+        if (!glbBase64) {
+          throw new Error("Missing glbBase64 payload.");
+        }
+        const glbBytes = base64ToUint8(glbBase64);
+        if (glbBytes.byteLength === 0) {
+          throw new Error("Empty GLB binary payload.");
+        }
+        compiledRecords.push(
+          compileExternalGlbBytesToBankRecord({
+            glbBytes,
+            id: typeof body.customId === "string" ? body.customId : undefined,
+            fileName: typeof body.fileName === "string" ? body.fileName : undefined,
+            titleEn: typeof body.titleEn === "string" ? body.titleEn : undefined,
+            titleId: typeof body.titleId === "string" ? body.titleId : undefined,
+            category:
+              body.category === "furniture" ||
+              body.category === "vehicle" ||
+              body.category === "nature" ||
+              body.category === "artifact"
+                ? body.category
+                : undefined,
+          }),
+        );
+      } else if (kind === "usda") {
+        resultKind = "usda";
+        const usdaText = String(body.usdaText ?? "").trim();
+        if (!usdaText) {
+          throw new Error("Missing usdaText payload.");
+        }
+        const title = String(body.title ?? "External OpenUSD Asset").trim() || "External OpenUSD Asset";
+        const runtimeId = computeSand3dRuntimeAssetId({
+          query: title,
+          dataset: "sand3d-articraft",
+          entryId: body.customId ? String(body.customId) : title,
+        });
+        const conversion = convertSand3dUsdaToGlb(usdaText, { assetId: runtimeId });
+        compiledRecords.push(
+          compileSand3dBundleToBankRecord(
+            {
+              runtimeAssetId: runtimeId,
+              hit: {
+                dataset: "sand3d-articraft",
+                entryId: runtimeId,
+                title,
+                family: title,
+                usdaPath: `${runtimeId}.usda`,
+                usdaBytes: usdaText.length,
+                nJoints: conversion.joints.length,
+                nParts: Math.max(1, conversion.joints.length + 1),
+                fScore: 0.92,
+                relevanceScore: 220,
+                license: "CC-BY-4.0",
+                datasetUrl: "local://custom-usda",
+                usdaDownloadUrl: "local://custom-usda",
+              },
+              conversion,
+              attribution: {
+                runtimeAssetId: runtimeId,
+                dataset: "sand3d-articraft",
+                entryId: runtimeId,
+                title,
+                license: "CC-BY-4.0",
+                citation: `Custom OpenUSD ("${title}")`,
+                sourceUrl: "local://custom-usda",
+              },
+            },
+            {
+              customId: typeof body.customId === "string" ? body.customId : undefined,
+              customTitleEn: typeof body.titleEn === "string" ? body.titleEn : undefined,
+              customTitleId: typeof body.titleId === "string" ? body.titleId : undefined,
+            },
+          ),
+        );
+      }
+    } catch (err) {
+      throw new HttpErrorCtor(400, {
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
       });
-      const conversion = convertSand3dUsdaToGlb(usdaText, { assetId: runtimeId });
-      compiledRecords.push(
-        compileSand3dBundleToBankRecord({
-          runtimeAssetId: runtimeId,
-          hit: {
-            dataset: "sand3d-articraft",
-            entryId: runtimeId,
-            title,
-            family: title,
-            usdaPath: `${runtimeId}.usda`,
-            usdaBytes: usdaText.length,
-            nJoints: conversion.joints.length,
-            nParts: Math.max(1, conversion.joints.length + 1),
-            fScore: 0.92,
-            relevanceScore: 220,
-            license: "CC-BY-4.0",
-            datasetUrl: "local://custom-usda",
-            usdaDownloadUrl: "local://custom-usda",
-          },
-          conversion,
-          attribution: {
-            runtimeAssetId: runtimeId,
-            dataset: "sand3d-articraft",
-            entryId: runtimeId,
-            title,
-            license: "CC-BY-4.0",
-            citation: `Custom OpenUSD ("${title}")`,
-            sourceUrl: "local://custom-usda",
-          },
-        }),
-      );
     }
 
-    const importedOut: Array<{ entry: LocalAssetBankEntry; glbBase64: string }> = [];
+    const importedOut: Array<{
+      entry: LocalAssetBankEntry;
+      glbBase64: string;
+      authoringSpec?: Record<string, unknown>;
+      validation?: CompiledFoundryBankRecord["validation"];
+    }> = [];
     for (const rec of compiledRecords) {
       const b64 = uint8ToBase64(rec.glbBytes);
       await putStaticBankRecord({
         id: rec.entry.catalogEntry.id,
         entry: rec.entry,
         glbBase64: b64,
+        ...(rec.authoringSpec ? { authoringSpec: rec.authoringSpec } : {}),
       });
       registerExternalGlbBytes(rec.entry.catalogEntry.id, rec.glbBytes);
-      importedOut.push({ entry: rec.entry, glbBase64: b64 });
+      importedOut.push({
+        entry: rec.entry,
+        glbBase64: b64,
+        ...(rec.authoringSpec ? { authoringSpec: rec.authoringSpec } : {}),
+        ...(rec.validation ? { validation: rec.validation } : {}),
+      });
     }
     const allRecs = await loadStaticBankRecords();
     const entries = allRecs.map((r) => r.entry);
     registerCustomCatalogProps(entries.map((e) => e.catalogEntry));
     return {
       ok: true,
+      resultKind,
       imported: importedOut,
       entries,
     } as unknown as T;

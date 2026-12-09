@@ -11,6 +11,7 @@ export interface LoadedWorkspaceAssetBank {
   manifestPath: string;
   manifest: LocalAssetBankManifest;
   glbBytesById: Map<string, Uint8Array>;
+  authoringSpecsById: Map<string, Record<string, unknown>>;
 }
 
 export function resolveWorkspaceAssetBankDir(workspaceRoot: string): string {
@@ -18,13 +19,15 @@ export function resolveWorkspaceAssetBankDir(workspaceRoot: string): string {
 }
 
 /**
- * Reads `<workspaceRoot>/custom-library/asset-bank/bank-manifest.json` and all pinned `.glb` binaries.
+ * Reads `<workspaceRoot>/custom-library/asset-bank/bank-manifest.json`, pinned `.glb` binaries,
+ * and optional `specs/<id>.authoring.json` source files.
  * Safe when the directory does not exist yet (returns empty manifest).
  */
 export function loadWorkspaceAssetBankSync(workspaceRoot: string): LoadedWorkspaceAssetBank {
   const bankRootDir = resolveWorkspaceAssetBankDir(workspaceRoot);
   const manifestPath = path.join(bankRootDir, "bank-manifest.json");
   const glbBytesById = new Map<string, Uint8Array>();
+  const authoringSpecsById = new Map<string, Record<string, unknown>>();
 
   if (!existsSync(manifestPath)) {
     return {
@@ -32,6 +35,7 @@ export function loadWorkspaceAssetBankSync(workspaceRoot: string): LoadedWorkspa
       manifestPath,
       manifest: { schemaVersion: 1, entries: [] },
       glbBytesById,
+      authoringSpecsById,
     };
   }
 
@@ -54,10 +58,23 @@ export function loadWorkspaceAssetBankSync(workspaceRoot: string): LoadedWorkspa
     const glbAbs = path.join(bankRootDir, rel);
     if (!existsSync(glbAbs)) continue;
     const buf = readFileSync(glbAbs);
+    const id = entry.catalogEntry.id;
     glbBytesById.set(
-      entry.catalogEntry.id,
+      id,
       new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength),
     );
+    const specRel = entry.authoringFileName ?? `specs/${id}.authoring.json`;
+    if (!specRel.includes("..")) {
+      const specAbs = path.join(bankRootDir, specRel);
+      if (existsSync(specAbs)) {
+        try {
+          const parsedSpec = JSON.parse(readFileSync(specAbs, "utf8")) as Record<string, unknown>;
+          authoringSpecsById.set(id, parsedSpec);
+        } catch {
+          // Ignore malformed authoring JSON
+        }
+      }
+    }
     validEntries.push(entry);
   }
 
@@ -66,18 +83,19 @@ export function loadWorkspaceAssetBankSync(workspaceRoot: string): LoadedWorkspa
     manifestPath,
     manifest: { schemaVersion: 1, entries: validEntries },
     glbBytesById,
+    authoringSpecsById,
   };
 }
 
 /**
- * Atomically saves a pinned `LocalAssetBankEntry` and its `.glb` binary into
- * `<workspaceRoot>/custom-library/asset-bank/{bank-manifest.json, glb/<id>.glb}`
- * (preserved across `mstudio upgrade`).
+ * Atomically saves a pinned `LocalAssetBankEntry`, its `.glb` binary, and optional `specs/<id>.authoring.json`
+ * into `<workspaceRoot>/custom-library/asset-bank/` (preserved across `mstudio upgrade`).
  */
 export function saveEntryToWorkspaceAssetBankSync(
   workspaceRoot: string,
   entry: LocalAssetBankEntry,
   glbBytes: Uint8Array,
+  authoringSpec?: Record<string, unknown>,
 ): LocalAssetBankManifest {
   const loaded = loadWorkspaceAssetBankSync(workspaceRoot);
   const glbDir = path.join(loaded.bankRootDir, "glb");
@@ -85,9 +103,21 @@ export function saveEntryToWorkspaceAssetBankSync(
 
   const id = entry.catalogEntry.id;
   const safeFileName = `glb/${id}.glb`;
+  let authoringFileName = entry.authoringFileName;
+  if (authoringSpec && typeof authoringSpec === "object") {
+    const specsDir = path.join(loaded.bankRootDir, "specs");
+    mkdirSync(specsDir, { recursive: true });
+    authoringFileName = `specs/${id}.authoring.json`;
+    writeFileSync(
+      path.join(loaded.bankRootDir, authoringFileName),
+      `${JSON.stringify(authoringSpec, null, 2)}\n`,
+      "utf8",
+    );
+  }
   const normalizedEntry: LocalAssetBankEntry = {
     ...entry,
     glbFileName: safeFileName,
+    ...(authoringFileName ? { authoringFileName } : {}),
     byteLength: glbBytes.byteLength,
   };
 
@@ -116,6 +146,10 @@ export function removeEntryFromWorkspaceAssetBankSync(
   const glbPath = path.join(loaded.bankRootDir, "glb", `${assetId}.glb`);
   if (existsSync(glbPath)) {
     rmSync(glbPath, { force: true });
+  }
+  const specPath = path.join(loaded.bankRootDir, "specs", `${assetId}.authoring.json`);
+  if (existsSync(specPath)) {
+    rmSync(specPath, { force: true });
   }
   const nextManifest: LocalAssetBankManifest = {
     schemaVersion: 1,

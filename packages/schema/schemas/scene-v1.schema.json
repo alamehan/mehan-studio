@@ -699,6 +699,10 @@
               "breathe_pulse"
             ]
           },
+          "idleClip": {
+            "type": "string",
+            "minLength": 1
+          },
           "cutaway": {
             "type": "object",
             "properties": {
@@ -1312,6 +1316,10 @@
                     "breathe_pulse"
                   ]
                 },
+                "idleClip": {
+                  "type": "string",
+                  "minLength": 1
+                },
                 "cutaway": {
                   "type": "object",
                   "properties": {
@@ -1802,6 +1810,15 @@
                     "tip_over",
                     "rise_up"
                   ]
+                },
+                "clip": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "clipSpeed": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 4
                 },
                 "durationSec": {
                   "default": 0.6,

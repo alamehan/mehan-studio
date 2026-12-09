@@ -1,10 +1,14 @@
 import {
   type CatalogPropEntry,
   clearCustomCatalogProps,
+  clearCustomMotionClips,
   registerCustomCatalogProps,
+  registerCustomMotionLibraries,
 } from "@mehan-studio/assets-core";
 import { registerExternalGlbBytes } from "@mehan-studio/engine";
 import type {
+  DeclarativeFoundrySpec,
+  FoundryValidationReport,
   LocalAssetBankEntry,
   Sand3dPackVaultStats,
 } from "@mehan-studio/pipeline/browser";
@@ -12,6 +16,7 @@ import type {
   AssetAssemblyPolicy,
   ChannelBrand,
   EpisodeWordMap,
+  MotionLibraryV1,
   SceneDocumentV1,
   ScenePatchOperation,
   StylePackManifest,
@@ -69,6 +74,7 @@ interface StudioApiStatePayload {
   lintSummary: LintSummaryState;
   channelBrand: ChannelBrand;
   localAssetBank?: LocalAssetBankEntry[];
+  customMotionLibraries?: MotionLibraryV1[];
   sand3dPackStats?: Sand3dPackVaultStats;
   scenePackCatalogProps?: CatalogPropEntry[];
   stylePacks: StylePackCardInfo[];
@@ -100,6 +106,7 @@ export interface StudioStoreState {
   lintSummary: LintSummaryState;
   channelBrand: ChannelBrand | null;
   localAssetBank: LocalAssetBankEntry[];
+  customMotionLibraries: MotionLibraryV1[];
   sand3dPackStats: Sand3dPackVaultStats | null;
   stylePacks: StylePackCardInfo[];
   agyStatus: AgyBridgeStatus;
@@ -185,7 +192,7 @@ export interface StudioStoreState {
     axis?: [number, number, number];
   }) => Promise<{ entry: LocalAssetBankEntry; jointId: string } | null>;
   importExternalAssetsToLocalBank: (input: {
-    kind: "foundry_json" | "glb" | "usda";
+    kind: "foundry_json" | "auto_json" | "foundry_patch" | "motion_library" | "glb" | "usda";
     jsonText?: string;
     glbBase64?: string;
     usdaText?: string;
@@ -195,9 +202,47 @@ export interface StudioStoreState {
     titleId?: string;
     customId?: string;
     category?: string;
+    targetAssetId?: string;
+    baseAuthoringSpec?: Record<string, unknown>;
     persistToRoot?: boolean;
   }) => Promise<LocalAssetBankEntry[]>;
+  importExternalAiPayloadToStudio: (input: {
+    kind: "foundry_json" | "auto_json" | "foundry_patch" | "motion_library" | "glb" | "usda";
+    jsonText?: string;
+    glbBase64?: string;
+    usdaText?: string;
+    fileName?: string;
+    title?: string;
+    titleEn?: string;
+    titleId?: string;
+    customId?: string;
+    category?: string;
+    targetAssetId?: string;
+    baseAuthoringSpec?: Record<string, unknown>;
+    persistToRoot?: boolean;
+  }) => Promise<{
+    ok: boolean;
+    resultKind?: "foundry_asset" | "foundry_patch" | "motion_library" | "glb" | "usda";
+    entries?: LocalAssetBankEntry[];
+    libraries?: MotionLibraryV1[];
+    validations?: FoundryValidationReport[];
+    error?: string;
+  }>;
+  fetchAssetAuthoringBundle: (assetId: string) => Promise<{
+    authoringSpec: Record<string, unknown> | null;
+    strictSpec?: DeclarativeFoundrySpec;
+    validation?: FoundryValidationReport;
+    jointTableText?: string;
+    migrationTable?: Record<string, unknown>;
+  }>;
+  autoSnapSavedAssetToGround: (assetId: string) => Promise<{
+    ok: boolean;
+    entry?: LocalAssetBankEntry;
+    validation?: FoundryValidationReport;
+    authoringSpec?: Record<string, unknown>;
+  }>;
   removeLocalBankAsset: (assetId: string) => Promise<void>;
+  removeCustomMotionLibrary: (libraryId: string) => Promise<void>;
   exportMp4InBrowser: () => Promise<void>;
   selectEntity: (entityId: string | null) => Promise<void>;
   patchScene: (
@@ -236,6 +281,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
   lintSummary: { ok: true, errorCount: 0, warnCount: 0 },
   channelBrand: null,
   localAssetBank: [],
+  customMotionLibraries: [],
   sand3dPackStats: null,
   stylePacks: [],
   agyStatus: { mode: "standalone_queue", connected: false },
@@ -404,6 +450,11 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
           ...scenePackProps,
         ]);
       }
+      const motionLibs = payload.customMotionLibraries ?? [];
+      clearCustomMotionClips();
+      if (motionLibs.length > 0) {
+        registerCustomMotionLibraries(motionLibs);
+      }
 
       set({
         loading: false,
@@ -416,6 +467,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
         lintSummary: payload.lintSummary,
         channelBrand: payload.channelBrand,
         localAssetBank: bankEntries,
+        customMotionLibraries: motionLibs,
         sand3dPackStats: payload.sand3dPackStats ?? null,
         crewAssetPolicy:
           payload.scene?.assetPolicy ??
@@ -583,17 +635,52 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
     }
   },
 
-  importExternalAssetsToLocalBank: async (input) => {
+  importExternalAiPayloadToStudio: async (input) => {
     try {
       const res = await studioPostJson<{
         ok: boolean;
-        imported?: Array<{ entry: LocalAssetBankEntry; glbBase64: string }>;
+        resultKind?: "foundry_asset" | "foundry_patch" | "motion_library" | "glb" | "usda";
+        imported?: Array<{
+          entry: LocalAssetBankEntry;
+          glbBase64: string;
+          authoringSpec?: Record<string, unknown>;
+          validation?: FoundryValidationReport;
+        }>;
         entries?: LocalAssetBankEntry[];
+        importedLibraries?: MotionLibraryV1[];
+        customMotionLibraries?: MotionLibraryV1[];
         error?: string;
       }>("/__studio/api/asset-bank/import", input);
-      if (!res.ok || !res.imported || res.imported.length === 0) {
+
+      if (!res.ok) {
         if (res.error) set({ toastMessage: res.error });
-        return [];
+        return { ok: false, error: res.error ?? "Import failed." };
+      }
+
+      if (res.resultKind === "motion_library") {
+        const libs = res.customMotionLibraries ?? res.importedLibraries ?? [];
+        clearCustomMotionClips();
+        registerCustomMotionLibraries(libs);
+        const importedLibs = res.importedLibraries ?? [];
+        const clipTotal = importedLibs.reduce((acc, l) => acc + l.clips.length, 0);
+        set((s) => ({
+          customMotionLibraries: libs,
+          sand3dHydrationTick: s.sand3dHydrationTick + 1,
+          toastMessage:
+            s.locale === "id"
+              ? `${clipTotal} preset gerak berhasil diimpor ke Pustaka Gerak.`
+              : `Imported ${clipTotal} motion preset clip(s) into Motion Library.`,
+        }));
+        return {
+          ok: true,
+          resultKind: "motion_library",
+          libraries: importedLibs,
+        };
+      }
+
+      if (!res.imported || res.imported.length === 0) {
+        if (res.error) set({ toastMessage: res.error });
+        return { ok: false, error: res.error ?? "No assets compiled." };
       }
 
       for (const item of res.imported) {
@@ -607,17 +694,24 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
         }
       }
       const importedEntries = res.imported.map((x) => x.entry);
+      const validations = res.imported
+        .map((x) => x.validation)
+        .filter((v): v is FoundryValidationReport => Boolean(v));
       const allEntries = res.entries ?? [...importedEntries, ...get().localAssetBank];
       registerCustomCatalogProps(allEntries.map((e) => e.catalogEntry));
       const firstTitle =
         get().locale === "id"
           ? importedEntries[0]!.catalogEntry.titleId
           : importedEntries[0]!.catalogEntry.titleEn;
+      const isPatch = res.resultKind === "foundry_patch";
       set((s) => ({
         localAssetBank: allEntries,
         sand3dHydrationTick: s.sand3dHydrationTick + 1,
-        toastMessage:
-          importedEntries.length === 1
+        toastMessage: isPatch
+          ? s.locale === "id"
+            ? `Patch bedah berhasil diterapkan ke '${firstTitle}'.`
+            : `Applied surgical delta patch to '${firstTitle}'.`
+          : importedEntries.length === 1
             ? s.locale === "id"
               ? `Aset '${firstTitle}' berhasil masuk ke Pustaka Lokal.`
               : `Imported '${firstTitle}' into Local Asset Library.`
@@ -625,10 +719,107 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
               ? `${importedEntries.length} aset 3D berhasil diimpor ke Pustaka Lokal.`
               : `Imported ${importedEntries.length} 3D assets into Local Asset Library.`,
       }));
-      return importedEntries;
+      return {
+        ok: true,
+        resultKind: res.resultKind ?? "foundry_asset",
+        entries: importedEntries,
+        validations,
+      };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      set({ toastMessage: msg });
+      return { ok: false, error: msg };
+    }
+  },
+
+  importExternalAssetsToLocalBank: async (input) => {
+    const out = await get().importExternalAiPayloadToStudio(input);
+    return out.entries ?? [];
+  },
+
+  fetchAssetAuthoringBundle: async (assetId) => {
+    try {
+      const res = await studioGetJson<{
+        ok: boolean;
+        authoringSpec: Record<string, unknown> | null;
+        strictSpec?: DeclarativeFoundrySpec;
+        validation?: FoundryValidationReport;
+        jointTableText?: string;
+        migrationTable?: Record<string, unknown>;
+      }>(`/__studio/api/asset-bank/spec?id=${encodeURIComponent(assetId)}`);
+      return {
+        authoringSpec: res.authoringSpec ?? null,
+        strictSpec: res.strictSpec,
+        validation: res.validation,
+        jointTableText: res.jointTableText,
+        migrationTable: res.migrationTable,
+      };
+    } catch {
+      return { authoringSpec: null };
+    }
+  },
+
+  autoSnapSavedAssetToGround: async (assetId) => {
+    try {
+      const res = await studioPostJson<{
+        ok: boolean;
+        entry?: LocalAssetBankEntry;
+        glbBase64?: string;
+        authoringSpec?: Record<string, unknown>;
+        validation?: FoundryValidationReport;
+        entries?: LocalAssetBankEntry[];
+      }>("/__studio/api/asset-bank/auto-snap", { id: assetId });
+      if (!res.ok || !res.entry) return { ok: false };
+      if (res.glbBase64) {
+        const bin = atob(res.glbBase64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i += 1) {
+          bytes[i] = bin.charCodeAt(i);
+        }
+        registerExternalGlbBytes(res.entry.catalogEntry.id, bytes);
+      }
+      if (res.entries) {
+        registerCustomCatalogProps(res.entries.map((e) => e.catalogEntry));
+      }
+      set((s) => ({
+        localAssetBank: res.entries ?? s.localAssetBank,
+        sand3dHydrationTick: s.sand3dHydrationTick + 1,
+        toastMessage:
+          s.locale === "id"
+            ? "Aset diratakan otomatis ke Y = 0.0000m."
+            : "Auto-snapped asset flush to Y = 0.0000m.",
+      }));
+      return {
+        ok: true,
+        entry: res.entry,
+        validation: res.validation,
+        authoringSpec: res.authoringSpec,
+      };
     } catch (err) {
       set({ toastMessage: err instanceof Error ? err.message : String(err) });
-      return [];
+      return { ok: false };
+    }
+  },
+
+  removeCustomMotionLibrary: async (libraryId) => {
+    try {
+      const res = await studioPostJson<{
+        ok: boolean;
+        customMotionLibraries?: MotionLibraryV1[];
+      }>("/__studio/api/motion-bank/remove", { id: libraryId });
+      const libs = res.customMotionLibraries ?? [];
+      clearCustomMotionClips();
+      registerCustomMotionLibraries(libs);
+      set((s) => ({
+        customMotionLibraries: libs,
+        sand3dHydrationTick: s.sand3dHydrationTick + 1,
+        toastMessage:
+          s.locale === "id"
+            ? `Pustaka gerak '${libraryId}' dihapus.`
+            : `Removed motion library '${libraryId}'.`,
+      }));
+    } catch (err) {
+      set({ toastMessage: err instanceof Error ? err.message : String(err) });
     }
   },
 

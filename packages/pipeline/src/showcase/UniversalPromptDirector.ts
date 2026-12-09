@@ -2,11 +2,13 @@ import {
   type CatalogPropEntry,
   findCatalogProp,
   getAllAvailableCatalogProps,
+  getCompatibleMotionClipsForAsset,
   matchUniversalCatalogArchetype,
 } from "@mehan-studio/assets-core";
 import {
   type AssetAssemblyPolicy,
   type CastAccessory,
+  extractMechanismRoleSuffix,
   type ObjectActionMotion,
   type ObjectIdleMotion,
   type SceneDocumentV1,
@@ -705,7 +707,18 @@ function extractPropsFromText(
       }
     }
     const exactBuiltIn =
-      stageableLocalProps.find((p) => p.id === word || p.id === singular) ??
+      stageableLocalProps.find(
+        (p) =>
+          p.id === `bank-${word}` ||
+          p.id === `bank-${singular}` ||
+          p.id === word ||
+          p.id === singular,
+      ) ??
+      stageableLocalProps.find(
+        (p) =>
+          p.id.startsWith("bank-") &&
+          (p.tags.includes(word) || p.tags.includes(singular)),
+      ) ??
       stageableLocalProps.find(
         (p) =>
           p.sourceOrigin !== "sand3d_shard" &&
@@ -916,6 +929,7 @@ function stageExtractedPropsForAct(
 
   const stagedProps: SceneDocumentV1["props"] = extracted.map((cand) => {
     const idleMotion = inferContextualIdleMotion(cand);
+    const idleClip = inferContextualIdleClip(cand);
     if (carrier && cand.id !== carrier.id && cand.canMountOnSurface && surfaceSlotIdx < 3) {
       const align = alignSlots[surfaceSlotIdx] ?? "center";
       surfaceSlotIdx += 1;
@@ -930,6 +944,7 @@ function stageExtractedPropsForAct(
         },
         scale: 1,
         ...(idleMotion !== "none" ? { idleMotion } : {}),
+        ...(idleClip ? { idleClip } : {}),
         explode01: 0,
       };
     }
@@ -956,11 +971,15 @@ function stageExtractedPropsForAct(
       },
       scale: 1,
       ...(idleMotion !== "none" ? { idleMotion } : {}),
+      ...(idleClip ? { idleClip } : {}),
       explode01: 0,
     };
   });
 
-  const focalProp = extracted.find((p) => !p.isSurfaceCarrier) ?? extracted[0];
+  const focalProp =
+    extracted.find((p) => !p.isSurfaceCarrier && p.catalogFallback.id.startsWith("bank-")) ??
+    extracted.find((p) => !p.isSurfaceCarrier) ??
+    extracted[0];
   const seatProp = !carrier ? extracted.find((p) => p.isSeatCarrier) : undefined;
   return { stagedProps, focalProp, seatProp };
 }
@@ -1362,6 +1381,45 @@ function inferBeatCharacterClipFromText(
   return options.beatLocalIdx % 2 === 1 ? "explain" : "think";
 }
 
+function inferContextualIdleClip(prop: ExtractedPropCandidate): string | null {
+  const compat = getCompatibleMotionClipsForAsset(prop.catalogFallback).filter(
+    (c) => c.loop && c.intent === "idle_loop" && c.scope !== "universal",
+  );
+  if (compat.length === 0) return null;
+  const assetIdle = compat.find((c) => c.scope === "asset");
+  if (assetIdle) return assetIdle.id;
+  const humanoidIdle = compat.find((c) => c.id === "humanoid-idle-breathe-loop");
+  if (humanoidIdle) return humanoidIdle.id;
+  const roleIdle = compat.find((c) => c.scope === "role");
+  return roleIdle ? roleIdle.id : null;
+}
+
+function inferContextualMotionBankClipForBeat(
+  prop: ExtractedPropCandidate,
+  lineText: string,
+): { id: string; durationSec: number } | null {
+  const compat = getCompatibleMotionClipsForAsset(prop.catalogFallback).filter(
+    (c) =>
+      !c.loop &&
+      c.scope !== "universal" &&
+      (c.intent === "action" || c.intent === "gesture" || c.intent === "reaction"),
+  );
+  if (compat.length === 0) return null;
+  const low = lineText.toLowerCase();
+  const scored = compat
+    .map((clip) => {
+      let score = clip.scope === "asset" ? 30 : clip.scope === "humanoid" ? 15 : 10;
+      for (const tag of clip.tags) {
+        if (low.includes(tag.toLowerCase())) score += 25;
+      }
+      if (low.includes(clip.id.replace(/-/g, " "))) score += 35;
+      return { clip, score };
+    })
+    .sort((a, b) => b.score - a.score);
+  const best = scored[0]?.clip;
+  return best ? { id: best.id, durationSec: best.durationSec } : null;
+}
+
 function inferContextualIdleMotion(prop: ExtractedPropCandidate): ObjectIdleMotion {
   const key = `${prop.catalogFallback.id} ${prop.label} ${prop.catalogFallback.tags.join(" ")}`.toLowerCase();
   if (/\b(sailboat|rowboat|boat|ship|canoe|kayak|buoy)\b/.test(key)) {
@@ -1449,10 +1507,23 @@ function inferJointActionPlanForProp(
   });
 
   return sorted.slice(0, 2).map((jointName, idx) => {
+    const roleSuffix = extractMechanismRoleSuffix(jointName);
+    if (roleSuffix) {
+      if (roleSuffix === "slide") return { joint: jointName, target: 0.06, durationSec: 0.9 };
+      if (roleSuffix === "press") return { joint: jointName, target: 0.015, durationSec: 0.35 };
+      if (roleSuffix === "hinge") return { joint: jointName, target: 1.05, durationSec: 1.15 };
+      if (roleSuffix === "spin") return { joint: jointName, target: 6.28, durationSec: 1.9 };
+      return {
+        joint: jointName,
+        target: idx === 0 ? 0.45 : -0.35,
+        durationSec: 1.1,
+      };
+    }
     const isSlide = /(slide|drawer|rail|push|lift|extend|tray|focus)/i.test(jointName);
     const isDoor = /(door|lid|gate|hood|flap|cover)/i.test(jointName);
     const isSpin = /(wheel|drum|rotor|spin|beacon)/i.test(jointName);
-    const isNegativePitch = /(altitude|elbow|knee)/i.test(jointName);
+    const isPositiveBend = /(_bend)$/i.test(jointName);
+    const isNegativePitch = !isPositiveBend && /(altitude|elbow|knee)/i.test(jointName);
     return {
       joint: jointName,
       target: isSlide
@@ -1461,11 +1532,13 @@ function inferJointActionPlanForProp(
           ? 4.71
           : isDoor
             ? 1.18
-            : isNegativePitch
-              ? -0.32
-              : idx === 0
-                ? 0.52
-                : -0.28,
+            : isPositiveBend
+              ? 0.65
+              : isNegativePitch
+                ? -0.32
+                : idx === 0
+                  ? 0.52
+                  : -0.28,
       durationSec: isSpin ? 1.85 : isDoor ? 1.25 : 1.05,
     };
   });
@@ -1749,37 +1822,50 @@ export function buildUniversalSceneFromPrompt(
         }
       }
 
-      // Universal Multi-Joint & Focal Reaction Choreography (`catalog`, `local_bank`, and `sand3d` Vault)
+      // Universal Multi-Joint, Motion-Bank Clip & Focal Reaction Choreography (`catalog`, `local_bank`, and `sand3d` Vault)
       if (focalProp) {
+        const matchedBankClip = inferContextualMotionBankClipForBeat(
+          focalProp,
+          `${line} ${chap.propContextText}`,
+        );
         const jointPlan = inferJointActionPlanForProp(focalProp);
-        if (bLocal === 0 && jointPlan.length >= 2) {
-          const primary = jointPlan[0]!;
+        if (isChapterLast && matchedBankClip) {
           propActions.push({
-            at: { kind: "word", beatId, wordIndex: 0, offsetSec: 0.35 },
+            at: { kind: "word", beatId, wordIndex: 0, offsetSec: 0 },
             propId: focalProp.id,
-            joint: primary.joint,
-            target: primary.target,
-            durationSec: primary.durationSec,
+            clip: matchedBankClip.id,
+            durationSec: matchedBankClip.durationSec,
           });
-        }
-        if (isChapterLast) {
-          if (jointPlan.length > 0) {
-            const activeJoint =
-              chap.beatLines.length >= 2 && jointPlan.length >= 2 ? jointPlan[1]! : jointPlan[0]!;
+        } else {
+          if (bLocal === 0 && jointPlan.length >= 2) {
+            const primary = jointPlan[0]!;
             propActions.push({
-              at: { kind: "word", beatId, wordIndex: 0, offsetSec: 0 },
+              at: { kind: "word", beatId, wordIndex: 0, offsetSec: 0.35 },
               propId: focalProp.id,
-              joint: activeJoint.joint,
-              target: activeJoint.target,
-              durationSec: activeJoint.durationSec,
+              joint: primary.joint,
+              target: primary.target,
+              durationSec: primary.durationSec,
             });
-          } else if (!focalProp.isSurfaceCarrier && !focalProp.isSeatCarrier) {
-            propActions.push({
-              at: { kind: "word", beatId, wordIndex: 0, offsetSec: 0 },
-              propId: focalProp.id,
-              motion: chooseDefaultObjectFormula(focalProp),
-              durationSec: 0.68,
-            });
+          }
+          if (isChapterLast) {
+            if (jointPlan.length > 0) {
+              const activeJoint =
+                chap.beatLines.length >= 2 && jointPlan.length >= 2 ? jointPlan[1]! : jointPlan[0]!;
+              propActions.push({
+                at: { kind: "word", beatId, wordIndex: 0, offsetSec: 0 },
+                propId: focalProp.id,
+                joint: activeJoint.joint,
+                target: activeJoint.target,
+                durationSec: activeJoint.durationSec,
+              });
+            } else if (!focalProp.isSurfaceCarrier && !focalProp.isSeatCarrier) {
+              propActions.push({
+                at: { kind: "word", beatId, wordIndex: 0, offsetSec: 0 },
+                propId: focalProp.id,
+                motion: chooseDefaultObjectFormula(focalProp),
+                durationSec: 0.68,
+              });
+            }
           }
         }
       }

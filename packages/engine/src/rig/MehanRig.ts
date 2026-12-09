@@ -44,7 +44,7 @@ export interface PoseEvalInput {
   isSeated?: boolean;
 }
 
-interface RigJointPose {
+export interface RigJointPose {
   hipsPosX: number;
   hipsPosY: number;
   hipsPosZ: number;
@@ -182,6 +182,45 @@ function hashActorId(id: string, seed: number): number {
 function parseHexAccent(raw: string | undefined, fallback: number): number {
   if (!raw || !/^#[0-9a-fA-F]{6}$/.test(raw)) return fallback;
   return Number.parseInt(raw.slice(1), 16);
+}
+
+export function evaluateMehanRigPoseStatic(options: {
+  actorId?: string;
+  seed?: number;
+  baseHipsY?: number;
+  timeSec: number;
+  activeClip: string;
+  clipLocalSec: number;
+  prevClip?: string;
+  prevClipLocalSec?: number;
+  blendWeight01?: number;
+  isSeated?: boolean;
+}): RigJointPose {
+  const actorHash = hashActorId(options.actorId ?? "retarget-actor", options.seed ?? 42);
+  const baseHipsY = options.baseHipsY ?? 0.88;
+  const isSeated = Boolean(options.isSeated);
+  const active = MehanRig.computePoseForHash(
+    actorHash,
+    baseHipsY,
+    options.activeClip,
+    options.clipLocalSec,
+    options.timeSec,
+    isSeated,
+  );
+  const rawBlend = options.blendWeight01 ?? 1;
+  const blendW = rawBlend < 0 ? 0 : rawBlend > 1 ? 1 : rawBlend;
+  if (options.prevClip && options.prevClip !== options.activeClip && blendW < 0.9999) {
+    const prev = MehanRig.computePoseForHash(
+      actorHash,
+      baseHipsY,
+      options.prevClip,
+      options.prevClipLocalSec ?? 0,
+      options.timeSec,
+      isSeated,
+    );
+    return lerpRigJointPose(prev, active, blendW);
+  }
+  return active;
 }
 
 export class MehanRig {
@@ -1104,15 +1143,35 @@ export class MehanRig {
     timeSec: number,
     isSeated: boolean,
   ): RigJointPose {
+    return MehanRig.computePoseForHash(
+      this.actorHash,
+      this.baseHipsY,
+      rawClip,
+      clipLocalSec,
+      timeSec,
+      isSeated,
+      this.root.position.y,
+    );
+  }
+
+  static computePoseForHash(
+    actorHash: number,
+    baseHipsY: number,
+    rawClip: string,
+    clipLocalSec: number,
+    timeSec: number,
+    isSeated: boolean,
+    rootWorldY = 0,
+  ): RigJointPose {
     const t = timeSec;
     const clipId = resolveCharacterMotionClipId(rawClip, { isSeated });
-    const breathe = deterministicWave(t, this.actorHash, 0.38, 1);
-    const sway = deterministicWave(t, this.actorHash, 0.24, 2);
-    const swayLag = deterministicWave(t - 0.08, this.actorHash, 0.24, 2);
+    const breathe = deterministicWave(t, actorHash, 0.38, 1);
+    const sway = deterministicWave(t, actorHash, 0.24, 2);
+    const swayLag = deterministicWave(t - 0.08, actorHash, 0.24, 2);
 
     const p: RigJointPose = {
       hipsPosX: sway * 0.008,
-      hipsPosY: this.baseHipsY + breathe * 0.009,
+      hipsPosY: baseHipsY + breathe * 0.009,
       hipsPosZ: 0,
       hipsRotX: 0,
       hipsRotY: sway * 0.035,
@@ -1160,7 +1219,7 @@ export class MehanRig {
 
     const applySeatedLegs = () => {
       const targetWorldHipsY = 0.49 + breathe * 0.005;
-      p.hipsPosY = Math.max(0.03, targetWorldHipsY - Math.max(0, this.root.position.y));
+      p.hipsPosY = Math.max(0.03, targetWorldHipsY - Math.max(0, rootWorldY));
       p.hipsPosX = 0;
       p.hipsRotX = 0;
       p.hipsRotZ = 0;
@@ -1250,7 +1309,7 @@ export class MehanRig {
         p.elbowLRotX = -0.36 - Math.max(0, -strideLag) * 0.36;
         p.shoulderRRotX = strideLag * (amp * 0.86);
         p.elbowRRotX = -0.36 - Math.max(0, strideLag) * 0.36;
-        p.hipsPosY = this.baseHipsY + Math.abs(Math.cos(t * freq)) * 0.036;
+        p.hipsPosY = baseHipsY + Math.abs(Math.cos(t * freq)) * 0.036;
         p.chestRotX = clipId === "walk_hurry" ? 0.18 : clipId === "walk_confident" ? -0.02 : 0.085;
         p.chestRotY = strideLag * 0.11;
         p.headRotX = clipId === "walk_confident" ? -0.06 : -0.04;
@@ -1259,7 +1318,7 @@ export class MehanRig {
       case "walk_sneak": {
         const freq = 3.8;
         const stride = Math.sin(t * freq);
-        p.hipsPosY = this.baseHipsY - 0.11 + Math.abs(Math.cos(t * freq)) * 0.045;
+        p.hipsPosY = baseHipsY - 0.11 + Math.abs(Math.cos(t * freq)) * 0.045;
         p.chestRotX = 0.28;
         p.headRotX = -0.18;
         p.headRotY = Math.sin(t * 2.1) * 0.24;
@@ -1280,7 +1339,7 @@ export class MehanRig {
         const amp = isSprint ? 0.92 : 0.72;
         const stride = Math.sin(t * freq);
         const strideLag = Math.sin(t * freq - 0.25);
-        p.hipsPosY = this.baseHipsY - 0.03 + Math.abs(Math.cos(t * freq)) * (isSprint ? 0.075 : 0.055);
+        p.hipsPosY = baseHipsY - 0.03 + Math.abs(Math.cos(t * freq)) * (isSprint ? 0.075 : 0.055);
         p.chestRotX = isSprint ? 0.32 : 0.19;
         p.chestRotY = strideLag * 0.18;
         p.headRotX = isSprint ? -0.16 : -0.09;
@@ -1298,7 +1357,7 @@ export class MehanRig {
         const cyc = (clipLocalSec * 1.35) % 1;
         const air = cyc < 0.22 ? 0 : cyc < 0.74 ? Math.sin(((cyc - 0.22) / 0.52) * Math.PI) : 0;
         const crouch = cyc < 0.22 ? Math.sin((cyc / 0.22) * Math.PI) : cyc >= 0.74 ? Math.sin(((cyc - 0.74) / 0.26) * Math.PI) * 0.6 : 0;
-        p.hipsPosY = this.baseHipsY + air * 0.24 - crouch * 0.11;
+        p.hipsPosY = baseHipsY + air * 0.24 - crouch * 0.11;
         p.hipLRotX = -crouch * 0.52 - air * 0.28;
         p.kneeLRotX = crouch * 0.95 + air * 0.55;
         p.hipRRotX = -crouch * 0.52 - air * 0.28;
@@ -1327,7 +1386,7 @@ export class MehanRig {
       case "step_back": {
         const recoil = settleDirector(clipLocalSec, 3.8, 4.5);
         p.hipsPosZ = -0.14 * pHips;
-        p.hipsPosY = this.baseHipsY - 0.04 * pHips;
+        p.hipsPosY = baseHipsY - 0.04 * pHips;
         p.chestRotX = -0.12 * pChest - recoil * 0.05;
         p.hipLRotX = -0.34 * pHips;
         p.kneeLRotX = 0.42 * pHips;
@@ -1495,7 +1554,7 @@ export class MehanRig {
       }
       case "pick_up": {
         const reach = Math.sin(Math.min(1, clipLocalSec / 1.2) * Math.PI);
-        p.hipsPosY = this.baseHipsY - reach * 0.18;
+        p.hipsPosY = baseHipsY - reach * 0.18;
         p.hipLRotX = -reach * 0.55;
         p.kneeLRotX = reach * 0.92;
         p.hipRRotX = -reach * 0.48;

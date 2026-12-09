@@ -1441,38 +1441,77 @@ export function instantiateArticulatedGlb(options: {
     const ciHit = allKeys.find((k) => k.toLowerCase() === reqLow);
     if (ciHit) return ciHit;
 
-    const subHit = allKeys.find((k) => {
+    // Protect bilateral (_l / _r / left / right) joints from accidentally matching the opposite side
+    const reqSide = /(?:^|_)(l|left)(?:_|$)/.test(reqLow)
+      ? "l"
+      : /(?:^|_)(r|right)(?:_|$)/.test(reqLow)
+        ? "r"
+        : null;
+    const candidateKeys = reqSide
+      ? allKeys.filter((k) => {
+          const kl = k.toLowerCase();
+          return reqSide === "l"
+            ? /(?:^|_)(l|left)(?:_|$)/.test(kl)
+            : /(?:^|_)(r|right)(?:_|$)/.test(kl);
+        })
+      : allKeys;
+    const poolKeys = candidateKeys.length > 0 ? candidateKeys : allKeys;
+
+    const subHit = poolKeys.find((k) => {
       const kl = k.toLowerCase();
       return kl.includes(reqLow) || reqLow.includes(kl.replace(/_joint$/, ""));
     });
     if (subHit) return subHit;
 
-    const isYawIntent = /(azimuth|pan|yaw|swivel|turntable|beacon|handlebar|steer|globe|waist_turn|head_turn)/.test(
+    // Direct mehan-rig/v1 mechanism role-suffix matching (_hinge, _slide, _press, _spin, _yaw, _pitch, _roll, _steer, _flex)
+    const roleMatch = /(?:^|_)(hinge|slide|press|spin|yaw|pitch|roll|steer|flex)$/.exec(reqLow);
+    if (roleMatch) {
+      const roleSuffix = `_${roleMatch[1]!}`;
+      const suffixKey = poolKeys.find((k) => k.toLowerCase().endsWith(roleSuffix));
+      if (suffixKey) return suffixKey;
+    }
+
+    const isPressIntent = /(press|button|trigger|pedal|key)/.test(reqLow);
+    const isFlexIntent = /(flex|tail|antenna|stem|cable|sway)/.test(reqLow);
+    const isRollIntent = /(roll|dial|knob|collar)/.test(reqLow);
+    const isYawIntent = /(azimuth|pan|yaw|swivel|turntable|beacon|handlebar|steer|globe|waist_turn|head_turn|twist)/.test(
       reqLow,
     );
     const isPitchIntent = /(altitude|tilt|pitch|boom|elbow|arm|tube|nod|swing|neck)/.test(reqLow);
-    const isDoorIntent = /(door|lid|flap|cover|hood|gate|oven|cabinet|chest)/.test(reqLow);
+    const isDoorIntent = /(door|lid|flap|cover|hood|gate|oven|cabinet|chest|hinge)/.test(reqLow);
     const isSpinIntent = /(wheel|drum|rotor|blade|fan|sail|spin)/.test(reqLow);
     const isSlideIntent = /(slide|drawer|tray|focus|rack|extend|clamp|push|pull)/.test(reqLow);
 
+    if (isPressIntent) {
+      const pressKey = poolKeys.find((k) => /(_press|press|button|trigger|pedal)/i.test(k));
+      if (pressKey) return pressKey;
+    }
+    if (isFlexIntent) {
+      const flexKey = poolKeys.find((k) => /(_flex|flex|sway|stem|tail|antenna)/i.test(k));
+      if (flexKey) return flexKey;
+    }
+    if (isRollIntent) {
+      const rollKey = poolKeys.find((k) => /(_roll|roll|dial|knob)/i.test(k));
+      if (rollKey) return rollKey;
+    }
     if (isSlideIntent) {
       const slideKey =
-        allKeys.find((k) => /(slide|drawer|tray|focus|rack|extend|clamp)/i.test(k)) ??
-        allKeys.find((k) => template.joints.get(k)?.type === "prismatic");
+        poolKeys.find((k) => /(_slide|slide|drawer|tray|focus|rack|extend|clamp)/i.test(k)) ??
+        poolKeys.find((k) => template.joints.get(k)?.type === "prismatic");
       if (slideKey) return slideKey;
     }
     if (isDoorIntent) {
-      const doorKey = allKeys.find((k) => /(door|lid|flap|cover|hood|gate|hinge)/i.test(k));
+      const doorKey = poolKeys.find((k) => /(_hinge|door|lid|flap|cover|hood|gate|hinge)/i.test(k));
       if (doorKey) return doorKey;
     }
     if (isSpinIntent) {
-      const spinKey = allKeys.find((k) => /(wheel|drum|rotor|blade|fan|sail|spin|beacon)/i.test(k));
+      const spinKey = poolKeys.find((k) => /(_spin|wheel|drum|rotor|blade|fan|sail|spin|beacon)/i.test(k));
       if (spinKey) return spinKey;
     }
     if (isYawIntent) {
       const yawKey =
-        allKeys.find((k) => /(azimuth|pan|yaw|swivel|turn|beacon|steer|handlebar)/i.test(k)) ??
-        allKeys.find((k) => {
+        poolKeys.find((k) => /(_yaw|_steer|azimuth|pan|yaw|swivel|turn|twist|beacon|steer|handlebar)/i.test(k)) ??
+        poolKeys.find((k) => {
           const j = template.joints.get(k);
           return j?.type === "revolute" && Math.abs(j.axis[1]) >= 0.7;
         });
@@ -1480,8 +1519,8 @@ export function instantiateArticulatedGlb(options: {
     }
     if (isPitchIntent) {
       const pitchKey =
-        allKeys.find((k) => /(altitude|tilt|pitch|elbow|arm|head|boom|nod|tube|swing)/i.test(k)) ??
-        allKeys.find((k) => {
+        poolKeys.find((k) => /(_pitch|_bend|altitude|tilt|pitch|elbow|arm|head|boom|nod|tube|swing)/i.test(k)) ??
+        poolKeys.find((k) => {
           const j = template.joints.get(k);
           return (
             j?.type === "revolute" &&
@@ -1491,7 +1530,7 @@ export function instantiateArticulatedGlb(options: {
       if (pitchKey) return pitchKey;
     }
 
-    if (allKeys.length === 1) return allKeys[0];
+    if (allKeys.length === 1 && !reqSide) return allKeys[0];
     return undefined;
   };
 

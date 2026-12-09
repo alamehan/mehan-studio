@@ -377,6 +377,7 @@ export function packReleaseBundle(options: PackReleaseOptions): PackReleaseResul
       !rel.includes("custom-library/sand3d-vault/") &&
       !rel.includes("custom-library/sand3d-packs/") &&
       !rel.includes("custom-library/asset-bank/") &&
+      !rel.includes("custom-library/motion-bank/") &&
       !rel.endsWith(".active-context.json") &&
       !rel.endsWith(".studio-job-queue.json") &&
       !rel.endsWith(".part.mp4") &&
@@ -400,7 +401,7 @@ export function packReleaseBundle(options: PackReleaseOptions): PackReleaseResul
       /\.part\.(mp4|webm)$/i.test(p) ||
       /\.(active-context|studio-job-queue)\.json$/i.test(p) ||
       /(^|\/)(\.cache|publish-pack|models-cache)\//i.test(p) ||
-      /custom-library\/(sand3d|sand3d-vault|sand3d-packs|asset-bank)\//i.test(p) ||
+      /custom-library\/(sand3d|sand3d-vault|sand3d-packs|asset-bank|motion-bank)\//i.test(p) ||
       /extras|session-logs|_vendor-ref|references|sand3d-vault|sand3d-packs/i.test(p),
   );
   if (forbiddenLeaks.length > 0) {

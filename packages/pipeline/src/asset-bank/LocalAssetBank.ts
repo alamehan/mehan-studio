@@ -20,6 +20,7 @@ export const LocalAssetBankOriginSchema = z.object({
 export const LocalAssetBankEntrySchema = z.object({
   catalogEntry: CatalogPropEntrySchema,
   glbFileName: z.string().regex(/^glb\/[a-z0-9-]+\.glb$/),
+  authoringFileName: z.string().regex(/^specs\/[a-z0-9-]+\.authoring\.json$/).optional(),
   byteLength: z.number().int().positive(),
   triangleCount: z.number().int().nonnegative(),
   pinnedAtIso: z.string().min(1),

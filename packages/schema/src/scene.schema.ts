@@ -127,6 +127,7 @@ export const PropSpecSchema = z.object({
   placement: SemanticPlacementSchema,
   scale: z.number().positive().default(1),
   idleMotion: ObjectIdleMotionSchema.optional(),
+  idleClip: z.string().min(1).optional(),
   cutaway: z
     .object({
       enabled: z.boolean().default(false),
@@ -259,10 +260,13 @@ export const PropActionSchema = z
     visible: z.boolean().optional(),
     tintHex: z.number().int().min(0).max(0xffffff).optional(),
     motion: ObjectActionMotionSchema.optional(),
+    clip: z.string().min(1).optional(),
+    clipSpeed: z.number().positive().max(4).optional(),
     durationSec: z.number().positive().default(0.6),
   })
   .refine(
     (val) =>
+      Boolean(val.clip) ||
       Boolean(val.motion) ||
       (Boolean(val.joint) && typeof val.target === "number") ||
       (Boolean(val.part) &&
@@ -273,7 +277,7 @@ export const PropActionSchema = z
           val.tintHex !== undefined)),
     {
       message:
-        "propActions entry requires 'motion', both 'joint' and numeric 'target', or 'part' with a transform/visibility/tint property.",
+        "propActions entry requires 'clip', 'motion', both 'joint' and numeric 'target', or 'part' with a transform/visibility/tint property.",
     },
   );
 

@@ -3,7 +3,10 @@ import {
   CHARACTER_MOTION_CATEGORIES,
   CHARACTER_MOTION_PRESETS,
   type CharacterMotionCategory,
+  findMotionClipById,
   getAllAvailableCatalogProps,
+  getCompatibleMotionClipsForAsset,
+  isHumanoidAssetMetadata,
   OBJECT_ACTION_MOTIONS,
   OBJECT_IDLE_MOTIONS,
   registerCustomCatalogProps,
@@ -11,15 +14,20 @@ import {
   UPSTREAM_COSTUMES,
 } from "@mehan-studio/assets-core";
 import {
+  applyRetargetedCharacterPresetToGlb,
+  type ArticulatedGlbInstance,
   type ArticulatedJointSpec,
   type BuiltCatalogProp,
   buildCatalogPropObject,
   DisposablePool,
+  evaluateMotionClipsAt,
   evaluateObjectMotionsAt,
   getOrParseCatalogGlbTemplate,
   MehanRig,
 } from "@mehan-studio/engine";
 import {
+  type DeclarativeFoundrySpec,
+  type FoundryValidationReport,
   SAND3D_VAULT_DOMAINS,
   type Sand3dVaultDomainId,
 } from "@mehan-studio/pipeline/browser";
@@ -48,14 +56,18 @@ import {
 } from "@mehan-studio/ui";
 import {
   Armchair,
+  BookOpen,
   Bot,
   Box,
   Building2,
+  Camera,
   Car,
   Check,
   ChevronDown,
   Coffee,
   Cog,
+  Compass,
+  Copy,
   Cpu,
   Layers,
   Microscope,
@@ -79,6 +91,14 @@ import * as THREE from "three";
 import { studioGetJson } from "../security/studioRpcClient.js";
 import { useStudioStore } from "../store/studioStore.js";
 import { hydrateSingleLocalBankAsset } from "../viewport/sand3dClientHydrator.js";
+import {
+  buildRigCalibrationSteps,
+  evaluateRigCalibrationAt,
+  formatFallbackJointTableFromTemplate,
+  inspectImportDraftPayload,
+  renderAndDownload4ViewTurnaroundPng,
+} from "./assetFactoryHelpers.js";
+import { PromptKitDialog } from "./PromptKitDialog.js";
 
 type AssetsSubview = "props" | "characters";
 type PropSourceScope = "all" | "builtin_and_saved" | Sand3dVaultDomainId;
@@ -164,10 +184,14 @@ export function AssetsTab() {
   const selectEntity = useStudioStore((s) => s.selectEntity);
   const showToast = useStudioStore((s) => s.showToast);
   const localAssetBank = useStudioStore((s) => s.localAssetBank);
+  const customMotionLibraries = useStudioStore((s) => s.customMotionLibraries);
   const sand3dPackStats = useStudioStore((s) => s.sand3dPackStats);
   const promotePartToJointInLocalBank = useStudioStore((s) => s.promotePartToJointInLocalBank);
-  const importExternalAssetsToLocalBank = useStudioStore((s) => s.importExternalAssetsToLocalBank);
+  const importExternalAiPayloadToStudio = useStudioStore((s) => s.importExternalAiPayloadToStudio);
+  const fetchAssetAuthoringBundle = useStudioStore((s) => s.fetchAssetAuthoringBundle);
+  const autoSnapSavedAssetToGround = useStudioStore((s) => s.autoSnapSavedAssetToGround);
   const removeLocalBankAsset = useStudioStore((s) => s.removeLocalBankAsset);
+  const removeCustomMotionLibrary = useStudioStore((s) => s.removeCustomMotionLibrary);
   const sand3dTargetPropId = useStudioStore((s) => s.sand3dTargetPropId);
   const closeSand3dLibrary = useStudioStore((s) => s.closeSand3dLibrary);
   const sand3dHydrationTick = useStudioStore((s) => s.sand3dHydrationTick);
@@ -188,8 +212,9 @@ export function AssetsTab() {
   const [vaultTotalMatches, setVaultTotalMatches] = useState(0);
   const [vaultLoading, setVaultLoading] = useState(false);
 
-  // --- 1-Click External AI Asset Import Modal ---
+  // --- 1-Click External AI Asset Import Modal & Prompt Kit Dialog ---
   const [importModalOpen, setImportModalOpen] = useState(false);
+  const [promptKitOpen, setPromptKitOpen] = useState(false);
   const [importJsonDraft, setImportJsonDraft] = useState("");
   const [importPendingGlb, setImportPendingGlb] = useState<{
     fileName: string;
@@ -200,6 +225,15 @@ export function AssetsTab() {
   const [importingBusy, setImportingBusy] = useState(false);
   const [importErrorText, setImportErrorText] = useState<string | null>(null);
 
+  const [activeAuthoringBundle, setActiveAuthoringBundle] = useState<{
+    assetId: string;
+    authoringSpec: Record<string, unknown> | null;
+    strictSpec?: DeclarativeFoundrySpec;
+    validation?: FoundryValidationReport;
+    jointTableText?: string;
+    migrationTable?: Record<string, unknown>;
+  } | null>(null);
+
   // --- Character Motions ---
   const [motionSearch, setMotionSearch] = useState("");
   const [motionCat, setMotionCat] = useState<"all" | CharacterMotionCategory>("all");
@@ -208,6 +242,7 @@ export function AssetsTab() {
     null,
   );
   const [auditionRigStyle, setAuditionRigStyle] = useState<CastRigStyle>("stickman");
+  const [auditionCustomCharAssetId, setAuditionCustomCharAssetId] = useState<string>("");
   const [auditionSeated, setAuditionSeated] = useState(false);
   const [auditionAccessory, setAuditionAccessory] = useState<CastAccessory>("glasses");
   const [auditionCostumeId, setAuditionCostumeId] = useState("casual-hoodie");
@@ -217,8 +252,14 @@ export function AssetsTab() {
   const [auditionIdleMotion, setAuditionIdleMotion] = useState<ObjectIdleMotion>("none");
   const [auditionActionMotion, setAuditionActionMotion] = useState<ObjectActionMotion | null>(null);
   const [actionTriggerClockSec, setActionTriggerClockSec] = useState(0);
+  const [auditionLibraryClipId, setAuditionLibraryClipId] = useState<string | null>(null);
+  const [libraryClipStartClockSec, setLibraryClipStartClockSec] = useState(0);
+  const [auditionHumanoidPresetOnProp, setAuditionHumanoidPresetOnProp] = useState<string>("");
   const [jointOverrides, setJointOverrides] = useState<Record<string, number>>({});
   const [autoSweepJoints, setAutoSweepJoints] = useState(false);
+  const [rigCalibrationActive, setRigCalibrationActive] = useState(false);
+  const [rigCalibrationStartClockSec, setRigCalibrationStartClockSec] = useState(0);
+  const [rigCalibrationCaption, setRigCalibrationCaption] = useState<string | null>(null);
   const [auditionPlaying, setAuditionPlaying] = useState(true);
   const [auditionStyleId, setAuditionStyleId] = useState<string>(scene?.styleId ?? "cinema-3d");
   const [orbitYawRad, setOrbitYawRad] = useState(0.38);
@@ -416,7 +457,7 @@ export function AssetsTab() {
 
   // Hydrate / warm-bake selected prop offline when clicked
   useEffect(() => {
-    if (subview !== "props" || !activeSelectedCatalogProp) return;
+    if (!activeSelectedCatalogProp) return;
     if (
       activeSelectedCatalogProp.sourceOrigin === "local_bank" ||
       activeSelectedCatalogProp.sourceOrigin === "sand3d_shard"
@@ -435,7 +476,40 @@ export function AssetsTab() {
       };
     }
     return undefined;
-  }, [subview, activeSelectedCatalogProp, bumpSand3dHydrationTick]);
+  }, [activeSelectedCatalogProp, bumpSand3dHydrationTick]);
+
+  // Also hydrate custom humanoid character when selected in Motions tab
+  useEffect(() => {
+    if (subview !== "characters" || !auditionCustomCharAssetId) return;
+    let cancelled = false;
+    void hydrateSingleLocalBankAsset(auditionCustomCharAssetId).then((loaded) => {
+      if (!cancelled && loaded) bumpSand3dHydrationTick();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [subview, auditionCustomCharAssetId, bumpSand3dHydrationTick]);
+
+  // Load stored Authoring JSON + validation + migration/joint tables for saved Local Bank assets
+  useEffect(() => {
+    if (!activeSelectedCatalogProp || activeSelectedCatalogProp.sourceOrigin !== "local_bank") {
+      setActiveAuthoringBundle(null);
+      return undefined;
+    }
+    let cancelled = false;
+    const targetId = activeSelectedCatalogProp.id;
+    void fetchAssetAuthoringBundle(targetId).then((bundle) => {
+      if (!cancelled) {
+        setActiveAuthoringBundle({
+          assetId: targetId,
+          ...bundle,
+        });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSelectedCatalogProp, sand3dHydrationTick, fetchAssetAuthoringBundle]);
 
   const activePropTemplateJoints = useMemo<ArticulatedJointSpec[]>(() => {
     void sand3dHydrationTick;
@@ -449,26 +523,111 @@ export function AssetsTab() {
     return tpl ? tpl.parts : [];
   }, [selectedPropAssetId, sand3dHydrationTick]);
 
+  const isSelectedPropHumanoid = useMemo(() => {
+    if (!activeSelectedCatalogProp) return false;
+    return isHumanoidAssetMetadata({
+      rig: activeSelectedCatalogProp.rig,
+      jointIds:
+        activePropTemplateJoints.length > 0
+          ? activePropTemplateJoints.map((j) => j.id)
+          : activeSelectedCatalogProp.joints,
+      tags: activeSelectedCatalogProp.tags,
+    });
+  }, [activeSelectedCatalogProp, activePropTemplateJoints]);
+
+  const savedHumanoidCharacters = useMemo(
+    () =>
+      localAssetBank
+        .map((e) => e.catalogEntry)
+        .filter((entry) =>
+          isHumanoidAssetMetadata({
+            rig: entry.rig,
+            jointIds: entry.joints,
+            tags: entry.tags,
+          }),
+        ),
+    [localAssetBank],
+  );
+
+  const compatibleMotionClips = useMemo(() => {
+    void customMotionLibraries;
+    void sand3dHydrationTick;
+    if (!activeSelectedCatalogProp) return [];
+    const jointIds =
+      activePropTemplateJoints.length > 0
+        ? activePropTemplateJoints.map((j) => j.id)
+        : (activeSelectedCatalogProp.joints ?? []);
+    const list = getCompatibleMotionClipsForAsset(activeSelectedCatalogProp, jointIds);
+    const rank = (scope: string) =>
+      scope === "asset" ? 0 : scope === "humanoid" ? 1 : scope === "role" ? 2 : 3;
+    return [...list].sort((a, b) => rank(a.scope) - rank(b.scope));
+  }, [
+    activeSelectedCatalogProp,
+    activePropTemplateJoints,
+    customMotionLibraries,
+    sand3dHydrationTick,
+  ]);
+
+  const rigCalibrationSteps = useMemo(
+    () => (isSelectedPropHumanoid ? buildRigCalibrationSteps(activePropTemplateJoints) : []),
+    [isSelectedPropHumanoid, activePropTemplateJoints],
+  );
+
+  const effectiveJointTableText = useMemo(() => {
+    if (
+      activeAuthoringBundle?.jointTableText &&
+      activeAuthoringBundle.assetId === activeSelectedCatalogProp?.id
+    ) {
+      return activeAuthoringBundle.jointTableText;
+    }
+    if (!activeSelectedCatalogProp) return null;
+    return formatFallbackJointTableFromTemplate({
+      assetId: activeSelectedCatalogProp.id,
+      rig: activeSelectedCatalogProp.rig,
+      restHeightM: activeSelectedCatalogProp.dimensions?.[1] ?? 0.6,
+      joints: activePropTemplateJoints,
+      parts: activePropTemplateParts,
+    });
+  }, [
+    activeAuthoringBundle,
+    activeSelectedCatalogProp,
+    activePropTemplateJoints,
+    activePropTemplateParts,
+  ]);
+
   const activePresetMeta =
     CHARACTER_MOTION_PRESETS.find((p) => p.id === selectedClipId) ?? CHARACTER_MOTION_PRESETS[0]!;
 
+  const lastCalibrationCaptionRef = useRef<string | null>(null);
+
   const liveParamsRef = useRef({
     subview,
+    isId,
     theme,
     auditionPlaying,
     auditionStyleId,
     selectedClipId,
     prevClipState,
     auditionRigStyle,
+    auditionCustomCharAssetId,
+    auditionCustomCharRig: savedHumanoidCharacters.find((c) => c.id === auditionCustomCharAssetId)
+      ?.rig,
     auditionSeated,
     auditionAccessory,
     auditionCostumeId,
     activeAuditionPropId: selectedPropAssetId,
+    activeSelectedPropRig: activeSelectedCatalogProp?.rig,
     auditionIdleMotion,
     auditionActionMotion,
     actionTriggerClockSec,
+    auditionLibraryClipId,
+    libraryClipStartClockSec,
+    auditionHumanoidPresetOnProp,
     jointOverrides,
     autoSweepJoints,
+    rigCalibrationActive,
+    rigCalibrationStartClockSec,
+    rigCalibrationSteps,
     activeJointSpecs: activePropTemplateJoints,
     orbitYawRad,
     orbitPitchRad,
@@ -476,21 +635,32 @@ export function AssetsTab() {
   });
   liveParamsRef.current = {
     subview,
+    isId,
     theme,
     auditionPlaying,
     auditionStyleId,
     selectedClipId,
     prevClipState,
     auditionRigStyle,
+    auditionCustomCharAssetId,
+    auditionCustomCharRig: savedHumanoidCharacters.find((c) => c.id === auditionCustomCharAssetId)
+      ?.rig,
     auditionSeated,
     auditionAccessory,
     auditionCostumeId,
     activeAuditionPropId: selectedPropAssetId,
+    activeSelectedPropRig: activeSelectedCatalogProp?.rig,
     auditionIdleMotion,
     auditionActionMotion,
     actionTriggerClockSec,
+    auditionLibraryClipId,
+    libraryClipStartClockSec,
+    auditionHumanoidPresetOnProp,
     jointOverrides,
     autoSweepJoints,
+    rigCalibrationActive,
+    rigCalibrationStartClockSec,
+    rigCalibrationSteps,
     activeJointSpecs: activePropTemplateJoints,
     orbitYawRad,
     orbitPitchRad,
@@ -577,7 +747,9 @@ export function AssetsTab() {
       const p = liveParamsRef.current;
       const desiredKey =
         p.subview === "characters"
-          ? `char:${p.auditionStyleId}:${p.auditionRigStyle}:${p.auditionAccessory}:${p.auditionCostumeId}:${p.auditionSeated ? "seat" : "stand"}`
+          ? p.auditionCustomCharAssetId
+            ? `char-custom:${p.auditionStyleId}:${p.auditionCustomCharAssetId}:${p.auditionSeated ? "seat" : "stand"}:${p.sand3dHydrationTick}`
+            : `char:${p.auditionStyleId}:${p.auditionRigStyle}:${p.auditionAccessory}:${p.auditionCostumeId}:${p.auditionSeated ? "seat" : "stand"}`
           : `prop:${p.auditionStyleId}:${p.activeAuditionPropId}:${p.sand3dHydrationTick}`;
       if (desiredKey === mountedKey) return;
       mountedKey = desiredKey;
@@ -604,20 +776,43 @@ export function AssetsTab() {
           });
           mountGroup.add(seatProp.root);
         }
-        activeRig = new MehanRig({
-          actorId: "audition-actor",
-          rigStyle: p.auditionRigStyle,
-          accessory: p.auditionAccessory,
-          costumeId: p.auditionCostumeId,
-          bodyBuild: "regular",
-          seed: 42,
-          stylePack,
-          pool: activePool,
-        });
-        if (p.auditionSeated) {
-          activeRig.root.position.set(0, 0.45, 0.02);
+        if (p.auditionCustomCharAssetId) {
+          const tpl = getOrParseCatalogGlbTemplate(p.auditionCustomCharAssetId);
+          propDims = tpl
+            ? [
+                Math.max(0.12, tpl.boundsMax[0] - tpl.boundsMin[0]),
+                Math.max(0.12, tpl.boundsMax[1] - tpl.boundsMin[1]),
+                Math.max(0.12, tpl.boundsMax[2] - tpl.boundsMin[2]),
+              ]
+            : [0.6, 1.2, 0.4];
+          propFrontYawRad = tpl ? -((tpl.frontYawOffsetDeg ?? 0) * Math.PI) / 180 : 0;
+          activeProp = buildCatalogPropObject({
+            propId: "audition-custom-char",
+            assetId: p.auditionCustomCharAssetId,
+            seed: 42,
+            stylePack,
+            pool: activePool,
+          });
+          if (p.auditionSeated) {
+            activeProp.root.position.set(0, 0.45, 0.02);
+          }
+          mountGroup.add(activeProp.root);
+        } else {
+          activeRig = new MehanRig({
+            actorId: "audition-actor",
+            rigStyle: p.auditionRigStyle,
+            accessory: p.auditionAccessory,
+            costumeId: p.auditionCostumeId,
+            bodyBuild: "regular",
+            seed: 42,
+            stylePack,
+            pool: activePool,
+          });
+          if (p.auditionSeated) {
+            activeRig.root.position.set(0, 0.45, 0.02);
+          }
+          mountGroup.add(activeRig.root);
         }
-        mountGroup.add(activeRig.root);
       } else {
         const tpl = getOrParseCatalogGlbTemplate(p.activeAuditionPropId);
         if (tpl) {
@@ -694,7 +889,68 @@ export function AssetsTab() {
         });
         targetY = p.auditionSeated ? 0.72 : 0.88;
         camDist = p.auditionSeated ? 2.75 : 3.15;
+      } else if (p.subview === "characters" && activeProp && p.auditionCustomCharAssetId) {
+        const clipLocalSec = Math.max(0, t - clipStartClockRef.current);
+        const fadeDur = 0.22;
+        const prev = p.prevClipState;
+        const sinceSwitch = prev ? Math.max(0, t - prev.switchedAtSec) : 99;
+        const useBlend = Boolean(prev && prev.id !== p.selectedClipId && sinceSwitch < fadeDur);
+        const rawU = useBlend ? sinceSwitch / fadeDur : 1;
+        const blendW = rawU * rawU * (3 - 2 * rawU);
+        const tpl = getOrParseCatalogGlbTemplate(p.auditionCustomCharAssetId);
+
+        if (activeProp.resetJoints && activeProp.setJointValue) {
+          activeProp.resetJoints();
+          applyRetargetedCharacterPresetToGlb({
+            instance: activeProp as ArticulatedGlbInstance,
+            joints: tpl?.joints ?? new Map(),
+            rig: p.auditionCustomCharRig,
+            restHeightM: propDims[1],
+            activeClip: p.selectedClipId,
+            clipLocalSec,
+            timeSec: t,
+            ...(useBlend && prev
+              ? {
+                  prevClip: prev.id,
+                  prevClipLocalSec: sinceSwitch + 0.6,
+                  blendWeight01: blendW,
+                }
+              : {}),
+            isSeated: p.auditionSeated,
+            isSpeaking:
+              p.selectedClipId.startsWith("explain") ||
+              p.selectedClipId === "present_board" ||
+              p.selectedClipId === "welcome_open",
+            speechRms01: 0.45 + 0.35 * Math.abs(Math.sin(t * 12.0)),
+            activeWordText: "Story",
+          });
+        }
+        activeProp.root.position.set(0, p.auditionSeated ? 0.32 : 0, p.auditionSeated ? 0.04 : 0);
+        activeProp.root.rotation.set(0, propFrontYawRad, 0);
+        const maxSpan = Math.max(propDims[0], propDims[1], propDims[2]);
+        targetY = Math.max(0.28, propDims[1] * 0.52);
+        camDist = Math.min(5.5, Math.max(1.85, maxSpan * 2.25));
       } else if (activeProp) {
+        const tpl = getOrParseCatalogGlbTemplate(p.activeAuditionPropId);
+        const activeLibClip = p.auditionLibraryClipId
+          ? findMotionClipById(p.auditionLibraryClipId)
+          : undefined;
+        const libClipEval = activeLibClip
+          ? evaluateMotionClipsAt({
+              timeSec: t,
+              restHeightM: propDims[1],
+              joints: tpl?.joints ?? new Map(),
+              rig: p.activeSelectedPropRig,
+              ...(activeLibClip.loop
+                ? { idleClip: activeLibClip, sceneStartSec: p.libraryClipStartClockSec }
+                : {
+                    scheduledClips: [
+                      { clip: activeLibClip, startSec: p.libraryClipStartClockSec },
+                    ],
+                  }),
+            })
+          : null;
+
         const motionDelta = evaluateObjectMotionsAt({
           timeSec: t,
           propOrderIdx: 0,
@@ -711,34 +967,80 @@ export function AssetsTab() {
             : [],
         });
         activeProp.root.position.set(
-          motionDelta.posOffset[0],
-          motionDelta.posOffset[1],
-          motionDelta.posOffset[2],
+          motionDelta.posOffset[0] + (libClipEval?.posOffset[0] ?? 0),
+          motionDelta.posOffset[1] + (libClipEval?.posOffset[1] ?? 0),
+          motionDelta.posOffset[2] + (libClipEval?.posOffset[2] ?? 0),
         );
         activeProp.root.rotation.set(
-          motionDelta.rotRadOffset[0],
-          propFrontYawRad + motionDelta.rotRadOffset[1],
-          motionDelta.rotRadOffset[2],
+          motionDelta.rotRadOffset[0] + (libClipEval?.rotRadOffset[0] ?? 0),
+          propFrontYawRad + motionDelta.rotRadOffset[1] + (libClipEval?.rotRadOffset[1] ?? 0),
+          motionDelta.rotRadOffset[2] + (libClipEval?.rotRadOffset[2] ?? 0),
         );
         activeProp.root.scale.set(
-          motionDelta.scaleMul[0],
-          motionDelta.scaleMul[1],
-          motionDelta.scaleMul[2],
+          motionDelta.scaleMul[0] * (libClipEval?.scaleMul[0] ?? 1),
+          motionDelta.scaleMul[1] * (libClipEval?.scaleMul[1] ?? 1),
+          motionDelta.scaleMul[2] * (libClipEval?.scaleMul[2] ?? 1),
         );
+        if (activeProp.resetParts) {
+          activeProp.resetParts();
+          if (activeProp.setPartOverride && libClipEval && libClipEval.partOverrides.size > 0) {
+            for (const [partId, ov] of libClipEval.partOverrides) {
+              activeProp.setPartOverride(partId, ov);
+            }
+          }
+        }
         if (activeProp.resetJoints) {
           activeProp.resetJoints();
           if (activeProp.setJointValue) {
-            if (p.autoSweepJoints && p.activeJointSpecs.length > 0) {
-              for (let idx = 0; idx < p.activeJointSpecs.length; idx += 1) {
-                const j = p.activeJointSpecs[idx]!;
-                const mid = (j.min + j.max) * 0.5;
-                const half = (j.max - j.min) * 0.42;
-                const wave = Math.sin(t * 2.15 + idx * 0.82);
-                activeProp.setJointValue(j.id, mid + wave * half);
+            if (p.rigCalibrationActive && p.rigCalibrationSteps.length > 0) {
+              const cal = evaluateRigCalibrationAt(
+                p.rigCalibrationSteps,
+                Math.max(0, t - p.rigCalibrationStartClockSec),
+              );
+              if (cal) {
+                activeProp.setJointValue(cal.jointId, cal.currentValue);
+                const nextCap = `[${cal.stepIndex}/${cal.totalSteps}] ${p.isId ? cal.captionId : cal.captionEn}`;
+                if (lastCalibrationCaptionRef.current !== nextCap) {
+                  lastCalibrationCaptionRef.current = nextCap;
+                  setRigCalibrationCaption(nextCap);
+                }
               }
             } else {
-              for (const [jId, jVal] of Object.entries(p.jointOverrides)) {
-                activeProp.setJointValue(jId, jVal);
+              if (lastCalibrationCaptionRef.current !== null) {
+                lastCalibrationCaptionRef.current = null;
+                setRigCalibrationCaption(null);
+              }
+              if (p.auditionHumanoidPresetOnProp) {
+                applyRetargetedCharacterPresetToGlb({
+                  instance: activeProp as ArticulatedGlbInstance,
+                  joints: tpl?.joints ?? new Map(),
+                  rig: p.activeSelectedPropRig,
+                  restHeightM: propDims[1],
+                  activeClip: p.auditionHumanoidPresetOnProp,
+                  clipLocalSec: t,
+                  timeSec: t,
+                  isSpeaking: p.auditionHumanoidPresetOnProp.startsWith("explain"),
+                  speechRms01: 0.45 + 0.35 * Math.abs(Math.sin(t * 12.0)),
+                  activeWordText: "Story",
+                });
+              }
+              if (libClipEval) {
+                for (const [jId, jVal] of libClipEval.jointValues) {
+                  activeProp.setJointValue(jId, jVal);
+                }
+              }
+              if (p.autoSweepJoints && p.activeJointSpecs.length > 0) {
+                for (let idx = 0; idx < p.activeJointSpecs.length; idx += 1) {
+                  const j = p.activeJointSpecs[idx]!;
+                  const mid = (j.min + j.max) * 0.5;
+                  const half = (j.max - j.min) * 0.42;
+                  const wave = Math.sin(t * 2.15 + idx * 0.82);
+                  activeProp.setJointValue(j.id, mid + wave * half);
+                }
+              } else {
+                for (const [jId, jVal] of Object.entries(p.jointOverrides)) {
+                  activeProp.setJointValue(jId, jVal);
+                }
               }
             }
           }
@@ -799,8 +1101,62 @@ export function AssetsTab() {
   };
 
   const handleTriggerObjectAction = (motionId: ObjectActionMotion) => {
+    setAuditionLibraryClipId(null);
     setAuditionActionMotion(motionId);
     setActionTriggerClockSec(clockSecRef.current);
+  };
+
+  const handleTriggerLibraryClip = (clipId: string) => {
+    setAuditionPlaying(true);
+    setRigCalibrationActive(false);
+    setAutoSweepJoints(false);
+    setAuditionHumanoidPresetOnProp("");
+    setAuditionActionMotion(null);
+    setAuditionLibraryClipId((prev) => (prev === clipId ? null : clipId));
+    setLibraryClipStartClockSec(clockSecRef.current);
+  };
+
+  const handleCapture4ViewPng = () => {
+    if (!activeSelectedCatalogProp) return;
+    const tpl = getOrParseCatalogGlbTemplate(activeSelectedCatalogProp.id);
+    const dims: [number, number, number] = tpl
+      ? [
+          Math.max(0.12, tpl.boundsMax[0] - tpl.boundsMin[0]),
+          Math.max(0.12, tpl.boundsMax[1] - tpl.boundsMin[1]),
+          Math.max(0.12, tpl.boundsMax[2] - tpl.boundsMin[2]),
+        ]
+      : activeSelectedCatalogProp.dimensions;
+    const frontYawRad = tpl ? -((tpl.frontYawOffsetDeg ?? 0) * Math.PI) / 180 : 0;
+    const ok = renderAndDownload4ViewTurnaroundPng({
+      assetId: activeSelectedCatalogProp.id,
+      styleId: auditionStyleId,
+      theme,
+      dimensions: dims,
+      frontYawRad,
+      jointValues: jointOverrides,
+    });
+    if (ok) {
+      showToast(
+        isId
+          ? "Gambar 4-View PNG (1600×1600) berhasil diunduh."
+          : "Downloaded 4-View turnaround PNG (1600×1600).",
+      );
+    } else {
+      showToast(
+        isId
+          ? "WebGL tidak tersedia di lingkungan ini untuk merender 4-View PNG."
+          : "WebGL context unavailable to render 4-View PNG.",
+      );
+    }
+  };
+
+  const handleCopyTextHelper = async (text: string, labelEn: string, labelId: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // Safe fallback in restricted headless tests
+    }
+    showToast(isId ? `${labelId} berhasil disalin.` : `Copied ${labelEn}.`);
   };
 
   const handleIngestDroppedOrPickedFile = async (file: File) => {
@@ -835,98 +1191,91 @@ export function AssetsTab() {
     picker.click();
   };
 
-  const parsedDraftPreview = useMemo(() => {
-    if (importPendingGlb) {
-      const kb = (importPendingGlb.byteLength / 1024).toFixed(1);
-      return {
-        ok: true as const,
-        kind: "glb" as const,
-        summary: isId
-          ? `Siap impor file binary GLB: ${importPendingGlb.fileName} (${kb} KB)`
-          : `Ready to import GLB binary: ${importPendingGlb.fileName} (${kb} KB)`,
-      };
-    }
-    const trimmed = importJsonDraft.trim();
-    if (!trimmed) return null;
-    if (trimmed.startsWith("#usda")) {
-      return {
-        ok: true as const,
-        kind: "usda" as const,
-        summary: isId ? "Siap mengompilasi teks OpenUSD (#usda 1.0)" : "Ready to compile OpenUSD (#usda 1.0)",
-      };
-    }
-    try {
-      const parsed = JSON.parse(trimmed) as unknown;
-      const list = Array.isArray(parsed)
-        ? parsed
-        : typeof parsed === "object" && parsed !== null && Array.isArray((parsed as { specs?: unknown[] }).specs)
-          ? (parsed as { specs: unknown[] }).specs
-          : [parsed];
-      const names = list
-        .map((item) => {
-          if (typeof item !== "object" || item === null) return null;
-          const rec = item as { titleId?: string; titleEn?: string; id?: string };
-          return (isId ? rec.titleId : rec.titleEn) ?? rec.titleEn ?? rec.id ?? null;
-        })
-        .filter((x): x is string => Boolean(x));
-      return {
-        ok: true as const,
-        kind: "foundry_json" as const,
-        summary:
-          list.length > 1
-            ? isId
-              ? `Siap mengompilasi ${list.length} aset JSON (${names.slice(0, 2).join(", ")}${list.length > 2 ? "..." : ""})`
-              : `Ready to compile ${list.length} JSON assets (${names.slice(0, 2).join(", ")}${list.length > 2 ? "..." : ""})`
-            : isId
-              ? `Siap mengompilasi: ${names[0] ?? "Aset 3D Baru"}`
-              : `Ready to compile: ${names[0] ?? "New 3D Asset"}`,
-      };
-    } catch (err) {
-      return {
-        ok: false as const,
-        summary: err instanceof Error ? err.message : "Invalid JSON",
-      };
-    }
-  }, [importPendingGlb, importJsonDraft, isId]);
+  const parsedDraftPreview = useMemo(
+    () =>
+      inspectImportDraftPayload({
+        pendingGlb: importPendingGlb,
+        jsonDraft: importJsonDraft,
+        isId,
+      }),
+    [importPendingGlb, importJsonDraft, isId],
+  );
 
   const handleConfirmImportAiAsset = async () => {
     if (importingBusy) return;
     setImportErrorText(null);
     setImportingBusy(true);
     try {
-      let imported = [] as Awaited<ReturnType<typeof importExternalAssetsToLocalBank>>;
       if (importPendingGlb) {
-        imported = await importExternalAssetsToLocalBank({
+        const res = await importExternalAiPayloadToStudio({
           kind: "glb",
           glbBase64: importPendingGlb.glbBase64,
           fileName: importPendingGlb.fileName,
         });
-      } else {
-        const trimmed = importJsonDraft.trim();
-        if (!trimmed) {
-          setImportErrorText(
-            isId
-              ? "Tempel kode JSON aset 3D atau pilih file .json / .glb terlebih dahulu."
-              : "Paste 3D asset JSON or choose a .json / .glb file first.",
-          );
+        if (res.ok && res.entries?.length) {
+          setSubview("props");
+          setPropScope("all");
+          setPropSearch("");
+          setArticulatedOnly(false);
+          setSelectedPropAssetId(res.entries[0]!.catalogEntry.id);
+          setJointOverrides({});
+          setAutoSweepJoints(false);
+          setRigCalibrationActive(false);
+          setImportPendingGlb(null);
+          setImportModalOpen(false);
           return;
         }
-        if (trimmed.startsWith("#usda")) {
-          imported = await importExternalAssetsToLocalBank({
+        setImportErrorText(res.error ?? "Failed to import GLB.");
+        return;
+      }
+
+      const trimmed = importJsonDraft.trim();
+      if (!trimmed) {
+        setImportErrorText(
+          isId
+            ? "Tempel kode JSON aset/patch/gerak atau pilih file .json / .glb terlebih dahulu."
+            : "Paste 3D asset / patch / motion JSON or choose a .json / .glb file first.",
+        );
+        return;
+      }
+
+      const res = trimmed.startsWith("#usda")
+        ? await importExternalAiPayloadToStudio({
             kind: "usda",
             usdaText: trimmed,
             title: "Imported OpenUSD Asset",
-          });
-        } else {
-          imported = await importExternalAssetsToLocalBank({
+          })
+        : await importExternalAiPayloadToStudio({
             kind: "foundry_json",
             jsonText: trimmed,
+            targetAssetId: activeSelectedCatalogProp?.id,
           });
-        }
+
+      if (!res.ok) {
+        setImportErrorText(
+          res.error ??
+            (isId
+              ? "Gagal mengompilasi. Pastikan struktur JSON sesuai format v5.0."
+              : "Compilation failed. Verify the JSON matches v5.0 schema."),
+        );
+        return;
       }
 
-      if (imported.length > 0) {
-        const firstId = imported[0]!.catalogEntry.id;
+      if (res.resultKind === "motion_library" && res.libraries?.length) {
+        const firstClip = res.libraries[0]?.clips[0];
+        if (firstClip) {
+          setSubview("props");
+          setAuditionPlaying(true);
+          setAuditionLibraryClipId(firstClip.id);
+          setLibraryClipStartClockSec(clockSecRef.current);
+        }
+        setImportJsonDraft("");
+        setImportModalOpen(false);
+        return;
+      }
+
+      if (res.entries && res.entries.length > 0) {
+        const firstId = res.entries[0]!.catalogEntry.id;
         setSubview("props");
         setPropScope("all");
         setPropSearch("");
@@ -934,15 +1283,12 @@ export function AssetsTab() {
         setSelectedPropAssetId(firstId);
         setJointOverrides({});
         setAutoSweepJoints(false);
+        setRigCalibrationActive(false);
+        setAuditionLibraryClipId(null);
+        setAuditionHumanoidPresetOnProp("");
         setImportJsonDraft("");
         setImportPendingGlb(null);
         setImportModalOpen(false);
-      } else {
-        setImportErrorText(
-          isId
-            ? "Gagal mengompilasi aset. Pastikan struktur JSON sesuai skema DeclarativeFoundrySpec."
-            : "Could not compile asset. Verify the JSON matches DeclarativeFoundrySpec schema.",
-        );
       }
     } finally {
       setImportingBusy(false);
@@ -1072,6 +1418,15 @@ export function AssetsTab() {
     }
     const spreadX = ((activeProps.length % 3) - 1) * 0.88;
 
+    const selectedLibClip = auditionLibraryClipId
+      ? findMotionClipById(auditionLibraryClipId)
+      : undefined;
+    const idleClipToStage = selectedLibClip?.loop
+      ? selectedLibClip.id
+      : auditionHumanoidPresetOnProp
+        ? `humanoid:${auditionHumanoidPresetOnProp}`
+        : undefined;
+
     const ops: ScenePatchOperation[] = [
       {
         path: propsPathPrefix,
@@ -1088,13 +1443,33 @@ export function AssetsTab() {
             },
             scale: 1,
             ...(auditionIdleMotion !== "none" ? { idleMotion: auditionIdleMotion } : {}),
+            ...(idleClipToStage ? { idleClip: idleClipToStage } : {}),
             explode01: 0,
           },
         ],
       },
     ];
 
-    if (auditionActionMotion && scene.beats.length > 0) {
+    if (selectedLibClip && !selectedLibClip.loop && scene.beats.length > 0) {
+      const activeActId = isMulti ? scene.scenes[activeActIndex]?.id : undefined;
+      const targetBeatIdx = Math.max(
+        0,
+        activeActId ? scene.beats.findIndex((b) => b.sceneId === activeActId) : 0,
+      );
+      const targetBeat = scene.beats[targetBeatIdx] ?? scene.beats[0]!;
+      ops.push({
+        path: `beats.${targetBeatIdx}.propActions`,
+        value: [
+          ...targetBeat.propActions,
+          {
+            at: { kind: "word", beatId: targetBeat.id, wordIndex: 0, offsetSec: 0 },
+            propId: newPropId,
+            clip: selectedLibClip.id,
+            durationSec: selectedLibClip.durationSec,
+          },
+        ],
+      });
+    } else if (auditionActionMotion && scene.beats.length > 0) {
       const activeActId = isMulti ? scene.scenes[activeActIndex]?.id : undefined;
       const targetBeatIdx = Math.max(
         0,
@@ -1155,8 +1530,8 @@ export function AssetsTab() {
               ]}
             />
 
-            {subview === "props" ? (
-              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 6 }}>
                 <Button
                   variant="primary"
                   size="sm"
@@ -1167,51 +1542,65 @@ export function AssetsTab() {
                   data-testid="open-import-ai-asset-btn"
                 >
                   <Upload size={13} />
-                  <span>{isId ? "+ Impor Aset AI" : "+ Import AI Asset"}</span>
+                  <span>{isId ? "+ Impor AI" : "+ Import AI"}</span>
                 </Button>
 
-                {sand3dTargetPropId ? (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      closeSand3dLibrary();
-                      setActiveTab("studio");
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setPromptKitOpen(true)}
+                  data-testid="open-prompt-kit-btn"
+                >
+                  <BookOpen size={13} />
+                  <span>Prompt Kit</span>
+                </Button>
+              </div>
+
+              {subview === "props" ? (
+                <>
+                  {sand3dTargetPropId ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        closeSand3dLibrary();
+                        setActiveTab("studio");
+                      }}
+                    >
+                      <span>
+                        {isId
+                          ? `Batal Ganti (${sand3dTargetPropId})`
+                          : `Cancel Swap (${sand3dTargetPropId})`}
+                      </span>
+                    </Button>
+                  ) : null}
+
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      padding: "2px 4px 0",
+                      gap: 8,
                     }}
                   >
-                    <span>
-                      {isId
-                        ? `Batal Ganti (${sand3dTargetPropId})`
-                        : `Cancel Swap (${sand3dTargetPropId})`}
+                    <span
+                      className="ms-help"
+                      style={{ display: "inline-flex", alignItems: "center", gap: 5, fontWeight: 600 }}
+                    >
+                      <Zap size={12} />
+                      {isId ? "Hanya Bersendi" : "Articulated Only"}
                     </span>
-                  </Button>
-                ) : null}
-
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    padding: "2px 4px 0",
-                    gap: 8,
-                  }}
-                >
-                  <span
-                    className="ms-help"
-                    style={{ display: "inline-flex", alignItems: "center", gap: 5, fontWeight: 600 }}
-                  >
-                    <Zap size={12} />
-                    {isId ? "Hanya Bersendi" : "Articulated Only"}
-                  </span>
-                  <Switch
-                    checked={articulatedOnly}
-                    ariaLabel={isId ? "Hanya objek berengsel" : "Articulated assets only"}
-                    onChange={setArticulatedOnly}
-                    testId="prop-articulated-switch"
-                  />
-                </div>
-              </div>
-            ) : null}
+                    <Switch
+                      checked={articulatedOnly}
+                      ariaLabel={isId ? "Hanya objek berengsel" : "Articulated assets only"}
+                      onChange={setArticulatedOnly}
+                      testId="prop-articulated-switch"
+                    />
+                  </div>
+                </>
+              ) : null}
+            </div>
           </div>
 
           <div className="ms-assets-zone-scroll">
@@ -1395,6 +1784,9 @@ export function AssetsTab() {
                             setSelectedPropAssetId(prop.id);
                             setJointOverrides({});
                             setAutoSweepJoints(false);
+                            setRigCalibrationActive(false);
+                            setAuditionLibraryClipId(null);
+                            setAuditionHumanoidPresetOnProp("");
                           }}
                           data-testid={`prop-bank-card-${prop.id}`}
                         >
@@ -1582,6 +1974,19 @@ export function AssetsTab() {
               </div>
 
               <div style={{ display: "flex", alignItems: "center", gap: 5, flexShrink: 0 }}>
+                {subview === "props" && activeSelectedCatalogProp ? (
+                  <IconButton
+                    ariaLabel={
+                      isId
+                        ? "Unduh Gambar 4-View PNG (1600×1600)"
+                        : "Download 4-View Turnaround PNG (1600×1600)"
+                    }
+                    onClick={handleCapture4ViewPng}
+                    data-testid="capture-4view-png-btn"
+                  >
+                    <Camera size={13} />
+                  </IconButton>
+                ) : null}
                 <IconButton
                   ariaLabel={auditionPlaying ? "Pause 3D preview" : "Play 3D preview"}
                   onClick={() => setAuditionPlaying((v) => !v)}
@@ -1666,7 +2071,25 @@ export function AssetsTab() {
                 />
               </div>
 
-              {hydratingPropId === selectedPropAssetId ? (
+              {rigCalibrationActive && rigCalibrationCaption ? (
+                <span
+                  className="ms-badge is-primary"
+                  style={{
+                    position: "absolute",
+                    top: 8,
+                    left: 8,
+                    maxWidth: "calc(100% - 130px)",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                    zIndex: 2,
+                    pointerEvents: "none",
+                  }}
+                  data-testid="rig-calibration-caption"
+                >
+                  🧭 {rigCalibrationCaption}
+                </span>
+              ) : hydratingPropId === selectedPropAssetId ? (
                 <span
                   className="ms-badge is-primary"
                   style={{
@@ -1793,9 +2216,64 @@ export function AssetsTab() {
                       ))}
                     </div>
                   </div>
+
+                  {compatibleMotionClips.length > 0 ? (
+                    <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+                      <span className="ms-help" style={{ fontSize: 11, fontWeight: 650 }}>
+                        {isId
+                          ? `Preset Gerak JSON (${compatibleMotionClips.length} cocok)`
+                          : `JSON Motion Clips (${compatibleMotionClips.length} compatible)`}
+                      </span>
+                      <div
+                        className="ms-quick-chips"
+                        style={{ maxHeight: 86, overflowY: "auto" }}
+                        data-testid="compatible-motion-clips-tray"
+                      >
+                        {compatibleMotionClips.map((clip) => (
+                          <button
+                            key={clip.id}
+                            type="button"
+                            className={`ms-chip ${auditionLibraryClipId === clip.id ? "is-active" : ""}`}
+                            onClick={() => handleTriggerLibraryClip(clip.id)}
+                            data-testid={`audition-library-clip-${clip.id}`}
+                          >
+                            <span>{isId ? clip.titleId : clip.titleEn}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {isSelectedPropHumanoid ? (
+                    <PropertyRow label={isId ? "Akting (64)" : "Acting (64)"}>
+                      <Select
+                        compact
+                        ariaLabel="Retargeted Character Acting Preset"
+                        value={auditionHumanoidPresetOnProp}
+                        onChange={(presetId) => {
+                          setAuditionPlaying(true);
+                          setRigCalibrationActive(false);
+                          setAutoSweepJoints(false);
+                          setAuditionLibraryClipId(null);
+                          setAuditionHumanoidPresetOnProp(presetId);
+                        }}
+                        testId="audition-humanoid-retarget-select"
+                        options={[
+                          {
+                            value: "",
+                            label: isId ? "Pose Istirahat (Netral)" : "Rest Pose (Neutral)",
+                          },
+                          ...CHARACTER_MOTION_PRESETS.map((preset) => ({
+                            value: preset.id,
+                            label: `${isId ? preset.titleId : preset.titleEn} (${preset.id})`,
+                          })),
+                        ]}
+                      />
+                    </PropertyRow>
+                  ) : null}
                 </div>
 
-                {/* ARTICULATED JOINTS STUDIO: Humanized Sliders + 1-Click Auto-Sweep */}
+                {/* ARTICULATED JOINTS STUDIO: Humanized Sliders + 1-Click Auto-Sweep + Rig Calibration */}
                 {activePropTemplateJoints.length > 0 ? (
                   <Collapsible
                     title={
@@ -1813,40 +2291,75 @@ export function AssetsTab() {
                         justifyContent: "space-between",
                         gap: 6,
                         paddingBottom: 4,
+                        flexWrap: "wrap",
                       }}
                     >
-                      <Button
-                        variant={autoSweepJoints ? "primary" : "secondary"}
-                        size="sm"
-                        onClick={() => {
-                          setAuditionPlaying(true);
-                          setAutoSweepJoints((v) => !v);
-                        }}
-                        data-testid="audition-autosweep-joints-btn"
-                      >
-                        {autoSweepJoints ? <Pause size={12} /> : <Play size={12} />}
-                        <span>
-                          {autoSweepJoints
-                            ? isId
-                              ? "Hentikan Demo Sendi"
-                              : "Stop Joint Demo"
-                            : isId
-                              ? "Demo Semua Sendi"
-                              : "Auto-Sweep Joints"}
-                        </span>
-                      </Button>
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                        <Button
+                          variant={autoSweepJoints ? "primary" : "secondary"}
+                          size="sm"
+                          onClick={() => {
+                            setAuditionPlaying(true);
+                            setRigCalibrationActive(false);
+                            setAuditionHumanoidPresetOnProp("");
+                            setAutoSweepJoints((v) => !v);
+                          }}
+                          data-testid="audition-autosweep-joints-btn"
+                        >
+                          {autoSweepJoints ? <Pause size={12} /> : <Play size={12} />}
+                          <span>
+                            {autoSweepJoints
+                              ? isId
+                                ? "Hentikan Demo"
+                                : "Stop Demo"
+                              : isId
+                                ? "Demo Sendi"
+                                : "Auto-Sweep"}
+                          </span>
+                        </Button>
+
+                        {rigCalibrationSteps.length > 0 ? (
+                          <Button
+                            variant={rigCalibrationActive ? "primary" : "secondary"}
+                            size="sm"
+                            onClick={() => {
+                              setAuditionPlaying(true);
+                              setAutoSweepJoints(false);
+                              setAuditionLibraryClipId(null);
+                              setAuditionHumanoidPresetOnProp("");
+                              setRigCalibrationStartClockSec(clockSecRef.current);
+                              setRigCalibrationActive((v) => !v);
+                            }}
+                            data-testid="audition-rig-calibration-btn"
+                          >
+                            <Compass size={12} />
+                            <span>
+                              {rigCalibrationActive
+                                ? isId
+                                  ? "Stop Kalibrasi"
+                                  : "Stop Calibration"
+                                : isId
+                                  ? "Kalibrasi Rig"
+                                  : "Rig Calibration"}
+                            </span>
+                          </Button>
+                        ) : null}
+                      </div>
 
                       <Button
                         variant="ghost"
                         size="sm"
                         onClick={() => {
                           setAutoSweepJoints(false);
+                          setRigCalibrationActive(false);
+                          setAuditionLibraryClipId(null);
+                          setAuditionHumanoidPresetOnProp("");
                           setJointOverrides({});
                         }}
                         data-testid="audition-reset-joints-btn"
                       >
                         <RotateCcw size={12} />
-                        <span>{isId ? "Reset" : "Reset"}</span>
+                        <span>Reset</span>
                       </Button>
                     </div>
 
@@ -1872,32 +2385,140 @@ export function AssetsTab() {
                   </Collapsible>
                 ) : null}
 
-                {/* POWERFUL ON DEMAND: Custom Sub-Part to Joint Rigging */}
+                {/* POWERFUL ON DEMAND: Rig Contract Audit, JSON/Table Exporters, Auto-Snap Y=0 & Custom Joint Rigging */}
                 <Collapsible
                   title={
                     isId
-                      ? "Lanjutan (Rakit Sendi Kustom)"
-                      : "Advanced (Custom Joint Rigging)"
+                      ? "Lanjutan (Inspeksi Rig, JSON & Rakit Sendi)"
+                      : "Advanced (Rig Audit, JSON & Custom Rigging)"
                   }
                   testId="audition-advanced-prop-collapsible"
                 >
-                  {activePropTemplateParts.length > 1 ? (
-                    <div
-                      style={{
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: 6,
-                        maxHeight: 168,
-                        overflowY: "auto",
-                      }}
-                    >
-                      {activePropTemplateParts.slice(0, 24).map((partName) => {
-                        const alreadyJointed = activePropTemplateJoints.some((j) =>
-                          j.id.toLowerCase().includes(partName.toLowerCase()),
-                        );
-                        return (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                    {activeAuthoringBundle?.validation &&
+                    activeAuthoringBundle.assetId === activeSelectedCatalogProp?.id ? (
+                      <div
+                        style={{ display: "flex", flexDirection: "column", gap: 4 }}
+                        data-testid="foundry-validation-summary"
+                      >
+                        <span
+                          className={`ms-badge ${
+                            activeAuthoringBundle.validation.contractCompliant
+                              ? "is-success"
+                              : "is-primary"
+                          }`}
+                          style={{ fontSize: 10.5, alignSelf: "flex-start" }}
+                        >
+                          {activeAuthoringBundle.validation.rigKind} ·{" "}
+                          {activeAuthoringBundle.validation.triangleCount.toLocaleString()} /{" "}
+                          {activeAuthoringBundle.validation.triangleBudget.toLocaleString()} tris
+                          {activeAuthoringBundle.validation.contractCompliant
+                            ? " · mehan-rig/v1 ✓"
+                            : ""}
+                        </span>
+                        {activeAuthoringBundle.validation.warnings.slice(0, 3).map((w, wIdx) => (
+                          <span key={wIdx} className="ms-help" style={{ fontSize: 11 }}>
+                            ⚠ {w}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
+
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                      {effectiveJointTableText ? (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() =>
+                            void handleCopyTextHelper(
+                              effectiveJointTableText,
+                              "Joint Table",
+                              "Tabel Sendi",
+                            )
+                          }
+                          data-testid="copy-joint-table-btn"
+                        >
+                          <Copy size={11} />
+                          <span>{isId ? "Salin Tabel Sendi" : "Copy Joint Table"}</span>
+                        </Button>
+                      ) : null}
+
+                      {activeAuthoringBundle?.authoringSpec &&
+                      activeAuthoringBundle.assetId === activeSelectedCatalogProp?.id ? (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() =>
+                            void handleCopyTextHelper(
+                              JSON.stringify(activeAuthoringBundle.authoringSpec, null, 2),
+                              "Authoring JSON",
+                              "Authoring JSON",
+                            )
+                          }
+                          data-testid="copy-authoring-json-btn"
+                        >
+                          <Copy size={11} />
+                          <span>{isId ? "Salin Authoring JSON" : "Copy Authoring JSON"}</span>
+                        </Button>
+                      ) : null}
+
+                      {activeAuthoringBundle?.migrationTable &&
+                      activeAuthoringBundle.assetId === activeSelectedCatalogProp?.id ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() =>
+                            void handleCopyTextHelper(
+                              JSON.stringify(activeAuthoringBundle.migrationTable, null, 2),
+                              "Migration Table",
+                              "Tabel Migrasi",
+                            )
+                          }
+                          data-testid="copy-migration-table-btn"
+                        >
+                          <Copy size={11} />
+                          <span>{isId ? "Salin Tabel Migrasi" : "Copy Migration Table"}</span>
+                        </Button>
+                      ) : null}
+
+                      {activeAuthoringBundle?.authoringSpec &&
+                      activeSelectedCatalogProp &&
+                      activeAuthoringBundle.assetId === activeSelectedCatalogProp.id ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={async () => {
+                            const out = await autoSnapSavedAssetToGround(
+                              activeSelectedCatalogProp.id,
+                            );
+                            if (out.ok) {
+                              const refreshed = await fetchAssetAuthoringBundle(
+                                activeSelectedCatalogProp.id,
+                              );
+                              setActiveAuthoringBundle({
+                                assetId: activeSelectedCatalogProp.id,
+                                ...refreshed,
+                              });
+                            }
+                          }}
+                          data-testid="autosnap-ground-btn"
+                        >
+                          <Wrench size={11} />
+                          <span>Auto-Snap Y=0</span>
+                        </Button>
+                      ) : null}
+                    </div>
+
+                    {customMotionLibraries.length > 0 ? (
+                      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                        <span className="ms-help" style={{ fontWeight: 600 }}>
+                          {isId
+                            ? `Paket Gerak Kustom (${customMotionLibraries.length})`
+                            : `Custom Motion Libraries (${customMotionLibraries.length})`}
+                        </span>
+                        {customMotionLibraries.map((lib) => (
                           <div
-                            key={partName}
+                            key={lib.id}
                             style={{
                               display: "flex",
                               alignItems: "center",
@@ -1907,59 +2528,116 @@ export function AssetsTab() {
                             }}
                           >
                             <span
-                              className="ms-mono"
                               style={{
                                 overflow: "hidden",
                                 textOverflow: "ellipsis",
                                 whiteSpace: "nowrap",
                               }}
                             >
-                              {partName}
+                              {isId ? lib.titleId : lib.titleEn} ({lib.clips.length})
                             </span>
-                            {alreadyJointed ? (
-                              <span className="ms-badge is-primary" style={{ fontSize: 10 }}>
-                                {isId ? "Bersendi" : "Jointed"}
-                              </span>
-                            ) : (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={async () => {
-                                  const res = await promotePartToJointInLocalBank({
-                                    sourceAssetId: selectedPropAssetId,
-                                    partName,
-                                    jointType: /drawer|slide|tray/i.test(partName)
-                                      ? "prismatic"
-                                      : "revolute",
-                                    axis: /drawer|slide|tray/i.test(partName)
-                                      ? [0, 0, 1]
-                                      : /lid|hood|cover|flap/i.test(partName)
-                                        ? [1, 0, 0]
-                                        : [0, 1, 0],
-                                  });
-                                  if (res) {
-                                    setSelectedPropAssetId(res.entry.catalogEntry.id);
-                                    setAutoSweepJoints(false);
-                                    setJointOverrides({ [res.jointId]: 0.55 });
-                                  }
-                                }}
-                                data-testid={`promote-part-joint-${partName}`}
-                              >
-                                <Plus size={11} />
-                                <span>{isId ? "Pasang Sendi" : "Rig Joint"}</span>
-                              </Button>
-                            )}
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => {
+                                if (
+                                  auditionLibraryClipId &&
+                                  lib.clips.some((c) => c.id === auditionLibraryClipId)
+                                ) {
+                                  setAuditionLibraryClipId(null);
+                                }
+                                void removeCustomMotionLibrary(lib.id);
+                              }}
+                              data-testid={`remove-motion-lib-${lib.id}`}
+                            >
+                              <Trash2 size={11} />
+                              <span>{isId ? "Hapus" : "Remove"}</span>
+                            </Button>
                           </div>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <span className="ms-help">
-                      {isId
-                        ? "Pilih aset multi-bagian untuk menambahkan engsel atau slider baru."
-                        : "Select a multi-part asset to promote any sub-part into a custom hinge or slider."}
-                    </span>
-                  )}
+                        ))}
+                      </div>
+                    ) : null}
+
+                    {activePropTemplateParts.length > 1 ? (
+                      <div
+                        style={{
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: 6,
+                          maxHeight: 168,
+                          overflowY: "auto",
+                        }}
+                      >
+                        {activePropTemplateParts.slice(0, 24).map((partName) => {
+                          const alreadyJointed = activePropTemplateJoints.some((j) =>
+                            j.id.toLowerCase().includes(partName.toLowerCase()),
+                          );
+                          return (
+                            <div
+                              key={partName}
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "space-between",
+                                gap: 8,
+                                fontSize: 12,
+                              }}
+                            >
+                              <span
+                                className="ms-mono"
+                                style={{
+                                  overflow: "hidden",
+                                  textOverflow: "ellipsis",
+                                  whiteSpace: "nowrap",
+                                }}
+                              >
+                                {partName}
+                              </span>
+                              {alreadyJointed ? (
+                                <span className="ms-badge is-primary" style={{ fontSize: 10 }}>
+                                  {isId ? "Bersendi" : "Jointed"}
+                                </span>
+                              ) : (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={async () => {
+                                    const res = await promotePartToJointInLocalBank({
+                                      sourceAssetId: selectedPropAssetId,
+                                      partName,
+                                      jointType: /drawer|slide|tray/i.test(partName)
+                                        ? "prismatic"
+                                        : "revolute",
+                                      axis: /drawer|slide|tray/i.test(partName)
+                                        ? [0, 0, 1]
+                                        : /lid|hood|cover|flap/i.test(partName)
+                                          ? [1, 0, 0]
+                                          : [0, 1, 0],
+                                    });
+                                    if (res) {
+                                      setSelectedPropAssetId(res.entry.catalogEntry.id);
+                                      setAutoSweepJoints(false);
+                                      setJointOverrides({ [res.jointId]: 0.55 });
+                                    }
+                                  }}
+                                  data-testid={`promote-part-joint-${partName}`}
+                                >
+                                  <Plus size={11} />
+                                  <span>{isId ? "Pasang Sendi" : "Rig Joint"}</span>
+                                </Button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <span className="ms-help">
+                        {isId
+                          ? "Pilih aset multi-bagian untuk menambahkan engsel atau slider baru."
+                          : "Select a multi-part asset to promote any sub-part into a custom hinge or slider."}
+                      </span>
+                    )}
+                  </div>
                 </Collapsible>
               </>
             ) : (
@@ -1974,7 +2652,10 @@ export function AssetsTab() {
                   <Segmented<CastRigStyle>
                     ariaLabel="Character Rig Style"
                     value={auditionRigStyle}
-                    onChange={setAuditionRigStyle}
+                    onChange={(v) => {
+                      setAuditionCustomCharAssetId("");
+                      setAuditionRigStyle(v);
+                    }}
                     testIdPrefix="audition-rig"
                     options={[
                       { value: "stickman", label: "Stickman 3D" },
@@ -2006,6 +2687,30 @@ export function AssetsTab() {
                     ]}
                   />
                 </div>
+
+                {savedHumanoidCharacters.length > 0 ? (
+                  <PropertyRow label={isId ? "Karakter JSON" : "Custom Rig"}>
+                    <Select
+                      compact
+                      ariaLabel="Audition Custom Humanoid Character"
+                      value={auditionCustomCharAssetId}
+                      onChange={setAuditionCustomCharAssetId}
+                      testId="audition-custom-char-select"
+                      options={[
+                        {
+                          value: "",
+                          label: isId
+                            ? "Karakter Bawaan (Stickman / Manekin)"
+                            : "Built-in Rig (Stickman / Mannequin)",
+                        },
+                        ...savedHumanoidCharacters.map((ch) => ({
+                          value: ch.id,
+                          label: humanizeAssetTitle(isId ? ch.titleId : ch.titleEn),
+                        })),
+                      ]}
+                    />
+                  </PropertyRow>
+                ) : null}
 
                 {scene && scene.beats.length > 0 ? (
                   <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -2107,8 +2812,8 @@ export function AssetsTab() {
             </strong>
             <span className="ms-help">
               {isId
-                ? "Mendukung JSON Foundry (1 aset atau banyak sekaligus), binary .glb, atau #usda."
-                : "Supports Foundry JSON (single or batch array), .glb binary, or #usda."}
+                ? "Mendukung jawaban AI utuh (```json), Authoring JSON (#HEX, mirrorX, humanoidRig), Patch Bedah (mehan.foundry-patch/v1), Preset Gerak (mehan.motion-library/v1), .glb, atau #usda."
+                : "Supports raw AI replies (```json), Authoring JSON (#HEX, mirrorX, humanoidRig), Surgical Patches (mehan.foundry-patch/v1), Motion Libraries (mehan.motion-library/v1), .glb, or #usda."}
             </span>
           </div>
 
@@ -2143,26 +2848,42 @@ export function AssetsTab() {
           <div
             style={{
               display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 8,
+              flexDirection: "column",
+              gap: 4,
             }}
           >
-            <span
-              className={`ms-badge ${parsedDraftPreview.ok ? "is-success" : "is-danger"}`}
-              style={{ fontSize: 11.5 }}
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 8,
+              }}
             >
-              {parsedDraftPreview.summary}
-            </span>
-            {importPendingGlb ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setImportPendingGlb(null)}
+              <span
+                className={`ms-badge ${parsedDraftPreview.ok ? "is-success" : "is-danger"}`}
+                style={{ fontSize: 11.5 }}
+                data-testid="import-draft-preview-badge"
               >
-                <span>{isId ? "Ganti" : "Clear"}</span>
-              </Button>
-            ) : null}
+                {parsedDraftPreview.summary}
+              </span>
+              {importPendingGlb ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setImportPendingGlb(null)}
+                >
+                  <span>{isId ? "Ganti" : "Clear"}</span>
+                </Button>
+              ) : null}
+            </div>
+            {parsedDraftPreview.validation?.warnings
+              ? parsedDraftPreview.validation.warnings.slice(0, 2).map((w, idx) => (
+                  <span key={idx} className="ms-help" style={{ fontSize: 11 }}>
+                    ⚠ {w}
+                  </span>
+                ))
+              : null}
           </div>
         ) : null}
 
@@ -2200,6 +2921,41 @@ export function AssetsTab() {
           </Button>
         </div>
       </Dialog>
+
+      {/* IN-STUDIO AI PROMPT KIT v5.0 DIALOG (Auto-Prefilled with Selected Asset Context) */}
+      <PromptKitDialog
+        open={promptKitOpen}
+        isId={isId}
+        selectedAssetTitle={
+          activeSelectedCatalogProp
+            ? humanizeAssetTitle(
+                isId ? activeSelectedCatalogProp.titleId : activeSelectedCatalogProp.titleEn,
+              )
+            : null
+        }
+        authoringJsonText={
+          activeAuthoringBundle?.authoringSpec &&
+          activeAuthoringBundle.assetId === activeSelectedCatalogProp?.id
+            ? JSON.stringify(activeAuthoringBundle.authoringSpec, null, 2)
+            : null
+        }
+        migrationTableJsonText={
+          activeAuthoringBundle?.migrationTable &&
+          activeAuthoringBundle.assetId === activeSelectedCatalogProp?.id
+            ? JSON.stringify(activeAuthoringBundle.migrationTable, null, 2)
+            : null
+        }
+        jointTableText={effectiveJointTableText}
+        onCapture4ViewPng={handleCapture4ViewPng}
+        onCopySuccess={(badge) =>
+          showToast(
+            isId
+              ? `${badge} siap ditempel ke Web AI (Gemini / ChatGPT / Claude).`
+              : `${badge} copied — ready to paste into external Web AI.`,
+          )
+        }
+        onClose={() => setPromptKitOpen(false)}
+      />
     </div>
   );
 }
