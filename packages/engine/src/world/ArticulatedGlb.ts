@@ -1432,8 +1432,73 @@ export function instantiateArticulatedGlb(options: {
     }
   };
 
+  const resolveCanonicalJointId = (requestedId: string): string | undefined => {
+    if (jointBindings.has(requestedId)) return requestedId;
+    const reqLow = requestedId.trim().toLowerCase();
+    if (!reqLow || jointBindings.size === 0) return undefined;
+
+    const allKeys = [...jointBindings.keys()];
+    const ciHit = allKeys.find((k) => k.toLowerCase() === reqLow);
+    if (ciHit) return ciHit;
+
+    const subHit = allKeys.find((k) => {
+      const kl = k.toLowerCase();
+      return kl.includes(reqLow) || reqLow.includes(kl.replace(/_joint$/, ""));
+    });
+    if (subHit) return subHit;
+
+    const isYawIntent = /(azimuth|pan|yaw|swivel|turntable|beacon|handlebar|steer|globe|waist_turn|head_turn)/.test(
+      reqLow,
+    );
+    const isPitchIntent = /(altitude|tilt|pitch|boom|elbow|arm|tube|nod|swing|neck)/.test(reqLow);
+    const isDoorIntent = /(door|lid|flap|cover|hood|gate|oven|cabinet|chest)/.test(reqLow);
+    const isSpinIntent = /(wheel|drum|rotor|blade|fan|sail|spin)/.test(reqLow);
+    const isSlideIntent = /(slide|drawer|tray|focus|rack|extend|clamp|push|pull)/.test(reqLow);
+
+    if (isSlideIntent) {
+      const slideKey =
+        allKeys.find((k) => /(slide|drawer|tray|focus|rack|extend|clamp)/i.test(k)) ??
+        allKeys.find((k) => template.joints.get(k)?.type === "prismatic");
+      if (slideKey) return slideKey;
+    }
+    if (isDoorIntent) {
+      const doorKey = allKeys.find((k) => /(door|lid|flap|cover|hood|gate|hinge)/i.test(k));
+      if (doorKey) return doorKey;
+    }
+    if (isSpinIntent) {
+      const spinKey = allKeys.find((k) => /(wheel|drum|rotor|blade|fan|sail|spin|beacon)/i.test(k));
+      if (spinKey) return spinKey;
+    }
+    if (isYawIntent) {
+      const yawKey =
+        allKeys.find((k) => /(azimuth|pan|yaw|swivel|turn|beacon|steer|handlebar)/i.test(k)) ??
+        allKeys.find((k) => {
+          const j = template.joints.get(k);
+          return j?.type === "revolute" && Math.abs(j.axis[1]) >= 0.7;
+        });
+      if (yawKey) return yawKey;
+    }
+    if (isPitchIntent) {
+      const pitchKey =
+        allKeys.find((k) => /(altitude|tilt|pitch|elbow|arm|head|boom|nod|tube|swing)/i.test(k)) ??
+        allKeys.find((k) => {
+          const j = template.joints.get(k);
+          return (
+            j?.type === "revolute" &&
+            (Math.abs(j.axis[0]) >= 0.7 || Math.abs(j.axis[2]) >= 0.7)
+          );
+        });
+      if (pitchKey) return pitchKey;
+    }
+
+    if (allKeys.length === 1) return allKeys[0];
+    return undefined;
+  };
+
   const setJointValue = (jointId: string, value: number): void => {
-    const targets = jointBindings.get(jointId);
+    const resolvedId = resolveCanonicalJointId(jointId);
+    if (!resolvedId) return;
+    const targets = jointBindings.get(resolvedId);
     if (!targets) return;
     let clampedLeader = value;
     for (const b of targets) {
@@ -1444,7 +1509,7 @@ export function instantiateArticulatedGlb(options: {
     }
     // Propagate coupled Sand3D mimic joints (scissors, pliers, double-doors, gears)
     for (const b of bindings) {
-      if (!b.joint || b.joint.id === jointId || b.joint.mimicJoint !== jointId) continue;
+      if (!b.joint || b.joint.id === resolvedId || b.joint.mimicJoint !== resolvedId) continue;
       const coupled = clampedLeader * (b.joint.mimicRatio ?? 1);
       b.currentJointValue = Math.max(b.joint.min, Math.min(b.joint.max, coupled));
       syncBindingTransform(b);
@@ -1491,7 +1556,8 @@ export function instantiateArticulatedGlb(options: {
     jointIds: [...jointBindings.keys()],
     partIds: template.parts,
     getJointInitialValue(jointId: string): number {
-      return template.joints.get(jointId)?.initial ?? 0;
+      const resolved = resolveCanonicalJointId(jointId) ?? jointId;
+      return template.joints.get(resolved)?.initial ?? 0;
     },
     resetJoints,
     setJointValue,

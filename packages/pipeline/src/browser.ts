@@ -13,11 +13,14 @@ export {
   sanitizeLocalBankAssetId,
 } from "./asset-bank/LocalAssetBank.js";
 export {
+  compileDeclarativeFoundryPayloadToBankRecords,
   compileDeclarativeFoundrySpecToBankRecord,
+  compileExternalGlbBytesToBankRecord,
   type DeclarativeFoundryNode,
   DeclarativeFoundryNodeSchema,
   type DeclarativeFoundrySpec,
   DeclarativeFoundrySpecSchema,
+  type ImportExternalGlbOptions,
   type PromotePartToJointOptions,
   promoteAssetPartToJoint,
 } from "./foundry/CustomAssetFoundry.js";

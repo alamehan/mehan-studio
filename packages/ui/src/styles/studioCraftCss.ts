@@ -1309,6 +1309,208 @@ body.ms-modal-open svg * {
   margin: 0;
 }
 
+.ms-assets-shell {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px 12px;
+  overflow: hidden;
+}
+
+.ms-assets-3zone {
+  flex: 1 1 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 238px minmax(0, 1fr) minmax(350px, 398px);
+  gap: 12px;
+  align-items: stretch;
+}
+
+.ms-assets-zone {
+  min-width: 0;
+  min-height: 0;
+  background: var(--mds-surface);
+  border-radius: var(--mds-r-xl);
+  box-shadow: var(--mds-shadow-panel);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ms-assets-zone-head {
+  flex: none;
+  padding: 11px 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: 0 1px 0 var(--mds-line);
+}
+
+.ms-assets-zone-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ms-domain-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ms-domain-btn {
+  width: 100%;
+  min-height: 33px;
+  padding: 5px 9px;
+  border: 0;
+  border-radius: var(--mds-r-sm);
+  background: transparent;
+  color: var(--mds-ink-2);
+  font: 600 12.25px/1.25 var(--mds-font-ui);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+.ms-domain-btn:hover {
+  background: var(--mds-hover);
+  color: var(--mds-ink);
+}
+.ms-domain-btn.is-active {
+  background: var(--mds-primary-soft);
+  color: var(--mds-primary-text);
+  font-weight: 700;
+}
+.ms-domain-btn-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.ms-domain-btn-label span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ms-domain-count {
+  flex: none;
+  font: 600 10.5px/1 var(--mds-font-mono);
+  color: var(--mds-ink-3);
+  padding: 3px 6px;
+  border-radius: var(--mds-r-pill);
+  background: var(--mds-well);
+}
+.ms-domain-btn.is-active .ms-domain-count {
+  background: color-mix(in srgb, var(--mds-primary-line) 20%, transparent);
+  color: var(--mds-primary-text);
+}
+
+.ms-asset-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 204px), 1fr));
+  gap: 9px;
+  align-content: start;
+}
+
+.ms-asset-card {
+  width: 100%;
+  border: 0;
+  border-radius: var(--mds-r-md);
+  background: var(--mds-surface-subtle);
+  box-shadow: var(--mds-shadow-tray);
+  padding: 10px 11px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 9px;
+  text-align: left;
+  cursor: pointer;
+  color: var(--mds-ink);
+  transition: transform 130ms ease, background 130ms ease, box-shadow 130ms ease;
+}
+.ms-asset-card:hover {
+  background: var(--mds-hover);
+  transform: translateY(-1px);
+}
+.ms-asset-card.is-active {
+  background: var(--mds-primary-soft);
+  box-shadow: var(--mds-selected-ring);
+}
+
+.ms-asset-icon-tile {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--mds-r-sm);
+  background: var(--mds-well);
+  color: var(--mds-ink-2);
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+}
+.ms-asset-icon-tile.is-saved {
+  background: var(--mds-success-soft);
+  color: var(--mds-success);
+}
+.ms-asset-icon-tile.is-articulated {
+  background: var(--mds-primary-soft);
+  color: var(--mds-primary-text);
+}
+
+.ms-import-dropzone {
+  border-radius: var(--mds-r-lg);
+  background: var(--mds-well);
+  box-shadow: var(--mds-shadow-well);
+  padding: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ms-import-dropzone.is-dragging {
+  background: var(--mds-primary-soft);
+  box-shadow: var(--mds-selected-ring);
+}
+
+@media (max-width: 980px), (max-height: 559px) {
+  .ms-assets-shell {
+    flex: none;
+    min-height: auto;
+    overflow: visible;
+    padding: 8px 10px 24px;
+  }
+  .ms-assets-3zone {
+    flex: none;
+    min-height: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .ms-assets-zone {
+    flex: none;
+    min-height: auto;
+    overflow: visible;
+  }
+  .ms-assets-zone-scroll {
+    flex: none;
+    min-height: auto;
+    max-height: 360px;
+    overflow-y: auto;
+  }
+  .ms-assets-stage-zone .ms-assets-zone-scroll {
+    max-height: none;
+    overflow: visible;
+  }
+}
+
 .ms-assets-split-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(350px, 0.85fr);

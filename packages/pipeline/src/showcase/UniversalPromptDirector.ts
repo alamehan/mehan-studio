@@ -8,6 +8,7 @@ import {
   type AssetAssemblyPolicy,
   type CastAccessory,
   type ObjectActionMotion,
+  type ObjectIdleMotion,
   type SceneDocumentV1,
   SceneDocumentV1Schema,
   type StorySceneAct,
@@ -50,7 +51,7 @@ const KNOWN_JOINT_DEFAULTS: Readonly<
 > = {
   "coastal-lighthouse": { joint: "beacon_spin", target: 3.14, durationSec: 2.2 },
   "wooden-sailboat": { joint: "sail_trim", target: 0.55, durationSec: 1.4 },
-  "brass-telescope": { joint: "tube_pitch", target: 0.35, durationSec: 1.1 },
+  "brass-telescope": { joint: "azimuth_joint", target: 0.48, durationSec: 1.35 },
   "modern-laptop": { joint: "lid_open", target: 0.22, durationSec: 0.9 },
   "ergonomic-chair": { joint: "seat_swivel", target: 0.65, durationSec: 1.2 },
   "treasure-chest": { joint: "lid_hinge", target: -0.95, durationSec: 1.1 },
@@ -914,6 +915,7 @@ function stageExtractedPropsForAct(
   };
 
   const stagedProps: SceneDocumentV1["props"] = extracted.map((cand) => {
+    const idleMotion = inferContextualIdleMotion(cand);
     if (carrier && cand.id !== carrier.id && cand.canMountOnSurface && surfaceSlotIdx < 3) {
       const align = alignSlots[surfaceSlotIdx] ?? "center";
       surfaceSlotIdx += 1;
@@ -927,6 +929,7 @@ function stageExtractedPropsForAct(
           offsetXZ: [0, 0],
         },
         scale: 1,
+        ...(idleMotion !== "none" ? { idleMotion } : {}),
         explode01: 0,
       };
     }
@@ -952,6 +955,7 @@ function stageExtractedPropsForAct(
         yawDeg: gyaw,
       },
       scale: 1,
+      ...(idleMotion !== "none" ? { idleMotion } : {}),
       explode01: 0,
     };
   });
@@ -1358,6 +1362,115 @@ function inferBeatCharacterClipFromText(
   return options.beatLocalIdx % 2 === 1 ? "explain" : "think";
 }
 
+function inferContextualIdleMotion(prop: ExtractedPropCandidate): ObjectIdleMotion {
+  const key = `${prop.catalogFallback.id} ${prop.label} ${prop.catalogFallback.tags.join(" ")}`.toLowerCase();
+  if (/\b(sailboat|rowboat|boat|ship|canoe|kayak|buoy)\b/.test(key)) {
+    return "gentle_bob";
+  }
+  if (
+    /\b(oak-tree|tree|monstera|fern|moss|plant|flower|palm|foliage)\b/.test(key) &&
+    !/\b(cactus|boulder|rock|pond)\b/.test(key)
+  ) {
+    return "pendulum_sway";
+  }
+  if (/\b(lantern|campfire|crystals|candle|flame)\b/.test(key)) {
+    return "breathe_pulse";
+  }
+  if (/\b(drone|hologram|orb|prize-medal)\b/.test(key)) {
+    return "float_hover";
+  }
+  return "none";
+}
+
+function inferContextualEntranceMotion(
+  prop: ExtractedPropCandidate,
+  options: {
+    isMountedOnSurface: boolean;
+    isOccupiedSeat: boolean;
+    isCarrierWithMountedChildren: boolean;
+  },
+): ObjectActionMotion | null {
+  if (options.isOccupiedSeat || options.isCarrierWithMountedChildren) return null;
+  const key = `${prop.catalogFallback.id} ${prop.label}`.toLowerCase();
+  if (
+    /\b(lighthouse|cottage|shelter|bridge|pond|oak-tree|tree|door|gate|whiteboard|bookshelf|cozy-bed)\b/.test(
+      key,
+    ) ||
+    prop.catalogFallback.dimensions[1] > 1.85
+  ) {
+    return null;
+  }
+  if (options.isMountedOnSurface) {
+    return "pop_in";
+  }
+  if (
+    prop.catalogFallback.category === "vehicle" ||
+    /\b(bicycle|bike|sedan|car|cart|scooter|sailboat|rowboat)\b/.test(key)
+  ) {
+    return "slide_in";
+  }
+  return "drop_bounce";
+}
+
+function inferJointActionPlanForProp(
+  prop: ExtractedPropCandidate,
+): Array<{ joint: string; target: number; durationSec: number }> {
+  const assetKey =
+    prop.source.type === "catalog" ? prop.source.assetId : prop.catalogFallback.id;
+  const known = KNOWN_JOINT_DEFAULTS[assetKey];
+  const rawJoints = prop.catalogFallback.joints ?? [];
+
+  if (known) {
+    const plan = [{ ...known }];
+    const secondJoint = rawJoints.find(
+      (j) =>
+        j !== known.joint &&
+        /(altitude|tilt|pitch|wheel|drum|steam|head|nod|elbow)/i.test(j),
+    );
+    if (secondJoint) {
+      plan.push({
+        joint: secondJoint,
+        target: /wheel|drum/i.test(secondJoint) ? 4.8 : -0.26,
+        durationSec: /wheel|drum/i.test(secondJoint) ? 1.8 : 1.15,
+      });
+    }
+    return plan;
+  }
+
+  if (rawJoints.length === 0) return [];
+  const sorted = [...rawJoints].sort((a, b) => {
+    const score = (s: string) =>
+      /(azimuth|altitude|pan|tilt|door|lid|gate|hood|drawer|slide|wheel|drum|elbow|head_turn|shoulder)/i.test(
+        s,
+      )
+        ? 0
+        : 1;
+    return score(a) - score(b);
+  });
+
+  return sorted.slice(0, 2).map((jointName, idx) => {
+    const isSlide = /(slide|drawer|rail|push|lift|extend|tray|focus)/i.test(jointName);
+    const isDoor = /(door|lid|gate|hood|flap|cover)/i.test(jointName);
+    const isSpin = /(wheel|drum|rotor|spin|beacon)/i.test(jointName);
+    const isNegativePitch = /(altitude|elbow|knee)/i.test(jointName);
+    return {
+      joint: jointName,
+      target: isSlide
+        ? 0.18
+        : isSpin
+          ? 4.71
+          : isDoor
+            ? 1.18
+            : isNegativePitch
+              ? -0.32
+              : idx === 0
+                ? 0.52
+                : -0.28,
+      durationSec: isSpin ? 1.85 : isDoor ? 1.25 : 1.05,
+    };
+  });
+}
+
 function chooseDefaultObjectFormula(prop: ExtractedPropCandidate): ObjectActionMotion {
   const recommended = prop.catalogFallback.recommendedMotions?.[0];
   if (
@@ -1603,47 +1716,71 @@ export function buildUniversalSceneFromPrompt(
           : focalProp?.id ?? (hasTwoActors ? "companion" : undefined);
 
       const propActions: SceneDocumentV1["beats"][number]["propActions"] = [];
-      if (isChapterLast && focalProp) {
-        const jointCfg =
-          focalProp.source.type === "catalog"
-            ? KNOWN_JOINT_DEFAULTS[focalProp.source.assetId]
-            : undefined;
-        const customBankJoint =
-          !jointCfg &&
-          focalProp.source.type === "catalog" &&
-          focalProp.catalogFallback.joints &&
-          focalProp.catalogFallback.joints.length > 0
-            ? (focalProp.catalogFallback.joints.find((j) =>
-                /door|lid|gate|hood|drawer|slide|lever|arm|tilt|turn|spin/i.test(j),
-              ) ?? focalProp.catalogFallback.joints[0])
-            : undefined;
 
-        if (jointCfg) {
-          propActions.push({
-            at: { kind: "word", beatId, wordIndex: 0, offsetSec: 0 },
-            propId: focalProp.id,
-            joint: jointCfg.joint,
-            target: jointCfg.target,
-            durationSec: jointCfg.durationSec,
+      // Seamless Staggered Physical Entrance Choreography on Scene Opening Beat (`bLocal === 0`)
+      if (bLocal === 0) {
+        const carrierIdsWithChildren = new Set(
+          stagedProps
+            .map((sp) => (sp.placement.mode === "surface" ? sp.placement.targetId : null))
+            .filter((x): x is string => Boolean(x)),
+        );
+        let entranceCount = 0;
+        for (const sp of stagedProps) {
+          if (entranceCount >= 3) break;
+          const cand = extracted.find((e) => e.id === sp.id);
+          if (!cand) continue;
+          const entranceMotion = inferContextualEntranceMotion(cand, {
+            isMountedOnSurface: sp.placement.mode === "surface",
+            isOccupiedSeat: Boolean(shouldSitLead && seatProp && seatProp.id === sp.id),
+            isCarrierWithMountedChildren: carrierIdsWithChildren.has(sp.id),
           });
-        } else if (customBankJoint) {
-          const isSlide = /slide|drawer|rail|push|lift|extend/i.test(customBankJoint);
-          const isDoorOrLid = /door|lid|gate|hood|flap|cover/i.test(customBankJoint);
+          if (!entranceMotion) continue;
+          const staggerOffsetSec = Number((entranceCount * 0.14).toFixed(2));
           propActions.push({
-            at: { kind: "word", beatId, wordIndex: 0, offsetSec: 0 },
-            propId: focalProp.id,
-            joint: customBankJoint,
-            target: isSlide ? 0.22 : isDoorOrLid ? 1.28 : 0.65,
-            durationSec: isDoorOrLid ? 1.25 : 0.95,
+            at:
+              isVeryFirst && staggerOffsetSec === 0
+                ? { kind: "sec", sec: 0 }
+                : { kind: "word", beatId, wordIndex: 0, offsetSec: staggerOffsetSec },
+            propId: sp.id,
+            motion: entranceMotion,
+            durationSec: entranceMotion === "drop_bounce" ? 0.76 : 0.68,
           });
-        } else if (!focalProp.isSurfaceCarrier && !focalProp.isSeatCarrier) {
-          // Zero-token Universal Object Motion Formula for static props (even static Sand3D meshes!)
+          entranceCount += 1;
+        }
+      }
+
+      // Universal Multi-Joint & Focal Reaction Choreography (`catalog`, `local_bank`, and `sand3d` Vault)
+      if (focalProp) {
+        const jointPlan = inferJointActionPlanForProp(focalProp);
+        if (bLocal === 0 && jointPlan.length >= 2) {
+          const primary = jointPlan[0]!;
           propActions.push({
-            at: { kind: "word", beatId, wordIndex: 0, offsetSec: 0 },
+            at: { kind: "word", beatId, wordIndex: 0, offsetSec: 0.35 },
             propId: focalProp.id,
-            motion: chooseDefaultObjectFormula(focalProp),
-            durationSec: 0.68,
+            joint: primary.joint,
+            target: primary.target,
+            durationSec: primary.durationSec,
           });
+        }
+        if (isChapterLast) {
+          if (jointPlan.length > 0) {
+            const activeJoint =
+              chap.beatLines.length >= 2 && jointPlan.length >= 2 ? jointPlan[1]! : jointPlan[0]!;
+            propActions.push({
+              at: { kind: "word", beatId, wordIndex: 0, offsetSec: 0 },
+              propId: focalProp.id,
+              joint: activeJoint.joint,
+              target: activeJoint.target,
+              durationSec: activeJoint.durationSec,
+            });
+          } else if (!focalProp.isSurfaceCarrier && !focalProp.isSeatCarrier) {
+            propActions.push({
+              at: { kind: "word", beatId, wordIndex: 0, offsetSec: 0 },
+              propId: focalProp.id,
+              motion: chooseDefaultObjectFormula(focalProp),
+              durationSec: 0.68,
+            });
+          }
         }
       }
 

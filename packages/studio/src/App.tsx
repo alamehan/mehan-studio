@@ -360,15 +360,7 @@ export function App() {
         </div>
       ) : null}
 
-      {activeTab === "studio" ? (
-        <StudioTab />
-      ) : (
-        <main className="ms-page-scroll">
-          <div className="ms-page-inner">
-            <AssetsTab />
-          </div>
-        </main>
-      )}
+      {activeTab === "studio" ? <StudioTab /> : <AssetsTab />}
 
       {byoaiOpen ? (
         <Suspense fallback={null}>

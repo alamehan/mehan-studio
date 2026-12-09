@@ -29,7 +29,9 @@ import {
   assertVoiceboxModelCommercialSafe,
   buildFlagshipShowcaseTemplates,
   buildInstantSceneFromPrompt,
+  compileDeclarativeFoundryPayloadToBankRecords,
   compileDeclarativeFoundrySpecToBankRecord,
+  compileExternalGlbBytesToBankRecord,
   compileSand3dBundleToBankRecord,
   computeSand3dRuntimeAssetId,
   convertSand3dUsdaToGlb,
@@ -556,6 +558,17 @@ function resolveEffectiveStudioWorkspace(rawWorkspaceDir: string): string {
         path.join(monorepoStarter, "channel-brand.json"),
         path.join(devSandbox, "channel-brand.json"),
       );
+    }
+    const rootBankDir = path.join(abs, "custom-library", "asset-bank");
+    if (existsSync(path.join(rootBankDir, "bank-manifest.json"))) {
+      const rootBank = loadWorkspaceAssetBankSync(abs);
+      for (let i = rootBank.manifest.entries.length - 1; i >= 0; i -= 1) {
+        const entry = rootBank.manifest.entries[i]!;
+        const glbBytes = rootBank.glbBytesById.get(entry.catalogEntry.id);
+        if (glbBytes) {
+          saveEntryToWorkspaceAssetBankSync(devSandbox, entry, glbBytes);
+        }
+      }
     }
     for (const epEntry of readdirSync(path.join(monorepoStarter, "episodes"), {
       withFileTypes: true,
@@ -1979,6 +1992,128 @@ export async function startStudioServer(options: {
             entry: compiled.entry,
             entries: nextManifest.entries,
             glbBase64: Buffer.from(compiled.glbBytes).toString("base64"),
+          });
+        }
+
+        if (req.method === "POST" && pathname === "/__studio/api/asset-bank/import") {
+          const body = await readJsonBody(req);
+          const kind = String(body.kind ?? "foundry_json").trim();
+          const compiledRecords: Array<{
+            entry: ReturnType<typeof compileDeclarativeFoundrySpecToBankRecord>["entry"];
+            glbBytes: Uint8Array;
+          }> = [];
+
+          try {
+            if (kind === "foundry_json") {
+              const rawPayload =
+                typeof body.jsonText === "string"
+                  ? JSON.parse(body.jsonText)
+                  : (body.payload ?? body.specs ?? body.spec ?? body);
+              compiledRecords.push(...compileDeclarativeFoundryPayloadToBankRecords(rawPayload));
+            } else if (kind === "glb") {
+              const glbBase64 = String(body.glbBase64 ?? "").trim();
+              if (!glbBase64) {
+                return sendJson(res, 400, { ok: false, error: "Missing glbBase64 payload." });
+              }
+              const buf = Buffer.from(glbBase64, "base64");
+              const rec = compileExternalGlbBytesToBankRecord({
+                glbBytes: new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength),
+                id: typeof body.customId === "string" ? body.customId : undefined,
+                fileName: typeof body.fileName === "string" ? body.fileName : undefined,
+                titleEn: typeof body.titleEn === "string" ? body.titleEn : undefined,
+                titleId: typeof body.titleId === "string" ? body.titleId : undefined,
+                category:
+                  typeof body.category === "string"
+                    ? (body.category as "artifact")
+                    : undefined,
+              });
+              compiledRecords.push(rec);
+            } else if (kind === "usda") {
+              const usdaText = String(body.usdaText ?? "").trim();
+              if (!usdaText) {
+                return sendJson(res, 400, { ok: false, error: "Missing usdaText payload." });
+              }
+              const title = String(body.title ?? "External OpenUSD Asset").trim() || "External OpenUSD Asset";
+              const runtimeId = computeSand3dRuntimeAssetId({
+                query: title,
+                dataset: "sand3d-articraft",
+                entryId: body.customId ? String(body.customId) : title,
+              });
+              const conversion = convertSand3dUsdaToGlb(usdaText, { assetId: runtimeId });
+              const pinned = compileSand3dBundleToBankRecord(
+                {
+                  runtimeAssetId: runtimeId,
+                  hit: {
+                    dataset: "sand3d-articraft",
+                    entryId: runtimeId,
+                    title,
+                    family: title,
+                    usdaPath: `${runtimeId}.usda`,
+                    usdaBytes: Buffer.byteLength(usdaText, "utf8"),
+                    nJoints: conversion.joints.length,
+                    nParts: Math.max(1, conversion.joints.length + 1),
+                    fScore: 0.92,
+                    relevanceScore: 220,
+                    license: "CC-BY-4.0",
+                    datasetUrl: "local://custom-usda",
+                    usdaDownloadUrl: "local://custom-usda",
+                  },
+                  conversion,
+                  attribution: {
+                    runtimeAssetId: runtimeId,
+                    dataset: "sand3d-articraft",
+                    entryId: runtimeId,
+                    title,
+                    license: "CC-BY-4.0",
+                    citation: `Custom OpenUSD ("${title}")`,
+                    sourceUrl: "local://custom-usda",
+                  },
+                },
+                {
+                  customId: typeof body.customId === "string" ? body.customId : undefined,
+                  customTitleEn: typeof body.titleEn === "string" ? body.titleEn : title,
+                  customTitleId: typeof body.titleId === "string" ? body.titleId : title,
+                },
+              );
+              compiledRecords.push(pinned);
+            } else {
+              return sendJson(res, 400, { ok: false, error: `Unsupported import kind '${kind}'.` });
+            }
+          } catch (err) {
+            return sendJson(res, 400, {
+              ok: false,
+              error: err instanceof Error ? err.message : String(err),
+            });
+          }
+
+          const rawRootAbs = path.resolve(options.workspaceDir);
+          const mirrorToMonorepoRoot =
+            body.persistToRoot !== false &&
+            rawRootAbs !== workspaceDir &&
+            existsSync(path.join(rawRootAbs, "pnpm-workspace.yaml"));
+
+          let latestManifest = loadWorkspaceAssetBankSync(workspaceDir).manifest;
+          // Save in reverse order so item[0] ends up at index 0 of `bank-manifest.json`
+          for (let i = compiledRecords.length - 1; i >= 0; i -= 1) {
+            const rec = compiledRecords[i]!;
+            latestManifest = saveEntryToWorkspaceAssetBankSync(
+              workspaceDir,
+              rec.entry,
+              rec.glbBytes,
+            );
+            if (mirrorToMonorepoRoot) {
+              saveEntryToWorkspaceAssetBankSync(rawRootAbs, rec.entry, rec.glbBytes);
+            }
+          }
+          registerCustomCatalogProps(latestManifest.entries.map((e) => e.catalogEntry));
+
+          return sendJson(res, 200, {
+            ok: true,
+            imported: compiledRecords.map((rec) => ({
+              entry: rec.entry,
+              glbBase64: Buffer.from(rec.glbBytes).toString("base64"),
+            })),
+            entries: latestManifest.entries,
           });
         }
 

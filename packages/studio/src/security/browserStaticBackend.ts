@@ -8,7 +8,9 @@ import {
   alignEpisodeBeats,
   buildFlagshipShowcaseTemplates,
   buildInstantSceneFromPrompt,
+  compileDeclarativeFoundryPayloadToBankRecords,
   compileDeclarativeFoundrySpecToBankRecord,
+  compileExternalGlbBytesToBankRecord,
   compileSand3dBundleToBankRecord,
   computeSand3dRuntimeAssetId,
   convertSand3dUsdaToGlb,
@@ -963,6 +965,91 @@ export async function handleStaticStudioPost<T>(
       entry: compiled.entry,
       entries,
       glbBase64: b64,
+    } as unknown as T;
+  }
+
+  if (pathUrl === "/__studio/api/asset-bank/import") {
+    const kind = String(body.kind ?? "foundry_json").trim();
+    const compiledRecords: Array<{
+      entry: LocalAssetBankEntry;
+      glbBytes: Uint8Array;
+    }> = [];
+    if (kind === "foundry_json") {
+      const rawPayload =
+        typeof body.jsonText === "string"
+          ? JSON.parse(body.jsonText)
+          : (body.payload ?? body.specs ?? body.spec ?? body);
+      compiledRecords.push(...compileDeclarativeFoundryPayloadToBankRecords(rawPayload));
+    } else if (kind === "glb") {
+      const glbBase64 = String(body.glbBase64 ?? "").trim();
+      compiledRecords.push(
+        compileExternalGlbBytesToBankRecord({
+          glbBytes: base64ToUint8(glbBase64),
+          id: typeof body.customId === "string" ? body.customId : undefined,
+          fileName: typeof body.fileName === "string" ? body.fileName : undefined,
+          titleEn: typeof body.titleEn === "string" ? body.titleEn : undefined,
+          titleId: typeof body.titleId === "string" ? body.titleId : undefined,
+        }),
+      );
+    } else if (kind === "usda") {
+      const usdaText = String(body.usdaText ?? "").trim();
+      const title = String(body.title ?? "External OpenUSD Asset").trim() || "External OpenUSD Asset";
+      const runtimeId = computeSand3dRuntimeAssetId({
+        query: title,
+        dataset: "sand3d-articraft",
+        entryId: body.customId ? String(body.customId) : title,
+      });
+      const conversion = convertSand3dUsdaToGlb(usdaText, { assetId: runtimeId });
+      compiledRecords.push(
+        compileSand3dBundleToBankRecord({
+          runtimeAssetId: runtimeId,
+          hit: {
+            dataset: "sand3d-articraft",
+            entryId: runtimeId,
+            title,
+            family: title,
+            usdaPath: `${runtimeId}.usda`,
+            usdaBytes: usdaText.length,
+            nJoints: conversion.joints.length,
+            nParts: Math.max(1, conversion.joints.length + 1),
+            fScore: 0.92,
+            relevanceScore: 220,
+            license: "CC-BY-4.0",
+            datasetUrl: "local://custom-usda",
+            usdaDownloadUrl: "local://custom-usda",
+          },
+          conversion,
+          attribution: {
+            runtimeAssetId: runtimeId,
+            dataset: "sand3d-articraft",
+            entryId: runtimeId,
+            title,
+            license: "CC-BY-4.0",
+            citation: `Custom OpenUSD ("${title}")`,
+            sourceUrl: "local://custom-usda",
+          },
+        }),
+      );
+    }
+
+    const importedOut: Array<{ entry: LocalAssetBankEntry; glbBase64: string }> = [];
+    for (const rec of compiledRecords) {
+      const b64 = uint8ToBase64(rec.glbBytes);
+      await putStaticBankRecord({
+        id: rec.entry.catalogEntry.id,
+        entry: rec.entry,
+        glbBase64: b64,
+      });
+      registerExternalGlbBytes(rec.entry.catalogEntry.id, rec.glbBytes);
+      importedOut.push({ entry: rec.entry, glbBase64: b64 });
+    }
+    const allRecs = await loadStaticBankRecords();
+    const entries = allRecs.map((r) => r.entry);
+    registerCustomCatalogProps(entries.map((e) => e.catalogEntry));
+    return {
+      ok: true,
+      imported: importedOut,
+      entries,
     } as unknown as T;
   }
 

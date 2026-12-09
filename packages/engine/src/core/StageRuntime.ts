@@ -506,6 +506,7 @@ export class StageRuntime {
         seed: scene.seed,
         idleMotion: propSpec.idleMotion,
         actionMotions: objectMotionsForProp,
+        sceneStartSec: activeStage.act.startSec,
       });
 
       if (propSpec.placement.mode === "hold") {

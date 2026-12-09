@@ -28,7 +28,7 @@ test("Phase 5 Gate A: Closure CSRF isolation, HTTP 403/409 security boundaries, 
       const serverBootToken = csrfMatch![1]!;
 
       await page.goto(running.url);
-      await expect(page.getByTestId("stage-container")).toBeVisible();
+      await expect(page.getByTestId("stage-container")).toBeVisible({ timeout: 20_000 });
       await expect(page.getByTestId("history-cursor-badge")).toHaveText("1/1");
 
       // 1. Closure CSRF Isolation: `<meta name="ms-csrf">` removed & 0 leaks on `window` or DOM

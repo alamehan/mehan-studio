@@ -184,6 +184,19 @@ export interface StudioStoreState {
     jointType?: "revolute" | "prismatic";
     axis?: [number, number, number];
   }) => Promise<{ entry: LocalAssetBankEntry; jointId: string } | null>;
+  importExternalAssetsToLocalBank: (input: {
+    kind: "foundry_json" | "glb" | "usda";
+    jsonText?: string;
+    glbBase64?: string;
+    usdaText?: string;
+    fileName?: string;
+    title?: string;
+    titleEn?: string;
+    titleId?: string;
+    customId?: string;
+    category?: string;
+    persistToRoot?: boolean;
+  }) => Promise<LocalAssetBankEntry[]>;
   removeLocalBankAsset: (assetId: string) => Promise<void>;
   exportMp4InBrowser: () => Promise<void>;
   selectEntity: (entityId: string | null) => Promise<void>;
@@ -567,6 +580,55 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
     } catch (err) {
       set({ toastMessage: err instanceof Error ? err.message : String(err) });
       return null;
+    }
+  },
+
+  importExternalAssetsToLocalBank: async (input) => {
+    try {
+      const res = await studioPostJson<{
+        ok: boolean;
+        imported?: Array<{ entry: LocalAssetBankEntry; glbBase64: string }>;
+        entries?: LocalAssetBankEntry[];
+        error?: string;
+      }>("/__studio/api/asset-bank/import", input);
+      if (!res.ok || !res.imported || res.imported.length === 0) {
+        if (res.error) set({ toastMessage: res.error });
+        return [];
+      }
+
+      for (const item of res.imported) {
+        if (item.glbBase64) {
+          const bin = atob(item.glbBase64);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i += 1) {
+            bytes[i] = bin.charCodeAt(i);
+          }
+          registerExternalGlbBytes(item.entry.catalogEntry.id, bytes);
+        }
+      }
+      const importedEntries = res.imported.map((x) => x.entry);
+      const allEntries = res.entries ?? [...importedEntries, ...get().localAssetBank];
+      registerCustomCatalogProps(allEntries.map((e) => e.catalogEntry));
+      const firstTitle =
+        get().locale === "id"
+          ? importedEntries[0]!.catalogEntry.titleId
+          : importedEntries[0]!.catalogEntry.titleEn;
+      set((s) => ({
+        localAssetBank: allEntries,
+        sand3dHydrationTick: s.sand3dHydrationTick + 1,
+        toastMessage:
+          importedEntries.length === 1
+            ? s.locale === "id"
+              ? `Aset '${firstTitle}' berhasil masuk ke Pustaka Lokal.`
+              : `Imported '${firstTitle}' into Local Asset Library.`
+            : s.locale === "id"
+              ? `${importedEntries.length} aset 3D berhasil diimpor ke Pustaka Lokal.`
+              : `Imported ${importedEntries.length} 3D assets into Local Asset Library.`,
+      }));
+      return importedEntries;
+    } catch (err) {
+      set({ toastMessage: err instanceof Error ? err.message : String(err) });
+      return [];
     }
   },
 

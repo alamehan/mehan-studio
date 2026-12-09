@@ -102,29 +102,45 @@ export function StageCanvas() {
     const runtime = stageRef.current;
     if (!runtime || !scene || !wordMap || isExportingMp4) return;
 
-    runtime.setQuality(quality);
-    runtime.loadEpisode({ scene, wordMap });
-    if (quality === "draft") {
-      const [dw, dh] = draftResolutionFor(scene.canvasFormat);
-      runtime.resize(dw, dh);
-    }
-    runtime.renderAt(useStudioStore.getState().playheadSec);
-    setFirstFrameMs((prev) => prev ?? Math.round(performance.now()));
-
     let cancelled = false;
-    void ensureSceneSand3dAssetsHydrated(scene).then((didHydrate) => {
-      if (!cancelled && didHydrate && stageRef.current && !useStudioStore.getState().isExportingMp4) {
-        stageRef.current.refreshHydratedAssets();
-        if (useStudioStore.getState().quality === "draft") {
-          const [dw, dh] = draftResolutionFor(scene.canvasFormat);
-          stageRef.current.resize(dw, dh);
-        }
-        stageRef.current.renderAt(useStudioStore.getState().playheadSec);
+    // Yield one frame so initial Porcelain Studio DOM (`stage-container`, timeline, history badge) paints immediately
+    const timer = setTimeout(() => {
+      if (cancelled || !stageRef.current || useStudioStore.getState().isExportingMp4) return;
+      const rt = stageRef.current;
+      rt.setQuality(quality);
+      rt.loadEpisode({ scene, wordMap });
+      if (quality === "draft") {
+        const [dw, dh] = draftResolutionFor(scene.canvasFormat);
+        rt.resize(dw, dh);
       }
-    });
+      rt.renderAt(useStudioStore.getState().playheadSec);
+      setFirstFrameMs((prev) => prev ?? Math.round(performance.now()));
+
+      const st = useStudioStore.getState();
+      const hasLocalVaultOrBank =
+        (st.sand3dPackStats?.totalAssets ?? 0) > 0 || st.localAssetBank.length > 0;
+      if (!hasLocalVaultOrBank) return;
+
+      void ensureSceneSand3dAssetsHydrated(scene).then((didHydrate) => {
+        if (
+          !cancelled &&
+          didHydrate &&
+          stageRef.current &&
+          !useStudioStore.getState().isExportingMp4
+        ) {
+          stageRef.current.refreshHydratedAssets();
+          if (useStudioStore.getState().quality === "draft") {
+            const [dw, dh] = draftResolutionFor(scene.canvasFormat);
+            stageRef.current.resize(dw, dh);
+          }
+          stageRef.current.renderAt(useStudioStore.getState().playheadSec);
+        }
+      });
+    }, 16);
 
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [scene, wordMap, quality, sand3dHydrationTick, isExportingMp4]);
 

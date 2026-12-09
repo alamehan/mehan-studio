@@ -157,6 +157,24 @@ export function promoteAssetPartToJoint(options: PromotePartToJointOptions): {
   return { entry, glbBytes: outGlb, jointId };
 }
 
+const HexColorIntSchema = z.preprocess((val) => {
+  if (typeof val === "string") {
+    const trimmed = val.trim();
+    const hexMatch = /^(?:#|0x)([0-9a-fA-F]{6})$/.exec(trimmed);
+    if (hexMatch) {
+      return Number.parseInt(hexMatch[1]!, 16);
+    }
+    const shortHex = /^#([0-9a-fA-F]{3})$/.exec(trimmed);
+    if (shortHex) {
+      const h = shortHex[1]!;
+      return Number.parseInt(`${h[0]}${h[0]}${h[1]}${h[1]}${h[2]}${h[2]}`, 16);
+    }
+    const asNum = Number(trimmed);
+    if (Number.isFinite(asNum)) return Math.round(asNum);
+  }
+  return val;
+}, z.number().int().min(0).max(0xffffff));
+
 export const DeclarativeFoundryShapeSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("box"),
@@ -240,7 +258,7 @@ export const DeclarativeFoundryNodeSchema: z.ZodType<DeclarativeFoundryNode> = z
           "paper",
           "emissive",
         ]),
-        tintHex: z.number().int().min(0).max(0xffffff),
+        tintHex: HexColorIntSchema,
         roughness: z.number().min(0).max(1).optional(),
         metallic: z.number().min(0).max(1).optional(),
         clearcoat: z.number().min(0).max(1).optional(),
@@ -260,7 +278,7 @@ export const DeclarativeFoundryNodeSchema: z.ZodType<DeclarativeFoundryNode> = z
       .optional(),
     light: z
       .object({
-        colorHex: z.number().int().min(0).max(0xffffff),
+        colorHex: HexColorIntSchema,
         intensity: z.number().positive().max(4),
         distance: z.number().positive().optional(),
       })
@@ -451,6 +469,25 @@ export function compileDeclarativeFoundrySpecToBankRecord(
       q,
       new THREE.Vector3(...s),
     );
+    if (node.joint?.initial) {
+      const al = Math.hypot(...node.joint.axis) || 1;
+      const ax = new THREE.Vector3(
+        node.joint.axis[0] / al,
+        node.joint.axis[1] / al,
+        node.joint.axis[2] / al,
+      );
+      if (node.joint.type === "prismatic") {
+        localMat.multiply(
+          new THREE.Matrix4().makeTranslation(
+            ax.x * node.joint.initial,
+            ax.y * node.joint.initial,
+            ax.z * node.joint.initial,
+          ),
+        );
+      } else {
+        localMat.multiply(new THREE.Matrix4().makeRotationAxis(ax, node.joint.initial));
+      }
+    }
     const worldMat = parentMat.clone().multiply(localMat);
 
     const nodeObj: Record<string, unknown> = { name: node.name };
@@ -694,5 +731,168 @@ export function compileDeclarativeFoundrySpecToBankRecord(
       pinnedAtIso: new Date().toISOString(),
     },
     glbBytes,
+  };
+}
+
+/**
+ * Compiles either a single `DeclarativeFoundrySpec`, an array of specs (`DeclarativeFoundrySpec[]`),
+ * or `{ spec }` / `{ specs }` wrapper objects into ready-to-save `LocalAssetBankEntry` + `.glb` records.
+ */
+export function compileDeclarativeFoundryPayloadToBankRecords(
+  rawPayload: unknown,
+): Array<{ entry: LocalAssetBankEntry; glbBytes: Uint8Array }> {
+  const unwrapped =
+    typeof rawPayload === "object" && rawPayload !== null && !Array.isArray(rawPayload)
+      ? Array.isArray((rawPayload as { specs?: unknown }).specs)
+        ? (rawPayload as { specs: unknown[] }).specs
+        : (rawPayload as { spec?: unknown }).spec !== undefined
+          ? (rawPayload as { spec: unknown }).spec
+          : rawPayload
+      : rawPayload;
+
+  const list = Array.isArray(unwrapped) ? unwrapped : [unwrapped];
+  if (list.length === 0) {
+    throw new Error("Expected at least one DeclarativeFoundrySpec object.");
+  }
+  return list.map((item) => compileDeclarativeFoundrySpecToBankRecord(item));
+}
+
+export interface ImportExternalGlbOptions {
+  glbBytes: Uint8Array;
+  id?: string;
+  fileName?: string;
+  titleEn?: string;
+  titleId?: string;
+  category?: CatalogPropEntry["category"];
+  tags?: string[];
+}
+
+/**
+ * Validates and ingests an external glTF 2.0 binary `.glb` (from Meshy, Tripo, Rodin, Blender, or `asset-previewer.html`)
+ * into a sovereign `LocalAssetBankEntry` while preserving embedded `s3d_joint` hinges and `s3d_part` sub-parts.
+ */
+export function compileExternalGlbBytesToBankRecord(options: ImportExternalGlbOptions): {
+  entry: LocalAssetBankEntry;
+  glbBytes: Uint8Array;
+} {
+  const src = options.glbBytes;
+  if (src.byteLength < 28) {
+    throw new Error("Invalid .glb file (binary too short).");
+  }
+  const dv = new DataView(src.buffer, src.byteOffset, src.byteLength);
+  if (dv.getUint32(0, true) !== 0x46546c67 || dv.getUint32(4, true) !== 2) {
+    throw new Error("Invalid .glb header (expected glTF 2.0 binary).");
+  }
+  const jsonChunkLen = dv.getUint32(12, true);
+  if (dv.getUint32(16, true) !== 0x4e4f534a || 20 + jsonChunkLen > src.byteLength) {
+    throw new Error("Corrupted .glb JSON chunk.");
+  }
+
+  const gltfDoc = JSON.parse(
+    new TextDecoder("utf-8").decode(src.subarray(20, 20 + jsonChunkLen)),
+  ) as {
+    nodes?: Array<{ name?: string; extras?: Record<string, unknown> }>;
+    meshes?: Array<{ primitives?: Array<{ indices?: number; attributes?: Record<string, number> }> }>;
+    accessors?: Array<{ count?: number; type?: string; min?: number[]; max?: number[] }>;
+  };
+
+  const baseSlug = (options.id || options.fileName?.replace(/\.glb$/i, "") || "external-ai-prop")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  const id = sanitizeLocalBankAssetId(baseSlug || "external-ai-prop");
+  const humanFallback = baseSlug
+    .split("-")
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(" ") || "External 3D Asset";
+
+  const joints: string[] = [];
+  const parts: string[] = [];
+  for (const node of gltfDoc.nodes ?? []) {
+    if (node.name) parts.push(node.name);
+    const j = node.extras?.s3d_joint as { id?: string } | undefined;
+    if (j?.id && !joints.includes(j.id)) {
+      joints.push(j.id);
+    }
+  }
+
+  let minX = Infinity;
+  let minY = Infinity;
+  let minZ = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  let maxZ = -Infinity;
+  let triangleCount = 0;
+  const accessors = gltfDoc.accessors ?? [];
+
+  for (const mesh of gltfDoc.meshes ?? []) {
+    for (const prim of mesh.primitives ?? []) {
+      if (typeof prim.indices === "number" && accessors[prim.indices]?.count) {
+        triangleCount += Math.floor((accessors[prim.indices]!.count ?? 0) / 3);
+      } else if (typeof prim.attributes?.POSITION === "number" && accessors[prim.attributes.POSITION]?.count) {
+        triangleCount += Math.floor((accessors[prim.attributes.POSITION]!.count ?? 0) / 3);
+      }
+      const posAcc =
+        typeof prim.attributes?.POSITION === "number" ? accessors[prim.attributes.POSITION] : undefined;
+      if (posAcc?.min?.length === 3 && posAcc?.max?.length === 3) {
+        minX = Math.min(minX, posAcc.min[0]!);
+        minY = Math.min(minY, posAcc.min[1]!);
+        minZ = Math.min(minZ, posAcc.min[2]!);
+        maxX = Math.max(maxX, posAcc.max[0]!);
+        maxY = Math.max(maxY, posAcc.max[1]!);
+        maxZ = Math.max(maxZ, posAcc.max[2]!);
+      }
+    }
+  }
+
+  const w = Number(Math.max(0.08, Number.isFinite(maxX - minX) ? maxX - minX : 0.6).toFixed(4));
+  const h = Number(Math.max(0.08, Number.isFinite(maxY - minY) ? maxY - minY : 0.6).toFixed(4));
+  const d = Number(Math.max(0.08, Number.isFinite(maxZ - minZ) ? maxZ - minZ : 0.6).toFixed(4));
+
+  const allowedCategories = new Set([
+    "furniture",
+    "laboratory",
+    "nature",
+    "street",
+    "vehicle",
+    "artifact",
+  ]);
+  const category: CatalogPropEntry["category"] =
+    options.category && allowedCategories.has(options.category) ? options.category : "artifact";
+
+  const copy = new Uint8Array(src.byteLength);
+  copy.set(src);
+
+  const catalogEntry: CatalogPropEntry = {
+    id,
+    titleEn: options.titleEn?.trim() || humanFallback,
+    titleId: options.titleId?.trim() || options.titleEn?.trim() || humanFallback,
+    category,
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [w, h, d],
+    primaryRole: "stone",
+    sockets: {
+      top_surface: { position: [0, h, 0], rotationDeg: [0, 0, 0] },
+      center: { position: [0, Number((h * 0.5).toFixed(4)), 0], rotationDeg: [0, 0, 0] },
+      grip_point: { position: [0, Number((h * 0.5).toFixed(4)), 0], rotationDeg: [0, 0, 0] },
+    },
+    ...(joints.length > 0 ? { joints } : {}),
+    ...(parts.length > 0 ? { parts: parts.slice(0, 32) } : {}),
+    recommendedMotions: ["pop_in", "drop_bounce", "tilt_reveal"],
+    sourceOrigin: "local_bank",
+    tags: Array.from(new Set(["local-bank", "external-glb", ...(options.tags ?? [])])).slice(0, 18),
+  };
+
+  return {
+    entry: {
+      catalogEntry,
+      glbFileName: `glb/${id}.glb`,
+      byteLength: copy.byteLength,
+      triangleCount: Math.max(12, triangleCount || Math.round(copy.byteLength / 36)),
+      pinnedAtIso: new Date().toISOString(),
+    },
+    glbBytes: copy,
   };
 }

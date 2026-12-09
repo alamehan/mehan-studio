@@ -142,6 +142,7 @@ export function buildFlagshipShowcaseTemplates(options?: {
               offsetXZ: [0.12, 0],
             },
             scale: 0.52,
+            idleMotion: "pendulum_sway",
             explode01: 0,
           },
           {
@@ -149,6 +150,7 @@ export function buildFlagshipShowcaseTemplates(options?: {
             source: { type: "catalog", assetId: "vintage-lantern" },
             placement: { mode: "ground", x: -0.34, z: 0.26, yawDeg: 18 },
             scale: 0.78,
+            idleMotion: "breathe_pulse",
             explode01: 0,
           },
           {
@@ -156,6 +158,7 @@ export function buildFlagshipShowcaseTemplates(options?: {
             source: { type: "catalog", assetId: "oak-tree" },
             placement: { mode: "ground", x: -2.36, z: -2.55, yawDeg: 14 },
             scale: 0.78,
+            idleMotion: "pendulum_sway",
             explode01: 0,
           },
           {
@@ -398,6 +401,7 @@ export function buildFlagshipShowcaseTemplates(options?: {
             id: "s05-lantern",
             source: { type: "catalog", assetId: "vintage-lantern" },
             placement: { mode: "ground", x: 1.58, z: -1.42, yawDeg: -18 },
+            idleMotion: "breathe_pulse",
           },
         ],
       },
@@ -433,11 +437,13 @@ export function buildFlagshipShowcaseTemplates(options?: {
             id: "s06-sailboat",
             source: { type: "catalog", assetId: "wooden-sailboat" },
             placement: { mode: "ground", x: -0.04, z: -4.65, yawDeg: 26 },
+            idleMotion: "gentle_bob",
           },
           {
             id: "s06-campfire",
             source: { type: "catalog", assetId: "sand3d-campfire" },
             placement: { mode: "ground", x: -0.18, z: -1.36, yawDeg: 0 },
+            idleMotion: "breathe_pulse",
           },
         ],
       },
@@ -460,7 +466,19 @@ export function buildFlagshipShowcaseTemplates(options?: {
         ],
         propActions: [
           {
-            at: { kind: "sec", sec: 0.1 },
+            at: { kind: "sec", sec: 0 },
+            propId: "s01-boulder-fg",
+            motion: "drop_bounce",
+            durationSec: 0.72,
+          },
+          {
+            at: { kind: "sec", sec: 0.14 },
+            propId: "s01-lantern",
+            motion: "drop_bounce",
+            durationSec: 0.74,
+          },
+          {
+            at: { kind: "sec", sec: 0.22 },
             propId: "s01-washer",
             joint: "body_to_door",
             target: 1.72,
@@ -470,7 +488,7 @@ export function buildFlagshipShowcaseTemplates(options?: {
             at: { kind: "word", beatId: "b01", wordIndex: 7 },
             propId: "s01-fern",
             motion: "tilt_reveal",
-            durationSec: 1.8,
+            durationSec: 1.65,
           },
         ],
         sfxCues: [
@@ -531,11 +549,36 @@ export function buildFlagshipShowcaseTemplates(options?: {
         ],
         propActions: [
           {
+            at: { kind: "word", beatId: "b03", wordIndex: 0, offsetSec: 0 },
+            propId: "s02-chair",
+            motion: "drop_bounce",
+            durationSec: 0.74,
+          },
+          {
+            at: { kind: "word", beatId: "b03", wordIndex: 0, offsetSec: 0.14 },
+            propId: "s02-lamp",
+            motion: "pop_in",
+            durationSec: 0.66,
+          },
+          {
+            at: { kind: "word", beatId: "b03", wordIndex: 0, offsetSec: 0.28 },
+            propId: "s02-espresso",
+            motion: "pop_in",
+            durationSec: 0.66,
+          },
+          {
             at: { kind: "word", beatId: "b03", wordIndex: 5 },
             propId: "s02-lamp",
             joint: "elbow_hinge",
-            target: 0.32,
-            durationSec: 1.2,
+            target: 0.34,
+            durationSec: 1.15,
+          },
+          {
+            at: { kind: "word", beatId: "b03", wordIndex: 8 },
+            propId: "s02-lamp",
+            joint: "head_tilt",
+            target: -0.28,
+            durationSec: 1.05,
           },
         ],
       },
@@ -565,8 +608,15 @@ export function buildFlagshipShowcaseTemplates(options?: {
             at: { kind: "word", beatId: "b04", wordIndex: 1 },
             propId: "s02-espresso",
             joint: "body_to_portafilter",
-            target: 0.42,
+            target: 0.44,
             durationSec: 1.1,
+          },
+          {
+            at: { kind: "word", beatId: "b04", wordIndex: 3 },
+            propId: "s02-espresso",
+            joint: "body_to_steam_wand",
+            target: 0.38,
+            durationSec: 1.05,
           },
           {
             at: { kind: "word", beatId: "b04", wordIndex: 8 },
@@ -596,6 +646,18 @@ export function buildFlagshipShowcaseTemplates(options?: {
           },
         ],
         propActions: [
+          {
+            at: { kind: "word", beatId: "b05", wordIndex: 0, offsetSec: 0.06 },
+            propId: "s03-bike",
+            motion: "slide_in",
+            durationSec: 0.78,
+          },
+          {
+            at: { kind: "word", beatId: "b05", wordIndex: 0, offsetSec: 0.2 },
+            propId: "s03-sign",
+            motion: "drop_bounce",
+            durationSec: 0.74,
+          },
           {
             at: { kind: "word", beatId: "b05", wordIndex: 5 },
             propId: "s03-bike",
@@ -633,6 +695,12 @@ export function buildFlagshipShowcaseTemplates(options?: {
             target: 0.38,
             durationSec: 1.1,
           },
+          {
+            at: { kind: "word", beatId: "b06", wordIndex: 8 },
+            propId: "s03-bike",
+            motion: "hop_attention",
+            durationSec: 0.65,
+          },
         ],
         sfxCues: [
           { at: { kind: "word", beatId: "b06", wordIndex: 5 }, sfxId: "tick", gainDb: -5 },
@@ -665,6 +733,26 @@ export function buildFlagshipShowcaseTemplates(options?: {
             durationSec: 2.2,
             kind: "year_stamp",
             content: "04 · CANOPY PARK",
+          },
+        ],
+        propActions: [
+          {
+            at: { kind: "word", beatId: "b07", wordIndex: 0, offsetSec: 0.05 },
+            propId: "s04-guitar",
+            motion: "drop_bounce",
+            durationSec: 0.74,
+          },
+          {
+            at: { kind: "word", beatId: "b07", wordIndex: 0, offsetSec: 0.19 },
+            propId: "s04-boulder",
+            motion: "drop_bounce",
+            durationSec: 0.74,
+          },
+          {
+            at: { kind: "word", beatId: "b07", wordIndex: 4 },
+            propId: "s04-guitar",
+            motion: "tilt_reveal",
+            durationSec: 1.1,
           },
         ],
       },
@@ -718,11 +806,30 @@ export function buildFlagshipShowcaseTemplates(options?: {
         ],
         propActions: [
           {
+            at: { kind: "word", beatId: "b09", wordIndex: 0, offsetSec: 0.04 },
+            propId: "s05-tripod",
+            motion: "drop_bounce",
+            durationSec: 0.74,
+          },
+          {
+            at: { kind: "word", beatId: "b09", wordIndex: 0, offsetSec: 0.18 },
+            propId: "s05-lantern",
+            motion: "drop_bounce",
+            durationSec: 0.72,
+          },
+          {
             at: { kind: "word", beatId: "b09", wordIndex: 7 },
             propId: "s05-tripod",
             joint: "pan_axis",
-            target: 0.44,
+            target: 0.48,
             durationSec: 1.5,
+          },
+          {
+            at: { kind: "word", beatId: "b09", wordIndex: 9 },
+            propId: "s05-tripod",
+            joint: "clamp_slide",
+            target: 0.04,
+            durationSec: 0.9,
           },
         ],
       },
@@ -781,6 +888,18 @@ export function buildFlagshipShowcaseTemplates(options?: {
         ],
         propActions: [
           {
+            at: { kind: "word", beatId: "b11", wordIndex: 0, offsetSec: 0.05 },
+            propId: "s06-campfire",
+            motion: "drop_bounce",
+            durationSec: 0.72,
+          },
+          {
+            at: { kind: "word", beatId: "b11", wordIndex: 0, offsetSec: 0.16 },
+            propId: "s06-sailboat",
+            motion: "slide_in",
+            durationSec: 0.92,
+          },
+          {
             at: { kind: "word", beatId: "b11", wordIndex: 5 },
             propId: "s06-lighthouse",
             joint: "beacon_spin",
@@ -791,7 +910,7 @@ export function buildFlagshipShowcaseTemplates(options?: {
             at: { kind: "word", beatId: "b11", wordIndex: 10 },
             propId: "s06-sailboat",
             joint: "sail_trim",
-            target: 0.52,
+            target: 0.56,
             durationSec: 1.8,
           },
         ],
