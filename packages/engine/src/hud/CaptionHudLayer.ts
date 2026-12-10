@@ -4,6 +4,7 @@ import type {
   WordTimingUnit,
 } from "@mehan-studio/schema";
 import type { CaptionThemeConfig } from "@mehan-studio/styles";
+import { evaluateHudSpringPop } from "../math/SpringBounceKinematics.js";
 
 export interface RectPx {
   id: string;
@@ -381,9 +382,12 @@ function drawActiveHudOverlays(
     const fontName = item.kind === "formula_card" ? "Geist Mono" : theme.fontFamily;
     ctx2d.font = `700 ${badgeFontPx}px "${fontName}", monospace, sans-serif`;
     const textW = ctx2d.measureText(item.content).width;
-    const cardW = Math.min(spec.safeZoneInnerWidthPx, Math.ceil(textW + 44));
+    const cardW = Math.min(spec.safeZoneInnerWidthPx, Math.ceil(textW + 48));
     const cardH = badgeFontPx + 26;
-    const cardX = spec.safeContentLeftPx;
+    const cardX =
+      spec.canvasFormat === "16:9"
+        ? Math.round((spec.safeContentLeftPx + spec.safeContentRightPx - cardW) * 0.5)
+        : spec.safeContentLeftPx;
     const cardY = stackY;
     stackY += cardH + 12;
 
@@ -503,7 +507,11 @@ export function renderHudCanvasAt(options: {
     ? (active.words.find((w) => timeSec >= w.startSec && timeSec <= w.endSec) ??
       active.words[active.words.length - 1])
     : undefined;
-  const stateKey = `${resolvedCaptionMode}:${active?.boundingBoxPx.id ?? "no-cap"}:${activeWord?.index ?? -1}:${overlayStatePart}:${transitionKey}:${theme.fontFamily}:${theme.pillBgCss}:${theme.activeWordAccentCss}:${widthPx}x${heightPx}`;
+  const wordPopFrame =
+    resolvedCaptionMode === "cinema_clean" && activeWord
+      ? Math.min(10, Math.max(0, Math.floor((timeSec - activeWord.startSec) * 60)))
+      : 10;
+  const stateKey = `${resolvedCaptionMode}:${active?.boundingBoxPx.id ?? "no-cap"}:${activeWord?.index ?? -1}:${wordPopFrame}:${overlayStatePart}:${transitionKey}:${theme.fontFamily}:${theme.pillBgCss}:${theme.activeWordAccentCss}:${widthPx}x${heightPx}`;
   if (previousStateKey === stateKey) {
     return { stateKey, didRedraw: false };
   }
@@ -538,12 +546,12 @@ export function renderHudCanvasAt(options: {
   const fontSizePx =
     resolvedCaptionMode === "cinema_clean"
       ? canvasFormat === "16:9"
-        ? 40
-        : 46
+        ? 52
+        : 58
       : canvasFormat === "16:9"
         ? 46
         : 52;
-  const lineHeightPx = Math.round(fontSizePx * 1.26);
+  const lineHeightPx = Math.round(fontSizePx * 1.24);
   const box = active.boundingBoxPx;
 
   ctx2d.save();
@@ -558,14 +566,18 @@ export function renderHudCanvasAt(options: {
     ctx2d.stroke();
   }
 
-  // Active word highlight + clean line rendering (with feathered optical drop-shadow in cinema_clean mode)
-  ctx2d.font = `${resolvedCaptionMode === "cinema_clean" ? 600 : 700} ${fontSizePx}px "${theme.fontFamily}", sans-serif`;
+  // SegmentZero bold extra-black 1–3 word pop-captions (thick dark comic ink outline + bouncy gold active word!)
+  ctx2d.font = `${resolvedCaptionMode === "cinema_clean" ? 900 : 700} ${fontSizePx}px "${theme.fontFamily}", sans-serif`;
   ctx2d.textBaseline = "middle";
   if (resolvedCaptionMode === "cinema_clean") {
-    ctx2d.shadowColor = "rgba(8, 12, 20, 0.88)";
-    ctx2d.shadowBlur = 14;
+    ctx2d.lineJoin = "round";
+    ctx2d.miterLimit = 2;
+    ctx2d.strokeStyle = "#0b1120";
+    ctx2d.lineWidth = canvasFormat === "16:9" ? 11 : 12;
+    ctx2d.shadowColor = "rgba(8, 12, 20, 0.72)";
+    ctx2d.shadowBlur = 12;
     ctx2d.shadowOffsetX = 0;
-    ctx2d.shadowOffsetY = 2;
+    ctx2d.shadowOffsetY = 4;
   }
 
   let wordPtr = 0;
@@ -592,16 +604,22 @@ export function renderHudCanvasAt(options: {
     for (let wi = 0; wi < lineSlice.length; wi += 1) {
       const unit = lineSlice[wi]!;
       const tokenStr = wi < lineSlice.length - 1 ? `${unit.display} ` : unit.display;
-      ctx2d.fillStyle =
-        unit === activeWord
-          ? resolvedCaptionMode === "cinema_clean"
-            ? "#fde68a"
-            : theme.activeWordAccentCss
-          : resolvedCaptionMode === "cinema_clean"
-            ? "#f8fafc"
-            : theme.textCss;
-      ctx2d.fillText(tokenStr, drawX, drawY);
-      drawX += ctx2d.measureText(tokenStr).width;
+      const tokW = ctx2d.measureText(tokenStr).width;
+      const isAct = unit === activeWord;
+      if (resolvedCaptionMode === "cinema_clean") {
+        const popSc = isAct ? 1 + (evaluateHudSpringPop(Math.max(0, timeSec - unit.startSec), 0.16) - 1) * 0.14 + 0.05 : 1.0;
+        ctx2d.save();
+        ctx2d.translate(drawX + tokW * 0.5, drawY);
+        ctx2d.scale(popSc, popSc);
+        ctx2d.strokeText(tokenStr, -tokW * 0.5, 0);
+        ctx2d.fillStyle = isAct ? "#fde047" : "#ffffff";
+        ctx2d.fillText(tokenStr, -tokW * 0.5, 0);
+        ctx2d.restore();
+      } else {
+        ctx2d.fillStyle = isAct ? theme.activeWordAccentCss : theme.textCss;
+        ctx2d.fillText(tokenStr, drawX, drawY);
+      }
+      drawX += tokW;
     }
   }
 

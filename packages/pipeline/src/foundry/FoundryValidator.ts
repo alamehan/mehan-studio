@@ -79,15 +79,15 @@ const HUMANOID_TABLE: Record<
   shoulder_l_pitch: {
     type: "revolute",
     axis: [-1, 0, 0],
-    min: -0.9,
-    max: 3.0,
+    min: -1.25,
+    max: 3.1,
     required: true,
     parents: ["spine_twist"],
   },
   shoulder_l_abduct: {
     type: "revolute",
     axis: [0, 0, 1],
-    min: -0.1,
+    min: -0.72,
     max: 2.8,
     required: true,
     parents: ["shoulder_l_pitch"],
@@ -96,30 +96,30 @@ const HUMANOID_TABLE: Record<
     type: "revolute",
     axis: [-1, 0, 0],
     min: 0,
-    max: 2.5,
+    max: 2.65,
     required: true,
     parents: ["shoulder_l_abduct"],
   },
   wrist_l_bend: {
     type: "revolute",
     axis: [-1, 0, 0],
-    min: -0.9,
-    max: 0.9,
+    min: -1.0,
+    max: 1.0,
     required: false,
     parents: ["elbow_l_bend"],
   },
   shoulder_r_pitch: {
     type: "revolute",
     axis: [-1, 0, 0],
-    min: -0.9,
-    max: 3.0,
+    min: -1.25,
+    max: 3.1,
     required: true,
     parents: ["spine_twist"],
   },
   shoulder_r_abduct: {
     type: "revolute",
     axis: [0, 0, -1],
-    min: -0.1,
+    min: -0.72,
     max: 2.8,
     required: true,
     parents: ["shoulder_r_pitch"],
@@ -128,31 +128,31 @@ const HUMANOID_TABLE: Record<
     type: "revolute",
     axis: [-1, 0, 0],
     min: 0,
-    max: 2.5,
+    max: 2.65,
     required: true,
     parents: ["shoulder_r_abduct"],
   },
   wrist_r_bend: {
     type: "revolute",
     axis: [-1, 0, 0],
-    min: -0.9,
-    max: 0.9,
+    min: -1.0,
+    max: 1.0,
     required: false,
     parents: ["elbow_r_bend"],
   },
   hip_l_pitch: {
     type: "revolute",
     axis: [-1, 0, 0],
-    min: -0.7,
-    max: 1.9,
+    min: -0.95,
+    max: 2.0,
     required: true,
     parents: ["hips_height"],
   },
   hip_l_abduct: {
     type: "revolute",
     axis: [0, 0, 1],
-    min: -0.15,
-    max: 0.8,
+    min: -0.35,
+    max: 0.95,
     required: false,
     parents: ["hip_l_pitch"],
   },
@@ -175,16 +175,16 @@ const HUMANOID_TABLE: Record<
   hip_r_pitch: {
     type: "revolute",
     axis: [-1, 0, 0],
-    min: -0.7,
-    max: 1.9,
+    min: -0.95,
+    max: 2.0,
     required: true,
     parents: ["hips_height"],
   },
   hip_r_abduct: {
     type: "revolute",
     axis: [0, 0, -1],
-    min: -0.15,
-    max: 0.8,
+    min: -0.35,
+    max: 0.95,
     required: false,
     parents: ["hip_r_pitch"],
   },
@@ -559,13 +559,15 @@ export function validateStrictFoundrySpec(rawSpec: unknown): FoundryValidationRe
         }
         if (slotId === "hips_height") {
           const expMin = Math.round(-0.55 * Hh * 1000) / 1000;
-          const expMax = Math.round(0.06 * Hh * 1000) / 1000;
+          const expMaxLo = Math.round(0.06 * Hh * 1000) / 1000;
+          const expMaxHi = Math.round(0.28 * Hh * 1000) / 1000;
           if (
             Math.abs(rec.joint.min - expMin) > 0.003 ||
-            Math.abs(rec.joint.max - expMax) > 0.003
+            rec.joint.max < expMaxLo - 0.003 ||
+            rec.joint.max > expMaxHi + 0.003
           ) {
             contractErrors.push(
-              `hips_height range [${rec.joint.min}, ${rec.joint.max}] should match [-0.55*Hh, 0.06*Hh] = [${expMin}, ${expMax}].`,
+              `hips_height range [${rec.joint.min}, ${rec.joint.max}] should match [-0.55*Hh, 0.06..0.28*Hh] = [${expMin}, ${expMaxLo}..${expMaxHi}].`,
             );
           }
         } else if (

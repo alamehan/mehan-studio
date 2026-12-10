@@ -1691,14 +1691,21 @@ export function buildUniversalSceneFromPrompt(
         },
       ];
   if (hasTwoActors) {
+    const companionRig =
+      resolvedRigStyle === "mannequin"
+        ? "mannequin"
+        : resolvedRigStyle === "stickman"
+          ? "stickman"
+          : "alamehan_npc";
     cast.push({
       id: "companion",
       displayName: lang === "id" ? "Sora" : "Nora",
-      rigStyle: resolvedRigStyle === "mannequin" ? "mannequin" : "stickman",
-      accentColor: "#ea580c",
+      rigStyle: companionRig,
+      ...(companionRig === "alamehan_npc" ? { assetId: "bank-alamehan-npc" } : {}),
+      accentColor: "#dc2626",
       accessory: primaryWorld.accessory === "glasses" ? "none" : "glasses",
       costumeId: "casual-hoodie",
-      bodyBuild: "slim",
+      bodyBuild: "regular",
       initialPlacement: { mode: "ground", x: 0.84, z: -0.26, yawDeg: -24 },
     });
   }

@@ -1,4 +1,5 @@
 import type { ObjectActionMotion, ObjectIdleMotion } from "@mehan-studio/schema";
+import { evaluateVehicleChugBounce } from "./SpringBounceKinematics.js";
 
 export interface ScheduledObjectActionMotion {
   motion: ObjectActionMotion;
@@ -101,6 +102,16 @@ export function evaluateObjectMotionsAt(options: {
       sx *= s;
       sy *= 1 + pulse * 0.054;
       sz *= s;
+      break;
+    }
+    case "engine_chug": {
+      const chug = evaluateVehicleChugBounce(timeSec, 1.0, seed + propOrderIdx * 23);
+      dy += chug.yOffsetM;
+      rx += chug.pitchRad;
+      rz += chug.rollRad;
+      sx *= chug.scaleX;
+      sy *= chug.scaleY;
+      sz *= chug.scaleZ;
       break;
     }
     case "none":

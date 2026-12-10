@@ -25,6 +25,7 @@ uniform float uFramePhase;
 uniform float uCameraNear;
 uniform float uCameraFar;
 uniform float uFocusDist;
+uniform float uDofStrength;
 uniform int uEnableDepthFx;
 uniform float uWhipBlur;
 
@@ -66,70 +67,80 @@ vec3 linearToSrgb(vec3 lin) {
   return mix(lo, hi, step(vec3(0.0031308), c));
 }
 
-// Single-pass 6-tap Screen-Space Contact / Horizon Ambient Occlusion from hardware DepthTexture
+// Single-pass 8-tap Dual-Ring Resolution-Scaled SSAO from 24-bit hardware DepthTexture
 float computeScreenSpaceContactAo(vec2 uv, float centerDepth, vec2 texel) {
-  if (centerDepth > uCameraFar * 0.82) return 1.0;
+  if (centerDepth > uCameraFar * 0.68 || centerDepth > 120.0) return 1.0;
 
   float occ = 0.0;
   float rot = detHash(floor(uv * uResolution)) * 6.2831853;
   float cs = cos(rot);
   float sn = sin(rot);
-  float radiusPx = clamp(13.0 / max(1.2, centerDepth * 0.55), 2.5, 12.0);
+  float resScale = clamp(uResolution.y / 720.0, 0.75, 2.2);
+  float radiusPx = clamp(16.0 / max(1.2, centerDepth * 0.42), 3.5, 16.0) * resScale;
 
-  for (int i = 0; i < 6; i++) {
+  for (int i = 0; i < 8; i++) {
     float fi = float(i);
-    float ang = fi * 1.04719755 + 0.35;
-    float ring = (mod(fi, 2.0) < 0.5) ? 0.48 : 1.0;
+    float ang = fi * 0.78539816 + 0.24;
+    float ring = (mod(fi, 2.0) < 0.5) ? 0.44 : 1.0;
     vec2 dir = vec2(cos(ang), sin(ang));
     vec2 rotDir = vec2(dir.x * cs - dir.y * sn, dir.x * sn + dir.y * cs);
     vec2 sUv = uv + rotDir * texel * (radiusPx * ring);
     float sampleDepth = readLinearEyeDepth(sUv);
     float delta = centerDepth - sampleDepth;
-    float rangeCheck = smoothstep(0.014, 0.065, delta) * (1.0 - smoothstep(0.22, 0.52, delta));
+    float rangeCheck = smoothstep(0.015, 0.075, delta) * (1.0 - smoothstep(0.28, 0.72, delta));
     occ += rangeCheck;
   }
-  return clamp(1.0 - (occ / 6.0) * 0.46, 0.56, 1.0);
+  return clamp(1.0 - (occ / 8.0) * 0.62, 0.44, 1.0);
 }
 
-// 8-tap Golden-Angle Vogel Optical Bokeh with foreground/background depth-bleed protection
+// 12-tap Golden-Angle Vogel Optical Bokeh with strict foreground/background bleed protection
 vec3 sampleDepthAwareBokeh(vec2 uv, float centerDepth, float centerCoc, vec2 texel) {
   vec3 baseCol = texture2D(uSceneTex, uv).rgb;
-  float weightSum = 1.5;
+  float weightSum = 1.25;
   vec3 acc = baseCol * weightSum;
-  float maxRadiusPx = centerCoc * 6.2;
+  float resScale = clamp(uResolution.y / 720.0, 0.75, 2.2);
+  float maxRadiusPx = centerCoc * 12.8 * resScale * clamp(uDofStrength, 0.0, 1.35);
 
-  for (int i = 0; i < 8; i++) {
+  for (int i = 0; i < 12; i++) {
     float fi = float(i) + 0.5;
-    float r = sqrt(fi / 8.0) * maxRadiusPx;
+    float r = sqrt(fi / 12.0) * maxRadiusPx;
     float theta = fi * 2.39996323;
     vec2 sUv = clamp(uv + vec2(cos(theta), sin(theta)) * texel * r, 0.001, 0.999);
     float sDepth = readLinearEyeDepth(sUv);
-    float sBand = max(1.45, uFocusDist * 0.36);
-    float sCoc = clamp((abs(sDepth - uFocusDist) - sBand) / max(3.6, uFocusDist * 2.15), 0.0, 1.0);
-    float w = (sDepth < centerDepth - 0.35) ? sCoc : max(centerCoc * 0.65, sCoc);
-    w = max(0.08, w);
+    float sBand = max(1.15, uFocusDist * 0.25);
+    float sCoc = clamp((abs(sDepth - uFocusDist) - sBand) / max(3.2, uFocusDist * 1.25), 0.0, 1.0);
+    // Prevent sharp foreground edges from smearing onto blurred background & vice versa
+    float w = (sDepth < centerDepth - 0.35) ? sCoc : max(centerCoc * 0.72, sCoc);
+    w = max(0.06, w);
     vec3 sCol = texture2D(uSceneTex, sUv).rgb;
-    float highlightWeight = 1.0 + max(0.0, luma(sCol) - 0.95) * 0.35;
+    float highlightWeight = 1.0 + max(0.0, luma(sCol) - 0.9) * 0.55;
     acc += sCol * w * highlightWeight;
     weightSum += w * highlightWeight;
   }
   return acc / max(1e-4, weightSum);
 }
 
-// 4-tap bilinear diagonal soft bloom (samples 16 linear HDR texels via hardware linear filtering)
+// 8-tap Dual-Radius Resolution-Scaled Soft Filmic Bloom (inner tight glow + wide atmospheric halo)
 vec3 sampleSoftBloom(sampler2D tex, vec2 uv, vec2 texel, float threshold) {
+  float resScale = clamp(uResolution.y / 720.0, 0.75, 2.2);
+  vec2 stepA = texel * 2.4 * resScale;
+  vec2 stepB = texel * 6.0 * resScale;
   vec3 acc = vec3(0.0);
-  vec2 offsets[4];
-  offsets[0] = vec2(-2.6, -2.6);
-  offsets[1] = vec2( 2.6, -2.6);
-  offsets[2] = vec2(-2.6,  2.6);
-  offsets[3] = vec2( 2.6,  2.6);
+  vec2 dirs[4];
+  dirs[0] = vec2(-1.0, -1.0);
+  dirs[1] = vec2( 1.0, -1.0);
+  dirs[2] = vec2(-1.0,  1.0);
+  dirs[3] = vec2( 1.0,  1.0);
   for (int i = 0; i < 4; i++) {
-    vec3 s = texture2D(tex, clamp(uv + offsets[i] * texel, 0.001, 0.999)).rgb;
-    float bright = max(0.0, max(max(s.r, s.g), s.b) - threshold);
-    acc += s * bright;
+    vec3 sA = texture2D(tex, clamp(uv + dirs[i] * stepA, 0.001, 0.999)).rgb;
+    float bA = max(0.0, max(max(sA.r, sA.g), sA.b) - threshold);
+    acc += sA * bA * 0.22;
+
+    vec3 sB = texture2D(tex, clamp(uv + dirs[i] * stepB, 0.001, 0.999)).rgb;
+    float bB = max(0.0, max(max(sB.r, sB.g), sB.b) - threshold);
+    acc += sB * bB * 0.14;
   }
-  return acc * 0.29;
+  return acc;
 }
 
 vec3 sampleOpticalDiscBlur(sampler2D tex, vec2 uv, vec2 radius) {
@@ -162,14 +173,16 @@ void main() {
   if (uMode == 0) {
     if (uEnableDepthFx == 1) {
       float eyeDepth = readLinearEyeDepth(sampleUv);
-      float focalBand = max(1.65, uFocusDist * 0.42);
-      float coc = clamp((abs(eyeDepth - uFocusDist) - focalBand) / max(4.2, uFocusDist * 2.35), 0.0, 1.0);
-      if (coc > 0.06) {
-        col = sampleDepthAwareBokeh(sampleUv, eyeDepth, coc, texel);
+      if (uDofStrength > 0.02) {
+        float focalBand = max(1.15, uFocusDist * 0.25);
+        float coc = clamp((abs(eyeDepth - uFocusDist) - focalBand) / max(3.2, uFocusDist * 1.25), 0.0, 1.0);
+        if (coc > 0.05) {
+          col = sampleDepthAwareBokeh(sampleUv, eyeDepth, coc, texel);
+        }
       }
       float ao = computeScreenSpaceContactAo(sampleUv, eyeDepth, texel);
-      // Tint contact shadows slightly warm-umber/cool-slate rather than dead grey
-      col *= mix(vec3(0.86, 0.88, 0.92) * ao, vec3(1.0), ao);
+      // Rich tactile contact shadow darkening tinted gently cool-slate in deep crevices
+      col *= mix(vec3(0.84, 0.87, 0.92), vec3(1.0), ao) * (0.48 + 0.52 * ao);
     } else {
       // Lightweight Draft contact AO (4 taps) keeping Draft preview fast yet grounded
       float eyeDepth = readLinearEyeDepth(sampleUv);
@@ -194,10 +207,15 @@ void main() {
     float lum = dot(col, vec3(0.299, 0.587, 0.114));
     col *= mix(vec3(0.98, 0.99, 1.03), vec3(1.025, 1.005, 0.975), smoothstep(0.18, 0.84, lum));
 
-    // SegmentZero-inspired crisp Depth-Discontinuity Stylized Ink Outline on foreground/midground silhouettes
+    // SegmentZero-inspired crisp Depth-Discontinuity Stylized Ink Outline on IN-FOCUS foreground/midground silhouettes only
     if (uOutlineStrength > 0.02) {
       float cD = readLinearEyeDepth(sampleUv);
       if (cD < 44.0) {
+        float cBand = max(1.15, uFocusDist * 0.25);
+        float cCoc = uDofStrength > 0.02
+          ? clamp((abs(cD - uFocusDist) - cBand) / max(3.2, uFocusDist * 1.25), 0.0, 1.0)
+          : 0.0;
+        float sharpFocusMask = 1.0 - smoothstep(0.12, 0.48, cCoc);
         vec2 oStep = texel * 1.25;
         float dL = readLinearEyeDepth(sampleUv - vec2(oStep.x, 0.0));
         float dR = readLinearEyeDepth(sampleUv + vec2(oStep.x, 0.0));
@@ -207,8 +225,8 @@ void main() {
           (abs(cD - dL) + abs(cD - dR) + abs(cD - dU) + abs(cD - dDn)) /
           max(1.1, cD * 0.42);
         float distFade = 1.0 - smoothstep(18.0, 42.0, cD);
-        float silhouetteMask = smoothstep(0.22, 0.58, depthJump) * distFade;
-        col = mix(col, vec3(0.08, 0.10, 0.14), clamp(silhouetteMask * uOutlineStrength * 0.92, 0.0, 0.82));
+        float silhouetteMask = smoothstep(0.24, 0.62, depthJump) * distFade * sharpFocusMask;
+        col = mix(col, vec3(0.08, 0.10, 0.14), clamp(silhouetteMask * uOutlineStrength * 0.88, 0.0, 0.78));
       }
     }
 
@@ -379,8 +397,9 @@ export class StylePostProcessor {
         uVignetteAmount: { value: 0.22 },
         uFramePhase: { value: 0 },
         uCameraNear: { value: 0.1 },
-        uCameraFar: { value: 140.0 },
+        uCameraFar: { value: 700.0 },
         uFocusDist: { value: 4.5 },
+        uDofStrength: { value: 0.85 },
         uEnableDepthFx: { value: samples > 0 ? 1 : 0 },
         uWhipBlur: { value: 0 },
       },
@@ -391,7 +410,7 @@ export class StylePostProcessor {
   }
 
   private createDepthTexture(widthPx: number, heightPx: number): THREE.DepthTexture {
-    const dt = new THREE.DepthTexture(widthPx, heightPx, THREE.UnsignedShortType);
+    const dt = new THREE.DepthTexture(widthPx, heightPx, THREE.UnsignedIntType);
     dt.minFilter = THREE.NearestFilter;
     dt.magFilter = THREE.NearestFilter;
     return dt;
@@ -456,6 +475,7 @@ export class StylePostProcessor {
     postConfig: PostPassConfig;
     timeSec: number;
     focusDistanceM?: number;
+    dofStrength01?: number;
     whipBlur01?: number;
     hudDirty?: boolean;
   }): void {
@@ -466,6 +486,7 @@ export class StylePostProcessor {
       postConfig,
       timeSec,
       focusDistanceM,
+      dofStrength01,
       whipBlur01 = 0,
       hudDirty = true,
     } = options;
@@ -489,6 +510,10 @@ export class StylePostProcessor {
     this.material.uniforms.uCameraNear!.value = camera.near;
     this.material.uniforms.uCameraFar!.value = camera.far;
     this.material.uniforms.uFocusDist!.value = Math.max(0.8, focusDistanceM ?? 4.5);
+    this.material.uniforms.uDofStrength!.value = Math.max(
+      0,
+      Math.min(1.35, dofStrength01 ?? 0.85),
+    );
     this.material.uniforms.uEnableDepthFx!.value = this.renderTarget.samples > 0 ? 1 : 0;
     this.material.uniforms.uWhipBlur!.value = Math.max(0, Math.min(1, whipBlur01));
     // Quantize timeSec to 1/120s grid so floating representation jitter never shifts grain hash

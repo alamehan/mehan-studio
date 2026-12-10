@@ -111,6 +111,7 @@ export interface ArticulatedGlbInstance {
   setExplode01(explode01: number): void;
   setCutaway(cutaway: PropCutawayConfig | undefined, centerHeightY: number): void;
   setXrayMode?(xray: PropXrayConfig | undefined): void;
+  recolorMatchingParts?(resolver: (nodeName: string) => THREE.Color | null): void;
   getNodeWorldTransform(
     nodeName: string,
   ): { position: THREE.Vector3; quaternion: THREE.Quaternion } | null;
@@ -318,7 +319,13 @@ function readFloatAccessor(
   if (!bv) throw new Error(`Missing glTF bufferView ${accessor.bufferView}.`);
 
   const baseOffset = (bv.byteOffset ?? 0) + (accessor.byteOffset ?? 0);
-  const tightStride = numComps * 4;
+  const compBytes =
+    accessor.componentType === 5126
+      ? 4
+      : accessor.componentType === 5123 || accessor.componentType === 5122
+        ? 2
+        : 1;
+  const tightStride = numComps * compBytes;
   const stride = bv.byteStride ?? tightStride;
   const dv = new DataView(binChunk.buffer, binChunk.byteOffset, binChunk.byteLength);
 
@@ -1182,7 +1189,7 @@ export function instantiateArticulatedGlb(options: {
       const mat =
         clearcoat > 0.02 || isTransparent
           ? new THREE.MeshPhysicalMaterial({
-              color: hasVertexColors ? new THREE.Color(0xffffff) : baseColor,
+              color: baseColor,
               vertexColors: hasVertexColors,
               roughness,
               metalness,
@@ -1206,7 +1213,7 @@ export function instantiateArticulatedGlb(options: {
               flatShading: Boolean(spec.flatShading),
             })
           : new THREE.MeshStandardMaterial({
-              color: hasVertexColors ? new THREE.Color(0xffffff) : baseColor,
+              color: baseColor,
               vertexColors: hasVertexColors,
               roughness,
               metalness,
@@ -1740,6 +1747,21 @@ export function instantiateArticulatedGlb(options: {
     setExplode01,
     setCutaway,
     setXrayMode,
+    recolorMatchingParts(resolver: (nodeName: string) => THREE.Color | null): void {
+      for (const b of bindings) {
+        const targetColor = resolver(b.group.name);
+        if (!targetColor) continue;
+        for (const m of b.meshes) {
+          const cloned = m.baseMaterial.clone();
+          if ("color" in cloned && (cloned as THREE.MeshStandardMaterial).color) {
+            (cloned as THREE.MeshStandardMaterial).color.copy(targetColor);
+          }
+          pool.track(cloned);
+          m.baseMaterial = cloned;
+          m.mesh.material = cloned;
+        }
+      }
+    },
     getNodeWorldTransform,
     updateAmbientAt,
   };

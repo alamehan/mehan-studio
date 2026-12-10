@@ -51,6 +51,7 @@ import {
   evaluateObjectMotionsAt,
   type ScheduledObjectActionMotion,
 } from "../math/ObjectMotionEvaluator.js";
+import { evaluateVehicleChugBounce } from "../math/SpringBounceKinematics.js";
 import {
   type NamedSocketSpec,
   type SolvedSceneLayout,
@@ -75,6 +76,7 @@ import {
   hasRegisteredGlbAsset,
   resolveSand3dRuntimeAssetId,
 } from "../world/ArticulatedGlb.js";
+import { InfiniteHorizonDome } from "../world/InfiniteHorizonDome.js";
 import {
   type BuiltCatalogProp,
   buildCatalogPropObject,
@@ -120,6 +122,7 @@ interface MountedActStage {
   hasWalkTo: boolean;
   atmosphereFx: StageAtmosphereFx;
   microVfx: PropMicroVfxSystem;
+  horizonDome?: InfiniteHorizonDome;
 }
 
 function createSharedContactShadowTexture(): THREE.DataTexture {
@@ -274,7 +277,7 @@ export class StageRuntime {
 
     this.studioEnvTarget = createProceduralStudioEnvTarget(this.renderer);
     this.contactShadowTex = createSharedContactShadowTexture();
-    this.camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 165);
+    this.camera = new THREE.PerspectiveCamera(34, width / height, 0.16, 700);
     this.scene3d.add(this.takePlayer.root);
 
     this.hudCanvas = document.createElement("canvas");
@@ -420,7 +423,10 @@ export class StageRuntime {
     }
     this.scene3d.background =
       activeStage.lightingRig.backgroundTexture ?? activeStage.lightingRig.backgroundColor;
-    this.scene3d.fog = activeStage.lightingRig.fog;
+    this.scene3d.fog =
+      activeStage.horizonDome && activeStage.act.environment.builder !== "interior_room"
+        ? activeStage.horizonDome.matchingFog
+        : activeStage.lightingRig.fog;
     if (scene.styleId === "ink-storybook" || scene.styleId === "illustrated-2d") {
       this.scene3d.environment = null;
       this.scene3d.environmentIntensity = 1.0;
@@ -477,6 +483,7 @@ export class StageRuntime {
     // 2. Evaluate O(1) MSTK binary simulation tracks first so dynamic entities are ready for lookAt, camera & HUD
     const dynamicPositions = this.takePlayer.evaluateAt(this.currentTimeSec);
     const activeMicroVfxCues: ActivePropVfxCue[] = [];
+    const propLiveYOffset = new Map<string, number>();
 
     const evaluateSinglePropAt = (propSpec: PropSpec, propOrderIdx: number): void => {
       const solved = this.activeLayout?.entities.get(propSpec.id);
@@ -666,15 +673,40 @@ export class StageRuntime {
         }
       }
 
+      // SegmentZero rhythmic locomotive/vehicle chug-bounce automatically applied to spline vehicles
+      let chugY = 0;
+      let chugPitch = 0;
+      let chugRoll = 0;
+      let chugSx = 1;
+      let chugSy = 1;
+      let chugSz = 1;
+      if (propSpec.pathTravel && propSpec.pathTravel.chugBounce !== false) {
+        const pt = propSpec.pathTravel;
+        const moving =
+          actLocalSec >= pt.startSec && actLocalSec <= pt.startSec + pt.durationSec;
+        const chug = evaluateVehicleChugBounce(
+          this.currentTimeSec,
+          moving ? 1.0 : 0.32,
+          scene.seed + propOrderIdx * 23,
+        );
+        chugY = chug.yOffsetM;
+        chugPitch = chug.pitchRad;
+        chugRoll = chug.rollRad;
+        chugSx = chug.scaleX;
+        chugSy = chug.scaleY;
+        chugSz = chug.scaleZ;
+      }
+      propLiveYOffset.set(propSpec.id, chugY + vibY + objMotion.posOffset[1]);
+
       const posOffX = objMotion.posOffset[0] + (clipEval?.posOffset[0] ?? 0) + vibX;
-      const posOffY = objMotion.posOffset[1] + (clipEval?.posOffset[1] ?? 0) + vibY;
+      const posOffY = objMotion.posOffset[1] + (clipEval?.posOffset[1] ?? 0) + vibY + chugY;
       const posOffZ = objMotion.posOffset[2] + (clipEval?.posOffset[2] ?? 0) + vibZ;
-      const rotOffX = objMotion.rotRadOffset[0] + (clipEval?.rotRadOffset[0] ?? 0);
+      const rotOffX = objMotion.rotRadOffset[0] + (clipEval?.rotRadOffset[0] ?? 0) + chugPitch;
       const rotOffY = objMotion.rotRadOffset[1] + (clipEval?.rotRadOffset[1] ?? 0);
-      const rotOffZ = objMotion.rotRadOffset[2] + (clipEval?.rotRadOffset[2] ?? 0);
-      const scaleMulX = objMotion.scaleMul[0] * (clipEval?.scaleMul[0] ?? 1);
-      const scaleMulY = objMotion.scaleMul[1] * (clipEval?.scaleMul[1] ?? 1);
-      const scaleMulZ = objMotion.scaleMul[2] * (clipEval?.scaleMul[2] ?? 1);
+      const rotOffZ = objMotion.rotRadOffset[2] + (clipEval?.rotRadOffset[2] ?? 0) + chugRoll;
+      const scaleMulX = objMotion.scaleMul[0] * (clipEval?.scaleMul[0] ?? 1) * chugSx;
+      const scaleMulY = objMotion.scaleMul[1] * (clipEval?.scaleMul[1] ?? 1) * chugSy;
+      const scaleMulZ = objMotion.scaleMul[2] * (clipEval?.scaleMul[2] ?? 1) * chugSz;
 
       if (propSpec.placement.mode === "hold") {
         const holderRig = this.actors.get(propSpec.placement.actorId);
@@ -817,6 +849,24 @@ export class StageRuntime {
               builtCat.setPartOverride(partId, ov);
             }
           }
+          // 4b. Exact distance-coupled wheel-spin on Sculta/glTF named wheel sub-parts (`wheel_axle_*`)
+          if (
+            propSpec.pathTravel?.wheelJointPattern &&
+            solved.travelDistanceM !== undefined &&
+            builtCat.partIds &&
+            builtCat.partIds.length > 0
+          ) {
+            const rx = new RegExp(propSpec.pathTravel.wheelJointPattern, "i");
+            const wheelRad = Math.max(0.05, propSpec.pathTravel.wheelRadiusM ?? 0.44);
+            const spinDeg = (solved.travelDistanceM / wheelRad) * (180 / Math.PI);
+            for (const pId of builtCat.partIds) {
+              if (rx.test(pId)) {
+                builtCat.setPartOverride(pId, {
+                  rotateDeg: [-spinDeg, 0, 0],
+                });
+              }
+            }
+          }
           if (partActionsForProp.length > 0) {
             partActionsForProp.sort((a, b) => a.startSec - b.startSec);
             const partStates = new Map<
@@ -933,9 +983,10 @@ export class StageRuntime {
       rig.root.visible = true;
 
       const clay = evaluateClayDropAt(this.currentTimeSec, cIdx, useActClayDrop);
+      const carrierYBounce = solved.carrierId ? (propLiveYOffset.get(solved.carrierId) ?? 0) : 0;
       rig.root.position.set(
         solved.position[0],
-        solved.position[1] + clay.yOffset,
+        solved.position[1] + clay.yOffset + carrierYBounce,
         solved.position[2],
       );
       rig.root.rotation.set(
@@ -1164,6 +1215,9 @@ export class StageRuntime {
     this.camera.lookAt(camPose.target);
     this.camera.updateMatrixWorld(true);
 
+    // 6a. Camera-locked 360° × 180° Infinite Horizon Dome (guarantees 0% black void at ANY elevation/orbit!)
+    activeStage.horizonDome?.syncToCamera(this.camera.position, this.currentTimeSec);
+
     // 6b. Dynamically focus directional sun shadow frustum around active shot target for crisp close-up/medium shadows
     const shotDist = camPose.position.distanceTo(camPose.target);
     if (activeStage.shadowLight && activeStage.baseShadowOffset) {
@@ -1172,7 +1226,7 @@ export class StageRuntime {
       sl.target.updateMatrixWorld(true);
       sl.position.copy(sl.target.position).add(activeStage.baseShadowOffset);
       sl.updateMatrixWorld(true);
-      const halfExt = Math.max(3.6, Math.min(9.0, shotDist * 1.22));
+      const halfExt = Math.max(4.5, Math.min(18.0, shotDist * 1.15));
       const scam = sl.shadow.camera;
       scam.left = -halfExt;
       scam.right = halfExt;
@@ -1301,6 +1355,9 @@ export class StageRuntime {
       ? Math.sin(Math.max(0, Math.min(1, transitionProgress01)) * Math.PI) * 0.85
       : 0;
 
+    const adaptiveDofStrength =
+      focusDistanceM < 7.5 ? 1.05 : focusDistanceM < 16.0 ? 0.85 : 0.42;
+
     this.postProcessor.render({
       renderer: this.renderer,
       scene: this.scene3d,
@@ -1308,6 +1365,7 @@ export class StageRuntime {
       postConfig,
       timeSec: this.currentTimeSec,
       focusDistanceM,
+      dofStrength01: adaptiveDofStrength,
       whipBlur01,
       hudDirty: hudUpdate.didRedraw,
     });
@@ -1506,7 +1564,9 @@ export class StageRuntime {
           ? actorSpec.assetId
           : actorSpec.rigStyle === "alamehan"
             ? (actorSpec.assetId ?? "bank-alamehan-character")
-            : undefined;
+            : actorSpec.rigStyle === "alamehan_npc"
+              ? (actorSpec.assetId ?? "bank-alamehan-npc")
+              : undefined;
       const useCustomGlb = Boolean(requestedGlbId && hasRegisteredGlbAsset(requestedGlbId));
       const rig: StageCastActor = useCustomGlb
         ? new CustomGlbActorRig({
@@ -1515,14 +1575,20 @@ export class StageRuntime {
             seed: scene.seed,
             stylePack,
             styleParams: scene.styleParams,
+            accentColor: actorSpec.accentColor,
+            accessory: actorSpec.accessory,
             preferProxy: this.quality === "draft",
             quality: this.quality,
             pool: this.scenePool,
           })
         : new MehanRig({
             actorId: actorSpec.id,
-            rigStyle: actorSpec.rigStyle === "custom_glb" ? "alamehan" : actorSpec.rigStyle,
-            accentColor: actorSpec.accentColor ?? (actorSpec.rigStyle === "alamehan" ? "#2563eb" : undefined),
+            rigStyle:
+              actorSpec.rigStyle === "custom_glb" || actorSpec.rigStyle === "alamehan_npc"
+                ? "alamehan"
+                : actorSpec.rigStyle,
+            accentColor:
+              actorSpec.accentColor ?? (actorSpec.rigStyle === "alamehan" ? "#2563eb" : undefined),
             accessory: actorSpec.accessory,
             costumeId: actorSpec.costumeId,
             bodyBuild: actorSpec.bodyBuild,
@@ -1692,27 +1758,20 @@ export class StageRuntime {
       const microVfx = new PropMicroVfxSystem(this.scenePool);
       actGroup.add(microVfx.root);
 
+      let horizonDome: InfiniteHorizonDome | undefined;
       if (
         scene.styleId === "cinema-3d" &&
-        act.environment.builder !== "interior_room" &&
         act.environment.builder !== "editorial_cyclorama" &&
         act.environment.builder !== "whitebox_arena"
       ) {
-        const visibleSky = new Sky();
-        // Scale 130 keeps corners (65 * sqrt(3) = 112.6) safely inside camera.far = 165
-        visibleSky.scale.setScalar(130);
-        this.configureCinemaSkyDome(
-          visibleSky,
-          act.environment.lightMood,
-          act.environment.timeOfDay01,
-        );
-        const skyMat = visibleSky.material as THREE.ShaderMaterial;
-        skyMat.fog = false;
-        skyMat.depthWrite = false;
-        visibleSky.renderOrder = -10;
-        this.scenePool.track(visibleSky.geometry);
-        this.scenePool.track(skyMat);
-        actGroup.add(visibleSky);
+        horizonDome = new InfiniteHorizonDome({
+          builder: act.environment.builder,
+          lightMood: act.environment.lightMood,
+          timeOfDay01: act.environment.timeOfDay01,
+          seed: scene.seed ^ (act.index * 7919),
+          pool: this.scenePool,
+        });
+        actGroup.add(horizonDome.root);
       }
 
       this.scene3d.add(actGroup);
@@ -1730,6 +1789,7 @@ export class StageRuntime {
         hasWalkTo,
         atmosphereFx,
         microVfx,
+        ...(horizonDome ? { horizonDome } : {}),
       });
     }
 
@@ -1792,17 +1852,18 @@ export class StageRuntime {
     const fontSizePx =
       effectiveCaptionMode === "cinema_clean"
         ? scene.canvasFormat === "16:9"
-          ? 40
-          : 46
+          ? 52
+          : 58
         : scene.canvasFormat === "16:9"
           ? 46
           : 52;
-    this.hudCtx2d.font = `${effectiveCaptionMode === "cinema_clean" ? 600 : 700} ${fontSizePx}px "${stylePack.captionTheme.fontFamily}", sans-serif`;
+    this.hudCtx2d.font = `${effectiveCaptionMode === "cinema_clean" ? 900 : 700} ${fontSizePx}px "${stylePack.captionTheme.fontFamily}", sans-serif`;
     this.lastHudStateKey = "";
     this.activeCaptionChunks = computeCaptionChunks(wordMap, {
       canvasFormat: scene.canvasFormat,
       fontFamily: stylePack.captionTheme.fontFamily,
       fontSizePx,
+      maxWordsPerPill: effectiveCaptionMode === "cinema_clean" ? 3 : 4,
       measureTextPx: (str) => this.hudCtx2d.measureText(str).width,
     });
 

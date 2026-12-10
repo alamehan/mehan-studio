@@ -61,12 +61,28 @@ export {
   type ScheduledObjectActionMotion,
 } from "./math/ObjectMotionEvaluator.js";
 export {
+  evaluateActorSpringImpulse,
+  evaluateHudSpringPop,
+  evaluateVehicleChugBounce,
+  type SpringScaleOffset,
+} from "./math/SpringBounceKinematics.js";
+export {
   type NamedSocketSpec,
   type SolvedEntityPlacement,
   type SolvedSceneLayout,
   solveActPlacements,
   solveScenePlacements,
 } from "./placement/SocketSolver.js";
+export {
+  InfiniteHorizonDome,
+  type InfiniteHorizonDomeOptions,
+} from "./world/InfiniteHorizonDome.js";
+export {
+  applyStylizedPbrToMaterial,
+  getStylizedPbrTextures,
+  type StylizedPbrTextureSet,
+  type StylizedSurfaceKind,
+} from "./materials/StylizedPbrTextures.js";
 export { StylePostProcessor } from "./post/StylePostProcessor.js";
 export {
   type BuildCustomGlbActorOptions,

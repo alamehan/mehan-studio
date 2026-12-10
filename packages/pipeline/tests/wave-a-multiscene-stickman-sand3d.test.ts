@@ -230,7 +230,7 @@ describe("Wave A — Multi-Scene Engine, Proper 3D Stickman & 75-Prop Sand3D Ass
     expect(multiScript.beats).toHaveLength(6);
     expect(multiScript.cast).toHaveLength(2);
     expect(multiScript.cast[0]?.rigStyle).toBe("alamehan");
-    expect(multiScript.cast[1]?.rigStyle).toBe("stickman");
+    expect(multiScript.cast[1]?.rigStyle).toBe("alamehan_npc");
     expect(multiScript.scenes.length).toBeGreaterThanOrEqual(3);
 
     const lintMulti = runMathSafeZoneLinter(multiScript);

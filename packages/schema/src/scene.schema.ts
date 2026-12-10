@@ -87,6 +87,7 @@ export const ObjectIdleMotionSchema = z.enum([
   "spin_turntable",
   "pendulum_sway",
   "breathe_pulse",
+  "engine_chug",
 ]);
 
 export type ObjectIdleMotion = z.infer<typeof ObjectIdleMotionSchema>;
@@ -140,6 +141,7 @@ export const PropPathTravelSchema = z.object({
   t1: z.number().min(0).max(1).default(1),
   ease: z.enum(["linear", "easeInOut", "easeOut", "easeIn"]).default("easeInOut"),
   alignYaw: z.boolean().default(true),
+  chugBounce: z.boolean().optional(),
   wheelJointPattern: z.string().min(1).optional(),
   wheelRadiusM: z.number().positive().default(0.45),
 });
@@ -161,6 +163,7 @@ export const PropVfxKindSchema = z.enum([
   "impact_dust",
   "chimney_steam",
   "mechanical_vibrate",
+  "sand_stream",
 ]);
 
 export type PropVfxKind = z.infer<typeof PropVfxKindSchema>;
@@ -201,7 +204,13 @@ export const FaceExpressionSchema = z.enum([
 
 export type FaceExpression = z.infer<typeof FaceExpressionSchema>;
 
-export const CastRigStyleSchema = z.enum(["alamehan", "stickman", "mannequin", "custom_glb"]);
+export const CastRigStyleSchema = z.enum([
+  "alamehan",
+  "alamehan_npc",
+  "stickman",
+  "mannequin",
+  "custom_glb",
+]);
 export type CastRigStyle = z.infer<typeof CastRigStyleSchema>;
 
 export const CastAccessorySchema = z.enum([
@@ -424,6 +433,7 @@ export const SceneDocumentBaseSchema = z.object({
   canvasFormat: z.enum(["9:16", "16:9", "1:1"]).default("16:9"),
   durationMode: z.enum(["test8s", "short15s", "standard"]).default("standard"),
   maxDurationSec: z.number().positive().max(180).default(90),
+  speechSpeed: z.number().min(0.8).max(1.5).optional(),
   assetPolicy: AssetAssemblyPolicySchema.optional(),
   captionStyle: CaptionStyleSchema.default("auto"),
   styleId: z.string().regex(/^[a-z0-9-]+$/).default("cinema-3d"),

@@ -4,6 +4,7 @@ import type { StylePackDefinition, StyleQualityTier } from "@mehan-studio/styles
 import * as THREE from "three";
 import { Brush, Evaluator, SUBTRACTION } from "three-bvh-csg";
 import { deterministicWave, type DisposablePool } from "../math/DeterministicRng.js";
+import { applyStylizedPbrToMaterial } from "../materials/StylizedPbrTextures.js";
 import {
   getOrParseCatalogGlbTemplate,
   instantiateArticulatedGlb,
@@ -63,6 +64,7 @@ export interface BuiltCatalogProp {
   setExplode01?(explode01: number): void;
   setCutaway?(cutaway: PropCutawayConfig | undefined, centerHeightY: number): void;
   setXrayMode?(xray: PropXrayConfig | undefined): void;
+  recolorMatchingParts?(resolver: (nodeName: string) => THREE.Color | null): void;
   getNodeWorldTransform?(
     nodeName: string,
   ): { position: THREE.Vector3; quaternion: THREE.Quaternion } | null;
@@ -767,30 +769,44 @@ export function buildEnvironmentWorld(options: {
       skyBackdrop.position.set(1.65, 2.06, -4.55);
       root.add(skyBackdrop);
 
-      // Far-plane twilight rooftop & cypress silhouettes visible outside the window (`cueDepth` plane 1)
-      const distantSilMat = pool.track(
-        stylePack.createMaterial("stone", { tintHex: 0x1e293b }, styleParams),
+      // Soft stylized rolling hills & warm sky vista visible outside the window (`cueDepth` plane 1)
+      const isNightIndoor =
+        environment.lightMood === "practical_night" || environment.lightMood === "tense_lab";
+      const distantHillMat = pool.track(
+        stylePack.createMaterial(
+          "paper",
+          { tintHex: isNightIndoor ? 0x1e293b : 0x6ea657 },
+          styleParams,
+        ),
+      );
+      const distantRidgeMat = pool.track(
+        stylePack.createMaterial(
+          "paper",
+          { tintHex: isNightIndoor ? 0x334155 : 0x89b796 },
+          styleParams,
+        ),
       );
       const moonOrbMat = pool.track(
         new THREE.MeshBasicMaterial({ color: 0xfef3c7, fog: false }),
       );
-      const gable = new THREE.Mesh(
-        pool.track(new THREE.ConeGeometry(0.55, 0.72, 4)),
-        distantSilMat,
+      const hillBack = new THREE.Mesh(
+        pool.track(new THREE.SphereGeometry(0.95, 18, 12)),
+        distantRidgeMat,
       );
-      gable.rotation.y = Math.PI * 0.25;
-      gable.position.set(1.18, 1.56, -4.18);
-      const spire = new THREE.Mesh(
-        pool.track(new THREE.ConeGeometry(0.24, 0.95, 7)),
-        distantSilMat,
+      hillBack.scale.set(1.55, 0.72, 0.35);
+      hillBack.position.set(1.38, 1.32, -4.34);
+      const hillFront = new THREE.Mesh(
+        pool.track(new THREE.SphereGeometry(0.75, 18, 12)),
+        distantHillMat,
       );
-      spire.position.set(2.12, 1.72, -4.22);
+      hillFront.scale.set(1.42, 0.65, 0.32);
+      hillFront.position.set(2.15, 1.24, -4.22);
       const windowMoon = new THREE.Mesh(
-        pool.track(new THREE.CircleGeometry(0.16, 20)),
+        pool.track(new THREE.CircleGeometry(0.18, 20)),
         moonOrbMat,
       );
-      windowMoon.position.set(1.92, 2.42, -4.42);
-      root.add(gable, spire, windowMoon);
+      windowMoon.position.set(2.04, 2.44, -4.42);
+      root.add(hillBack, hillFront, windowMoon);
 
       const lightShaft = new THREE.Mesh(
         pool.track(new THREE.CylinderGeometry(0.75, 1.35, 3.8, 16, 1, true)),
@@ -1300,12 +1316,25 @@ export function buildEnvironmentWorld(options: {
     }
 
     case "forest_clearing": {
+      const isCinema = stylePack.manifest.id === "cinema-3d";
       const mossGroundMat = pool.track(
         stylePack.createMaterial("fabric", { tintHex: 0x166534 }, styleParams),
       );
+      if (isCinema) {
+        applyStylizedPbrToMaterial(mossGroundMat, "meadow_grass", 14, 14, {
+          tintOverrideHex: 0xdff4d2,
+          pool,
+        });
+      }
       const dirtPadMat = pool.track(
         stylePack.createMaterial("wood", { tintHex: 0x78350f }, styleParams),
       );
+      if (isCinema) {
+        applyStylizedPbrToMaterial(dirtPadMat, "gravel_ballast", 3, 3, {
+          tintOverrideHex: 0xb99a7a,
+          pool,
+        });
+      }
       const trunkMat = pool.track(
         stylePack.createMaterial("wood", { tintHex: 0x451a03 }, styleParams),
       );
@@ -1390,22 +1419,47 @@ export function buildEnvironmentWorld(options: {
       // SegmentZero-grade 120m Persistent Country Valley Corridor:
       // Gravel road down X=0, timber bridge across shimmering stream at Z=-14, lush meadow banks,
       // instanced grass + wildflowers, layered pines & golden autumn birches, distant hillside village & mountains!
+      const isCinema = stylePack.manifest.id === "cinema-3d";
       const isAutumn = environment.lightMood === "golden_hour" || environment.lightMood === "dusk";
       const meadowMat = pool.track(
         stylePack.createMaterial("paper", { tintHex: isAutumn ? 0x6f9c42 : 0x5ca143 }, styleParams),
       );
+      if (isCinema) {
+        applyStylizedPbrToMaterial(meadowMat, "meadow_grass", 24, 24, {
+          tintOverrideHex: isAutumn ? 0xebdea6 : 0xffffff,
+          pool,
+        });
+      }
       const hillMat = pool.track(
         stylePack.createMaterial("paper", { tintHex: isAutumn ? 0x588234 : 0x4b8a39 }, styleParams),
       );
+      if (isCinema) {
+        applyStylizedPbrToMaterial(hillMat, "meadow_grass", 12, 12, {
+          tintOverrideHex: isAutumn ? 0xd9cb8f : 0xeef8e6,
+          pool,
+        });
+      }
       const roadMat = pool.track(
         stylePack.createMaterial("stone", { tintHex: 0xb89f7d }, styleParams),
       );
+      if (isCinema) {
+        applyStylizedPbrToMaterial(roadMat, "gravel_ballast", 2, 42, {
+          tintOverrideHex: 0xdec8aa,
+          pool,
+        });
+      }
       const vergeMat = pool.track(
         stylePack.createMaterial("stone", { tintHex: 0x9c8464 }, styleParams),
       );
       const timberMat = pool.track(
         stylePack.createMaterial("wood", { tintHex: 0x7c5334 }, styleParams),
       );
+      if (isCinema) {
+        applyStylizedPbrToMaterial(timberMat, "wood_planks", 2, 3, {
+          tintOverrideHex: 0xdfb992,
+          pool,
+        });
+      }
       const streamWaterMat = pool.track(
         stylePack.createMaterial("liquid", { tintHex: 0x2a7ea8, opacity: 0.86 }, styleParams),
       );
@@ -1568,130 +1622,564 @@ export function buildEnvironmentWorld(options: {
     }
 
     case "railway_pass": {
-      // SegmentZero-grade 140m Alpine Double-Track Railway Corridor:
-      // Twin parallel ballast beds & steel rails (`x = -1.65` & `x = +1.65`), wooden ties,
-      // hillside timber station platform, autumn/pine valley slopes, telegraph poles & distant peaks!
-      const isWinter = environment.lightMood === "foggy_blue" || environment.lightMood === "overcast_storm";
+      // SegmentZero-grade 360m Living Alpine Double-Track Railway Corridor:
+      // Textured meadow rolling hills, gravel ballast embankments, weathered timber ties & twin steel rails,
+      // plank-built Timber Depot Station Cabin w/ shingle roof, glowing windows, crates & barrels,
+      // catenary sagging telegraph wires, 68 lush multi-puff wind-swaying autumn/pine trees, boulders & meadow grass!
+      const isCinema = stylePack.manifest.id === "cinema-3d";
+      const isWinter =
+        environment.lightMood === "foggy_blue" || environment.lightMood === "overcast_storm";
+
       const terrainMat = pool.track(
         stylePack.createMaterial("paper", { tintHex: isWinter ? 0xe2e8f0 : 0x5c9640 }, styleParams),
       );
+      if (isCinema && !isWinter) {
+        applyStylizedPbrToMaterial(terrainMat, "meadow_grass", 42, 42, {
+          bumpMultiplier: 1.15,
+          tintOverrideHex:
+            environment.lightMood === "golden_hour" ? 0xf6e6b4 : 0xffffff,
+          pool,
+        });
+      }
+
       const ballastMat = pool.track(
         stylePack.createMaterial("stone", { tintHex: 0x78716c }, styleParams),
       );
+      if (isCinema) {
+        applyStylizedPbrToMaterial(ballastMat, "gravel_ballast", 2, 58, {
+          bumpMultiplier: 1.35,
+          tintOverrideHex: 0xe6e0d8,
+          pool,
+        });
+      }
+
       const tieMat = pool.track(
         stylePack.createMaterial("wood", { tintHex: 0x5c3d28 }, styleParams),
       );
+      if (isCinema) {
+        applyStylizedPbrToMaterial(tieMat, "wood_planks", 1, 1, {
+          tintOverrideHex: 0xa47c5b,
+          pool,
+        });
+      }
+
       const steelMat = pool.track(
-        stylePack.createMaterial("metal", { tintHex: 0xcbd5e1 }, styleParams),
+        stylePack.createMaterial("metal", { tintHex: 0xdbe4ee }, styleParams),
+      );
+      const darkIronMat = pool.track(
+        stylePack.createMaterial("metal", { tintHex: 0x2a303a }, styleParams),
       );
       const platformMat = pool.track(
         stylePack.createMaterial("wood", { tintHex: 0x8f6440 }, styleParams),
       );
+      if (isCinema) {
+        applyStylizedPbrToMaterial(platformMat, "wood_planks", 2, 6, {
+          bumpMultiplier: 1.15,
+          tintOverrideHex: 0xeed4b4,
+          pool,
+        });
+      }
+      const cabinWallMat = pool.track(
+        stylePack.createMaterial("wood", { tintHex: 0xa37146 }, styleParams),
+      );
+      if (isCinema) {
+        applyStylizedPbrToMaterial(cabinWallMat, "wood_planks", 3, 2, {
+          tintOverrideHex: 0xf4dcbe,
+          pool,
+        });
+      }
+      const roofShingleMat = pool.track(
+        stylePack.createMaterial("wood", { tintHex: 0x7c3d2d }, styleParams),
+      );
+      if (isCinema) {
+        applyStylizedPbrToMaterial(roofShingleMat, "roof_shingles", 4, 3, {
+          bumpMultiplier: 1.25,
+          tintOverrideHex: 0xf5e2d8,
+          pool,
+        });
+      }
+      const trimCreamMat = pool.track(
+        stylePack.createMaterial("paper", { tintHex: 0xf8f3e8 }, styleParams),
+      );
+      const warmWindowMat = pool.track(
+        stylePack.createMaterial(
+          "emissive",
+          { tintHex: 0xffd584, emissiveIntensity: 1.25 },
+          styleParams,
+        ),
+      );
       const poleMat = pool.track(
-        stylePack.createMaterial("wood", { tintHex: 0x4a3525 }, styleParams),
+        stylePack.createMaterial("wood", { tintHex: 0x4f3826 }, styleParams),
       );
-      const foliageA = pool.track(
-        stylePack.createMaterial("paper", { tintHex: isWinter ? 0x335c49 : 0xd97706 }, styleParams),
+      const rockMat = pool.track(
+        stylePack.createMaterial("stone", { tintHex: 0x82878c }, styleParams),
       );
-      const foliageB = pool.track(
-        stylePack.createMaterial("paper", { tintHex: isWinter ? 0xdbeafe : 0x2f6e3a }, styleParams),
-      );
-      const ridgeMat = pool.track(
-        stylePack.createMaterial("paper", { tintHex: 0x64748b }, styleParams),
-      );
+      if (isCinema) {
+        applyStylizedPbrToMaterial(rockMat, "gravel_ballast", 2, 2, {
+          tintOverrideHex: 0xd0d4d8,
+          pool,
+        });
+      }
 
-      const valleyFloor = new THREE.Mesh(pool.track(new THREE.PlaneGeometry(160, 160)), terrainMat);
-      valleyFloor.rotation.x = -Math.PI * 0.5;
-      valleyFloor.position.set(0, -0.02, -20);
+      // 1. Wide 360×360m Sculpted Rolling Valley Floor (flat inside track/depot corridor, organic foothills outside!)
+      const floorGeo = pool.track(new THREE.PlaneGeometry(360, 360, 56, 56));
+      floorGeo.rotateX(-Math.PI * 0.5);
+      const fPos = floorGeo.attributes.position!;
+      for (let vi = 0; vi < fPos.count; vi += 1) {
+        const vx = fPos.getX(vi);
+        const vz = fPos.getZ(vi) - 20;
+        // Keep central railway & west depot flat so tracks, cabin, props & actors sit 100% flush
+        const corridorClear =
+          vx > -14.5 && vx < 7.2 && vz > -88 && vz < 48
+            ? 0
+            : Math.min(1, Math.max(0, (Math.abs(vx) - 8.5) / 26));
+        const hillLift =
+          corridorClear *
+          corridorClear *
+          (6.5 +
+            Math.sin(vz * 0.055 + vx * 0.028) * 3.8 +
+            Math.cos(vz * 0.11 - vx * 0.045) * 2.2 +
+            Math.min(18, Math.max(0, (Math.abs(vx) - 34) * 0.16)));
+        fPos.setY(vi, -0.02 + hillLift);
+      }
+      floorGeo.computeVertexNormals();
+      const valleyFloor = new THREE.Mesh(floorGeo, terrainMat);
+      valleyFloor.position.set(0, 0, -20);
       valleyFloor.receiveShadow = true;
       root.add(valleyFloor);
 
-      // Twin gravel ballast beds & steel rails along Z = -85..+45
-      const ballastGeo = pool.track(new THREE.BoxGeometry(2.35, 0.14, 130));
-      const railBarGeo = pool.track(new THREE.BoxGeometry(0.08, 0.08, 130));
-      const tieGeo = pool.track(new THREE.BoxGeometry(1.85, 0.06, 0.22));
+      // 2. Twin Sloped Gravel Ballast Beds, 190 Weathered Timber Ties & Gleaming Steel Rails along Z = -95..+55
+      const ballastShape = new THREE.Shape();
+      ballastShape.moveTo(-1.42, 0);
+      ballastShape.lineTo(1.42, 0);
+      ballastShape.lineTo(1.12, 0.12);
+      ballastShape.lineTo(-1.12, 0.12);
+      ballastShape.closePath();
+      const ballastGeo = pool.track(
+        new THREE.ExtrudeGeometry(ballastShape, {
+          depth: 150,
+          bevelEnabled: false,
+          steps: 1,
+        }),
+      );
+      ballastGeo.translate(0, 0, -95);
+      const railBarGeo = pool.track(new THREE.BoxGeometry(0.085, 0.085, 150));
+      const tieGeo = pool.track(new THREE.BoxGeometry(1.88, 0.065, 0.22));
+      const railPlateGeo = pool.track(new THREE.BoxGeometry(0.16, 0.02, 0.2));
+
       for (const trackX of [-1.65, 1.65]) {
         const bed = new THREE.Mesh(ballastGeo, ballastMat);
-        bed.position.set(trackX, 0.05, -20);
+        bed.position.set(trackX, 0.0, 0);
         bed.receiveShadow = true;
         root.add(bed);
         for (const rOff of [-0.58, 0.58]) {
           const rail = new THREE.Mesh(railBarGeo, steelMat);
-          rail.position.set(trackX + rOff, 0.16, -20);
+          rail.position.set(trackX + rOff, 0.162, -20);
           rail.castShadow = true;
+          rail.receiveShadow = true;
           root.add(rail);
         }
-        // Single InstancedMesh for all 160 wooden railroad ties per track!
-        const tieCount = 160;
+        const tieCount = 186;
         const tiesInst = new THREE.InstancedMesh(tieGeo, tieMat, tieCount);
         tiesInst.receiveShadow = true;
+        tiesInst.castShadow = true;
         pool.track({ dispose: () => tiesInst.dispose() });
+        const platesInst = new THREE.InstancedMesh(railPlateGeo, darkIronMat, tieCount * 2);
+        pool.track({ dispose: () => platesInst.dispose() });
         const dm = new THREE.Object3D();
+        const tieTone = new THREE.Color();
         for (let k = 0; k < tieCount; k += 1) {
-          dm.position.set(trackX, 0.125, -84 + k * 0.8);
+          const tz = -94 + k * 0.8;
+          dm.position.set(trackX, 0.125, tz);
+          dm.rotation.set(0, ((k * 17) % 5 - 2) * 0.008, 0);
+          dm.scale.set(1, 1, 1);
           dm.updateMatrix();
           tiesInst.setMatrixAt(k, dm.matrix);
+          const shade = 0.88 + ((k * 37) % 10) * 0.022;
+          tieTone.setRGB(shade, shade * 0.96, shade * 0.92);
+          tiesInst.setColorAt(k, tieTone);
+
+          for (let p = 0; p < 2; p += 1) {
+            dm.position.set(trackX + (p === 0 ? -0.58 : 0.58), 0.158, tz);
+            dm.rotation.set(0, 0, 0);
+            dm.updateMatrix();
+            platesInst.setMatrixAt(k * 2 + p, dm.matrix);
+          }
         }
         tiesInst.instanceMatrix.needsUpdate = true;
-        root.add(tiesInst);
+        if (tiesInst.instanceColor) tiesInst.instanceColor.needsUpdate = true;
+        platesInst.instanceMatrix.needsUpdate = true;
+        root.add(tiesInst, platesInst);
       }
 
-      // Raised timber station depot platform on the west flank (`x = -4.9, z = -4..+6`)
-      const depotDeck = new THREE.Mesh(pool.track(new THREE.BoxGeometry(3.4, 0.42, 11.5)), platformMat);
-      depotDeck.position.set(-4.9, 0.21, 1.0);
+      // 3. Full SegmentZero Plank-Built Timber Station Depot & Cabin (`x = -5.4..-11.8, z = -5..+7`)
+      const depotDeck = new THREE.Mesh(
+        pool.track(new THREE.BoxGeometry(3.8, 0.42, 12.6)),
+        platformMat,
+      );
+      depotDeck.position.set(-5.1, 0.21, 1.0);
       depotDeck.castShadow = true;
       depotDeck.receiveShadow = true;
       root.add(depotDeck);
 
-      // Telegraph poles along east embankment
-      const tpGeo = pool.track(new THREE.CylinderGeometry(0.07, 0.09, 4.4, 8));
-      const crossGeo = pool.track(new THREE.BoxGeometry(1.1, 0.08, 0.08));
-      for (let pz = -60; pz <= 28; pz += 11) {
-        const tp = new THREE.Mesh(tpGeo, poleMat);
-        tp.position.set(4.5, 2.2, pz);
-        tp.castShadow = true;
-        const cr = new THREE.Mesh(crossGeo, poleMat);
-        cr.position.set(4.5, 4.0, pz);
-        root.add(tp, cr);
+      // Timber edge curb beam + 2 wide steps facing tracks (`x = -3.12`)
+      const curbBeam = new THREE.Mesh(
+        pool.track(new THREE.BoxGeometry(0.16, 0.1, 12.7)),
+        poleMat,
+      );
+      curbBeam.position.set(-3.24, 0.42, 1.0);
+      curbBeam.castShadow = true;
+      root.add(curbBeam);
+
+      const stepGeo = pool.track(new THREE.BoxGeometry(0.28, 0.14, 2.2));
+      for (const [sx, sy] of [
+        [-3.06, 0.21],
+        [-2.82, 0.07],
+      ] as const) {
+        const st = new THREE.Mesh(stepGeo, platformMat);
+        st.position.set(sx, sy, 3.8);
+        st.castShadow = true;
+        st.receiveShadow = true;
+        root.add(st);
       }
 
-      // Forested flanking mountain slopes (pushed cleanly outside ±20m so 34 alpine trees, depot & cameras stay 100% unobstructed!)
-      const slopeGeo = pool.track(new THREE.SphereGeometry(20, 20, 12));
-      for (let si = 0; si < 5; si += 1) {
-        const sz = 20 - si * 24;
-        for (const side of [-1, 1] as const) {
-          const sl = new THREE.Mesh(slopeGeo, terrainMat);
-          sl.scale.set(1.08, 0.44 + (si % 2) * 0.12, 1.15);
-          sl.position.set(side * 42, -2.4, sz);
-          root.add(sl);
+      // Rustic back safety railing along west edge of deck (`x = -6.88`)
+      const postGeo = pool.track(new THREE.BoxGeometry(0.12, 1.02, 0.12));
+      for (let rz = -4.8; rz <= 6.8; rz += 2.3) {
+        const post = new THREE.Mesh(postGeo, poleMat);
+        post.position.set(-6.88, 0.92, rz);
+        post.castShadow = true;
+        root.add(post);
+      }
+      const fenceBarGeo = pool.track(new THREE.BoxGeometry(0.08, 0.09, 11.9));
+      for (const ry of [1.34, 0.94]) {
+        const bar = new THREE.Mesh(fenceBarGeo, poleMat);
+        bar.position.set(-6.88, ry, 1.0);
+        bar.castShadow = true;
+        root.add(bar);
+      }
+
+      // Charming Alpine Wooden Depot Station Cabin behind platform (`x = -9.6, z = 1.2`)
+      const cabinGroup = new THREE.Group();
+      cabinGroup.position.set(-9.6, 0, 1.2);
+      const cabinBody = new THREE.Mesh(
+        pool.track(new THREE.BoxGeometry(4.2, 3.1, 6.8)),
+        cabinWallMat,
+      );
+      cabinBody.position.set(0, 1.75, 0);
+      cabinBody.castShadow = true;
+      cabinBody.receiveShadow = true;
+      cabinGroup.add(cabinBody);
+
+      // Pitched gabled shingle roof (extruded triangle)
+      const roofShape = new THREE.Shape();
+      roofShape.moveTo(-2.7, 0);
+      roofShape.lineTo(2.7, 0);
+      roofShape.lineTo(0, 1.75);
+      roofShape.closePath();
+      const roofGeo = pool.track(
+        new THREE.ExtrudeGeometry(roofShape, { depth: 7.7, bevelEnabled: false }),
+      );
+      roofGeo.translate(0, 3.22, -3.85);
+      const cabinRoof = new THREE.Mesh(roofGeo, roofShingleMat);
+      cabinRoof.castShadow = true;
+      cabinRoof.receiveShadow = true;
+      cabinGroup.add(cabinRoof);
+
+      // Front porch canopy extending over platform edge + 3 timber porch columns
+      const canopy = new THREE.Mesh(
+        pool.track(new THREE.BoxGeometry(2.4, 0.16, 6.6)),
+        roofShingleMat,
+      );
+      canopy.position.set(2.9, 2.85, 0);
+      canopy.rotation.z = -0.18;
+      canopy.castShadow = true;
+      cabinGroup.add(canopy);
+
+      const porchPostGeo = pool.track(new THREE.CylinderGeometry(0.08, 0.09, 2.55, 10));
+      for (const pz of [-2.8, 0, 2.8]) {
+        const pp = new THREE.Mesh(porchPostGeo, poleMat);
+        pp.position.set(3.85, 1.5, pz);
+        pp.castShadow = true;
+        cabinGroup.add(pp);
+      }
+
+      // Warm glowing station windows + crisp white frames + timber front door
+      const winFrameGeo = pool.track(new THREE.BoxGeometry(0.12, 0.96, 1.08));
+      const winPaneGeo = pool.track(new THREE.BoxGeometry(0.15, 0.78, 0.9));
+      for (const wz of [-1.85, 1.85]) {
+        const wf = new THREE.Mesh(winFrameGeo, trimCreamMat);
+        wf.position.set(2.1, 1.92, wz);
+        const wp = new THREE.Mesh(winPaneGeo, warmWindowMat);
+        wp.position.set(2.11, 1.92, wz);
+        cabinGroup.add(wf, wp);
+      }
+      const doorMesh = new THREE.Mesh(
+        pool.track(new THREE.BoxGeometry(0.12, 1.95, 1.02)),
+        poleMat,
+      );
+      doorMesh.position.set(2.1, 1.4, 0);
+      cabinGroup.add(doorMesh);
+
+      // Stone chimney + warm station sign fascia board
+      const chimney = new THREE.Mesh(
+        pool.track(new THREE.BoxGeometry(0.68, 1.7, 0.68)),
+        rockMat,
+      );
+      chimney.position.set(-0.9, 4.45, -1.6);
+      chimney.castShadow = true;
+      const signBoard = new THREE.Mesh(
+        pool.track(new THREE.BoxGeometry(0.12, 0.44, 3.1)),
+        trimCreamMat,
+      );
+      signBoard.position.set(4.02, 2.84, 0);
+      cabinGroup.add(chimney, signBoard);
+      root.add(cabinGroup);
+
+      // Lived-in cargo crates, iron-hooped barrels & warm vintage platform lantern
+      const crateGeo = pool.track(new THREE.BoxGeometry(0.76, 0.76, 0.76));
+      for (const [cx, cy, cz, ry] of [
+        [-5.7, 0.8, 5.7, 0.14],
+        [-5.55, 1.56, 5.82, -0.22],
+        [-6.15, 0.8, 4.85, 0.35],
+        [-5.85, 0.8, -4.1, -0.18],
+      ] as const) {
+        const cr = new THREE.Mesh(crateGeo, cabinWallMat);
+        cr.position.set(cx, cy, cz);
+        cr.rotation.y = ry;
+        cr.castShadow = true;
+        cr.receiveShadow = true;
+        root.add(cr);
+      }
+      const barrelGeo = pool.track(new THREE.CylinderGeometry(0.3, 0.28, 0.84, 14));
+      const hoopGeo = pool.track(new THREE.TorusGeometry(0.305, 0.018, 6, 16));
+      for (const [bx, bz] of [
+        [-4.7, 6.05],
+        [-4.5, 5.35],
+        [-5.25, -4.45],
+      ] as const) {
+        const br = new THREE.Mesh(barrelGeo, platformMat);
+        br.position.set(bx, 0.84, bz);
+        br.castShadow = true;
+        root.add(br);
+        for (const hy of [0.64, 1.04]) {
+          const hp = new THREE.Mesh(hoopGeo, darkIronMat);
+          hp.rotation.x = Math.PI * 0.5;
+          hp.position.set(bx, hy, bz);
+          root.add(hp);
+        }
+      }
+      // Vintage glowing station lantern post at north corner of platform
+      const lampPost = new THREE.Mesh(
+        pool.track(new THREE.CylinderGeometry(0.055, 0.08, 2.75, 10)),
+        darkIronMat,
+      );
+      lampPost.position.set(-3.75, 1.78, -4.45);
+      lampPost.castShadow = true;
+      const lampGlobe = new THREE.Mesh(
+        pool.track(new THREE.SphereGeometry(0.22, 14, 12)),
+        warmWindowMat,
+      );
+      lampGlobe.position.set(-3.75, 3.22, -4.45);
+      const lampCap = new THREE.Mesh(
+        pool.track(new THREE.ConeGeometry(0.32, 0.22, 12)),
+        darkIronMat,
+      );
+      lampCap.position.set(-3.75, 3.45, -4.45);
+      root.add(lampPost, lampGlobe, lampCap);
+
+      // 4. Telegraph Poles along East Embankment + Ceramic Insulators + Sagging Catenary Wires!
+      const tpGeo = pool.track(new THREE.CylinderGeometry(0.07, 0.1, 4.8, 10));
+      const crossGeo = pool.track(new THREE.BoxGeometry(1.24, 0.09, 0.09));
+      const insulatorGeo = pool.track(new THREE.CylinderGeometry(0.04, 0.045, 0.1, 8));
+      const wireMat = pool.track(
+        stylePack.createMaterial("metal", { tintHex: 0x1e2430 }, styleParams),
+      );
+      const poleZList: number[] = [];
+      for (let pz = -72; pz <= 36; pz += 12) {
+        poleZList.push(pz);
+        const tp = new THREE.Mesh(tpGeo, poleMat);
+        tp.position.set(5.1, 2.4, pz);
+        tp.castShadow = true;
+        const cr = new THREE.Mesh(crossGeo, poleMat);
+        cr.position.set(5.1, 4.32, pz);
+        cr.castShadow = true;
+        const insL = new THREE.Mesh(insulatorGeo, trimCreamMat);
+        insL.position.set(4.62, 4.41, pz);
+        const insR = new THREE.Mesh(insulatorGeo, trimCreamMat);
+        insR.position.set(5.58, 4.41, pz);
+        root.add(tp, cr, insL, insR);
+      }
+      // Sagging catenary telegraph wires pole-to-pole
+      for (let pi = 0; pi < poleZList.length - 1; pi += 1) {
+        const z0 = poleZList[pi]!;
+        const z1 = poleZList[pi + 1]!;
+        const zMid = (z0 + z1) * 0.5;
+        for (const wx of [4.62, 5.58]) {
+          const curve = new THREE.CatmullRomCurve3([
+            new THREE.Vector3(wx, 4.42, z0),
+            new THREE.Vector3(wx, 3.96, zMid),
+            new THREE.Vector3(wx, 4.42, z1),
+          ]);
+          const wireGeo = pool.track(new THREE.TubeGeometry(curve, 10, 0.016, 5, false));
+          root.add(new THREE.Mesh(wireGeo, wireMat));
         }
       }
 
-      const coneGeo = pool.track(new THREE.ConeGeometry(1.4, 3.8, 7));
-      const trGeo = pool.track(new THREE.CylinderGeometry(0.16, 0.22, 1.6, 6));
-      for (let i = 0; i < 34; i += 1) {
+      // 5. Lush 68 Multi-Puff Stylized Autumn & Pine Canopy Trees (Instanced + Wind-Swaying!)
+      const paletteHexes = isWinter
+        ? [0x2a5443, 0x3b6957, 0xcbe0f2, 0xdbeafe, 0x204236]
+        : [0xc94a29, 0xe08420, 0xe8b225, 0x52883a, 0x2a5f38];
+      const foliageMats = paletteHexes.map((hex) =>
+        pool.track(stylePack.createMaterial("paper", { tintHex: hex }, styleParams)),
+      );
+      const trunkGeo = pool.track(new THREE.CylinderGeometry(0.16, 0.28, 2.2, 8));
+      const puffGeo = pool.track(new THREE.IcosahedronGeometry(1.0, 1));
+      // Add subtle stylized organic irregularity to puff vertices
+      const pAttr = puffGeo.attributes.position!;
+      for (let vi = 0; vi < pAttr.count; vi += 1) {
+        const px = pAttr.getX(vi);
+        const py = pAttr.getY(vi);
+        const pz = pAttr.getZ(vi);
+        const w = 1 + 0.14 * Math.sin(px * 3.7 + py * 2.9) * Math.cos(pz * 3.1);
+        pAttr.setXYZ(vi, px * w * 1.08, py * w * 0.92, pz * w * 1.05);
+      }
+      puffGeo.computeVertexNormals();
+
+      const treeSpecs: Array<{ x: number; y: number; z: number; sc: number; colIdx: number }> = [];
+      for (let i = 0; i < 68; i += 1) {
         const side = i % 2 === 0 ? -1 : 1;
-        const tz = 24 - Math.floor(i / 2) * 6.2;
-        const tx = side * (7.8 + ((i * 5) % 8) * 1.45);
-        const tr = new THREE.Mesh(trGeo, poleMat);
-        tr.position.set(tx, 0.8, tz);
-        const crown = new THREE.Mesh(coneGeo, i % 3 === 0 ? foliageA : foliageB);
-        crown.position.set(tx, 3.1, tz);
-        crown.castShadow = true;
-        root.add(tr, crown);
+        const row = Math.floor(i / 2);
+        const tz = 30 - row * 3.8 + (((i * 19) % 7) - 3) * 0.45;
+        const minSideDist = side < 0 && tz > -9 && tz < 11 ? 14.5 : 10.8;
+        const tx = side * (minSideDist + ((i * 7) % 11) * 2.15);
+        // Estimate valley floor height at (tx, tz) so hillside trees sit grounded
+        const clear = Math.min(1, Math.max(0, (Math.abs(tx) - 8.5) / 26));
+        const ty =
+          clear *
+          clear *
+          (6.5 +
+            Math.sin((tz + 20) * 0.055 + tx * 0.028) * 3.8 +
+            Math.cos((tz + 20) * 0.11 - tx * 0.045) * 2.2);
+        const sc = 0.85 + ((i * 13) % 7) * 0.12;
+        const colIdx = (i * 3 + (side > 0 ? 1 : 0)) % foliageMats.length;
+        treeSpecs.push({ x: tx, y: ty, z: tz, sc, colIdx });
       }
 
-      const farPeakGeo = pool.track(new THREE.ConeGeometry(28, 26, 6));
-      for (const [px, pz, sc] of [
-        [-32, -96, 1.3],
-        [0, -104, 1.55],
-        [34, -98, 1.25],
-      ] as const) {
-        const pk = new THREE.Mesh(farPeakGeo, ridgeMat);
-        pk.position.set(px, 10 * sc, pz);
-        pk.scale.set(sc * 1.45, sc, sc * 0.55);
-        root.add(pk);
+      const trunksInst = new THREE.InstancedMesh(trunkGeo, poleMat, treeSpecs.length);
+      trunksInst.castShadow = true;
+      trunksInst.receiveShadow = true;
+      pool.track({ dispose: () => trunksInst.dispose() });
+
+      const dm = new THREE.Object3D();
+      const puffsByColor: Array<Array<{ x: number; y: number; z: number; sx: number; sy: number; sz: number; ry: number }>> =
+        foliageMats.map(() => []);
+
+      for (let i = 0; i < treeSpecs.length; i += 1) {
+        const t = treeSpecs[i]!;
+        dm.position.set(t.x, t.y + 1.05 * t.sc, t.z);
+        dm.rotation.set(0, i * 0.9, 0);
+        dm.scale.set(t.sc, t.sc, t.sc);
+        dm.updateMatrix();
+        trunksInst.setMatrixAt(i, dm.matrix);
+
+        // 5 lush overlapping stylized foliage puffs per tree!
+        const cluster = puffsByColor[t.colIdx]!;
+        const offsets = [
+          [0, 2.95, 0, 1.38, 1.24, 1.35],
+          [-0.78, 2.38, 0.35, 1.02, 0.88, 0.98],
+          [0.76, 2.42, -0.32, 1.05, 0.9, 1.0],
+          [0.12, 2.48, 0.72, 0.96, 0.85, 0.92],
+          [-0.18, 3.82, -0.08, 0.88, 0.82, 0.88],
+        ] as const;
+        for (let k = 0; k < offsets.length; k += 1) {
+          const [ox, oy, oz, sx, sy, sz] = offsets[k]!;
+          cluster.push({
+            x: t.x + ox * t.sc,
+            y: t.y + oy * t.sc,
+            z: t.z + oz * t.sc,
+            sx: sx * t.sc,
+            sy: sy * t.sc,
+            sz: sz * t.sc,
+            ry: i * 1.1 + k * 0.7,
+          });
+        }
       }
+      trunksInst.instanceMatrix.needsUpdate = true;
+      root.add(trunksInst);
+
+      // Wind-swaying canopy group (`updateHooks` makes the whole alpine forest gently breathe!)
+      const swayCanopyGroup = new THREE.Group();
+      swayCanopyGroup.name = "railway-sway-canopies";
+      for (let ci = 0; ci < foliageMats.length; ci += 1) {
+        const list = puffsByColor[ci]!;
+        if (list.length === 0) continue;
+        const inst = new THREE.InstancedMesh(puffGeo, foliageMats[ci]!, list.length);
+        inst.castShadow = true;
+        inst.receiveShadow = true;
+        pool.track({ dispose: () => inst.dispose() });
+        for (let k = 0; k < list.length; k += 1) {
+          const p = list[k]!;
+          dm.position.set(p.x, p.y, p.z);
+          dm.rotation.set(0, p.ry, 0);
+          dm.scale.set(p.sx, p.sy, p.sz);
+          dm.updateMatrix();
+          inst.setMatrixAt(k, dm.matrix);
+        }
+        inst.instanceMatrix.needsUpdate = true;
+        swayCanopyGroup.add(inst);
+      }
+      root.add(swayCanopyGroup);
+      updateHooks.push((timeSec) => {
+        swayCanopyGroup.position.x = Math.sin(timeSec * 1.35) * 0.045;
+        swayCanopyGroup.rotation.z = Math.sin(timeSec * 1.35 + 0.5) * 0.004;
+      });
+
+      // 6. Instanced Meadow Grass Tufts & Alpine Boulders flanking the embankment
+      const grassEast = buildInstancedMeadowGrass({
+        count: quality === "draft" ? 160 : 340,
+        centerX: 6.4,
+        centerZ: -16,
+        radiusX: 3.4,
+        radiusZ: 42,
+        seed: 411,
+        tintHex: isWinter ? 0x94a3b8 : 0x5c9640,
+        stylePack,
+        styleParams,
+        pool,
+      });
+      const grassWest = buildInstancedMeadowGrass({
+        count: quality === "draft" ? 120 : 260,
+        centerX: -7.8,
+        centerZ: -26,
+        radiusX: 3.8,
+        radiusZ: 34,
+        seed: 419,
+        tintHex: isWinter ? 0x94a3b8 : 0x67a346,
+        stylePack,
+        styleParams,
+        pool,
+      });
+      root.add(grassEast, grassWest);
+
+      const boulderGeo = pool.track(new THREE.DodecahedronGeometry(0.65, 1));
+      const bouldersInst = new THREE.InstancedMesh(boulderGeo, rockMat, 28);
+      bouldersInst.castShadow = true;
+      bouldersInst.receiveShadow = true;
+      pool.track({ dispose: () => bouldersInst.dispose() });
+      for (let bi = 0; bi < 28; bi += 1) {
+        const side = bi % 2 === 0 ? 1 : -1;
+        const bz = 22 - bi * 3.4;
+        const bx = side * (side < 0 && bz > -8 && bz < 10 ? 12.6 : 4.2 + ((bi * 5) % 6) * 1.35);
+        const bs = 0.55 + ((bi * 7) % 5) * 0.24;
+        dm.position.set(bx, bs * 0.26, bz);
+        dm.rotation.set(bi * 0.4, bi * 1.2, bi * 0.3);
+        dm.scale.set(bs * 1.25, bs * 0.72, bs);
+        dm.updateMatrix();
+        bouldersInst.setMatrixAt(bi, dm.matrix);
+      }
+      bouldersInst.instanceMatrix.needsUpdate = true;
+      root.add(bouldersInst);
       break;
     }
 
@@ -1925,6 +2413,7 @@ export function buildCatalogPropObject(options: {
       setExplode01: (explode01) => inst.setExplode01(explode01),
       setCutaway: (cutaway, centerHeightY) => inst.setCutaway(cutaway, centerHeightY),
       setXrayMode: (xray) => inst.setXrayMode?.(xray),
+      recolorMatchingParts: (resolver) => inst.recolorMatchingParts?.(resolver),
       getNodeWorldTransform: (nodeName) => inst.getNodeWorldTransform(nodeName),
       updateAt: (timeSec) => inst.updateAmbientAt(timeSec, seed),
     };

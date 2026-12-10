@@ -107,6 +107,11 @@ export function retargetMehanRigPoseToHumanoidJoints(options: {
   speechRms01?: number;
   timeSec?: number;
   activeWordText?: string;
+  /**
+   * Optional A-pose rest shoulder angle compensation in radians (e.g. `0.24` for Alamehan/NPC)
+   * so splayed A-pose arms hang naturally at the sides and can cross or touch the chin cleanly.
+   */
+  aPoseShoulderCompRad?: number;
 }): Record<string, number> {
   const {
     pose,
@@ -125,18 +130,26 @@ export function retargetMehanRigPoseToHumanoidJoints(options: {
   const seatedBaseline = isSeated ? 0.10 : baseHipsY;
   const rawPelvisDelta = (pose.hipsPosY - seatedBaseline) * heightScale;
 
+  // Detect whether the target rig supports negative shoulder adduction (v2 calibrated Alamehan/NPC)
+  // and compensate its A-pose rest sleeve angle smoothly (fading cleanly to 0 when arms raise overhead so celebrate/wave never clip ears!)
+  const aPoseComp = options.aPoseShoulderCompRad ?? 0;
+  const rawAbdL = pose.shoulderRRotZ;
+  const rawAbdR = -pose.shoulderLRotZ;
+  const compL = aPoseComp * Math.max(0, 1 - Math.max(0, rawAbdL) / 0.65);
+  const compR = aPoseComp * Math.max(0, 1 - Math.max(0, rawAbdR) / 0.65);
+
   // Map by physical side: MehanRig R (+X) -> character LEFT (_l); MehanRig L (-X) -> character RIGHT (_r)
-  const shoulderLPitch = -pose.shoulderRRotX;
-  const shoulderRPitch = -pose.shoulderLRotX;
-  const shoulderLAbduct = Math.max(-0.1, pose.shoulderRRotZ);
-  const shoulderRAbduct = Math.max(-0.1, -pose.shoulderLRotZ);
-  const elbowLBend = Math.max(0, -pose.elbowRRotX);
-  const elbowRBend = Math.max(0, -pose.elbowLRotX);
+  const shoulderLPitch = -pose.shoulderRRotX * 1.12;
+  const shoulderRPitch = -pose.shoulderLRotX * 1.12;
+  const shoulderLAbduct = Math.max(-0.72, rawAbdL - compL);
+  const shoulderRAbduct = Math.max(-0.72, rawAbdR - compR);
+  const elbowLBend = Math.max(0, -pose.elbowRRotX * 1.1);
+  const elbowRBend = Math.max(0, -pose.elbowLRotX * 1.1);
 
   const hipLPitch = -pose.hipRRotX;
   const hipRPitch = -pose.hipLRotX;
-  const hipLAbduct = Math.max(-0.15, pose.hipRRotZ);
-  const hipRAbduct = Math.max(-0.15, -pose.hipLRotZ);
+  const hipLAbduct = Math.max(-0.32, pose.hipRRotZ);
+  const hipRAbduct = Math.max(-0.32, -pose.hipLRotZ);
   const kneeLBend = Math.max(0, pose.kneeRRotX);
   const kneeRBend = Math.max(0, pose.kneeLRotX);
 
@@ -144,9 +157,9 @@ export function retargetMehanRigPoseToHumanoidJoints(options: {
   const ankleLPitch = isSeated ? 0 : Math.max(-0.7, Math.min(0.5, (kneeLBend - hipLPitch) * 0.85));
   const ankleRPitch = isSeated ? 0 : Math.max(-0.7, Math.min(0.5, (kneeRBend - hipRPitch) * 0.85));
 
-  // Subtle wrist follow-through derived from forearm bend & roll
-  const wristLBend = Math.max(-0.9, Math.min(0.9, pose.elbowRRotZ * 0.45));
-  const wristRBend = Math.max(-0.9, Math.min(0.9, -pose.elbowLRotZ * 0.45));
+  // Expressive wrist follow-through derived from forearm bend & roll
+  const wristLBend = Math.max(-0.95, Math.min(0.95, pose.elbowRRotZ * 0.55));
+  const wristRBend = Math.max(-0.95, Math.min(0.95, -pose.elbowLRotZ * 0.55));
 
   let jawOpen = 0;
   if (isSpeaking && speechRms01 > 0.02) {
@@ -157,10 +170,10 @@ export function retargetMehanRigPoseToHumanoidJoints(options: {
 
   return {
     hips_height: rawPelvisDelta,
-    spine_pitch: pose.hipsRotX + pose.chestRotX,
-    spine_twist: pose.hipsRotY + pose.chestRotY,
-    neck_yaw: pose.neckRotY + pose.headRotY,
-    head_pitch: pose.neckRotX + pose.headRotX,
+    spine_pitch: (pose.hipsRotX + pose.chestRotX) * 1.32,
+    spine_twist: (pose.hipsRotY + pose.chestRotY) * 1.32,
+    neck_yaw: (pose.neckRotY + pose.headRotY) * 1.25,
+    head_pitch: (pose.neckRotX + pose.headRotX) * 1.28,
     jaw_open: jawOpen,
     shoulder_l_pitch: shoulderLPitch,
     shoulder_r_pitch: shoulderRPitch,

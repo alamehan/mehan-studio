@@ -30,6 +30,7 @@ export interface ScultaBuildOptions {
   category?: CatalogPropEntry["category"];
   tags?: string[];
   frontYawOffsetDeg?: number;
+  sockets?: CatalogPropEntry["sockets"];
 }
 
 export interface ScultaBuildResult {
@@ -142,6 +143,12 @@ export function buildHeroAssetWithScultaSync(options: ScultaBuildOptions): Scult
       compiled.entry.catalogEntry.primaryRole = "paper";
       if (typeof options.frontYawOffsetDeg === "number") {
         compiled.entry.catalogEntry.frontYawOffsetDeg = options.frontYawOffsetDeg;
+      }
+      if (options.sockets && Object.keys(options.sockets).length > 0) {
+        compiled.entry.catalogEntry.sockets = {
+          ...compiled.entry.catalogEntry.sockets,
+          ...options.sockets,
+        };
       }
       saveEntryToWorkspaceAssetBankSync(options.pinToWorkspaceDir, compiled.entry, compiled.glbBytes);
       pinnedCatalogEntry = compiled.entry.catalogEntry;

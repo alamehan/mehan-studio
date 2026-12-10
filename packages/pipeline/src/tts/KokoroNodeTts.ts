@@ -143,7 +143,8 @@ export async function synthesizeKokoroNeuralNode(
     ]);
 
     const renderedParts: Float32Array[] = [];
-    const interClauseSilence = new Float32Array(Math.round(KOKORO_SAMPLE_RATE * 0.14));
+    const clauseSilenceSec = speed >= 1.1 ? 0.065 : 0.14;
+    const interClauseSilence = new Float32Array(Math.round(KOKORO_SAMPLE_RATE * clauseSilenceSec));
 
     for (let c = 0; c < chunks.length; c += 1) {
       const chunk = chunks[c]!;

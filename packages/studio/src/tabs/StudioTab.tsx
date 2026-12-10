@@ -859,15 +859,17 @@ export function StudioTab() {
     const slot = scene.cast.length;
     const xPos = slot % 2 === 0 ? -0.72 : 0.72;
     const yaw = slot % 2 === 0 ? 18 : -18;
+    const defaultAccents = ["#2563eb", "#dc2626", "#059669", "#d97706"];
     const newActor = {
       id: nextId,
       displayName: defaultNames[slot % defaultNames.length]!,
-      rigStyle: slot === 0 ? ("alamehan" as const) : ("stickman" as const),
+      rigStyle: slot === 0 ? ("alamehan" as const) : ("alamehan_npc" as const),
+      assetId: slot === 0 ? "bank-alamehan-character" : "bank-alamehan-npc",
       costumeId:
         slot === 0
           ? "casual-hoodie"
           : (UPSTREAM_COSTUMES[slot % UPSTREAM_COSTUMES.length]?.id ?? "casual-hoodie"),
-      accentColor: slot === 0 ? "#2563eb" : undefined,
+      accentColor: defaultAccents[slot % defaultAccents.length],
       voiceProfileId: slot % 2 === 0 ? "bm_george" : "af_heart",
       bodyBuild: "regular" as const,
       accessory: "none" as const,
@@ -1693,13 +1695,15 @@ export function StudioTab() {
                             <span className="ms-badge" style={{ marginLeft: "auto" }}>
                               {actor.rigStyle === "alamehan"
                                 ? "Alamehan"
-                                : actor.rigStyle === "mannequin"
-                                  ? isId
-                                    ? "Manekin"
-                                    : "Mannequin"
-                                  : actor.rigStyle === "custom_glb"
-                                    ? "3D Custom"
-                                    : "Stickman"}
+                                : actor.rigStyle === "alamehan_npc"
+                                  ? "NPC"
+                                  : actor.rigStyle === "mannequin"
+                                    ? isId
+                                      ? "Manekin"
+                                      : "Mannequin"
+                                    : actor.rigStyle === "custom_glb"
+                                      ? "3D Custom"
+                                      : "Stickman"}
                             </span>
                           </button>
                         );
@@ -1793,7 +1797,17 @@ export function StudioTab() {
                             const ops: ScenePatchOperation[] = [
                               { path: `cast.${selectedActorIdx}.rigStyle`, value: nextStyle },
                             ];
-                            if (
+                            if (nextStyle === "alamehan") {
+                              ops.push({
+                                path: `cast.${selectedActorIdx}.assetId`,
+                                value: "bank-alamehan-character",
+                              });
+                            } else if (nextStyle === "alamehan_npc") {
+                              ops.push({
+                                path: `cast.${selectedActorIdx}.assetId`,
+                                value: "bank-alamehan-npc",
+                              });
+                            } else if (
                               nextStyle === "custom_glb" &&
                               !selectedActor.assetId &&
                               savedCustomCharacters[0]
@@ -1807,6 +1821,7 @@ export function StudioTab() {
                           }}
                           options={[
                             { value: "alamehan", label: "Alamehan" },
+                            { value: "alamehan_npc", label: "NPC" },
                             { value: "stickman", label: "Stickman" },
                             { value: "mannequin", label: isId ? "Manekin" : "Mannequin" },
                             ...(savedCustomCharacters.length > 0 ||

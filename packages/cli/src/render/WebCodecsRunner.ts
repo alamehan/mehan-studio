@@ -133,7 +133,12 @@ export function ensureEpisodeAudioAndAlignment(
     );
   }
 
-  const aligned = alignEpisodeBeats({ scene, beatAudios });
+  const speechSpeed = scene.speechSpeed ?? 1.15;
+  const aligned = alignEpisodeBeats({
+    scene,
+    beatAudios,
+    interBeatPauseSec: speechSpeed >= 1.1 ? 0.1 : 0.18,
+  });
   const voiceClips: BeatVoiceClip[] = aligned.wordMap.beats
     .filter((b) => beatAudios.has(b.beatId))
     .map((b) => ({
@@ -389,6 +394,7 @@ async function ensureNeuralVoicesOnDiskForRender(
       rawScript: beat.rawScript,
       lang: scene.episodeLang,
       voiceId,
+      speed: scene.speechSpeed ?? 1.15,
     });
     writeFileSync(implicitWavPath, synth.wavBytes);
     synthesizedAny = true;
@@ -420,8 +426,10 @@ export async function resolveSand3dGlbBase64ForRender(
       if (bankGlb && !out[actor.assetId]) {
         out[actor.assetId] = Buffer.from(bankGlb).toString("base64");
       }
-    } else if (actor.rigStyle === "alamehan") {
-      const targetId = actor.assetId ?? "bank-alamehan-character";
+    } else if (actor.rigStyle === "alamehan" || actor.rigStyle === "alamehan_npc") {
+      const targetId =
+        actor.assetId ??
+        (actor.rigStyle === "alamehan_npc" ? "bank-alamehan-npc" : "bank-alamehan-character");
       const bankGlb =
         localBank.glbBytesById.get(targetId) ??
         extractSand3dPackAssetGlbSync(workspaceDir, targetId);

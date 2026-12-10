@@ -121,8 +121,17 @@ export async function ensureSceneSand3dAssetsHydrated(
           });
 
   const castBankIds = scene.cast
-    .filter((c) => (c.rigStyle === "custom_glb" && Boolean(c.assetId)) || c.rigStyle === "alamehan")
-    .map((c) => c.assetId ?? "bank-alamehan-character");
+    .filter(
+      (c) =>
+        (c.rigStyle === "custom_glb" && Boolean(c.assetId)) ||
+        c.rigStyle === "alamehan" ||
+        c.rigStyle === "alamehan_npc",
+    )
+    .map(
+      (c) =>
+        c.assetId ??
+        (c.rigStyle === "alamehan_npc" ? "bank-alamehan-npc" : "bank-alamehan-character"),
+    );
 
   const pendingBankIds = Array.from(
     new Set([

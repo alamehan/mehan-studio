@@ -54,6 +54,11 @@
       "exclusiveMinimum": 0,
       "maximum": 180
     },
+    "speechSpeed": {
+      "type": "number",
+      "minimum": 0.8,
+      "maximum": 1.5
+    },
     "assetPolicy": {
       "type": "string",
       "enum": [
@@ -279,6 +284,7 @@
             "type": "string",
             "enum": [
               "alamehan",
+              "alamehan_npc",
               "stickman",
               "mannequin",
               "custom_glb"
@@ -760,7 +766,8 @@
               "gentle_bob",
               "spin_turntable",
               "pendulum_sway",
-              "breathe_pulse"
+              "breathe_pulse",
+              "engine_chug"
             ]
           },
           "idleClip": {
@@ -809,6 +816,9 @@
               },
               "alignYaw": {
                 "default": true,
+                "type": "boolean"
+              },
+              "chugBounce": {
                 "type": "boolean"
               },
               "wheelJointPattern": {
@@ -1551,7 +1561,8 @@
                     "gentle_bob",
                     "spin_turntable",
                     "pendulum_sway",
-                    "breathe_pulse"
+                    "breathe_pulse",
+                    "engine_chug"
                   ]
                 },
                 "idleClip": {
@@ -1600,6 +1611,9 @@
                     },
                     "alignYaw": {
                       "default": true,
+                      "type": "boolean"
+                    },
+                    "chugBounce": {
                       "type": "boolean"
                     },
                     "wheelJointPattern": {
@@ -2193,7 +2207,8 @@
                     "wheel_sparks",
                     "impact_dust",
                     "chimney_steam",
-                    "mechanical_vibrate"
+                    "mechanical_vibrate",
+                    "sand_stream"
                   ]
                 },
                 "durationSec": {

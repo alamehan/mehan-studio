@@ -47,12 +47,12 @@ const HUMANOID_JOINTS: Record<
   neck_yaw: { type: "revolute", axis: [0, 1, 0], min: -1.2, max: 1.2 },
   head_pitch: { type: "revolute", axis: [1, 0, 0], min: -0.5, max: 0.6 },
   jaw_open: { type: "revolute", axis: [1, 0, 0], min: 0, max: 0.35 },
-  shoulder_l_pitch: { type: "revolute", axis: [-1, 0, 0], min: -0.9, max: 3.0 },
-  shoulder_l_abduct: { type: "revolute", axis: [0, 0, 1], min: -0.1, max: 2.8 },
-  elbow_l_bend: { type: "revolute", axis: [-1, 0, 0], min: 0, max: 2.5 },
-  wrist_l_bend: { type: "revolute", axis: [-1, 0, 0], min: -0.9, max: 0.9 },
-  hip_l_pitch: { type: "revolute", axis: [-1, 0, 0], min: -0.7, max: 1.9 },
-  hip_l_abduct: { type: "revolute", axis: [0, 0, 1], min: -0.15, max: 0.8 },
+  shoulder_l_pitch: { type: "revolute", axis: [-1, 0, 0], min: -1.25, max: 3.1 },
+  shoulder_l_abduct: { type: "revolute", axis: [0, 0, 1], min: -0.72, max: 2.8 },
+  elbow_l_bend: { type: "revolute", axis: [-1, 0, 0], min: 0, max: 2.65 },
+  wrist_l_bend: { type: "revolute", axis: [-1, 0, 0], min: -1.0, max: 1.0 },
+  hip_l_pitch: { type: "revolute", axis: [-1, 0, 0], min: -0.95, max: 2.0 },
+  hip_l_abduct: { type: "revolute", axis: [0, 0, 1], min: -0.35, max: 0.95 },
   knee_l_bend: { type: "revolute", axis: [1, 0, 0], min: 0, max: 2.4 },
   ankle_l_pitch: { type: "revolute", axis: [-1, 0, 0], min: -0.7, max: 0.5 },
 };
@@ -351,7 +351,7 @@ function expandHumanoid(doc: Record<string, unknown>): Array<Record<string, unkn
         type: "prismatic",
         axis: [0, 1, 0],
         min: r3(-0.55 * Hh),
-        max: r3(0.06 * Hh),
+        max: r3(0.28 * Hh),
         initial: 0,
       };
     }
