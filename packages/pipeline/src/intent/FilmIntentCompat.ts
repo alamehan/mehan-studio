@@ -136,6 +136,11 @@ function slugify(text: string): string {
   );
 }
 
+function hasSunbeam(world: FilmIntentV2["world"]): boolean {
+  const sunUp = ["morning", "noon", "afternoon", "golden_hour"].includes(world.timeOfDay);
+  return sunUp && (world.weather === "clear" || world.weather === "autumn_leaves");
+}
+
 /** Derive the World Kit the existing engine reads from the intent's world. */
 export function intentToWorldKit(intent: FilmIntentV2, slug: string): WorldKitV1 {
   const look = resolveIntentLook(intent.world);
@@ -147,7 +152,10 @@ export function intentToWorldKit(intent: FilmIntentV2, slug: string): WorldKitV1
     timeOfDay01: look.timeOfDay01,
     keyFillRatio: look.keyFillRatio,
     weather: look.weather,
-    ...(intent.world.setting === "indoor" ? { interiorFinish: { enabled: true } } : {}),
+    // A window sunbeam needs a sun: daytime and a sky clear enough to cast one.
+    ...(intent.world.setting === "indoor"
+      ? { interiorFinish: { enabled: true, windowSunbeam: hasSunbeam(intent.world) } }
+      : {}),
   });
 }
 

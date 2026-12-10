@@ -39,6 +39,50 @@ export const SemanticPlacementSchema = z.discriminatedUnion("mode", [
 
 export type SemanticPlacement = z.infer<typeof SemanticPlacementSchema>;
 
+const HexColorSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+
+/**
+ * Derived light plan (written by the Look Resolver from the intent's time, weather and
+ * setting; never hand-authored). When present the engine applies it to any style pack's rig:
+ * sun direction, intensity per light role, exposure, fog and ground tint.
+ */
+export const LightPlanSchema = z.object({
+  sunElevationDeg: z.number().min(-20).max(90),
+  sunAzimuthDeg: z.number().min(-180).max(180),
+  key: z.number().min(0).max(12),
+  fill: z.number().min(0).max(8),
+  hemi: z.number().min(0).max(8),
+  rim: z.number().min(0).max(8),
+  practical: z.number().min(0).max(12),
+  keyColorHex: HexColorSchema.optional(),
+  practicalColorHex: HexColorSchema.optional(),
+  exposure: z.number().min(0.2).max(3),
+  /** Soft eye light carried with the camera (falls off with distance: lifts close-ups only). */
+  cameraFill: z.number().min(0).max(4).optional(),
+  /** Props that are light sources (candle, lamp, lantern): each gets a practical light inside it. */
+  practicalEntityIds: z.array(z.string()).max(4).optional(),
+  fogColorHex: HexColorSchema.optional(),
+  fogDensity: z.number().min(0).max(0.2).optional(),
+  groundTintHex: HexColorSchema.optional(),
+  /** Sky dome palette for outdoor sets (time of day blended toward the weather's grey). */
+  sky: z
+    .object({
+      zenithHex: HexColorSchema,
+      midHex: HexColorSchema,
+      horizonHex: HexColorSchema,
+      groundHex: HexColorSchema,
+      ridgeFarHex: HexColorSchema,
+      ridgeNearHex: HexColorSchema,
+      sunHex: HexColorSchema,
+      cloudHex: HexColorSchema,
+      intensity: z.number().min(0.1).max(3),
+      clouds: z.boolean(),
+    })
+    .optional(),
+  indoor: z.boolean().default(false),
+});
+export type LightPlan = z.infer<typeof LightPlanSchema>;
+
 export const EnvironmentSpecSchema = z.object({
   builder: z.enum([
     "interior_room",
@@ -72,6 +116,7 @@ export const EnvironmentSpecSchema = z.object({
   signboards: z.array(WorldSignboardSpecSchema).optional(),
   godRays: WorldGodRaysSpecSchema.optional(),
   worldKit: WorldKitV1Schema.optional(),
+  lightPlan: LightPlanSchema.optional(),
 });
 
 export type EnvironmentSpec = z.infer<typeof EnvironmentSpecSchema>;

@@ -28,6 +28,7 @@ uniform float uFocusDist;
 uniform float uDofStrength;
 uniform int uEnableDepthFx;
 uniform float uWhipBlur;
+uniform float uExposure;
 
 varying vec2 vUv;
 
@@ -200,7 +201,7 @@ void main() {
     col += bloom * 0.34;
 
     // Single-pass ACES Filmic exposure & Linear -> sRGB display encoding
-    col = acesFilmic(col * 0.76);
+    col = acesFilmic(col * uExposure);
     col = linearToSrgb(col);
 
     // Subtle warm golden highlights & cool twilight shadow balance
@@ -234,10 +235,10 @@ void main() {
     if (uWhipBlur > 0.02) {
       vec3 blurAcc = col * 0.34;
       float span = uWhipBlur * 18.0 * texel.x;
-      blurAcc += linearToSrgb(acesFilmic(texture2D(uSceneTex, clamp(sampleUv + vec2(span * 0.45, 0.0), 0.001, 0.999)).rgb * 0.76)) * 0.22;
-      blurAcc += linearToSrgb(acesFilmic(texture2D(uSceneTex, clamp(sampleUv - vec2(span * 0.45, 0.0), 0.001, 0.999)).rgb * 0.76)) * 0.22;
-      blurAcc += linearToSrgb(acesFilmic(texture2D(uSceneTex, clamp(sampleUv + vec2(span, 0.0), 0.001, 0.999)).rgb * 0.76)) * 0.11;
-      blurAcc += linearToSrgb(acesFilmic(texture2D(uSceneTex, clamp(sampleUv - vec2(span, 0.0), 0.001, 0.999)).rgb * 0.76)) * 0.11;
+      blurAcc += linearToSrgb(acesFilmic(texture2D(uSceneTex, clamp(sampleUv + vec2(span * 0.45, 0.0), 0.001, 0.999)).rgb * uExposure)) * 0.22;
+      blurAcc += linearToSrgb(acesFilmic(texture2D(uSceneTex, clamp(sampleUv - vec2(span * 0.45, 0.0), 0.001, 0.999)).rgb * uExposure)) * 0.22;
+      blurAcc += linearToSrgb(acesFilmic(texture2D(uSceneTex, clamp(sampleUv + vec2(span, 0.0), 0.001, 0.999)).rgb * uExposure)) * 0.11;
+      blurAcc += linearToSrgb(acesFilmic(texture2D(uSceneTex, clamp(sampleUv - vec2(span, 0.0), 0.001, 0.999)).rgb * uExposure)) * 0.11;
       col = mix(col, blurAcc, clamp(uWhipBlur, 0.0, 0.92));
     }
   }
@@ -402,6 +403,7 @@ export class StylePostProcessor {
         uDofStrength: { value: 0.85 },
         uEnableDepthFx: { value: samples > 0 ? 1 : 0 },
         uWhipBlur: { value: 0 },
+        uExposure: { value: 0.76 },
       },
     });
 
@@ -438,6 +440,11 @@ export class StylePostProcessor {
     // Keep 2D Canvas RGBA bytes in exact sRGB display space (composited after 3D linear->sRGB grade)
     tex.colorSpace = THREE.NoColorSpace;
     return tex;
+  }
+
+  /** Exposure multiplier from the active light plan (1 = the house calibration). */
+  setExposure(multiplier: number): void {
+    this.material.uniforms.uExposure!.value = 0.76 * Math.max(0.2, Math.min(3, multiplier));
   }
 
   resize(widthPx: number, heightPx: number): void {

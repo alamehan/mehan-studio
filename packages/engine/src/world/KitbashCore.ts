@@ -625,6 +625,10 @@ export function buildEnvironmentWorld(options: {
   const updateHooks: Array<(timeSec: number) => void> = [];
 
   // Declarative World & Set Foundry (`mehan.world_kit/v1`) short-circuit — replaces hardcoded switch cases!
+  // A kit that brings its own ground (terrain or interior finish) replaces the builder; a kit
+  // with only structures, paths or foliage sits on the builder's ground (beach, road, meadow).
+  const kitHasGround = Boolean(environment.worldKit?.terrain || environment.worldKit?.interiorFinish?.enabled);
+  let kitWallBoxes: THREE.Box3[] = [];
   if (environment.worldKit) {
     const compiled = compileWorldKitToGroup({
       worldKit: environment.worldKit,
@@ -635,6 +639,10 @@ export function buildEnvironmentWorld(options: {
     });
     root.add(compiled.group);
     updateHooks.push(...compiled.updateHooks);
+    kitWallBoxes = compiled.wallBoxes;
+  }
+  if (environment.worldKit && kitHasGround) {
+    const compiled = { wallBoxes: kitWallBoxes };
     for (const sb of environment.signboards ?? []) {
       root.add(buildDiegeticSignboard3D(sb, pool));
     }
@@ -2374,8 +2382,10 @@ export function buildEnvironmentWorld(options: {
     root.add(buildVolumetricGodRays(environment.godRays, pool));
   }
 
-  // Near-camera outer-corner foreground framing rocks / posts (`cueDepth` plane 3)
+  // Near-camera outer-corner foreground framing rocks / posts (`cueDepth` plane 3). Kit-driven
+  // films frame with the fitted camera, which these fixed rocks would block.
   if (
+    !environment.worldKit &&
     environment.builder !== "whitebox_arena" &&
     environment.builder !== "editorial_cyclorama" &&
     environment.builder !== "railway_pass" &&
@@ -2404,7 +2414,7 @@ export function buildEnvironmentWorld(options: {
 
   return {
     root,
-    wallBoxes,
+    wallBoxes: kitWallBoxes.length > 0 ? [...wallBoxes, ...kitWallBoxes] : wallBoxes,
     ...(updateHooks.length > 0
       ? {
           updateAt(timeSec: number) {

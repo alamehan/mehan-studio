@@ -1,4 +1,4 @@
-import type { EnvironmentSpec } from "@mehan-studio/schema";
+import type { EnvironmentSpec, LightPlan } from "@mehan-studio/schema";
 import * as THREE from "three";
 import { type DisposablePool, statelessRand01 } from "../math/DeterministicRng.js";
 
@@ -8,6 +8,8 @@ export interface InfiniteHorizonDomeOptions {
   timeOfDay01: number;
   seed: number;
   pool: DisposablePool;
+  /** Derived light plan: when it carries a sky palette, it replaces the mood palette. */
+  plan?: LightPlan;
 }
 
 interface HorizonPalette {
@@ -123,6 +125,27 @@ function resolveHorizonPalette(
   };
 }
 
+function paletteFromPlan(plan: LightPlan, builder: EnvironmentSpec["builder"]): HorizonPalette {
+  const sky = plan.sky!;
+  const hex = (h: string) => Number.parseInt(h.slice(1), 16);
+  return {
+    zenithHex: hex(sky.zenithHex),
+    midSkyHex: hex(sky.midHex),
+    horizonHex: hex(sky.horizonHex),
+    groundFarHex: hex(sky.groundHex),
+    ridgeFarHex: hex(sky.ridgeFarHex),
+    ridgeNearHex: hex(sky.ridgeNearHex),
+    sunColorHex: hex(sky.sunHex),
+    cloudTintHex: hex(sky.cloudHex),
+    sunElevationDeg: plan.sunElevationDeg,
+    sunAzimuthDeg: plan.sunAzimuthDeg,
+    skyIntensity: sky.intensity,
+    fogDensity: plan.fogDensity ?? 0.005,
+    showMountains: builder !== "coastal_water",
+    showClouds: sky.clouds,
+  };
+}
+
 const HORIZON_DOME_VERT = /* glsl */ `
 varying vec3 vWorldDir;
 void main() {
@@ -222,11 +245,9 @@ export class InfiniteHorizonDome {
   private readonly cloudBaseSpeedRad = 0.0055;
 
   constructor(options: InfiniteHorizonDomeOptions) {
-    const palette = resolveHorizonPalette(
-      options.builder,
-      options.lightMood,
-      options.timeOfDay01,
-    );
+    const palette = options.plan?.sky
+      ? paletteFromPlan(options.plan, options.builder)
+      : resolveHorizonPalette(options.builder, options.lightMood, options.timeOfDay01);
 
     const elevRad = THREE.MathUtils.degToRad(palette.sunElevationDeg);
     const azimRad = THREE.MathUtils.degToRad(palette.sunAzimuthDeg);
@@ -273,6 +294,7 @@ export class InfiniteHorizonDome {
     this.matchingFog = new THREE.FogExp2(fogColor.getHex(), palette.fogDensity);
 
     // Stylized SegmentZero drifting 3D fluffy cloud ring (single InstancedMesh, < 0.1ms GPU cost)
+    const dimClouds = options.plan?.sky ? options.plan.sky.intensity < 1 : options.lightMood === "practical_night";
     if (palette.showClouds) {
       let rngIdx = 1;
       const nextRand = (): number => statelessRand01(options.seed ^ 0x51c10d, "cloud", rngIdx++);
@@ -281,10 +303,10 @@ export class InfiniteHorizonDome {
         new THREE.MeshLambertMaterial({
           color: palette.cloudTintHex,
           emissive: new THREE.Color(palette.cloudTintHex),
-          emissiveIntensity: options.lightMood === "practical_night" ? 0.18 : 0.52,
+          emissiveIntensity: dimClouds ? 0.18 : 0.52,
           fog: false,
           transparent: true,
-          opacity: options.lightMood === "practical_night" ? 0.42 : 0.92,
+          opacity: dimClouds ? 0.42 : 0.92,
           depthWrite: false,
         }),
       );

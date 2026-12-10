@@ -105,6 +105,8 @@ export {
   CastRigStyleSchema,
   type EnvironmentSpec,
   EnvironmentSpecSchema,
+  type LightPlan,
+  LightPlanSchema,
   type FaceExpression,
   FaceExpressionSchema,
   type ObjectActionMotion,

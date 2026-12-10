@@ -186,3 +186,6 @@ export * from "./intent/index.js";
 
 export { type DirectedFilm, type DirectFilmOptions, directFilm } from "./director/DirectorBrain.js";
 export { buildPacedWordMap, evaluateFraming, type FramingReport } from "./qa/FramingGate.js";
+
+export { isLightSourceName, mixHex, resolveLightPlan } from "./director/LookResolver.js";
+export { evaluateLighting, type FrameLightStats, type LightingReport, lightingBandForIntent, measureFrameLight } from "./qa/LightingGate.js";

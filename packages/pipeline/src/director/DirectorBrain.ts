@@ -17,6 +17,7 @@ import {
 } from "@mehan-studio/schema";
 import { buildFilmFromIntent, type FilmFromIntentOptions } from "../intent/FilmIntentBridge.js";
 import { evaluateFraming } from "../qa/FramingGate.js";
+import { isLightSourceName, resolveLightPlan } from "./LookResolver.js";
 import { type ResolvedProp, isCarrierEntry, resolveIntentProp } from "./PropResolver.js";
 
 /**
@@ -593,6 +594,19 @@ export function directFilm(intent: FilmIntentV2, opts: DirectFilmOptions): Direc
   if (scene.music && climax) scene.music.climaxAt = { kind: "word", beatId: climax.id, wordIndex: 0, offsetSec: 0 };
   scene.userLockedPaths = [];
   scene.cameraSolver = "fit";
+  // Light from the intent's world (time, weather, indoor/outdoor), applied to every act.
+  // Props that are light sources become motivated practicals (lit where they stand).
+  const namesById = new Map(intent.props.map((p) => [p.id, p.name]));
+  const practicalIds = staged
+    .filter((s) => isLightSourceName(`${(s.intentId && namesById.get(s.intentId)) ?? ""} ${s.resolved.entry.id}`))
+    .map((s) => s.id)
+    .slice(0, 4);
+  const lightPlan = {
+    ...resolveLightPlan(intent.world, scene.environment.builder),
+    ...(practicalIds.length > 0 ? { practicalEntityIds: practicalIds } : {}),
+  };
+  scene.environment.lightPlan = lightPlan;
+  for (const act of scene.scenes) act.environment.lightPlan = lightPlan;
 
   // Shots: plan per beat, then keep the first candidate the framing gate accepts.
   const kindOf = (id: string): SubjectKind => {

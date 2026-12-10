@@ -171,7 +171,10 @@ export function solveFitPose(
   const fovDeg = framing.fovDeg !== 38 ? framing.fovDeg : prof.fovDeg;
   const vHalf = (fovDeg * Math.PI) / 360;
   const hHalf = Math.atan(Math.tan(vHalf) * aspect);
-  const elevDeg = framing.shot === "crane_reveal" ? prof.elevDeg + (indoor ? 13 : 30) * u : prof.elevDeg;
+  let elevDeg = framing.shot === "crane_reveal" ? prof.elevDeg + (indoor ? 13 : 30) * u : prof.elevDeg;
+  // A thing resting on a table is seen from above its surface: from below the table top a
+  // low angle shows only the underside of the object and the edge of the table.
+  if (subject?.carrierId) elevDeg = Math.max(elevDeg, 12);
   const elev = (elevDeg * Math.PI) / 180;
 
   const baseYaw = subject
@@ -207,7 +210,8 @@ export function solveFitPose(
     return { position, aim, dist };
   };
 
-  const obstacles = [...obstaclesFor(layout, subject, region), ...(options.wallBoxes ?? [])];
+  const entityObstacles = obstaclesFor(layout, subject, region);
+  const obstacles = [...entityObstacles, ...(options.wallBoxes ?? [])];
   // The subject must be seen: test the line from the subject (not the wider region) to the lens.
   const sightFrom = subjectCentre;
   const sightBoxes = obstacles.filter((b) => !b.containsPoint(sightFrom));
@@ -252,10 +256,45 @@ export function solveFitPose(
     return false;
   };
 
+  // Foreground intrusion: something between lens and subject covering a large part of the frame
+  // (a lamp shade, a shelf edge) even though the subject itself is still in sight.
+  const subjectDist = (p: { position: THREE.Vector3 }) => p.position.distanceTo(subjectCentre);
+  const intrudes = (p: { position: THREE.Vector3; aim: THREE.Vector3 }): boolean => {
+    probe.position.copy(p.position);
+    probe.lookAt(p.aim);
+    probe.updateMatrixWorld();
+    const dSubject = subjectDist(p);
+    for (const b of entityObstacles) {
+      if (b.distanceToPoint(p.position) > dSubject * 0.85) continue;
+      let x0 = Infinity;
+      let x1 = -Infinity;
+      let y0 = Infinity;
+      let y1 = -Infinity;
+      let anyFront = false;
+      for (let i = 0; i < 8; i += 1) {
+        corner.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).project(probe);
+        if (corner.z > 1) continue;
+        anyFront = true;
+        x0 = Math.min(x0, corner.x);
+        x1 = Math.max(x1, corner.x);
+        y0 = Math.min(y0, corner.y);
+        y1 = Math.max(y1, corner.y);
+      }
+      if (!anyFront) continue;
+      const covered = Math.max(0, Math.min(1, x1) - Math.max(-1, x0)) * Math.max(0, Math.min(1, y1) - Math.max(-1, y0));
+      if (covered / 4 > 0.1) return true;
+    }
+    return false;
+  };
+
   const yaw0 = baseYaw + (framing.orbitDeg * Math.PI) / 180;
   const sweep = [0, 18, -18, 36, -36, 56, -56, 80, -80, 110, -110];
   const poses = sweep.map((dDeg) => poseAt(yaw0 + ((dDeg * Math.PI) / 180) * (framing.orbitDeg >= 0 ? 1 : -1)));
-  const clean = poses.find((p) => clear(p) && !slicesSomeone(p)) ?? poses.find((p) => clear(p));
+  const clean =
+    poses.find((p) => clear(p) && !slicesSomeone(p) && !intrudes(p)) ??
+    poses.find((p) => clear(p) && !intrudes(p)) ??
+    poses.find((p) => clear(p) && !slicesSomeone(p)) ??
+    poses.find((p) => clear(p));
   if (clean) return { position: clean.position, target: clean.aim, fovDeg };
   // Nothing clear at the fitted distance: move in along the original direction, widening the lens.
   const p = poseAt(yaw0);

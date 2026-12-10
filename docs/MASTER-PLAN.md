@@ -137,6 +137,52 @@ GitHub Pages (static, free) — Mehan Studio web app
 - **UI**: an "Idea → Film" panel at the top of the Pipeline tab, built on Mehan DS. It was checked at 1440 px and 390 px.
 - **Security fix**: the MCP `save_story_brief` and `save_world_kit` tools now validate the slug, which blocks path traversal.
 
+### P2 status (2026-12-11): delivered, with known gaps
+
+- **Director Brain** (`packages/pipeline/src/director/DirectorBrain.ts`, `directFilm`) replaces the interim bridge in the CLI, the Studio server and the static backend.
+  - **Cast and props:** it stages the whole cast and every intent prop.
+  - **Set dresser:** props resolve against the catalog, the user asset bank and Sand3D using head-noun relevance (`PropResolver.ts`, `Sand3dRelevance.ts`). Small props stand on a carrier's top surface. A new location opens a new act.
+  - **Shot planner:** each beat gets a shot chosen by its function and subject. Every candidate shot is checked with the framing gate before it is accepted.
+  - **Motion director and HUD:** the Director also assigns motion and lays out the HUD for the aspect.
+- **Camera Solver v2** (`packages/engine/src/camera/FitCameraSolver.ts`, opt-in through `scene.cameraSolver: "fit"`).
+  - **Fit:** it fits the subject to the frame for the shot class and aspect, using both the vertical and horizontal field of view. In portrait it pulls context in from half as far.
+  - **Collision:**
+    - the camera never sits inside props;
+    - it never crosses a wall;
+    - it keeps the subject in line of sight;
+    - it avoids slicing a person at the frame edge;
+    - it avoids a foreground object covering more than 10% of the frame;
+    - it never shoots low-angle from below a table top.
+  - **Cuts:** films using the fit solver cut between shots by default. Legacy films keep their glides.
+- **Look Resolver** (`LookResolver.ts`) derives a `lightPlan` from the intent's world: time of day, weather, and indoor, outdoor or abstract setting. The plan sets:
+  - **Sun:** its direction and colour.
+  - **Light per role:** intensity for key, fill, sky bounce, rim and practicals.
+  - **Exposure:** a uniform in the post shader that replaces the fixed ×0.76.
+  - **Fog:** density by weather, with a colour that matches the horizon.
+  - **Sky dome:** a palette for time and weather (warm dusk, blue-grey night, grey storm). Indoor sets get no dome.
+  - **Ground:** snow cover when it snows.
+  - **Camera eye light:** lifts close-ups only.
+  - **Motivated practicals:** a light inside each prop that is a light source (candle, lamp, lantern, streetlight).
+  - **Window sunbeam:** a world kit gets one only when there is a sun.
+- **Root render fixes found on the way:**
+  - A world kit without terrain no longer erases the set builder. Outdoor intent films used to have no ground, no beach and no road, only the sky dome.
+  - Ground tint now reaches per-vertex terrain.
+- **Gates**:
+  - **Framing gate** (geometric, `FramingGate.ts`): 16/16 on the corpus in 16:9 and 9:16, and 8/8 at 1:1.
+  - **Lighting gate** (`LightingGate.ts`, pixel statistics per contact-sheet frame, with bands derived from the intent world).
+
+    | Aspect | Before | After |
+    |---|---|---|
+    | 16:9 | 2/8 | 8/8 |
+    | 9:16 | — | 6/8 |
+- **Known gaps (carried into P3/P4):**
+  - Two portrait frames are still flat:
+    - a night macro of a stand-in crate for an abstract prop ("dry asphalt");
+    - a high-angle dusk shot that shows mostly water.
+  - Sand3D models are not normalised to the size of the stand-in.
+  - The catalog has no animal or abstract-concept models, so those props get neutral stand-ins with a warning.
+  - One borderline edge-cut warning remains.
+
 ---
 
 ## 4. Explicitly Out of Scope (and why)

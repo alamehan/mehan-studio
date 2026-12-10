@@ -1091,6 +1091,158 @@
             "structures"
           ],
           "additionalProperties": false
+        },
+        "lightPlan": {
+          "type": "object",
+          "properties": {
+            "sunElevationDeg": {
+              "type": "number",
+              "minimum": -20,
+              "maximum": 90
+            },
+            "sunAzimuthDeg": {
+              "type": "number",
+              "minimum": -180,
+              "maximum": 180
+            },
+            "key": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 12
+            },
+            "fill": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 8
+            },
+            "hemi": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 8
+            },
+            "rim": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 8
+            },
+            "practical": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 12
+            },
+            "keyColorHex": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "practicalColorHex": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "exposure": {
+              "type": "number",
+              "minimum": 0.2,
+              "maximum": 3
+            },
+            "cameraFill": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 4
+            },
+            "practicalEntityIds": {
+              "maxItems": 4,
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "fogColorHex": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "fogDensity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 0.2
+            },
+            "groundTintHex": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "sky": {
+              "type": "object",
+              "properties": {
+                "zenithHex": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "midHex": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "horizonHex": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "groundHex": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "ridgeFarHex": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "ridgeNearHex": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "sunHex": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "cloudHex": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "intensity": {
+                  "type": "number",
+                  "minimum": 0.1,
+                  "maximum": 3
+                },
+                "clouds": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "zenithHex",
+                "midHex",
+                "horizonHex",
+                "groundHex",
+                "ridgeFarHex",
+                "ridgeNearHex",
+                "sunHex",
+                "cloudHex",
+                "intensity",
+                "clouds"
+              ],
+              "additionalProperties": false
+            },
+            "indoor": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "sunElevationDeg",
+            "sunAzimuthDeg",
+            "key",
+            "fill",
+            "hemi",
+            "rim",
+            "practical",
+            "exposure",
+            "indoor"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -2950,6 +3102,158 @@
                   "gradeSplines",
                   "signboards",
                   "structures"
+                ],
+                "additionalProperties": false
+              },
+              "lightPlan": {
+                "type": "object",
+                "properties": {
+                  "sunElevationDeg": {
+                    "type": "number",
+                    "minimum": -20,
+                    "maximum": 90
+                  },
+                  "sunAzimuthDeg": {
+                    "type": "number",
+                    "minimum": -180,
+                    "maximum": 180
+                  },
+                  "key": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 12
+                  },
+                  "fill": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 8
+                  },
+                  "hemi": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 8
+                  },
+                  "rim": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 8
+                  },
+                  "practical": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 12
+                  },
+                  "keyColorHex": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "practicalColorHex": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "exposure": {
+                    "type": "number",
+                    "minimum": 0.2,
+                    "maximum": 3
+                  },
+                  "cameraFill": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 4
+                  },
+                  "practicalEntityIds": {
+                    "maxItems": 4,
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "fogColorHex": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "fogDensity": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 0.2
+                  },
+                  "groundTintHex": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "sky": {
+                    "type": "object",
+                    "properties": {
+                      "zenithHex": {
+                        "type": "string",
+                        "pattern": "^#[0-9a-fA-F]{6}$"
+                      },
+                      "midHex": {
+                        "type": "string",
+                        "pattern": "^#[0-9a-fA-F]{6}$"
+                      },
+                      "horizonHex": {
+                        "type": "string",
+                        "pattern": "^#[0-9a-fA-F]{6}$"
+                      },
+                      "groundHex": {
+                        "type": "string",
+                        "pattern": "^#[0-9a-fA-F]{6}$"
+                      },
+                      "ridgeFarHex": {
+                        "type": "string",
+                        "pattern": "^#[0-9a-fA-F]{6}$"
+                      },
+                      "ridgeNearHex": {
+                        "type": "string",
+                        "pattern": "^#[0-9a-fA-F]{6}$"
+                      },
+                      "sunHex": {
+                        "type": "string",
+                        "pattern": "^#[0-9a-fA-F]{6}$"
+                      },
+                      "cloudHex": {
+                        "type": "string",
+                        "pattern": "^#[0-9a-fA-F]{6}$"
+                      },
+                      "intensity": {
+                        "type": "number",
+                        "minimum": 0.1,
+                        "maximum": 3
+                      },
+                      "clouds": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "zenithHex",
+                      "midHex",
+                      "horizonHex",
+                      "groundHex",
+                      "ridgeFarHex",
+                      "ridgeNearHex",
+                      "sunHex",
+                      "cloudHex",
+                      "intensity",
+                      "clouds"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "indoor": {
+                    "default": false,
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "sunElevationDeg",
+                  "sunAzimuthDeg",
+                  "key",
+                  "fill",
+                  "hemi",
+                  "rim",
+                  "practical",
+                  "exposure",
+                  "indoor"
                 ],
                 "additionalProperties": false
               }

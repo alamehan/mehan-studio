@@ -59,6 +59,7 @@ import {
   solveActPlacements,
 } from "../placement/SocketSolver.js";
 import { StylePostProcessor } from "../post/StylePostProcessor.js";
+import { addMotivatedPracticals, applyGroundTint, applyLightPlanToRig } from "../lighting/LightPlanApplier.js";
 import { CustomGlbActorRig, type StageCastActor } from "../rig/CustomGlbActorRig.js";
 import { applyRetargetedCharacterPresetToGlb } from "../rig/HumanoidRigRetargeter.js";
 import { MehanRig } from "../rig/MehanRig.js";
@@ -115,6 +116,8 @@ interface MountedActStage {
   act: ResolvedStorySceneAct;
   group: THREE.Group;
   lightingRig: LightingRigResult;
+  /** Fog from the act's light plan (weather and time aware), overriding the pack's fog. */
+  planFog?: THREE.FogExp2;
   shadowLight?: THREE.DirectionalLight;
   baseShadowOffset?: THREE.Vector3;
   wallBoxes: THREE.Box3[];
@@ -224,6 +227,8 @@ export class StageRuntime {
   private readonly hudCanvas: HTMLCanvasElement;
   private readonly hudCtx2d: CanvasRenderingContext2D;
   private readonly postProcessor: StylePostProcessor;
+  /** Soft light travelling with the lens (light plan `cameraFill`): close subjects never go black. */
+  private readonly eyeLight = new THREE.PointLight(0xfff4e6, 0, 14, 1);
   private readonly studioEnvTarget: THREE.WebGLRenderTarget;
   private readonly contactShadowTex: THREE.DataTexture;
   private readonly skyEnvCache = new Map<string, THREE.WebGLRenderTarget>();
@@ -284,6 +289,8 @@ export class StageRuntime {
     this.contactShadowTex = createSharedContactShadowTexture();
     this.camera = new THREE.PerspectiveCamera(34, width / height, 0.16, 700);
     this.scene3d.add(this.takePlayer.root);
+    this.eyeLight.name = "camera-eye-light";
+    this.scene3d.add(this.eyeLight);
 
     this.hudCanvas = document.createElement("canvas");
     this.hudCanvas.width = width;
@@ -427,11 +434,16 @@ export class StageRuntime {
       });
     }
     this.scene3d.background =
-      activeStage.lightingRig.backgroundTexture ?? activeStage.lightingRig.backgroundColor;
+      activeStage.act.environment.lightPlan?.indoor && activeStage.planFog
+        ? activeStage.planFog.color
+        : (activeStage.lightingRig.backgroundTexture ?? activeStage.lightingRig.backgroundColor);
     this.scene3d.fog =
-      activeStage.horizonDome && activeStage.act.environment.builder !== "interior_room"
+      activeStage.planFog ??
+      (activeStage.horizonDome && activeStage.act.environment.builder !== "interior_room"
         ? activeStage.horizonDome.matchingFog
-        : activeStage.lightingRig.fog;
+        : activeStage.lightingRig.fog);
+    this.postProcessor.setExposure(activeStage.act.environment.lightPlan?.exposure ?? 1);
+    this.eyeLight.intensity = activeStage.act.environment.lightPlan?.cameraFill ?? 0;
     if (scene.styleId === "ink-storybook" || scene.styleId === "illustrated-2d") {
       this.scene3d.environment = null;
       this.scene3d.environmentIntensity = 1.0;
@@ -453,6 +465,11 @@ export class StageRuntime {
     } else {
       this.scene3d.environment = this.studioEnvTarget.texture;
       this.scene3d.environmentIntensity = 0.75;
+    }
+    // Image-based light is sky bounce too: a planned night or a dim room gets less of it.
+    const activePlan = activeStage.act.environment.lightPlan;
+    if (activePlan && this.scene3d.environment) {
+      this.scene3d.environmentIntensity = Math.min(1, Math.max(0.04, activePlan.hemi * 0.42));
     }
     activeStage.updateEnvironmentAt?.(this.currentTimeSec);
     this.activeWallBoxes = activeStage.wallBoxes;
@@ -1225,6 +1242,7 @@ export class StageRuntime {
     this.camera.fov = camPose.fovDeg;
     this.camera.updateProjectionMatrix();
     this.camera.lookAt(camPose.target);
+    this.eyeLight.position.copy(camPose.position).y += 0.15;
     this.camera.updateMatrixWorld(true);
 
     // 6a. Camera-locked 360° × 180° Infinite Horizon Dome (guarantees 0% black void at ANY elevation/orbit!)
@@ -1522,7 +1540,7 @@ export class StageRuntime {
 
     const toRemove: THREE.Object3D[] = [];
     for (const child of this.scene3d.children) {
-      if (child !== this.takePlayer.root) {
+      if (child !== this.takePlayer.root && child !== this.eyeLight) {
         toRemove.push(child);
       }
     }
@@ -1642,6 +1660,8 @@ export class StageRuntime {
         scene.styleParams,
       );
       actGroup.add(lightingRig.root);
+      const lightPlan = act.environment.lightPlan;
+      if (lightPlan) applyLightPlanToRig(lightingRig.root, lightPlan);
 
       let shadowLight: THREE.DirectionalLight | undefined;
       let baseShadowOffset: THREE.Vector3 | undefined;
@@ -1655,7 +1675,7 @@ export class StageRuntime {
           baseShadowOffset = shadowLight.position.clone();
         }
         // Sculpt dramatic SegmentZero low-angle key-vs-fill lighting contrast (`~4.2:1` warm key vs cool shadow!)
-        if (desiredKeyFill && desiredKeyFill >= 2.5 && scene.styleId !== "whitebox-lab") {
+        if (!lightPlan && desiredKeyFill && desiredKeyFill >= 2.5 && scene.styleId !== "whitebox-lab") {
           const boost = Math.min(1.45, 0.95 + (desiredKeyFill - 2.0) * 0.14);
           if ((obj as THREE.DirectionalLight).isDirectionalLight && obj.castShadow) {
             (obj as THREE.DirectionalLight).intensity *= boost;
@@ -1679,6 +1699,7 @@ export class StageRuntime {
         pool: this.scenePool,
       });
       actGroup.add(env.root);
+      if (lightPlan?.groundTintHex) applyGroundTint(env.root, lightPlan.groundTintHex);
 
       const customSocketsMap = new Map<string, Record<string, NamedSocketSpec>>();
       if (customProps) {
@@ -1693,6 +1714,9 @@ export class StageRuntime {
       }
 
       const baseLayoutAtZero = solveActPlacements(scene, act, 0, new Map(), customSocketsMap);
+      if (lightPlan?.practicalEntityIds?.length) {
+        addMotivatedPracticals(actGroup, lightingRig.root, lightPlan, baseLayoutAtZero);
+      }
       let hasWalkTo = act.props.some((p) => Boolean(p.pathTravel));
       for (const block of act.castBlocks.values()) {
         if (block.walkTo) {
@@ -1803,7 +1827,8 @@ export class StageRuntime {
       if (
         scene.styleId === "cinema-3d" &&
         act.environment.builder !== "editorial_cyclorama" &&
-        act.environment.builder !== "whitebox_arena"
+        act.environment.builder !== "whitebox_arena" &&
+        !lightPlan?.indoor
       ) {
         horizonDome = new InfiniteHorizonDome({
           builder: act.environment.builder,
@@ -1811,6 +1836,7 @@ export class StageRuntime {
           timeOfDay01: act.environment.timeOfDay01,
           seed: scene.seed ^ (act.index * 7919),
           pool: this.scenePool,
+          ...(lightPlan ? { plan: lightPlan } : {}),
         });
         actGroup.add(horizonDome.root);
       }
@@ -1820,6 +1846,9 @@ export class StageRuntime {
         act,
         group: actGroup,
         lightingRig,
+        ...(lightPlan?.fogDensity !== undefined
+          ? { planFog: new THREE.FogExp2(new THREE.Color(lightPlan.fogColorHex ?? "#b8c4d0").getHex(), lightPlan.fogDensity) }
+          : {}),
         ...(shadowLight ? { shadowLight, baseShadowOffset } : {}),
         wallBoxes: env.wallBoxes,
         ...(env.updateAt ? { updateEnvironmentAt: env.updateAt } : {}),

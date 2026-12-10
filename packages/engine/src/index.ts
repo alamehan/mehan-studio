@@ -160,3 +160,5 @@ export {
   type EvaluatedSplineSample,
   evaluateWorldSplineAt,
 } from "./world/WorldSplineEvaluator.js";
+
+export { addMotivatedPracticals, applyGroundTint, applyLightPlanToRig } from "./lighting/LightPlanApplier.js";

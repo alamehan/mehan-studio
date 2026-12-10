@@ -284,3 +284,6 @@ export {
 
 export { findBestCatalogMatch, resolveIntentProp, scoreCatalogMatch } from "./director/PropResolver.js";
 export { type DirectedFilm, type DirectFilmOptions, directFilm } from "./director/DirectorBrain.js";
+
+export { isLightSourceName, mixHex, resolveLightPlan } from "./director/LookResolver.js";
+export { evaluateLighting, type FrameLightStats, type LightingReport, lightingBandForIntent, measureFrameLight } from "./qa/LightingGate.js";
