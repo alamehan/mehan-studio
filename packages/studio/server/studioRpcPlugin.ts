@@ -31,9 +31,11 @@ import {
   applyFoundryPatch,
   assertVoiceboxModelCommercialSafe,
   autoSnapAuthoringToGround,
+  buildFilmFromIntent,
   buildFlagshipShowcaseTemplates,
   buildHeroAssetWithScultaSync,
   buildInstantSceneFromPrompt,
+  intakeFilmIntent,
   buildMigrationTableFromStrictSpec,
   classifyExternalAiJsonPayload,
   classifyUniversalAiReply,
@@ -1912,6 +1914,108 @@ export async function startStudioServer(options: {
               : undefined,
             stdout: built.stdout,
             entries: bank.manifest.entries,
+          });
+        }
+
+        if (req.method === "POST" && pathname === "/__studio/api/intent/apply") {
+          // Film Intent from any AI path → validated intent → film written to the episode folder.
+          const body = await readJsonBody(req);
+          const pick = <V extends string>(v: unknown, allowed: readonly V[]): V | undefined =>
+            typeof v === "string" && (allowed as readonly string[]).includes(v) ? (v as V) : undefined;
+          const reply: unknown = typeof body.reply === "string" ? body.reply : body.intent;
+          if (reply === undefined || reply === null || reply === "") {
+            return sendJson(res, 400, { ok: false, error: "Paste the AI reply first." });
+          }
+          const lang = pick(body.lang, ["en", "id"] as const);
+          const aspect = pick(body.aspect, ["16:9", "9:16", "1:1"] as const);
+          const duration = pick(body.duration, ["test8s", "short15s", "standard", "full60s"] as const);
+          const intake = intakeFilmIntent(reply, {
+            ...(lang ? { lang } : {}),
+            ...(aspect ? { aspect } : {}),
+            ...(duration ? { duration } : {}),
+            ...(typeof body.idea === "string" ? { idea: body.idea.slice(0, 2000) } : {}),
+          });
+          const intakeReport = {
+            source: intake.source,
+            fixes: intake.fixes,
+            ambiguities: intake.ambiguities,
+            errors: intake.errors,
+            needsRepair: intake.needsRepair,
+            repairPrompt: intake.repairPrompt,
+          };
+          if (!intake.ok || !intake.intent) return sendJson(res, 200, { ok: false, intake: intakeReport });
+
+          const requested = typeof body.slug === "string" ? body.slug.trim() : "";
+          const requestedDir = requested ? safeEpisodeDir(workspaceDir, requested) : null;
+          const replacing = Boolean(requestedDir && existsSync(path.join(requestedDir, "scene.json")));
+          let slug = requested;
+          if (!replacing) {
+            const base =
+              intake.intent.title
+                .toLowerCase()
+                .normalize("NFKD")
+                .replace(/[^a-z0-9]+/g, "-")
+                .replace(/^-+|-+$/g, "")
+                .slice(0, 48) || "film";
+            slug = base;
+            for (let n = 2; safeEpisodeDir(workspaceDir, slug) && existsSync(safeEpisodeDir(workspaceDir, slug)!); n += 1) {
+              slug = `${base}-${n}`;
+            }
+          }
+          const epDir = safeEpisodeDir(workspaceDir, slug);
+          if (!epDir) return sendJson(res, 403, { ok: false, error: "Forbidden episode slug." });
+          mkdirSync(epDir, { recursive: true });
+
+          const localBank = loadWorkspaceAssetBankSync(workspaceDir);
+          const channelBrandPath = path.join(workspaceDir, "channel-brand.json");
+          const assetPolicy: AssetAssemblyPolicy =
+            pick(body.assetPolicy, ["local_only", "smart_hybrid", "custom_code"] as const) ??
+            (existsSync(channelBrandPath)
+              ? (ChannelBrandSchema.parse(JSON.parse(readFileSync(channelBrandPath, "utf8"))).defaultAssetPolicy ??
+                "smart_hybrid")
+              : "smart_hybrid");
+          const baseScene = replacing
+            ? SceneDocumentV1Schema.parse(JSON.parse(readFileSync(path.join(epDir, "scene.json"), "utf8")))
+            : undefined;
+          const film = buildFilmFromIntent(intake.intent, {
+            slug,
+            assetPolicy,
+            extraLocalCatalogProps: localBank.manifest.entries.map((e) => e.catalogEntry),
+            ...(typeof body.styleId === "string" && body.styleId ? { preferredStyleId: body.styleId } : {}),
+            ...(baseScene ? { baseScene } : {}),
+          });
+          const built = SceneDocumentV1Schema.parse({ ...film.scene, episodeSlug: slug });
+          const { scene } = await synthesizeEpisodeHumanVoices(epDir, built);
+          await prehydrateSceneSand3dPropsOnDisk(workspaceDir, scene);
+
+          const writeJson = (name: string, value: unknown) =>
+            atomicWriteUtf8Sync(path.join(epDir, name), `${JSON.stringify(value, null, 2)}\n`);
+          writeJson("00-film-intent.json", intake.intent);
+          writeJson("01-story-brief.json", { ...film.storyBrief, episodeSlug: slug });
+          writeJson("02-world-kit.json", film.worldKit);
+          let historyMeta: UndoMeta;
+          if (replacing) {
+            historyMeta = pushUndoSnapshotAndWriteScene(epDir, scene);
+          } else {
+            writeJson("scene.json", scene);
+            const histDir = path.join(epDir, ".history");
+            mkdirSync(histDir, { recursive: true });
+            atomicWriteUtf8Sync(path.join(histDir, "01.json"), `${JSON.stringify(scene, null, 2)}\n`);
+            atomicWriteUtf8Sync(path.join(histDir, "meta.json"), `${JSON.stringify({ cursor: 1, count: 1 }, null, 2)}\n`);
+            historyMeta = { cursor: 1, count: 1 } as UndoMeta;
+          }
+          const wordMap = ensureWordMapForEpisode(epDir, scene, true);
+          return sendJson(res, 200, {
+            ok: true,
+            slug,
+            intake: intakeReport,
+            intent: intake.intent,
+            warnings: film.warnings,
+            scene,
+            baseSha256: computeSceneSha256(scene),
+            historyMeta,
+            wordMap,
+            lintSummary: computeLintSummary(scene, wordMap, workspaceDir),
           });
         }
 

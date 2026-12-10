@@ -181,3 +181,5 @@ export {
   phonemesToKokoroTokenIds,
   phonemizeScriptForKokoro,
 } from "./tts/KokoroG2p.js";
+
+export * from "./intent/index.js";

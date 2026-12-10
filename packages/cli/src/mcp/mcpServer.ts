@@ -20,6 +20,8 @@ import {
   runRenderCommand,
   runScoreCommand,
 } from "../commands/episodeCommands.js";
+import { runIntentApplyCommand, runIntentPromptCommand } from "../commands/intentCommands.js";
+import { resolveEpisodeDir } from "../workspace/episodeFs.js";
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -171,6 +173,35 @@ export const MCP_TOOLS_MANIFEST = [
     },
   },
   {
+    name: "film_intent_prompt",
+    description:
+      "Get the universal Film Intent prompt (mehan.film_intent/v2) for an idea. Answer it yourself, then call apply_film_intent with your JSON. Write intent only: no cameras, coordinates, colours or timings.",
+    inputSchema: {
+      type: "object",
+      required: ["idea"],
+      properties: {
+        idea: { type: "string" },
+        lang: { type: "string", enum: ["en", "id"] },
+        aspect: { type: "string", enum: ["16:9", "9:16", "1:1"] },
+        duration: { type: "string", enum: ["test8s", "short15s", "standard", "full60s"] },
+      },
+    },
+  },
+  {
+    name: "apply_film_intent",
+    description:
+      "Validate a Film Intent (object or reply text; tolerant of aliases and formatting slips) and build the film into episodes/<slug>/. Omit slug to create a new film. Returns every auto-fix and, if meaning is missing, a repair prompt.",
+    inputSchema: {
+      type: "object",
+      required: ["intent"],
+      properties: {
+        intent: { type: ["object", "string"] },
+        slug: { type: "string" },
+        idea: { type: "string" },
+      },
+    },
+  },
+  {
     name: "save_story_brief",
     description: "Validate and persist Stage 1 Story Brief (episodes/<slug>/01-story-brief.json) in the unified 6-stage pipeline.",
     inputSchema: {
@@ -301,9 +332,30 @@ export async function handleMcpJsonRpcRequest(
               typeof args.completeJobId === "string" ? args.completeJobId : undefined,
           });
           break;
+        case "film_intent_prompt": {
+          const lang = args.lang === "id" ? "id" : "en";
+          const aspect = args.aspect === "9:16" || args.aspect === "1:1" ? args.aspect : "16:9";
+          const duration =
+            args.duration === "test8s" || args.duration === "short15s" || args.duration === "full60s"
+              ? args.duration
+              : "standard";
+          payload = { prompt: runIntentPromptCommand({ idea: String(args.idea ?? ""), lang, aspect, duration }) };
+          break;
+        }
+        case "apply_film_intent": {
+          const reply = typeof args.intent === "string" ? args.intent : JSON.stringify(args.intent ?? {});
+          payload = runIntentApplyCommand({
+            workspaceDir,
+            reply,
+            ...(typeof args.slug === "string" && args.slug.trim() ? { slug: args.slug.trim() } : {}),
+            ...(typeof args.idea === "string" ? { idea: args.idea } : {}),
+          });
+          break;
+        }
         case "save_story_brief": {
           const slug = String(args.slug ?? "").trim();
-          const epDir = path.join(workspaceDir, "episodes", slug);
+          // resolveEpisodeDir rejects slugs like "../.." that would write outside episodes/.
+          const epDir = resolveEpisodeDir(workspaceDir, slug);
           mkdirSync(epDir, { recursive: true });
           const validated = StoryBriefV1Schema.parse(args.brief);
           const outPath = path.join(epDir, "01-story-brief.json");
@@ -313,7 +365,7 @@ export async function handleMcpJsonRpcRequest(
         }
         case "save_world_kit": {
           const slug = String(args.slug ?? "").trim();
-          const epDir = path.join(workspaceDir, "episodes", slug);
+          const epDir = resolveEpisodeDir(workspaceDir, slug);
           mkdirSync(epDir, { recursive: true });
           const validated = WorldKitV1Schema.parse(args.worldKit);
           const outPath = path.join(epDir, "02-world-kit.json");

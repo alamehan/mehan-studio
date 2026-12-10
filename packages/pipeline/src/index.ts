@@ -269,3 +269,5 @@ export {
   COMMERCIAL_VOICEBOX_MODELS,
   type VoiceboxModelSpec,
 } from "./tts/VoiceboxBridge.js";
+
+export * from "./intent/index.js";

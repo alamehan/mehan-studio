@@ -26,6 +26,12 @@ const VALUE_FLAGS = new Set([
   "--fps",
   "--bundle",
   "--port",
+  "--lang",
+  "--aspect",
+  "--duration",
+  "--step",
+  "--slug",
+  "--idea",
 ]);
 
 function readFlag(args: readonly string[], flag: string): string | undefined {
@@ -178,9 +184,47 @@ async function main(): Promise<void> {
       if (results.some((r) => !r.report.ok)) process.exit(1);
       return;
     }
+    case "intent": {
+      const { runIntentApplyCommand, runIntentPromptCommand, readReplySource } = await import("./commands/intentCommands.js");
+      const action = positionals[1];
+      const lang = readFlag(argv, "--lang") === "id" ? "id" : readFlag(argv, "--lang") === "en" ? "en" : undefined;
+      const aspectFlag = readFlag(argv, "--aspect");
+      const aspect = aspectFlag === "16:9" || aspectFlag === "9:16" || aspectFlag === "1:1" ? aspectFlag : undefined;
+      const durationFlag = readFlag(argv, "--duration");
+      const duration =
+        durationFlag === "test8s" || durationFlag === "short15s" || durationFlag === "standard" || durationFlag === "full60s"
+          ? durationFlag
+          : undefined;
+      if (action === "prompt") {
+        const idea = positionals.slice(2).join(" ").trim();
+        if (!idea) throw new Error('Usage: mstudio intent prompt "<idea>" [--lang en|id] [--aspect 16:9|9:16|1:1] [--duration short15s|standard|full60s] [--step story|world|cast_props]');
+        const step = readFlag(argv, "--step") as "story" | "world" | "cast_props" | undefined;
+        console.log(runIntentPromptCommand({ idea, ...(lang ? { lang } : {}), ...(aspect ? { aspect } : {}), ...(duration ? { duration } : {}), ...(step ? { step } : {}) }));
+        return;
+      }
+      if (action === "apply") {
+        const source = positionals[2];
+        if (!source) throw new Error("Usage: mstudio intent apply <reply.json|-> [--slug <film>] [--idea <text>] [--lang en|id] [--aspect ...] [--duration ...]");
+        const slug = readFlag(argv, "--slug");
+        const idea = readFlag(argv, "--idea");
+        const res = runIntentApplyCommand({
+          workspaceDir,
+          reply: readReplySource(source),
+          ...(slug ? { slug } : {}),
+          ...(idea ? { idea } : {}),
+          ...(lang ? { lang } : {}),
+          ...(aspect ? { aspect } : {}),
+          ...(duration ? { duration } : {}),
+        });
+        console.log(JSON.stringify(res, null, 2));
+        if (!res.ok) process.exit(1);
+        return;
+      }
+      throw new Error("Usage: mstudio intent <prompt|apply> ...");
+    }
     default: {
       console.log(
-        "Mehan Studio CLI (`mstudio` / `short`)\nCommands: init, dev, doctor, catalog, align, bake, patch-scene, lint, score, film-qa, contact-sheet, preview-styles, render, upgrade, mcp",
+        "Mehan Studio CLI (`mstudio` / `short`)\nCommands: init, dev, doctor, intent, catalog, align, bake, patch-scene, lint, score, film-qa, contact-sheet, preview-styles, render, upgrade, mcp",
       );
     }
   }

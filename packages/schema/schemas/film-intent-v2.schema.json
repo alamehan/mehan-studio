@@ -1,0 +1,391 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "default": "mehan.film_intent/v2",
+      "type": "string",
+      "const": "mehan.film_intent/v2"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 140
+    },
+    "hook": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 240
+    },
+    "logline": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+    },
+    "lang": {
+      "default": "en",
+      "type": "string",
+      "enum": [
+        "en",
+        "id"
+      ]
+    },
+    "genre": {
+      "default": "factual",
+      "type": "string",
+      "enum": [
+        "factual",
+        "fiction",
+        "promo",
+        "simulation_take"
+      ]
+    },
+    "aspect": {
+      "default": "16:9",
+      "type": "string",
+      "enum": [
+        "16:9",
+        "9:16",
+        "1:1"
+      ]
+    },
+    "duration": {
+      "default": "standard",
+      "type": "string",
+      "enum": [
+        "test8s",
+        "short15s",
+        "standard",
+        "full60s"
+      ]
+    },
+    "world": {
+      "type": "object",
+      "properties": {
+        "place": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "setting": {
+          "type": "string",
+          "enum": [
+            "indoor",
+            "outdoor",
+            "abstract"
+          ]
+        },
+        "scale": {
+          "default": "room",
+          "type": "string",
+          "enum": [
+            "macro",
+            "tabletop",
+            "room",
+            "building",
+            "street",
+            "landscape",
+            "vast"
+          ]
+        },
+        "era": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "timeOfDay": {
+          "default": "afternoon",
+          "type": "string",
+          "enum": [
+            "dawn",
+            "morning",
+            "noon",
+            "afternoon",
+            "golden_hour",
+            "dusk",
+            "night"
+          ]
+        },
+        "weather": {
+          "default": "clear",
+          "type": "string",
+          "enum": [
+            "clear",
+            "overcast",
+            "rain",
+            "storm",
+            "snow",
+            "fog",
+            "autumn_leaves",
+            "embers"
+          ]
+        },
+        "mood": {
+          "default": "warm",
+          "type": "string",
+          "enum": [
+            "warm",
+            "calm",
+            "playful",
+            "wonder",
+            "tense",
+            "mysterious",
+            "epic",
+            "melancholy",
+            "clinical"
+          ]
+        },
+        "palette": {
+          "type": "string",
+          "maxLength": 120
+        }
+      },
+      "required": [
+        "place",
+        "setting",
+        "scale",
+        "timeOfDay",
+        "weather",
+        "mood"
+      ],
+      "additionalProperties": false
+    },
+    "cast": {
+      "default": [],
+      "maxItems": 8,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,47}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "role": {
+            "default": "",
+            "type": "string",
+            "maxLength": 140
+          },
+          "look": {
+            "default": "alamehan_npc",
+            "type": "string",
+            "enum": [
+              "alamehan",
+              "alamehan_npc",
+              "custom_glb"
+            ]
+          },
+          "accessory": {
+            "default": "none",
+            "type": "string",
+            "enum": [
+              "none",
+              "glasses",
+              "cap",
+              "tie",
+              "headband",
+              "hardhat"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "role",
+          "look",
+          "accessory"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "props": {
+      "default": [],
+      "maxItems": 24,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,47}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "importance": {
+            "default": "support",
+            "type": "string",
+            "enum": [
+              "hero",
+              "support",
+              "dressing"
+            ]
+          },
+          "catalogId": {
+            "type": "string",
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "importance"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "beats": {
+      "minItems": 1,
+      "maxItems": 40,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^b\\d{2,3}$"
+          },
+          "narration": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          },
+          "speaker": {
+            "default": "narrator",
+            "type": "string",
+            "pattern": "^(narrator|actor:[a-z0-9-]+)$"
+          },
+          "visual": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 320
+          },
+          "function": {
+            "default": "explain",
+            "type": "string",
+            "enum": [
+              "establish",
+              "introduce",
+              "explain",
+              "reveal",
+              "insert",
+              "xray",
+              "compare",
+              "action",
+              "react",
+              "climax",
+              "outro"
+            ]
+          },
+          "focus": {
+            "default": "place",
+            "type": "string",
+            "maxLength": 60
+          },
+          "energy": {
+            "default": "medium",
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ]
+          },
+          "location": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "hud": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "counter",
+                  "gauge",
+                  "versus",
+                  "label",
+                  "progress_map"
+                ]
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 48
+              },
+              "value": {
+                "type": "string",
+                "maxLength": 24
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false
+          },
+          "sfx": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "required": [
+          "id",
+          "narration",
+          "speaker",
+          "visual",
+          "function",
+          "focus",
+          "energy"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "sources": {
+      "default": [],
+      "maxItems": 20,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "claim": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "citation": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "claim",
+          "citation"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schema",
+    "title",
+    "hook",
+    "logline",
+    "lang",
+    "genre",
+    "aspect",
+    "duration",
+    "world",
+    "cast",
+    "props",
+    "beats",
+    "sources"
+  ],
+  "additionalProperties": false
+}

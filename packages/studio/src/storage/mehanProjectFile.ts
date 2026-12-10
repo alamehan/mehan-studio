@@ -27,6 +27,8 @@ export interface MehanProjectEpisode {
   cursor: number;
   storyBrief?: unknown;
   worldKit?: unknown;
+  /** The Film Intent the film was built from (`mehan.film_intent/v2`), when there is one. */
+  filmIntent?: unknown;
 }
 
 export interface MehanProjectFileV1 {
@@ -129,7 +131,7 @@ export async function decodeMehanProject(bytes: Uint8Array): Promise<MehanProjec
     format: MEHAN_PROJECT_FORMAT,
     version: MEHAN_PROJECT_VERSION,
     exportedAt: typeof p.exportedAt === "string" ? p.exportedAt : new Date().toISOString(),
-    episode: { slug: ep.slug, history: ep.history, cursor, storyBrief: ep.storyBrief, worldKit: ep.worldKit },
+    episode: { slug: ep.slug, history: ep.history, cursor, storyBrief: ep.storyBrief, worldKit: ep.worldKit, filmIntent: ep.filmIntent },
     assets,
     motionLibraries: Array.isArray(p.motionLibraries) ? p.motionLibraries : [],
   };

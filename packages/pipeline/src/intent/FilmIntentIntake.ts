@@ -1,0 +1,684 @@
+import {
+  type FilmIntentV2,
+  FilmIntentV2Schema,
+  IntentAccessorySchema,
+  IntentAspectSchema,
+  IntentBeatFunctionSchema,
+  IntentCastLookSchema,
+  IntentDurationSchema,
+  IntentEnergySchema,
+  IntentGenreSchema,
+  IntentHudKindSchema,
+  IntentMoodSchema,
+  IntentPropImportanceSchema,
+  IntentScaleSchema,
+  IntentSettingSchema,
+  IntentTimeOfDaySchema,
+  IntentWeatherSchema,
+  StoryBriefV1Schema,
+} from "@mehan-studio/schema";
+import { storyBriefToIntent } from "./FilmIntentCompat.js";
+import { buildIntentRepairPrompt } from "./FilmIntentPrompts.js";
+import {
+  normalizeSmartQuotesAndInnerQuotes,
+  repairTrailingCommasAndTruncation,
+  stripMarkdownAndProse,
+} from "./JsonReplyRepair.js";
+
+/**
+ * Tolerant Film Intent intake: accepts what any chat AI, API model or agent actually returns
+ * and turns it into a valid `mehan.film_intent/v2`, reporting every automatic fix. A repair
+ * prompt is produced only when meaning is missing (no spoken lines, no place), never for
+ * formatting slips.
+ */
+
+export interface IntentIntakeFix {
+  path: string;
+  message: string;
+}
+
+export interface IntentIntakeResult {
+  ok: boolean;
+  intent: FilmIntentV2 | null;
+  source: "film_intent_v2" | "story_brief_v1" | "unknown";
+  fixes: IntentIntakeFix[];
+  /** Meaning the AI left out; the intent is still usable when `ok`, but a repair is suggested. */
+  ambiguities: string[];
+  errors: string[];
+  needsRepair: boolean;
+  repairPrompt: string | null;
+}
+
+export interface IntentIntakeOptions {
+  lang?: "en" | "id";
+  aspect?: "16:9" | "9:16" | "1:1";
+  duration?: FilmIntentV2["duration"];
+  /** The user's original idea, used when the reply forgot a title or place. */
+  idea?: string;
+}
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => v !== null && typeof v === "object" && !Array.isArray(v);
+const normKey = (k: string) => k.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+function levenshtein(a: string, b: string): number {
+  if (a === b) return 0;
+  const dp = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i += 1) {
+    let prev = dp[0]!;
+    dp[0] = i;
+    for (let j = 1; j <= b.length; j += 1) {
+      const tmp = dp[j]!;
+      dp[j] = Math.min(dp[j]! + 1, dp[j - 1]! + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = tmp;
+    }
+  }
+  return dp[b.length]!;
+}
+
+/** Synonyms per enum (normalised keys → canonical value). Both English and Indonesian. */
+const SYNONYMS: Record<string, Record<string, string>> = {
+  setting: {
+    interior: "indoor", inside: "indoor", indoors: "indoor", dalamruangan: "indoor", dalam: "indoor", ruangan: "indoor",
+    exterior: "outdoor", outside: "outdoor", outdoors: "outdoor", luarruangan: "outdoor", luar: "outdoor", alamterbuka: "outdoor",
+    studio: "abstract", void: "abstract", diagram: "abstract", abstrak: "abstract", infographic: "abstract", microscopic: "abstract", cyclorama: "abstract",
+  },
+  scale: {
+    micro: "macro", microscopic: "macro", closeup: "macro", tiny: "macro", mikro: "macro",
+    table: "tabletop", desk: "tabletop", miniature: "tabletop", meja: "tabletop",
+    house: "room", interior: "room", kamar: "room", ruangan: "room", small: "room",
+    hall: "building", factory: "building", warehouse: "building", gedung: "building", pabrik: "building",
+    city: "street", town: "street", jalan: "street", kota: "street", neighborhood: "street",
+    field: "landscape", countryside: "landscape", mountain: "landscape", outdoor: "landscape", large: "landscape", pemandangan: "landscape",
+    huge: "vast", epic: "vast", planet: "vast", space: "vast", sky: "vast", luas: "vast", enormous: "vast",
+  },
+  timeOfDay: {
+    sunrise: "dawn", fajar: "dawn", subuh: "dawn", earlymorning: "dawn",
+    pagi: "morning", am: "morning",
+    midday: "noon", siang: "noon", day: "noon", daytime: "noon", daylight: "noon",
+    sore: "afternoon", pm: "afternoon",
+    sunset: "golden_hour", golden: "golden_hour", goldenhour: "golden_hour", magichour: "golden_hour",
+    twilight: "dusk", evening: "dusk", senja: "dusk", magrib: "dusk", maghrib: "dusk",
+    malam: "night", midnight: "night", nighttime: "night", latenight: "night",
+  },
+  weather: {
+    sunny: "clear", cerah: "clear", none: "clear", clearsky: "clear", fine: "clear",
+    cloudy: "overcast", mendung: "overcast", grey: "overcast", gray: "overcast", berawan: "overcast",
+    rainy: "rain", hujan: "rain", drizzle: "rain", gerimis: "rain", drizzlerain: "rain", wet: "rain",
+    thunder: "storm", thunderstorm: "storm", badai: "storm", stormy: "storm", hurricane: "storm", blizzard: "storm",
+    snowy: "snow", salju: "snow", snowfall: "snow",
+    mist: "fog", misty: "fog", foggy: "fog", kabut: "fog", haze: "fog", hazy: "fog",
+    leaves: "autumn_leaves", fall: "autumn_leaves", autumn: "autumn_leaves", gugur: "autumn_leaves", fallingleaves: "autumn_leaves",
+    fire: "embers", sparks: "embers", ash: "embers", bara: "embers", ember: "embers",
+  },
+  mood: {
+    cozy: "warm", hangat: "warm", friendly: "warm", homely: "warm", happy: "warm",
+    peaceful: "calm", serene: "calm", tenang: "calm", relaxed: "calm", quiet: "calm",
+    fun: "playful", funny: "playful", lucu: "playful", whimsical: "playful", comedic: "playful", cheerful: "playful", ceria: "playful",
+    awe: "wonder", curious: "wonder", magical: "wonder", amazing: "wonder", kagum: "wonder", inspiring: "wonder",
+    suspense: "tense", tegang: "tense", dramatic: "tense", urgent: "tense", danger: "tense", thriller: "tense",
+    mystery: "mysterious", spooky: "mysterious", dark: "mysterious", misterius: "mysterious", eerie: "mysterious", moody: "mysterious",
+    heroic: "epic", grand: "epic", majestic: "epic", cinematic: "epic", megah: "epic",
+    sad: "melancholy", sedih: "melancholy", nostalgic: "melancholy", bittersweet: "melancholy",
+    scientific: "clinical", technical: "clinical", neutral: "clinical", clean: "clinical", ilmiah: "clinical",
+  },
+  duration: {
+    test: "test8s", "8s": "test8s", "8": "test8s",
+    short: "short15s", "15s": "short15s", "15": "short15s", singkat: "short15s", pendek: "short15s",
+    medium: "standard", "30s": "standard", "45s": "standard", normal: "standard", sedang: "standard",
+    full: "full60s", long: "full60s", "60s": "full60s", "1minute": "full60s", oneminute: "full60s", panjang: "full60s", "1menit": "full60s",
+  },
+  aspect: {
+    landscape: "16:9", horizontal: "16:9", "169": "16:9", "16x9": "16:9", youtube: "16:9", wide: "16:9", widescreen: "16:9",
+    portrait: "9:16", vertical: "9:16", "916": "9:16", "9x16": "9:16", shorts: "9:16", tiktok: "9:16", reels: "9:16",
+    square: "1:1", "11": "1:1", "1x1": "1:1", instagram: "1:1", persegi: "1:1",
+  },
+  lang: { english: "en", inggris: "en", enus: "en", engb: "en", indonesian: "id", indonesia: "id", bahasaindonesia: "id", idid: "id", bahasa: "id" },
+  genre: {
+    fact: "factual", explainer: "factual", education: "factual", educational: "factual", edukasi: "factual", documentary: "factual", science: "factual",
+    story: "fiction", fiksi: "fiction", narrative: "fiction", cerita: "fiction",
+    ad: "promo", advert: "promo", advertisement: "promo", marketing: "promo", iklan: "promo", commercial: "promo",
+    simulation: "simulation_take", simulasi: "simulation_take",
+  },
+  function: {
+    intro: "establish", opening: "establish", hook: "establish", setup: "establish", establishing: "establish", pembuka: "establish",
+    meet: "introduce", character: "introduce", introduction: "introduce", perkenalan: "introduce",
+    explanation: "explain", describe: "explain", teach: "explain", how: "explain", why: "explain", penjelasan: "explain",
+    twist: "reveal", surprise: "reveal", payoff: "reveal", show: "reveal", answer: "reveal",
+    closeup: "insert", detail: "insert", cutaway: "insert",
+    xray: "xray", internal: "xray", inside: "xray", insideview: "xray", crosssection: "xray",
+    versus: "compare", vs: "compare", comparison: "compare", perbandingan: "compare",
+    chase: "action", move: "action", demonstrate: "action", demonstration: "action", montage: "action",
+    reaction: "react", emotion: "react", respond: "react",
+    peak: "climax", finale: "climax", bigmoment: "climax", puncak: "climax",
+    ending: "outro", conclusion: "outro", cta: "outro", end: "outro", closing: "outro", penutup: "outro", summary: "outro",
+  },
+  energy: { calm: "low", slow: "low", rendah: "low", soft: "low", normal: "medium", mid: "medium", sedang: "medium", moderate: "medium", fast: "high", intense: "high", tinggi: "high", energetic: "high" },
+  hud: {
+    number: "counter", stat: "counter", count: "counter", statistic: "counter", angka: "counter",
+    meter: "gauge", percentage: "gauge", percent: "gauge", progress: "gauge",
+    vs: "versus", comparison: "versus", compare: "versus",
+    text: "label", title: "label", caption: "label", callout: "label",
+    map: "progress_map", race: "progress_map", route: "progress_map", journey: "progress_map",
+    no: "none", off: "none",
+  },
+  look: {
+    hero: "alamehan", main: "alamehan", protagonist: "alamehan", lead: "alamehan",
+    npc: "alamehan_npc", side: "alamehan_npc", support: "alamehan_npc", supporting: "alamehan_npc", extra: "alamehan_npc", background: "alamehan_npc",
+    custom: "custom_glb", glb: "custom_glb", model: "custom_glb",
+  },
+  accessory: { hat: "cap", helmet: "hardhat", spectacles: "glasses", eyeglasses: "glasses", necktie: "tie", bandana: "headband", kacamata: "glasses", topi: "cap", dasi: "tie" },
+  importance: {
+    main: "hero", key: "hero", primary: "hero", star: "hero", utama: "hero",
+    secondary: "support", supporting: "support", pendukung: "support",
+    background: "dressing", decor: "dressing", decoration: "dressing", set: "dressing", dekorasi: "dressing",
+  },
+};
+
+const ENUMS: Record<string, readonly string[]> = {
+  setting: IntentSettingSchema.options,
+  scale: IntentScaleSchema.options,
+  timeOfDay: IntentTimeOfDaySchema.options,
+  weather: IntentWeatherSchema.options,
+  mood: IntentMoodSchema.options,
+  duration: IntentDurationSchema.options,
+  aspect: IntentAspectSchema.options,
+  lang: ["en", "id"],
+  genre: IntentGenreSchema.options,
+  function: IntentBeatFunctionSchema.options,
+  energy: IntentEnergySchema.options,
+  hud: IntentHudKindSchema.options,
+  look: IntentCastLookSchema.options,
+  accessory: IntentAccessorySchema.options,
+  importance: IntentPropImportanceSchema.options,
+};
+
+/** Match a free value to an enum: exact, synonym, prefix/contains, then edit distance ≤ 2. */
+export function matchIntentEnum(kind: keyof typeof ENUMS | string, raw: unknown): string | null {
+  const options = ENUMS[kind];
+  if (!options || raw === undefined || raw === null) return null;
+  if (typeof raw === "number" && kind === "duration") {
+    return raw <= 10 ? "test8s" : raw <= 20 ? "short15s" : raw <= 45 ? "standard" : "full60s";
+  }
+  const text = String(raw).trim();
+  if (!text) return null;
+  if (options.includes(text)) return text;
+  const n = normKey(text);
+  const byNorm = options.find((o) => normKey(o) === n);
+  if (byNorm) return byNorm;
+  const syn = SYNONYMS[kind]?.[n];
+  if (syn) return syn;
+  if (kind === "duration") {
+    const secs = /(\d+)\s*(s|sec|second|detik)?/i.exec(text);
+    if (secs) return matchIntentEnum("duration", Number(secs[1]));
+  }
+  // Multi-word values: try each word ("light rain at night" -> rain).
+  const words = text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  for (const w of words) {
+    const hit = options.find((o) => normKey(o) === w) ?? SYNONYMS[kind]?.[w];
+    if (hit) return hit;
+  }
+  let best: string | null = null;
+  let bestD = 3;
+  for (const o of options) {
+    const d = levenshtein(n, normKey(o));
+    if (d < bestD) {
+      bestD = d;
+      best = o;
+    }
+  }
+  return n.length >= 4 && bestD <= 2 ? best : null;
+}
+
+/** Canonical key → accepted aliases (normalised). */
+const ALIASES: Record<string, Record<string, string[]>> = {
+  root: {
+    title: ["name", "filmtitle", "judul", "episodetitle"],
+    hook: ["opening", "openingline", "hookline", "kait"],
+    logline: ["summary", "synopsis", "premise", "ringkasan", "description", "concept"],
+    lang: ["language", "bahasa", "episodelang", "locale"],
+    genre: ["storygenre", "type", "kind", "category"],
+    aspect: ["aspectratio", "canvasformat", "format", "ratio", "orientation"],
+    duration: ["length", "durationclass", "durationtarget", "runtime", "durasi"],
+    world: ["location", "environment", "set", "dunia", "worldspec", "look", "scenery"],
+    cast: ["characters", "actors", "castplan", "tokoh", "people"],
+    props: ["objects", "items", "requiredprops", "properti", "assets"],
+    beats: ["scenes", "shots", "script", "storyboard", "segments", "adegan", "storybeats"],
+    sources: ["references", "citations", "sumber", "facts"],
+  },
+  world: {
+    place: ["location", "description", "name", "tempat", "where", "lokasi", "settingdescription"],
+    setting: ["type", "interiorexterior", "indooroutdoor", "space", "environmenttype"],
+    scale: ["size", "skala"],
+    era: ["period", "year", "zaman"],
+    timeOfDay: ["time", "timeofday", "waktu", "hour", "daytime"],
+    weather: ["cuaca", "climate", "conditions"],
+    mood: ["tone", "feeling", "atmosphere", "suasana", "vibe", "emotion"],
+    palette: ["colors", "colours", "colorpalette", "palet", "warna"],
+  },
+  cast: {
+    id: ["castid", "characterid"],
+    name: ["displayname", "nama", "charactername"],
+    role: ["description", "peran", "job"],
+    look: ["rigstyle", "style", "model", "rig"],
+    accessory: ["accessories", "aksesori"],
+  },
+  props: {
+    id: ["propid"],
+    name: ["nama", "label", "title"],
+    importance: ["priority", "role", "method"],
+    catalogId: ["assetid", "catalog", "catalogprop"],
+  },
+  beats: {
+    id: ["beatid"],
+    narration: ["rawscript", "script", "line", "voiceover", "vo", "text", "dialogue", "narasi", "kalimat", "spoken", "audio"],
+    speaker: ["voice", "character", "who", "pembicara"],
+    visual: ["visualbeat", "action", "onscreen", "description", "shot", "visualdescription", "visualisasi", "visuals", "image"],
+    function: ["purpose", "type", "beattype", "fungsi", "role"],
+    focus: ["subject", "target", "fokus"],
+    energy: ["intensity", "pace", "tempo"],
+    location: ["scene", "scenelocation", "place", "setting", "lokasi"],
+    hud: ["overlay", "infographic", "hudidea", "graphic"],
+    sfx: ["sound", "soundeffect", "sfxidea", "soundfx", "suara"],
+  },
+  hud: { kind: ["type", "widget"], label: ["text", "title", "caption"], value: ["number", "stat", "amount"] },
+  sources: { claim: ["fact", "statement", "klaim"], citation: ["source", "url", "reference", "urlorcitation", "title", "link"] },
+};
+
+class Fixer {
+  fixes: IntentIntakeFix[] = [];
+  ambiguities: string[] = [];
+  add(path: string, message: string): void {
+    this.fixes.push({ path, message });
+  }
+}
+
+/** Rename aliased keys to canonical ones; drop unknown keys (reported). */
+function canonicalize(obj: Obj, level: keyof typeof ALIASES, path: string, fx: Fixer, keep: string[] = []): Obj {
+  const table = ALIASES[level]!;
+  const out: Obj = {};
+  const lookup = new Map<string, string>();
+  for (const [canon, aliases] of Object.entries(table)) {
+    lookup.set(normKey(canon), canon);
+    for (const a of aliases) if (!lookup.has(a)) lookup.set(a, canon);
+  }
+  for (const [k, v] of Object.entries(obj)) {
+    const canon = lookup.get(normKey(k));
+    if (canon) {
+      if (out[canon] !== undefined) continue;
+      if (canon !== k) fx.add(`${path}${k}`, `renamed "${k}" to "${canon}"`);
+      out[canon] = v;
+    } else if (keep.includes(k)) {
+      out[k] = v;
+    } else if (k !== "schema" && k !== "$schema") {
+      fx.add(`${path}${k}`, `ignored unknown field "${k}"`);
+    }
+  }
+  return out;
+}
+
+function slug(text: string, fallback: string): string {
+  const s = String(text)
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48);
+  return /^[a-z0-9]/.test(s) ? s : fallback;
+}
+
+function str(v: unknown): string | undefined {
+  if (v === undefined || v === null) return undefined;
+  if (typeof v === "string") return v.trim();
+  if (typeof v === "number" || typeof v === "boolean") return String(v);
+  if (Array.isArray(v)) return v.map(str).filter(Boolean).join(" ");
+  return undefined;
+}
+
+function clip(v: string | undefined, max: number, path: string, fx: Fixer): string | undefined {
+  if (v === undefined) return undefined;
+  if (v.length <= max) return v;
+  fx.add(path, `shortened from ${v.length} to ${max} characters`);
+  return `${v.slice(0, max - 1).trimEnd()}…`;
+}
+
+function enumField(kind: string, v: unknown, path: string, fx: Fixer): string | undefined {
+  if (v === undefined || v === null || v === "") return undefined;
+  const hit = matchIntentEnum(kind, v);
+  if (hit === null) {
+    fx.add(path, `"${String(v)}" is not a known ${kind}; the default is used`);
+    return undefined;
+  }
+  if (hit !== v) fx.add(path, `"${String(v)}" read as "${hit}"`);
+  return hit;
+}
+
+function parseReply(raw: string, fx: Fixer): unknown {
+  const l1 = stripMarkdownAndProse(raw);
+  if (l1.didStrip) fx.add("$", "removed text around the JSON");
+  const l2 = normalizeSmartQuotesAndInnerQuotes(l1.extracted);
+  if (l2.didNormalize) fx.add("$", "fixed quotes or comments");
+  const l3 = repairTrailingCommasAndTruncation(l2.normalized);
+  if (l3.didRepair) fx.add("$", "fixed trailing commas or closed a reply that was cut off");
+  try {
+    return JSON.parse(l3.repaired);
+  } catch {
+    // A bare top-level array (beats only) is stripped differently; try the original slice.
+    const firstBracket = raw.indexOf("[");
+    const lastBracket = raw.lastIndexOf("]");
+    if (firstBracket >= 0 && lastBracket > firstBracket) {
+      const arr = repairTrailingCommasAndTruncation(
+        normalizeSmartQuotesAndInnerQuotes(raw.slice(firstBracket, lastBracket + 1)).normalized,
+      ).repaired;
+      return JSON.parse(arr);
+    }
+    throw new Error("The reply does not contain readable JSON.");
+  }
+}
+
+function normalizeIntentObject(root: Obj, opts: IntentIntakeOptions, fx: Fixer): Obj {
+  const r = canonicalize(root, "root", "", fx, ["place", "setting", "scale", "era", "timeOfDay", "weather", "mood", "palette"]);
+
+  // World: accept an object, a plain string, or world fields at the top level.
+  let worldRaw: Obj = {};
+  if (isObj(r.world)) worldRaw = r.world;
+  else if (typeof r.world === "string") {
+    worldRaw = { place: r.world };
+    fx.add("world", "turned a text world into { place }");
+  }
+  for (const k of ["place", "setting", "scale", "era", "timeOfDay", "weather", "mood", "palette"]) {
+    if (r[k] !== undefined && worldRaw[k] === undefined) {
+      worldRaw[k] = r[k];
+      fx.add(k, `moved "${k}" into world`);
+    }
+    delete r[k];
+  }
+  const w = canonicalize(worldRaw, "world", "world.", fx);
+  const place = clip(str(w.place), 200, "world.place", fx);
+  const world: Obj = {
+    place,
+    setting: enumField("setting", w.setting, "world.setting", fx),
+    scale: enumField("scale", w.scale, "world.scale", fx),
+    era: clip(str(w.era), 80, "world.era", fx),
+    timeOfDay: enumField("timeOfDay", w.timeOfDay, "world.timeOfDay", fx),
+    weather: enumField("weather", w.weather, "world.weather", fx),
+    mood: enumField("mood", w.mood, "world.mood", fx),
+    palette: clip(str(w.palette), 120, "world.palette", fx),
+  };
+
+  // Cast.
+  const castIn = Array.isArray(r.cast) ? r.cast : isObj(r.cast) ? Object.values(r.cast) : [];
+  const usedIds = new Set<string>();
+  const uniq = (base: string) => {
+    let id = base;
+    for (let i = 2; usedIds.has(id); i += 1) id = `${base}-${i}`;
+    usedIds.add(id);
+    return id;
+  };
+  const cast: Obj[] = [];
+  castIn.slice(0, 8).forEach((c, i) => {
+    const m = isObj(c) ? canonicalize(c, "cast", `cast.${i}.`, fx) : { name: str(c) };
+    const name = clip(str(m.name) ?? str(m.id), 60, `cast.${i}.name`, fx) ?? `Character ${i + 1}`;
+    const id = uniq(slug(str(m.id) ?? name, `cast-${i + 1}`));
+    if (str(m.id) && str(m.id) !== id) fx.add(`cast.${i}.id`, `id "${str(m.id)}" normalised to "${id}"`);
+    cast.push({
+      id,
+      name,
+      role: clip(str(m.role), 140, `cast.${i}.role`, fx) ?? "",
+      look: enumField("look", m.look, `cast.${i}.look`, fx) ?? (i === 0 ? "alamehan" : "alamehan_npc"),
+      accessory: enumField("accessory", m.accessory, `cast.${i}.accessory`, fx),
+    });
+  });
+  if (castIn.length > 8) fx.add("cast", `kept the first 8 of ${castIn.length} characters`);
+
+  // Props.
+  const propsIn = Array.isArray(r.props) ? r.props : [];
+  const props: Obj[] = [];
+  propsIn.slice(0, 24).forEach((p, i) => {
+    const m = isObj(p) ? canonicalize(p, "props", `props.${i}.`, fx) : { name: str(p) };
+    const name = clip(str(m.name) ?? str(m.id), 100, `props.${i}.name`, fx) ?? `Prop ${i + 1}`;
+    const id = uniq(slug(str(m.id) ?? name, `prop-${i + 1}`));
+    props.push({
+      id,
+      name,
+      importance: enumField("importance", m.importance, `props.${i}.importance`, fx),
+      catalogId: clip(str(m.catalogId), 80, `props.${i}.catalogId`, fx),
+    });
+  });
+  if (propsIn.length > 24) fx.add("props", `kept the first 24 of ${propsIn.length} props`);
+
+  const castByName = new Map<string, string>();
+  for (const c of cast) {
+    castByName.set(normKey(String(c.id)), String(c.id));
+    castByName.set(normKey(String(c.name)), String(c.id));
+  }
+  const propByName = new Map<string, string>();
+  for (const p of props) {
+    propByName.set(normKey(String(p.id)), String(p.id));
+    propByName.set(normKey(String(p.name)), String(p.id));
+  }
+
+  // Beats.
+  const beatsIn = Array.isArray(r.beats) ? r.beats : isObj(r.beats) ? Object.values(r.beats) : [];
+  const beats: Obj[] = [];
+  const missingNarration: number[] = [];
+  beatsIn.slice(0, 40).forEach((b, i) => {
+    const path = `beats.${i}.`;
+    const m = isObj(b) ? canonicalize(b, "beats", path, fx) : { narration: str(b) };
+    const id = `b${String(beats.length + 1).padStart(2, "0")}`;
+    if (str(m.id) && str(m.id) !== id) fx.add(`${path}id`, `renumbered "${str(m.id)}" to "${id}"`);
+    let narration = clip(str(m.narration), 400, `${path}narration`, fx);
+    let visual = clip(str(m.visual), 320, `${path}visual`, fx);
+    if (!narration && !visual) return;
+    if (!narration) {
+      missingNarration.push(i);
+      narration = visual;
+    }
+    if (!visual) {
+      visual = narration;
+      fx.add(`${path}visual`, "no visual given; the spoken line is used as the visual cue");
+    }
+    // Speaker: narrator, a cast member (by id or name), or a new character.
+    let speaker = "narrator";
+    const sp = str(m.speaker);
+    if (sp && !/^(narrator|narasi|narator|vo|voiceover|voice over|n)$/i.test(sp)) {
+      const bare = sp.replace(/^actor:/i, "");
+      let castId = castByName.get(normKey(bare));
+      if (!castId && cast.length < 8) {
+        castId = uniq(slug(bare, `cast-${cast.length + 1}`));
+        cast.push({ id: castId, name: bare.slice(0, 60), role: "", look: cast.length === 0 ? "alamehan" : "alamehan_npc" });
+        castByName.set(normKey(bare), castId);
+        fx.add(`${path}speaker`, `added "${bare}" to the cast`);
+      }
+      if (castId) speaker = `actor:${castId}`;
+    }
+    // Focus: a cast or prop id, otherwise the place.
+    let focus = "place";
+    const fo = str(m.focus);
+    if (fo) {
+      const hit = castByName.get(normKey(fo)) ?? propByName.get(normKey(fo));
+      if (hit) focus = hit;
+      else if (normKey(fo) !== "place") fx.add(`${path}focus`, `"${fo}" is not a cast member or prop; the shot focuses on the place`);
+    }
+    let hud: Obj | undefined;
+    if (isObj(m.hud)) {
+      const h = canonicalize(m.hud, "hud", `${path}hud.`, fx);
+      const kind = enumField("hud", h.kind, `${path}hud.kind`, fx) ?? (str(h.value) ? "counter" : "label");
+      hud = { kind, label: clip(str(h.label), 48, `${path}hud.label`, fx), value: clip(str(h.value), 24, `${path}hud.value`, fx) };
+    } else if (typeof m.hud === "string" && m.hud.trim()) {
+      hud = { kind: matchIntentEnum("hud", m.hud) ?? "label", label: m.hud.trim().slice(0, 48) };
+      fx.add(`${path}hud`, "turned a text overlay into a label");
+    }
+    beats.push({
+      id,
+      narration,
+      speaker,
+      visual,
+      function: enumField("function", m.function, `${path}function`, fx),
+      focus,
+      energy: enumField("energy", m.energy, `${path}energy`, fx),
+      location: clip(str(m.location), 120, `${path}location`, fx),
+      ...(hud && hud.kind !== "none" ? { hud } : {}),
+      sfx: clip(str(m.sfx), 120, `${path}sfx`, fx),
+    });
+  });
+  if (beatsIn.length > 40) fx.add("beats", `kept the first 40 of ${beatsIn.length} beats`);
+  if (missingNarration.length > 0) {
+    fx.ambiguities.push(`beats ${missingNarration.map((i) => i + 1).join(", ")} have no spoken line (the visual text is read aloud instead)`);
+  }
+
+  // Top-level text with sensible fallbacks.
+  const firstLine = beats[0] ? String(beats[0].narration) : undefined;
+  let title = clip(str(r.title), 140, "title", fx);
+  if (!title) {
+    title = (opts.idea?.trim() || firstLine || "Untitled film").slice(0, 140);
+    fx.add("title", "no title given; derived from the idea");
+  }
+  let hook = clip(str(r.hook), 240, "hook", fx);
+  if (!hook) {
+    hook = (firstLine ?? title).slice(0, 240);
+    fx.add("hook", "no hook given; the first spoken line is used");
+  }
+  let logline = clip(str(r.logline), 500, "logline", fx);
+  if (!logline) {
+    logline = (opts.idea?.trim() || hook).slice(0, 500);
+    fx.add("logline", "no logline given; derived from the idea");
+  }
+  if (!world.place) {
+    world.place = (opts.idea?.trim() || title).slice(0, 200);
+    fx.ambiguities.push("the place is not described (the idea is used as the place)");
+    fx.add("world.place", "no place given; derived from the idea");
+  }
+  if (!world.setting) {
+    const indoorWords = /\b(room|kitchen|lab|office|study|library|house|home|interior|inside|indoor|classroom|factory|shop|kamar|dapur|kantor|rumah|ruang|laboratorium|kelas|toko)\b/i;
+    const abstractWords = /\b(inside a|molecule|atom|cell|battery|circuit|diagram|abstract|microscopic|molekul|sel)\b/i;
+    const placeText = String(world.place);
+    world.setting = abstractWords.test(placeText) ? "abstract" : indoorWords.test(placeText) ? "indoor" : "outdoor";
+    fx.add("world.setting", `no setting given; "${String(world.place)}" reads as ${String(world.setting)}`);
+  }
+
+  const lang = enumField("lang", r.lang, "lang", fx) ?? opts.lang;
+  const aspect = enumField("aspect", r.aspect, "aspect", fx) ?? opts.aspect;
+  const duration = enumField("duration", r.duration, "duration", fx) ?? opts.duration;
+  const genre = enumField("genre", r.genre, "genre", fx);
+  const sourcesIn = Array.isArray(r.sources) ? r.sources : [];
+  const sources = sourcesIn
+    .map((s, i) => {
+      if (typeof s === "string") return { claim: s.slice(0, 300), citation: s.slice(0, 300) };
+      if (!isObj(s)) return null;
+      const m = canonicalize(s, "sources", `sources.${i}.`, fx);
+      const claim = str(m.claim) ?? str(m.citation);
+      const citation = str(m.citation) ?? str(m.claim);
+      return claim && citation ? { claim: claim.slice(0, 300), citation: citation.slice(0, 300) } : null;
+    })
+    .filter(Boolean)
+    .slice(0, 20);
+
+  const stripUndef = (o: Obj): Obj => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
+  return {
+    title,
+    hook,
+    logline,
+    ...(lang ? { lang } : {}),
+    ...(genre ? { genre } : {}),
+    ...(aspect ? { aspect } : {}),
+    ...(duration ? { duration } : {}),
+    world: stripUndef(world),
+    cast: cast.map(stripUndef),
+    props: props.map(stripUndef),
+    beats: beats.map(stripUndef),
+    sources,
+  };
+}
+
+const looksLikeV1Brief = (o: Obj) =>
+  o.schema === "mehan.story_brief/v1" ||
+  (Array.isArray(o.beats) && o.beats.some((b) => isObj(b) && "rawScript" in b && "visualBeat" in b) && "castPlan" in o);
+
+/** Turn any AI reply (text or already-parsed JSON) into a Film Intent. */
+export function intakeFilmIntent(reply: string | unknown, opts: IntentIntakeOptions = {}): IntentIntakeResult {
+  const fx = new Fixer();
+  const fail = (errors: string[], partial?: unknown): IntentIntakeResult => ({
+    ok: false,
+    intent: null,
+    source: "unknown",
+    fixes: fx.fixes,
+    ambiguities: fx.ambiguities,
+    errors,
+    needsRepair: true,
+    repairPrompt: buildIntentRepairPrompt({
+      problems: errors,
+      previousReply: typeof reply === "string" ? reply : JSON.stringify(partial ?? reply, null, 2),
+      lang: opts.lang ?? "en",
+    }),
+  });
+
+  let parsed: unknown;
+  if (typeof reply === "string") {
+    if (!reply.trim()) return fail(["The reply is empty."]);
+    try {
+      parsed = parseReply(reply, fx);
+    } catch (err) {
+      return fail([err instanceof Error ? err.message : String(err)]);
+    }
+  } else {
+    parsed = reply;
+  }
+
+  let root: Obj;
+  if (Array.isArray(parsed)) {
+    root = { beats: parsed };
+    fx.add("$", "the reply was a bare list; it is read as the beats");
+  } else if (isObj(parsed)) {
+    root = parsed;
+  } else {
+    return fail(["The reply is not a JSON object."]);
+  }
+  // Unwrap { "filmIntent": { ... } } style envelopes.
+  for (const wrapper of ["filmIntent", "film_intent", "intent", "data", "result", "output", "film"]) {
+    if (isObj(root[wrapper]) && Object.keys(root).length <= 2) {
+      root = root[wrapper] as Obj;
+      fx.add("$", `unwrapped "${wrapper}"`);
+      break;
+    }
+  }
+
+  let source: IntentIntakeResult["source"] = "film_intent_v2";
+  if (looksLikeV1Brief(root)) {
+    const v1 = StoryBriefV1Schema.safeParse({ episodeSlug: "imported-film", ...root });
+    if (v1.success) {
+      fx.add("$", "upgraded a v1 Story Brief to a Film Intent");
+      root = storyBriefToIntent(v1.data) as unknown as Obj;
+      source = "story_brief_v1";
+    }
+  }
+
+  const normalized = normalizeIntentObject(root, opts, fx);
+  if (!Array.isArray(normalized.beats) || normalized.beats.length === 0) {
+    return fail(["The reply has no beats with a spoken line or a visual."], normalized);
+  }
+  const res = FilmIntentV2Schema.safeParse(normalized);
+  if (!res.success) {
+    return fail(
+      res.error.issues.map((i) => `${i.path.join(".") || "$"}: ${i.message}`),
+      normalized,
+    );
+  }
+  const needsRepair = fx.ambiguities.length > 0;
+  return {
+    ok: true,
+    intent: res.data,
+    source,
+    fixes: fx.fixes,
+    ambiguities: fx.ambiguities,
+    errors: [],
+    needsRepair,
+    repairPrompt: needsRepair
+      ? buildIntentRepairPrompt({
+          problems: fx.ambiguities,
+          previousReply: JSON.stringify(res.data, null, 2),
+          lang: opts.lang ?? res.data.lang,
+        })
+      : null,
+  };
+}

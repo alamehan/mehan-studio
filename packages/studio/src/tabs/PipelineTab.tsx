@@ -36,6 +36,7 @@ import {
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { studioGetJson, studioPostJson } from "../security/studioRpcClient.js";
 import { useStudioStore } from "../store/studioStore.js";
+import { IdeaToFilmPanel } from "./IdeaToFilmPanel.js";
 
 interface PipelineApiState {
   ok: boolean;
@@ -418,6 +419,9 @@ export function PipelineTab() {
           </Button>
         </div>
       </div>
+
+      {/* Idea → Film: one Film Intent contract for every AI path */}
+      <IdeaToFilmPanel />
 
       {/* 6-Stage Interactive Stepper Rail */}
       <div

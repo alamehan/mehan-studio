@@ -109,6 +109,34 @@ GitHub Pages (static, free) — Mehan Studio web app
   - `chugBounce` is opt-in and is now a rigid millimetre hum with no squash and no roll.
   - Prompt examples and rules are neutral and story-driven.
 
+### P1 status (2026-12-10): delivered
+
+- **Film Intent v2** (`mehan.film_intent/v2`, `packages/schema/src/film-intent.schema.ts`).
+  - The AI writes intent only: story beats, world (place, setting, scale, time, weather, mood), cast and props.
+  - It writes no cameras, coordinates, colours or timings.
+  - The intent upgrades to and from the v1 Story Brief and World Kit (`packages/pipeline/src/intent/FilmIntentCompat.ts`).
+  - The world look (set builder, light, weather, time, key/fill) is derived by rules. A test checks the rules against the corpus expectations.
+- **Tolerant intake** (`FilmIntentIntake.ts`) accepts what chat AIs actually return:
+  - prose and fences, smart quotes, trailing commas and cut-off replies;
+  - key aliases in EN and ID;
+  - fuzzy enums (synonyms, Indonesian, typos);
+  - bare beat lists and v1 briefs.
+  - Every automatic fix is reported. A repair prompt is produced only when meaning is missing.
+- **Universal prompts** (`FilmIntentPrompts.ts`): an Express prompt (about 1.3k tokens) and a 3-step Step-by-step set for small models, plus a repair prompt. Each prompt is self-contained and asks for one JSON block.
+- **One contract, four paths**:
+  - **BYOAI** (copy prompt, paste the answer);
+  - **API key** in the browser: Gemini, OpenRouter or any OpenAI-compatible server. The key stays on the device, is scrubbed from errors and never goes into `.mehan`;
+  - **CLI** `mstudio intent prompt|apply`;
+  - **MCP** `film_intent_prompt` / `apply_film_intent`.
+  - The static and local backends both serve `/__studio/api/intent/apply`.
+- **Interim bridge** (`FilmIntentBridge.ts`) until the Director Brain (P2):
+  - exactly one scene beat per intent beat, with the intent's own spoken line;
+  - the world look comes from the intent;
+  - speakers are mapped onto the staged cast.
+  - Known limit: the current builder stages one actor, so extra characters are voiced by the narrator. P2 stages them.
+- **UI**: an "Idea → Film" panel at the top of the Pipeline tab, built on Mehan DS. It was checked at 1440 px and 390 px.
+- **Security fix**: the MCP `save_story_brief` and `save_world_kit` tools now validate the slug, which blocks path traversal.
+
 ---
 
 ## 4. Explicitly Out of Scope (and why)

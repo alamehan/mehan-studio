@@ -10,8 +10,12 @@ import {
   alignEpisodeBeats,
   applyFoundryPatch,
   autoSnapAuthoringToGround,
+  buildExpressIntentPrompt,
+  buildFilmFromIntent,
   buildFlagshipShowcaseTemplates,
   buildInstantSceneFromPrompt,
+  buildStepIntentPrompt,
+  intakeFilmIntent,
   buildMigrationTableFromStrictSpec,
   classifyExternalAiJsonPayload,
   classifyUniversalAiReply,
@@ -51,6 +55,8 @@ import {
   ChannelBrandSchema,
   computeSceneSha256,
   type EpisodeWordMap,
+  type FilmIntentV2,
+  FilmIntentV2Schema,
   type MotionLibraryV1,
   MotionLibraryV1Schema,
   normalizeScenePath,
@@ -85,6 +91,7 @@ interface StoredEpisodeRecord {
   cursor: number; // 1-based index into history (1..20)
   storyBrief?: StoryBriefV1 | null;
   worldKit?: WorldKitV1 | null;
+  filmIntent?: FilmIntentV2 | null;
 }
 
 interface StaticWorkspaceDb {
@@ -469,6 +476,7 @@ export async function handleStaticStudioGet<T>(pathUrl: string): Promise<T> {
       slug,
       storyBrief,
       worldKit,
+      filmIntent: rec.filmIntent ?? null,
       hasScene: true,
       voicedBeats: totalBeats,
       totalBeats,
@@ -893,6 +901,88 @@ export async function handleStaticStudioPost<T>(
       historyMeta: { cursor: rec.cursor, count: rec.history.length },
       wordMap: wm,
       lintSummary: computeStaticLintSummary(nextDoc, wm),
+    } as unknown as T;
+  }
+
+  if (pathUrl === "/__studio/api/intent/apply") {
+    // Film Intent from any AI path (BYOAI paste, API key reply, agent) → validated intent → film.
+    const pick = <V extends string>(v: unknown, allowed: readonly V[]): V | undefined =>
+      typeof v === "string" && (allowed as readonly string[]).includes(v) ? (v as V) : undefined;
+    const reply: unknown = typeof body.reply === "string" ? body.reply : body.intent;
+    if (reply === undefined || reply === null || reply === "") {
+      throw new HttpErrorCtor(400, { error: "Paste the AI reply first." });
+    }
+    const lang = pick(body.lang, ["en", "id"] as const);
+    const aspect = pick(body.aspect, ["16:9", "9:16", "1:1"] as const);
+    const duration = pick(body.duration, ["test8s", "short15s", "standard", "full60s"] as const);
+    const intake = intakeFilmIntent(reply, {
+      ...(lang ? { lang } : {}),
+      ...(aspect ? { aspect } : {}),
+      ...(duration ? { duration } : {}),
+      ...(typeof body.idea === "string" ? { idea: body.idea.slice(0, 2000) } : {}),
+    });
+    const intakeReport = {
+      source: intake.source,
+      fixes: intake.fixes,
+      ambiguities: intake.ambiguities,
+      errors: intake.errors,
+      needsRepair: intake.needsRepair,
+      repairPrompt: intake.repairPrompt,
+    };
+    if (!intake.ok || !intake.intent) return { ok: false, intake: intakeReport } as unknown as T;
+
+    const targetSlug = typeof body.slug === "string" ? body.slug.trim() : "";
+    const existing = targetSlug ? db.episodes[targetSlug] : undefined;
+    const bankRecs = await loadStaticBankRecords();
+    const extraLocalCatalogProps = bankRecs.map((r) => r.entry.catalogEntry);
+    registerCustomCatalogProps(extraLocalCatalogProps);
+    const assetPolicy =
+      pick(body.assetPolicy, ["local_only", "smart_hybrid", "custom_code"] as const) ??
+      db.channelBrand.defaultAssetPolicy ??
+      "smart_hybrid";
+    const slug = existing
+      ? existing.slug
+      : uniqueSlug(
+          intake.intent.title
+            .toLowerCase()
+            .normalize("NFKD")
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-+|-+$/g, "")
+            .slice(0, 48) || "film",
+          (s) => s in db.episodes,
+        );
+    const film = buildFilmFromIntent(intake.intent, {
+      slug,
+      assetPolicy,
+      extraLocalCatalogProps,
+      ...(typeof body.styleId === "string" && body.styleId ? { preferredStyleId: body.styleId } : {}),
+      ...(existing ? { baseScene: SceneDocumentV1Schema.parse(existing.history[existing.cursor - 1]) } : {}),
+    });
+    const scene = SceneDocumentV1Schema.parse({ ...film.scene, episodeSlug: slug });
+    let rec: StoredEpisodeRecord;
+    if (existing) {
+      rec = existing;
+      pushHistory(rec, scene);
+    } else {
+      rec = { slug, history: [scene], cursor: 1 };
+      db.episodes[slug] = rec;
+    }
+    rec.storyBrief = { ...film.storyBrief, episodeSlug: slug };
+    rec.worldKit = film.worldKit;
+    rec.filmIntent = intake.intent;
+    await saveDb(db);
+    const wm = await alignSceneInBrowserAsync(slug, scene);
+    return {
+      ok: true,
+      slug,
+      intake: intakeReport,
+      intent: intake.intent,
+      warnings: film.warnings,
+      scene,
+      baseSha256: computeSceneSha256(scene),
+      historyMeta: { cursor: rec.cursor, count: rec.history.length },
+      wordMap: wm,
+      lintSummary: computeStaticLintSummary(scene, wm),
     } as unknown as T;
   }
 
@@ -1458,6 +1548,7 @@ export async function exportStaticProjectFile(slug: string): Promise<{ fileName:
     cursor: rec.cursor,
     storyBrief: rec.storyBrief ?? undefined,
     worldKit: rec.worldKit ?? undefined,
+    filmIntent: rec.filmIntent ?? undefined,
   };
   const bankRecs = await loadStaticBankRecords();
   const used = new Set(collectReferencedAssetIds(episode, bankRecs.map((r) => r.id)));
@@ -1503,6 +1594,7 @@ export async function importStaticProjectFile(
   }
   const storyBrief = StoryBriefV1Schema.safeParse(project.episode.storyBrief);
   const worldKit = WorldKitV1Schema.safeParse(project.episode.worldKit);
+  const filmIntent = FilmIntentV2Schema.safeParse(project.episode.filmIntent);
 
   const existingAssets = new Set((await loadStaticBankRecords()).map((r) => r.id));
   let importedAssets = 0;
@@ -1540,6 +1632,7 @@ export async function importStaticProjectFile(
     cursor,
     storyBrief: storyBrief.success ? storyBrief.data : null,
     worldKit: worldKit.success ? worldKit.data : null,
+    filmIntent: filmIntent.success ? filmIntent.data : null,
   };
   await saveDb(db);
   return { slug, importedAssets, skippedScenes };
