@@ -120,7 +120,9 @@ export function resolveIntentProp(
   if (opts.assetPolicy === "local_only") {
     return { source: { type: "catalog", assetId: fallback.id }, entry: fallback, exact: false, score: best?.score ?? 0, sizeClass };
   }
-  return { source: { type: "sand3d", query, fallbackAssetId: fallback.id }, entry: fallback, exact: false, score: best?.score ?? 0, sizeClass };
+  // The fetched model is scaled to the stand-in the shots were planned with.
+  const fitMaxDimM = Math.round(Math.max(...fallback.dimensions) * 100) / 100;
+  return { source: { type: "sand3d", query, fallbackAssetId: fallback.id, fitMaxDimM }, entry: fallback, exact: false, score: best?.score ?? 0, sizeClass };
 }
 
 const TALL_WORDS = /\b(tower|pole|post|tree|lighthouse|statue|column|mast|antenna|lamp ?post|streetlight)\b/i;

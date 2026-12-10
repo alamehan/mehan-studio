@@ -64,6 +64,14 @@ const MIN_SUBJECT_SHARE: Record<ShotClass, number> = { wide: 0.12, medium: 0.3, 
  * Indoor walls split space: the lens must stay on the subject's side of every wall (a camera
  * above a low wall still looks into the room from outside it).
  */
+/** Where a camera may stand inside a room (walls' inner faces; the open front lets it step back a little). */
+export function roomInteriorBounds(walls: readonly THREE.Box3[]): { minX: number; maxX: number; minZ: number; maxZ: number } | null {
+  if (walls.length === 0) return null;
+  const u = new THREE.Box3();
+  for (const w of walls) u.union(w);
+  return { minX: u.min.x + 0.35, maxX: u.max.x - 0.35, minZ: u.min.z + 0.35, maxZ: u.max.z + 0.4 };
+}
+
 function crossesWall(subject: THREE.Vector3, cam: THREE.Vector3, walls: readonly THREE.Box3[]): boolean {
   for (const w of walls) {
     const s = w.getSize(new THREE.Vector3());
@@ -152,7 +160,7 @@ export function solveFitPose(
   let contextM = prof.contextM * (aspect < 1 ? 0.5 : 1);
   const indoor = (options.wallBoxes?.length ?? 0) > 0;
   // Indoors the crane only rises to a gentle high angle: a room seen from above its walls reads empty.
-  if (framing.shot === "crane_reveal") contextM = (indoor ? 2.5 : 5) * u;
+  if (framing.shot === "crane_reveal") contextM = (indoor ? 2.5 : 5) * u * (aspect < 1 ? 0.5 : 1);
   if (contextM > 0 && subject) {
     for (const e of layout.entities.values()) {
       if (e.visible === false || e.id === subject.id) continue;
@@ -171,7 +179,14 @@ export function solveFitPose(
   const fovDeg = framing.fovDeg !== 38 ? framing.fovDeg : prof.fovDeg;
   const vHalf = (fovDeg * Math.PI) / 360;
   const hHalf = Math.atan(Math.tan(vHalf) * aspect);
-  let elevDeg = framing.shot === "crane_reveal" ? prof.elevDeg + (indoor ? 13 : 30) * u : prof.elevDeg;
+  // The crane rises to reveal the world, but outdoors it stops while the horizon is still near the
+  // top of the frame: past that a high angle shows only ground or water, with nothing to read.
+  // (A camera pitched down by e degrees sees the horizon e degrees above frame centre, so e below
+  // half the vertical field of view keeps a band of horizon and sky inside the frame.)
+  const craneTop = indoor
+    ? prof.elevDeg + 13
+    : Math.max(prof.elevDeg + 8, Math.min(prof.elevDeg + 30, fovDeg / 2 - 3));
+  let elevDeg = framing.shot === "crane_reveal" ? prof.elevDeg + (craneTop - prof.elevDeg) * u : prof.elevDeg;
   // A thing resting on a table is seen from above its surface: from below the table top a
   // low angle shows only the underside of the object and the edge of the table.
   if (subject?.carrierId) elevDeg = Math.max(elevDeg, 12);
@@ -216,7 +231,12 @@ export function solveFitPose(
   const sightFrom = subjectCentre;
   const sightBoxes = obstacles.filter((b) => !b.containsPoint(sightFrom));
   const walls = options.wallBoxes ?? [];
+  const room = roomInteriorBounds(walls);
+  // Past the room's walls the lens sees the void outside the set.
+  const inRoom = (q: THREE.Vector3): boolean =>
+    !room || (q.x > room.minX && q.x < room.maxX && q.z > room.minZ && q.z < room.maxZ);
   const clear = (p: { position: THREE.Vector3 }): boolean =>
+    inRoom(p.position) &&
     !obstacles.some((b) => b.containsPoint(p.position)) &&
     !crossesWall(sightFrom, p.position, walls) &&
     segmentBlocked(sightFrom, p.position, sightBoxes, 0.05) === null;
@@ -298,7 +318,18 @@ export function solveFitPose(
   if (clean) return { position: clean.position, target: clean.aim, fovDeg };
   // Nothing clear at the fitted distance: move in along the original direction, widening the lens.
   const p = poseAt(yaw0);
-  const hitD = segmentBlocked(sightFrom, p.position, sightBoxes, 0.05);
+  let hitD = segmentBlocked(sightFrom, p.position, sightBoxes, 0.05);
+  if (!inRoom(p.position)) {
+    // Step back from the subject only as far as the room allows.
+    const dirOut = p.position.clone().sub(sightFrom).normalize();
+    const full = p.position.distanceTo(sightFrom);
+    let inside = 0;
+    for (let t = 0.05; t <= full; t += 0.05) {
+      if (!inRoom(sightFrom.clone().addScaledVector(dirOut, t))) break;
+      inside = t;
+    }
+    hitD = hitD === null ? inside + 0.15 : Math.min(hitD, inside + 0.15);
+  }
   if (hitD !== null && hitD > minDist) {
     const dir = p.position.clone().sub(sightFrom).normalize();
     const pulled = sightFrom.clone().addScaledVector(dir, hitD - 0.15);

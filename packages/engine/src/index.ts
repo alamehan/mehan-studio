@@ -153,6 +153,7 @@ export {
   type EnvironmentStageBounds,
   type EnvironmentStageZone,
   type EnvironmentZoneKind,
+  getActWallBoxes,
   getEnvironmentStageZones,
   getEnvironmentWallBoxes,
 } from "./world/KitbashCore.js";
@@ -162,3 +163,4 @@ export {
 } from "./world/WorldSplineEvaluator.js";
 
 export { addMotivatedPracticals, applyGroundTint, applyLightPlanToRig } from "./lighting/LightPlanApplier.js";
+export { roomInteriorBounds } from "./camera/FitCameraSolver.js";

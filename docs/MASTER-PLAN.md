@@ -168,20 +168,25 @@ GitHub Pages (static, free) — Mehan Studio web app
   - A world kit without terrain no longer erases the set builder. Outdoor intent films used to have no ground, no beach and no road, only the sky dome.
   - Ground tint now reaches per-vertex terrain.
 - **Gates**:
-  - **Framing gate** (geometric, `FramingGate.ts`): 16/16 on the corpus in 16:9 and 9:16, and 8/8 at 1:1.
+  - **Framing gate** (geometric, `FramingGate.ts`): 16/16 on the corpus in 16:9 and 9:16 at three speaking paces, with no warnings, and 8/8 at 1:1.
   - **Lighting gate** (`LightingGate.ts`, pixel statistics per contact-sheet frame, with bands derived from the intent world).
 
     | Aspect | Before | After |
     |---|---|---|
     | 16:9 | 2/8 | 8/8 |
-    | 9:16 | — | 6/8 |
+    | 9:16 | — | 8/8 |
+- **Close-out (2026-12-11):**
+  - **Stand-ins are never shot tight.** A prop planned with a stand-in (a fetched model, not yet seen) gets medium and wide shots only. A crate filling the frame for "dry asphalt" no longer happens.
+  - **Shot variety:** the planner avoids repeating the previous beat's shot.
+  - **Moving shots are judged over their real length.** Every beat gets a placeholder keyframe before planning, so a crane is checked up to the next cut and not to the end of the film.
+  - **Timing-proof framing:** voice timing is unknown until narration exists, so every candidate shot must pass the gate at a brisk and a slow speaking pace (0.28 and 0.42 s per word). The gate used one fixed pace before, and the real narration landed moving shots at poses that had never been checked.
+  - **Outdoor crane cap:** the crane stops while the horizon is still near the top of the frame (aspect-aware through the vertical field of view). A dusk crane no longer ends on a frame of water.
+  - **Room bounds:** interior films keep the camera inside the kit room's walls (`getActWallBoxes`, `roomInteriorBounds`), in the solver and in the framing gate.
+  - **Tall practicals reach the ground:** a street lamp or a lighthouse lights a pool below it, scaled with its height (inverse-square), as a desk lamp does on its desk.
+  - **Sand3D size:** a fetched model is scaled uniformly to the stand-in the shots were planned with (`source.fitMaxDimM`, set by `PropResolver`).
 - **Known gaps (carried into P3/P4):**
-  - Two portrait frames are still flat:
-    - a night macro of a stand-in crate for an abstract prop ("dry asphalt");
-    - a high-angle dusk shot that shows mostly water.
-  - Sand3D models are not normalised to the size of the stand-in.
   - The catalog has no animal or abstract-concept models, so those props get neutral stand-ins with a warning.
-  - One borderline edge-cut warning remains.
+  - The lighting gate still warns (no fails) about crushed shadows in night films and bright snow.
 
 ---
 

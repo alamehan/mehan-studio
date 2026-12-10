@@ -18,7 +18,7 @@ import {
   createPainterlyFoliageGeometry,
   getPainterlyFoliageTexture,
 } from "./StorybookPrimitives.js";
-import { compileWorldKitToGroup } from "./WorldKitCompiler.js";
+import { compileWorldKitToGroup, interiorFinishWallBoxes } from "./WorldKitCompiler.js";
 
 export type EnvironmentZoneKind =
   | "indoor_floor"
@@ -101,6 +101,16 @@ export function getEnvironmentWallBoxes(
     ];
   }
   return [];
+}
+
+/**
+ * The walls an act's camera must respect: the world kit's own room when it brings one,
+ * otherwise the builder's. Solver, framing gate and linter all read this one source.
+ */
+export function getActWallBoxes(environment: SceneDocumentV1["environment"]): THREE.Box3[] {
+  const finish = environment.worldKit?.interiorFinish;
+  if (finish?.enabled) return interiorFinishWallBoxes(finish.roomSize);
+  return getEnvironmentWallBoxes(environment.builder);
 }
 
 /**

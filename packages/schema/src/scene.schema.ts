@@ -177,6 +177,12 @@ export const PropSourceSchema = z.discriminatedUnion("type", [
     dataset: z.string().min(1).optional(),
     entryId: z.string().min(1).optional(),
     fallbackAssetId: z.string().min(1).optional(),
+    /**
+     * Largest dimension (metres) the fetched model is scaled to, uniformly. The Director sets it
+     * from the stand-in it planned the shots with, so a model authored at any scale lands at the
+     * size the framing was solved for.
+     */
+    fitMaxDimM: z.number().positive().max(200).optional(),
   }),
 ]);
 

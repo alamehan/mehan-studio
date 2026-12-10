@@ -16,7 +16,7 @@ import {
   type WorldKitV1,
 } from "@mehan-studio/schema";
 import { buildFilmFromIntent, type FilmFromIntentOptions } from "../intent/FilmIntentBridge.js";
-import { evaluateFraming } from "../qa/FramingGate.js";
+import { buildPacedWordMap, evaluateFraming } from "../qa/FramingGate.js";
 import { isLightSourceName, resolveLightPlan } from "./LookResolver.js";
 import { type ResolvedProp, isCarrierEntry, resolveIntentProp } from "./PropResolver.js";
 
@@ -295,6 +295,12 @@ function stageAct(
 // ───────────────────────── Shot Planner ─────────────────────────
 
 type SubjectKind = "actor" | "small" | "big";
+
+/** Speaking paces (seconds per word) a shot must hold up at: brisk draft voice to slow narrator. */
+const PACES = [0.28, 0.42] as const;
+
+/** Shots that fill the frame with the subject alone. */
+const TIGHT_SHOTS = new Set<Shot>(["macro_prop", "low_angle_close_up", "top_down", "isometric_telephoto"]);
 
 const SHOTS: Record<IntentBeat["function"], Record<SubjectKind, Shot[]>> = {
   establish: { actor: ["establishing_wide", "crane_reveal"], small: ["establishing_wide", "isometric_telephoto"], big: ["establishing_wide", "crane_reveal"] },
@@ -614,9 +620,23 @@ export function directFilm(intent: FilmIntentV2, opts: DirectFilmOptions): Direc
     const p = staged.find((s) => s.id === id);
     return p && p.resolved.sizeClass === "small" ? "small" : "big";
   };
+  const isStandIn = (id: string): boolean => {
+    const p = staged.find((s) => s.id === id);
+    return Boolean(p && !p.resolved.exact && p.importance !== "carrier");
+  };
   const wide = intent.world.scale === "landscape" || intent.world.scale === "vast";
-  scene.cameraTrack = [];
-  let prevKey = "";
+  // Every beat holds a placeholder from the start, so a moving shot is judged over the length it
+  // will really have (the next beat's cut ends it), not to the end of the film.
+  scene.cameraTrack = intent.beats.map((b) => ({
+    id: `cam-${b.id}`,
+    at: { kind: "word" as const, beatId: b.id, wordIndex: 0, offsetSec: 0 },
+    framing: { kind: "preset" as const, shot: "establishing_wide" as const, subjectId: focusByBeat[b.id]!, orbitDeg: 0, fovDeg: 38 },
+    shakePreset: "none" as const,
+  }));
+  const putKeyframe = (kf: CameraKeyframe) => {
+    scene.cameraTrack = scene.cameraTrack.map((k) => (k.id === kf.id ? kf : k));
+  };
+  let prevShot = "";
   intent.beats.forEach((b, i) => {
     const subject = focusByBeat[b.id]!;
     const kind = kindOf(subject);
@@ -624,6 +644,12 @@ export function directFilm(intent: FilmIntentV2, opts: DirectFilmOptions): Direc
     let shots = [...SHOTS[aboutPlace ? "establish" : b.function][kind]];
     if (wide && (b.function === "establish" || b.function === "outro") && kind !== "small") shots = ["crane_reveal", ...shots.filter((s) => s !== "crane_reveal")];
     if (i === 0 && kind === "small" && cast.length === 0) shots = ["isometric_telephoto", "establishing_wide", ...shots];
+    // A subject that may render as a neutral stand-in (no exact model yet) is shown with its
+    // context, never in a tight shot that would sell a crate as "a puddle".
+    if (isStandIn(subject)) {
+      const loose = shots.filter((s) => !TIGHT_SHOTS.has(s));
+      shots = [...new Set<Shot>([...loose, "medium_two_shot", "establishing_wide", "crane_reveal"])];
+    }
     const side = ((seed >>> i) & 1) === 0 ? 1 : -1;
     const candidates: { shot: Shot; orbit: number; subject: string }[] = [];
     for (const shot of shots) {
@@ -631,7 +657,8 @@ export function directFilm(intent: FilmIntentV2, opts: DirectFilmOptions): Direc
       candidates.push({ shot, orbit: side * o, subject }, { shot, orbit: -side * o, subject });
     }
     candidates.push({ shot: "establishing_wide", orbit: side * 8, subject }, { shot: "isometric_telephoto", orbit: -side * 30, subject });
-    const fresh = candidates.filter((c) => `${c.shot}:${c.subject}` !== prevKey);
+    // Prefer a different shot from the previous beat (variety), whatever the subject.
+    const fresh = candidates.filter((c) => c.shot !== prevShot);
     const ordered = [...fresh, ...candidates.filter((c) => !fresh.includes(c))];
 
     let best: { kf: CameraKeyframe; fails: number; cost: number } | null = null;
@@ -644,19 +671,23 @@ export function directFilm(intent: FilmIntentV2, opts: DirectFilmOptions): Direc
         ...(subject !== "place" ? { focusTargetId: subject } : {}),
         shakePreset: shakeFor(b, c.shot),
       };
-      scene.cameraTrack = [...scene.cameraTrack.filter((k) => k.id !== kf.id), kf];
-      const r = evaluateFraming(scene, { focusByBeat, beatIds: new Set([b.id]) });
-      const mine = r.issues.filter((x) => x.beatId === b.id);
+      putKeyframe(kf);
+      // Voice timing is unknown until the narration exists: a shot must frame well at a fast and
+      // a slow speaking pace (a moving shot is at a different point of its move in each).
+      const mine = PACES.flatMap(
+        (secPerWord) =>
+          evaluateFraming(scene, { focusByBeat, beatIds: new Set([b.id]), wordMap: buildPacedWordMap(scene, secPerWord) }).issues,
+      ).filter((x) => x.beatId === b.id);
       const fails = mine.filter((x) => x.severity === "fail").length;
       // Hard defects first; then composition (a person sliced by the frame edge, a small subject).
       const cost = fails * 100 + mine.filter((x) => x.code === "EDGE_CUT_PERSON" || x.code === "SUBJECT_TOO_SMALL").length;
       if (!best || cost < best.cost) best = { kf, fails, cost };
       if (cost === 0) break;
     }
-    scene.cameraTrack = [...scene.cameraTrack.filter((k) => k.id !== best!.kf.id), best!.kf];
+    putKeyframe(best!.kf);
     if (best!.fails > 0) warnings.push(`${b.id}: no shot frames "${subject}" cleanly yet; kept the closest.`);
     const fr = best!.kf.framing as Extract<CameraKeyframe["framing"], { kind: "preset" }>;
-    prevKey = `${fr.shot}:${fr.subjectId}`;
+    prevShot = fr.shot;
   });
 
   const parsed = SceneDocumentV1Schema.safeParse(scene);

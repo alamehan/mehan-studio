@@ -60,7 +60,15 @@ export function addMotivatedPracticals(
     // above the source so the surface it stands on gets a pool, not a blown-out hot spot.
     const height = b.max.y - b.min.y;
     const sizeScale = Math.max(0.45, Math.min(1, height / 0.6));
-    const light = new THREE.PointLight(plan.practicalColorHex ?? "#ffcf8a", plan.practical * 0.8 * sizeScale, 7, 2);
+    // A tall source (street lamp, lighthouse) lights the ground far below it: with inverse-square
+    // falloff it needs ~h² more output to leave the same pool a desk lamp leaves on its desk.
+    const reach = Math.max(1, (height / 1.2) ** 2);
+    const light = new THREE.PointLight(
+      plan.practicalColorHex ?? "#ffcf8a",
+      plan.practical * 0.8 * sizeScale * reach,
+      Math.max(7, height * 3),
+      2,
+    );
     light.name = `practical-${id}`;
     light.position.set((b.min.x + b.max.x) / 2, b.max.y + 0.22, (b.min.z + b.max.z) / 2);
     actGroup.add(light);

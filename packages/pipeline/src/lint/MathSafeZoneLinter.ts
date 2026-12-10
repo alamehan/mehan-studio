@@ -1,9 +1,9 @@
 import {
   computeCaptionChunks,
   evaluateCameraAt,
+  getActWallBoxes,
   getCanvasSafeZoneSpec,
   getEnvironmentStageZones,
-  getEnvironmentWallBoxes,
   rectsIntersectPx,
   solveActPlacements,
 } from "@mehan-studio/engine";
@@ -347,7 +347,7 @@ export function runMathSafeZoneLinter(
 
     const { activeAct, actLocalSec } = resolveActiveSceneActAtTime(scene, wordMap, anchorRes.sec);
     const layout = solveActPlacements(scene, activeAct, actLocalSec);
-    const wallBoxes = getEnvironmentWallBoxes(activeAct.environment.builder);
+    const wallBoxes = getActWallBoxes(activeAct.environment);
 
     const camPose = evaluateCameraAt({
       scene,

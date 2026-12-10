@@ -1,6 +1,7 @@
 import {
   evaluateCameraAt,
-  getEnvironmentWallBoxes,
+  getActWallBoxes,
+  roomInteriorBounds,
   type SolvedEntityPlacement,
   type SolvedSceneLayout,
   solveActPlacements,
@@ -233,7 +234,8 @@ export function evaluateFraming(scene: SceneDocumentV1, opts: FramingGateOptions
     times.forEach((t, sampleIdx) => {
       const { activeAct, actLocalSec } = resolveActiveSceneActAtTime(scene, wordMap, t);
       const layout = solveActPlacements(scene, activeAct, actLocalSec);
-      const walls = getEnvironmentWallBoxes(activeAct.environment.builder);
+      const walls = getActWallBoxes(activeAct.environment);
+      const room = roomInteriorBounds(walls);
       const pose = evaluateCameraAt({ scene, wordMap, layout, timeSec: t, wallBoxes: walls });
       poses.push(pose.position.clone(), pose.target.clone());
       cam.position.copy(pose.position);
@@ -265,8 +267,9 @@ export function evaluateFraming(scene: SceneDocumentV1, opts: FramingGateOptions
           add({ severity: "fail", code: "CAMERA_INSIDE_GEOMETRY", beatId: beat.beatId, timeSec: t, message: "Camera is inside a wall." });
         }
       }
-      if (walls.length > 0 && (pose.position.z < -3.6 || Math.abs(pose.position.x) > 4.5)) {
-        add({ severity: "fail", code: "CAMERA_INSIDE_GEOMETRY", beatId: beat.beatId, timeSec: t, message: "Camera is behind a room wall." });
+      const p0 = pose.position;
+      if (room && (p0.x <= room.minX || p0.x >= room.maxX || p0.z <= room.minZ || p0.z >= room.maxZ)) {
+        add({ severity: "fail", code: "CAMERA_INSIDE_GEOMETRY", beatId: beat.beatId, timeSec: t, message: "Camera is outside the room." });
       }
 
       if (!subject || subject.visible === false) {

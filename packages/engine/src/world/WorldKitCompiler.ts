@@ -118,6 +118,17 @@ export interface CompiledWorldKitResult {
  * - Optional indoor room finish (checkered floor, striped wallpaper, timber wainscoting, window sunbeam)
  * - Diegetic 3D signboards (`"SAND CREEK"`) & volumetric God-Rays!
  */
+/** Collision boxes of an interior finish's back, left and right walls (the front stays open). */
+export function interiorFinishWallBoxes(roomSize: readonly [number, number, number]): THREE.Box3[] {
+  const [rw, rh, rd] = roomSize;
+  const t = 0.11;
+  return [
+    new THREE.Box3(new THREE.Vector3(-rw / 2 - t, 0, -rd / 2 - t), new THREE.Vector3(rw / 2 + t, rh, -rd / 2 + t)),
+    new THREE.Box3(new THREE.Vector3(-rw / 2 - t, 0, -rd / 2 - t), new THREE.Vector3(-rw / 2 + t, rh, rd / 2)),
+    new THREE.Box3(new THREE.Vector3(rw / 2 - t, 0, -rd / 2 - t), new THREE.Vector3(rw / 2 + t, rh, rd / 2)),
+  ];
+}
+
 export function compileWorldKitToGroup(options: {
   worldKit: WorldKitV1;
   stylePack: StylePackDefinition;
@@ -227,6 +238,7 @@ export function compileWorldKitToGroup(options: {
     );
     wainscotLeft.position.set(-rw * 0.5 + 0.02, 0.525, 0);
     group.add(backWall, leftWall, rightWall, wainscotBack, wainscotLeft);
+    wallBoxes.push(...interiorFinishWallBoxes(inf.roomSize));
 
     if (inf.windowSunbeam) {
       const sunbeam = buildVolumetricGodRays(

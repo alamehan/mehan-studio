@@ -265,6 +265,8 @@ export function solveActPlacements(
     sockets: Record<string, NamedSocketSpec> | undefined;
     frontYawOffsetDeg?: number;
     gripPointOffset?: [number, number, number];
+    /** Uniform scale that brings a fetched model to its planned size (`fitMaxDimM`). */
+    scaleMul?: number;
   } => {
     const computeGripOffset = (
       dims: [number, number, number],
@@ -330,8 +332,10 @@ export function solveActPlacements(
         const h = Math.max(0.05, hydrated.boundsMax[1] - hydrated.boundsMin[1]);
         const d = Math.max(0.05, hydrated.boundsMax[2] - hydrated.boundsMin[2]);
         const topY = Math.max(0.05, hydrated.boundsMax[1]);
+        const fit = prop.source.fitMaxDimM;
         return {
           dims: [w, h, d] as [number, number, number],
+          ...(fit ? { scaleMul: fit / Math.max(w, h, d) } : {}),
           frontYawOffsetDeg: hydrated.frontYawOffsetDeg,
           sockets: {
             top_surface: { position: [0, topY, 0], rotationDeg: [0, 0, 0] },
@@ -447,8 +451,8 @@ export function solveActPlacements(
         nextPending.push(prop);
         continue;
       }
-      const { dims, frontYawOffsetDeg } = resolvePropMeta(prop);
-      const propScale = prop.scale ?? 1;
+      const { dims, frontYawOffsetDeg, scaleMul } = resolvePropMeta(prop);
+      const propScale = (prop.scale ?? 1) * (scaleMul ?? 1);
       const watercraftOnCoast =
         act.environment.builder === "coastal_water" && isWatercraftProp(prop);
       const solved = resolvePlacement(
@@ -468,7 +472,7 @@ export function solveActPlacements(
     pendingProps = nextPending;
     if (!progressed && pendingProps.length > 0) {
       for (const prop of pendingProps) {
-        const { dims, frontYawOffsetDeg } = resolvePropMeta(prop);
+        const { dims, frontYawOffsetDeg, scaleMul } = resolvePropMeta(prop);
         const watercraftOnCoast =
           act.environment.builder === "coastal_water" && isWatercraftProp(prop);
         const solved = resolvePlacement(
@@ -476,7 +480,7 @@ export function solveActPlacements(
           "prop",
           prop.placement,
           dims,
-          prop.scale ?? 1,
+          (prop.scale ?? 1) * (scaleMul ?? 1),
           watercraftOnCoast,
         );
         if (frontYawOffsetDeg !== undefined) solved.frontYawOffsetDeg = frontYawOffsetDeg;
@@ -579,8 +583,8 @@ export function solveActPlacements(
   // 4. Solve hand-held props after actors (with calibrated `gripPointOffset`!)
   for (const prop of act.props) {
     if (prop.placement.mode !== "hold") continue;
-    const { dims, gripPointOffset } = resolvePropMeta(prop);
-    const solved = resolvePlacement(prop.id, "prop", prop.placement, dims, prop.scale ?? 1);
+    const { dims, gripPointOffset, scaleMul } = resolvePropMeta(prop);
+    const solved = resolvePlacement(prop.id, "prop", prop.placement, dims, (prop.scale ?? 1) * (scaleMul ?? 1));
     if (gripPointOffset) {
       solved.gripPointOffset = gripPointOffset;
     }
