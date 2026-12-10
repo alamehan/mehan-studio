@@ -2949,6 +2949,35 @@ export function buildAllCleanroomGlbAssets(repoRoot: string): BuiltGlbSummary[] 
     });
   }
 
+  // Also include promoted SegmentZero-grade built-in Hero & Character `.glb` assets from `tools/asset-foundry/external-glb/`
+  const PROMOTED_HERO_GLB_IDS = [
+    "alamehan-character",
+    "alamehan-npc",
+    "sand-locomotive-blue",
+    "rival-locomotive-red",
+    "freight-boxcar",
+    "depot-sand-tower",
+  ] as const;
+
+  for (const heroId of PROMOTED_HERO_GLB_IDS) {
+    const extCandidate = path.join(externalDropDir, `${heroId}.glb`);
+    if (!existsSync(extCandidate)) {
+      throw new Error(`Missing promoted built-in GLB '${extCandidate}'.`);
+    }
+    const raw = readFileSync(extCandidate);
+    const glbBytes = new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength);
+    assertCleanGlbBytes(heroId, glbBytes);
+    const outPath = path.join(glbOutDir, `${heroId}.glb`);
+    writeFileSync(outPath, glbBytes);
+    base64Entries.push([heroId, Buffer.from(glbBytes).toString("base64")]);
+    summaries.push({
+      assetId: heroId,
+      source: "external-glb",
+      byteLength: glbBytes.byteLength,
+      outPath,
+    });
+  }
+
   // Also include normalized Sandflow/sand3d (`Apache-2.0`) `.glb` assets from `tools/asset-foundry/external-glb/`
   for (const sand3dEntry of CURATED_SAND3D_APACHE_IMPORTS) {
     const extCandidate = path.join(externalDropDir, `${sand3dEntry.assetId}.glb`);

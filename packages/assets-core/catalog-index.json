@@ -338,81 +338,6 @@
       "nJoints": 1
     },
     {
-      "id": "street-barrier",
-      "titleEn": "Concrete Jersey Barrier",
-      "titleId": "Pembatas Jalan Beton",
-      "category": "street",
-      "license": "PROCEDURAL-CLEANROOM",
-      "dimensions": [
-        2,
-        0.85,
-        0.55
-      ],
-      "primaryRole": "stone",
-      "secondaryRole": "emissive",
-      "secondaryTintHex": 16731392,
-      "sockets": {
-        "top_surface": {
-          "position": [
-            0,
-            0.85,
-            0
-          ],
-          "rotationDeg": [
-            0,
-            0,
-            0
-          ]
-        }
-      },
-      "tags": [
-        "barrier",
-        "concrete",
-        "road",
-        "crash"
-      ]
-    },
-    {
-      "id": "explosive-barrel",
-      "titleEn": "Hazard Steel Drum",
-      "titleId": "Drum Baja Berbahaya",
-      "category": "street",
-      "license": "PROCEDURAL-CLEANROOM",
-      "dimensions": [
-        0.62,
-        0.92,
-        0.62
-      ],
-      "primaryRole": "metal",
-      "secondaryRole": "emissive",
-      "primaryTintHex": 14427686,
-      "secondaryTintHex": 16498468,
-      "sockets": {
-        "top_surface": {
-          "position": [
-            0,
-            0.92,
-            0
-          ],
-          "rotationDeg": [
-            0,
-            0,
-            0
-          ]
-        }
-      },
-      "tags": [
-        "barrel",
-        "drum",
-        "hazard",
-        "physics"
-      ],
-      "joints": [
-        "bung_cap"
-      ],
-      "nJoints": 1
-    },
-    {
       "id": "oak-tree",
       "titleEn": "Wind-Animated Oak Tree",
       "titleId": "Pohon Ek Beranimasi Angin",
@@ -437,62 +362,6 @@
         "canopy_sway"
       ],
       "nJoints": 1
-    },
-    {
-      "id": "rage-sedan",
-      "titleEn": "Clearcoat Stunt Sedan",
-      "titleId": "Sedan Stunt Clearcoat",
-      "category": "vehicle",
-      "license": "PROCEDURAL-CLEANROOM",
-      "dimensions": [
-        1.9,
-        1.42,
-        4.4
-      ],
-      "primaryRole": "metal",
-      "secondaryRole": "glass",
-      "primaryTintHex": 2450411,
-      "sockets": {
-        "top_surface": {
-          "position": [
-            0,
-            1.42,
-            -0.15
-          ],
-          "rotationDeg": [
-            0,
-            0,
-            0
-          ]
-        },
-        "hood": {
-          "position": [
-            0,
-            0.86,
-            1.35
-          ],
-          "rotationDeg": [
-            0,
-            0,
-            0
-          ]
-        }
-      },
-      "tags": [
-        "car",
-        "sedan",
-        "vehicle",
-        "rage",
-        "stunt"
-      ],
-      "joints": [
-        "door_left",
-        "wheel_fl",
-        "wheel_fr",
-        "wheel_rl",
-        "wheel_rr"
-      ],
-      "nJoints": 5
     },
     {
       "id": "coastal-lighthouse",
@@ -1280,163 +1149,6 @@
       ]
     },
     {
-      "id": "sand3d-gate",
-      "titleEn": "Sand3D Courtyard Timber Gate",
-      "titleId": "Gerbang Kayu Taman Sand3D",
-      "category": "street",
-      "license": "APACHE-2.0",
-      "dimensions": [
-        1.65,
-        1.46,
-        0.71
-      ],
-      "primaryRole": "wood",
-      "primaryTintHex": 7029795,
-      "sockets": {},
-      "tags": [
-        "sand3d",
-        "gate",
-        "fence",
-        "entrance",
-        "courtyard-gate",
-        "gerbang",
-        "pagar"
-      ]
-    },
-    {
-      "id": "sand3d-rack",
-      "titleEn": "Sand3D Slotted Workshop Rack",
-      "titleId": "Rak Bengkel Besi Sand3D",
-      "category": "furniture",
-      "license": "APACHE-2.0",
-      "dimensions": [
-        1.35,
-        0.28,
-        0.45
-      ],
-      "primaryRole": "metal",
-      "primaryTintHex": 4674921,
-      "sockets": {
-        "top_surface": {
-          "position": [
-            0,
-            0.28,
-            0
-          ],
-          "rotationDeg": [
-            0,
-            0,
-            0
-          ]
-        }
-      },
-      "tags": [
-        "sand3d",
-        "rack",
-        "stand",
-        "organizer",
-        "workshop",
-        "garage",
-        "rak"
-      ]
-    },
-    {
-      "id": "sand3d-pond",
-      "titleEn": "Sand3D Garden Lawn & Water Pond",
-      "titleId": "Kolam Taman & Rumput Sand3D",
-      "category": "nature",
-      "license": "APACHE-2.0",
-      "dimensions": [
-        2.4,
-        0.4,
-        2.4
-      ],
-      "primaryRole": "fabric",
-      "secondaryRole": "liquid",
-      "primaryTintHex": 4160800,
-      "secondaryTintHex": 165063,
-      "sockets": {
-        "top_surface": {
-          "position": [
-            0,
-            0.12,
-            0
-          ],
-          "rotationDeg": [
-            0,
-            0,
-            0
-          ]
-        }
-      },
-      "tags": [
-        "sand3d",
-        "pond",
-        "pool",
-        "fountain-pond",
-        "kolam"
-      ]
-    },
-    {
-      "id": "sand3d-boulder",
-      "titleEn": "Sand3D Weathered River Stone",
-      "titleId": "Batu Sungai Alami Sand3D",
-      "category": "nature",
-      "license": "APACHE-2.0",
-      "dimensions": [
-        1.15,
-        0.78,
-        0.79
-      ],
-      "primaryRole": "stone",
-      "primaryTintHex": 6583435,
-      "sockets": {
-        "top_surface": {
-          "position": [
-            0,
-            0.74,
-            0
-          ],
-          "rotationDeg": [
-            0,
-            0,
-            0
-          ]
-        }
-      },
-      "tags": [
-        "sand3d",
-        "stone",
-        "rock",
-        "river-rock",
-        "nature",
-        "batu"
-      ]
-    },
-    {
-      "id": "sand3d-crystals",
-      "titleEn": "Sand3D Prismatic Crystal Cluster",
-      "titleId": "Gugus Kristal Kaca Sand3D",
-      "category": "artifact",
-      "license": "APACHE-2.0",
-      "dimensions": [
-        0.62,
-        0.36,
-        0.34
-      ],
-      "primaryRole": "glass",
-      "primaryTintHex": 3718648,
-      "sockets": {},
-      "tags": [
-        "sand3d",
-        "crystal",
-        "gem",
-        "mineral",
-        "spark",
-        "kristal"
-      ]
-    },
-    {
       "id": "sand3d-campfire",
       "titleEn": "Sand3D Stone Hearth & Campfire",
       "titleId": "Api Unggun & Tungku Batu Sand3D",
@@ -1460,43 +1172,6 @@
         "flame",
         "api",
         "unggun"
-      ]
-    },
-    {
-      "id": "sand3d-moss-mound",
-      "titleEn": "Sand3D Mossy Forest Knoll",
-      "titleId": "Gundukan Lumut Hutan Sand3D",
-      "category": "nature",
-      "license": "APACHE-2.0",
-      "dimensions": [
-        1.45,
-        0.1,
-        1.44
-      ],
-      "primaryRole": "fabric",
-      "primaryTintHex": 2263842,
-      "sockets": {
-        "top_surface": {
-          "position": [
-            0,
-            0.08,
-            0
-          ],
-          "rotationDeg": [
-            0,
-            0,
-            0
-          ]
-        }
-      },
-      "tags": [
-        "sand3d",
-        "moss",
-        "grass",
-        "lawn",
-        "meadow",
-        "rumput",
-        "lumut"
       ]
     },
     {
@@ -2561,69 +2236,6 @@
       ]
     },
     {
-      "id": "first-aid-kit",
-      "titleEn": "Emergency Cross First-Aid Case",
-      "titleId": "Kotak Obat P3K Darurat",
-      "category": "artifact",
-      "license": "PROCEDURAL-CLEANROOM",
-      "dimensions": [
-        0.32,
-        0.24,
-        0.14
-      ],
-      "primaryRole": "paper",
-      "secondaryRole": "emissive",
-      "primaryTintHex": 16317180,
-      "secondaryTintHex": 14427686,
-      "sockets": {
-        "grip_point": {
-          "position": [
-            0,
-            0.24,
-            0
-          ],
-          "rotationDeg": [
-            0,
-            0,
-            0
-          ]
-        },
-        "top_surface": {
-          "position": [
-            0,
-            0.24,
-            0
-          ],
-          "rotationDeg": [
-            0,
-            0,
-            0
-          ]
-        }
-      },
-      "joints": [
-        "lid_hinge"
-      ],
-      "recommendedMotions": [
-        "drop_bounce",
-        "wobble_alert",
-        "hop_attention"
-      ],
-      "tags": [
-        "first-aid",
-        "medical",
-        "health",
-        "hospital",
-        "doctor",
-        "medicine",
-        "emergency",
-        "p3k",
-        "obat",
-        "medis"
-      ],
-      "nJoints": 1
-    },
-    {
       "id": "soccer-ball",
       "titleEn": "Classic Panel Match Soccer Ball",
       "titleId": "Bola Sepak Klasik",
@@ -2812,51 +2424,6 @@
         "wood-box",
         "peti-kayu",
         "kargo"
-      ]
-    },
-    {
-      "id": "traffic-cone",
-      "titleEn": "Reflective Orange Safety Cone",
-      "titleId": "Kerucut Lalu Lintas Oranye",
-      "category": "street",
-      "license": "PROCEDURAL-CLEANROOM",
-      "dimensions": [
-        0.38,
-        0.68,
-        0.38
-      ],
-      "primaryRole": "emissive",
-      "secondaryRole": "paper",
-      "primaryTintHex": 16347926,
-      "secondaryTintHex": 16317180,
-      "sockets": {
-        "grip_point": {
-          "position": [
-            0,
-            0.52,
-            0
-          ],
-          "rotationDeg": [
-            0,
-            0,
-            0
-          ]
-        }
-      },
-      "recommendedMotions": [
-        "drop_bounce",
-        "tip_over",
-        "wobble_alert"
-      ],
-      "tags": [
-        "cone",
-        "traffic-cone",
-        "warning",
-        "construction",
-        "safety",
-        "roadwork",
-        "kerucut",
-        "rambu-jalan"
       ]
     },
     {
@@ -3113,63 +2680,6 @@
         "poster",
         "bingkai",
         "foto"
-      ]
-    },
-    {
-      "id": "shopping-cart",
-      "titleEn": "Wire Mesh Supermarket Trolley",
-      "titleId": "Troli Keranjang Belanja",
-      "category": "vehicle",
-      "license": "PROCEDURAL-CLEANROOM",
-      "dimensions": [
-        0.58,
-        0.96,
-        0.88
-      ],
-      "primaryRole": "metal",
-      "secondaryRole": "emissive",
-      "primaryTintHex": 9741240,
-      "secondaryTintHex": 14427686,
-      "sockets": {
-        "top_surface": {
-          "position": [
-            0,
-            0.52,
-            0.06
-          ],
-          "rotationDeg": [
-            0,
-            0,
-            0
-          ]
-        },
-        "grip_point": {
-          "position": [
-            0,
-            0.92,
-            -0.4
-          ],
-          "rotationDeg": [
-            0,
-            0,
-            0
-          ]
-        }
-      },
-      "recommendedMotions": [
-        "slide_in",
-        "shake_impact"
-      ],
-      "tags": [
-        "cart",
-        "shopping",
-        "trolley",
-        "market",
-        "grocery",
-        "retail",
-        "store",
-        "troli",
-        "belanja"
       ]
     },
     {
@@ -3449,6 +2959,421 @@
         "evening-park",
         "avenue",
         "taman-kota"
+      ]
+    },
+    {
+      "id": "alamehan-character",
+      "titleEn": "Alamehan Hero Character (2.5D Expressive)",
+      "titleId": "Karakter Utama Alamehan (Ekspresif 2.5D)",
+      "category": "artifact",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.56,
+        1.54,
+        0.34
+      ],
+      "primaryRole": "fabric",
+      "secondaryRole": "skin",
+      "primaryTintHex": 2450411,
+      "secondaryTintHex": 16043944,
+      "rig": {
+        "contract": "mehan-rig/v1",
+        "kind": "humanoid"
+      },
+      "sockets": {
+        "hand_r": {
+          "position": [
+            -0.26,
+            0.88,
+            0.08
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "hand_l": {
+          "position": [
+            0.26,
+            0.88,
+            0.08
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "head_top": {
+          "position": [
+            0,
+            1.54,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "joints": [
+        "hips_height",
+        "spine_pitch",
+        "spine_yaw",
+        "head_pitch",
+        "head_yaw",
+        "shoulder_l_pitch",
+        "shoulder_l_abduct",
+        "elbow_l_flex",
+        "shoulder_r_pitch",
+        "shoulder_r_abduct",
+        "elbow_r_flex",
+        "hip_l_pitch",
+        "knee_l_flex",
+        "hip_r_pitch",
+        "knee_r_flex"
+      ],
+      "sourceOrigin": "builtin",
+      "tags": [
+        "alamehan",
+        "character",
+        "hero",
+        "humanoid",
+        "protagonist",
+        "host",
+        "expressive"
+      ]
+    },
+    {
+      "id": "alamehan-npc",
+      "titleEn": "Alamehan Neutral NPC (Modular Cast)",
+      "titleId": "Karakter NPC Netral Alamehan (Modular)",
+      "category": "artifact",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        0.54,
+        1.48,
+        0.34
+      ],
+      "primaryRole": "fabric",
+      "secondaryRole": "skin",
+      "primaryTintHex": 4674921,
+      "secondaryTintHex": 16043944,
+      "rig": {
+        "contract": "mehan-rig/v1",
+        "kind": "humanoid"
+      },
+      "sockets": {
+        "hand_r": {
+          "position": [
+            -0.25,
+            0.85,
+            0.08
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "hand_l": {
+          "position": [
+            0.25,
+            0.85,
+            0.08
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "head_top": {
+          "position": [
+            0,
+            1.48,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "joints": [
+        "hips_height",
+        "spine_pitch",
+        "spine_yaw",
+        "head_pitch",
+        "head_yaw",
+        "shoulder_l_pitch",
+        "shoulder_l_abduct",
+        "elbow_l_flex",
+        "shoulder_r_pitch",
+        "shoulder_r_abduct",
+        "elbow_r_flex",
+        "hip_l_pitch",
+        "knee_l_flex",
+        "hip_r_pitch",
+        "knee_r_flex"
+      ],
+      "sourceOrigin": "builtin",
+      "tags": [
+        "npc",
+        "alamehan",
+        "character",
+        "humanoid",
+        "modular",
+        "engineer",
+        "cast",
+        "supporting"
+      ]
+    },
+    {
+      "id": "sand-locomotive-blue",
+      "titleEn": "Prussian Blue Sand Locomotive",
+      "titleId": "Lokomotif Pasir Biru Prusia",
+      "category": "vehicle",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        1.82,
+        2.86,
+        8.7
+      ],
+      "frontYawOffsetDeg": 180,
+      "primaryRole": "paper",
+      "secondaryRole": "metal",
+      "primaryTintHex": 1858949,
+      "secondaryTintHex": 14264138,
+      "sockets": {
+        "cab_window": {
+          "position": [
+            -0.36,
+            0.74,
+            1.66
+          ],
+          "rotationDeg": [
+            0,
+            -86,
+            0
+          ]
+        },
+        "cab_window_right": {
+          "position": [
+            0.36,
+            0.74,
+            1.66
+          ],
+          "rotationDeg": [
+            0,
+            86,
+            0
+          ]
+        },
+        "lever_grip": {
+          "position": [
+            -0.18,
+            1.88,
+            1.16
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "top_deck": {
+          "position": [
+            0,
+            2.6,
+            1.68
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "sourceOrigin": "builtin",
+      "tags": [
+        "locomotive",
+        "train",
+        "railway",
+        "sand-dome",
+        "tender",
+        "spoked-wheels",
+        "vehicle"
+      ],
+      "joints": [
+        "wheel_axle_0",
+        "wheel_axle_1",
+        "wheel_axle_2",
+        "wheel_axle_3",
+        "wheel_axle_4",
+        "cab_throttle_lever"
+      ],
+      "nJoints": 6
+    },
+    {
+      "id": "rival-locomotive-red",
+      "titleEn": "Barn-Crimson Mountain Locomotive",
+      "titleId": "Lokomotif Gunung Merah Tua",
+      "category": "vehicle",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        1.82,
+        2.86,
+        8.7
+      ],
+      "frontYawOffsetDeg": 180,
+      "primaryRole": "paper",
+      "secondaryRole": "metal",
+      "primaryTintHex": 9710628,
+      "secondaryTintHex": 14264138,
+      "sockets": {
+        "cab_window": {
+          "position": [
+            -0.36,
+            0.74,
+            1.66
+          ],
+          "rotationDeg": [
+            0,
+            -86,
+            0
+          ]
+        },
+        "cab_window_right": {
+          "position": [
+            0.36,
+            0.74,
+            1.66
+          ],
+          "rotationDeg": [
+            0,
+            86,
+            0
+          ]
+        },
+        "top_deck": {
+          "position": [
+            0,
+            2.6,
+            1.68
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "sourceOrigin": "builtin",
+      "tags": [
+        "locomotive",
+        "train",
+        "railway",
+        "crimson",
+        "tender",
+        "spoked-wheels",
+        "vehicle"
+      ],
+      "joints": [
+        "wheel_axle_0",
+        "wheel_axle_1",
+        "wheel_axle_2",
+        "wheel_axle_3",
+        "wheel_axle_4",
+        "cab_throttle_lever"
+      ],
+      "nJoints": 6
+    },
+    {
+      "id": "freight-boxcar",
+      "titleEn": "Weathered Timber Freight Boxcar",
+      "titleId": "Gerbong Kargo Kayu Klasik",
+      "category": "vehicle",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        1.72,
+        2.55,
+        5.18
+      ],
+      "primaryRole": "paper",
+      "secondaryRole": "wood",
+      "primaryTintHex": 7884596,
+      "secondaryTintHex": 9388080,
+      "sockets": {
+        "top_deck": {
+          "position": [
+            0,
+            2.55,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "sourceOrigin": "builtin",
+      "tags": [
+        "boxcar",
+        "freight",
+        "train",
+        "wagon",
+        "railway",
+        "cargo",
+        "vehicle"
+      ],
+      "joints": [
+        "wheel_axle_0",
+        "wheel_axle_1"
+      ],
+      "nJoints": 2
+    },
+    {
+      "id": "depot-sand-tower",
+      "titleEn": "Timber Sand-Supply Depot Tower",
+      "titleId": "Menara Pasokan Pasir Stasiun",
+      "category": "street",
+      "license": "PROCEDURAL-CLEANROOM",
+      "dimensions": [
+        2.2,
+        3.92,
+        1.55
+      ],
+      "primaryRole": "paper",
+      "secondaryRole": "wood",
+      "primaryTintHex": 1858949,
+      "secondaryTintHex": 8016176,
+      "sockets": {
+        "top_surface": {
+          "position": [
+            0,
+            2.15,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "sourceOrigin": "builtin",
+      "tags": [
+        "sand-tower",
+        "depot",
+        "station",
+        "railway",
+        "silo",
+        "timber"
       ]
     }
   ],
@@ -3824,6 +3749,88 @@
         "crash",
         "hit",
         "physics"
+      ]
+    },
+    {
+      "id": "steam-chug",
+      "category": "vehicle",
+      "durationSec": 0.9,
+      "license": "PROCEDURAL-CLEANROOM",
+      "tags": [
+        "train",
+        "locomotive",
+        "steam",
+        "chug",
+        "railway"
+      ]
+    },
+    {
+      "id": "wheel-screech",
+      "category": "vehicle",
+      "durationSec": 0.85,
+      "license": "PROCEDURAL-CLEANROOM",
+      "tags": [
+        "rail",
+        "train",
+        "slip",
+        "metal",
+        "sparks",
+        "friction"
+      ]
+    },
+    {
+      "id": "sand-hiss",
+      "category": "foley",
+      "durationSec": 0.8,
+      "license": "PROCEDURAL-CLEANROOM",
+      "tags": [
+        "sand",
+        "grit",
+        "spray",
+        "air",
+        "valve",
+        "traction"
+      ]
+    },
+    {
+      "id": "lever-clank",
+      "category": "foley",
+      "durationSec": 0.28,
+      "license": "PROCEDURAL-CLEANROOM",
+      "tags": [
+        "lever",
+        "switch",
+        "clank",
+        "cab",
+        "metal",
+        "mechanism"
+      ]
+    },
+    {
+      "id": "ui-pop",
+      "category": "transition",
+      "durationSec": 0.16,
+      "license": "PROCEDURAL-CLEANROOM",
+      "tags": [
+        "hud",
+        "badge",
+        "ui",
+        "pop",
+        "infographic",
+        "counter"
+      ]
+    },
+    {
+      "id": "rain-drizzle",
+      "category": "foley",
+      "durationSec": 1.4,
+      "license": "PROCEDURAL-CLEANROOM",
+      "tags": [
+        "rain",
+        "drizzle",
+        "weather",
+        "storm",
+        "wet"
       ]
     }
   ]

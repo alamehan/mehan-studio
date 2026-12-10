@@ -12,6 +12,13 @@ import {
   type PropCutawayConfig,
   type PropXrayConfig,
 } from "./ArticulatedGlb.js";
+import {
+  buildDiegeticSignboard3D,
+  buildVolumetricGodRays,
+  createPainterlyFoliageGeometry,
+  getPainterlyFoliageTexture,
+} from "./StorybookPrimitives.js";
+import { compileWorldKitToGroup } from "./WorldKitCompiler.js";
 
 export type EnvironmentZoneKind =
   | "indoor_floor"
@@ -65,6 +72,11 @@ export interface BuiltCatalogProp {
   setCutaway?(cutaway: PropCutawayConfig | undefined, centerHeightY: number): void;
   setXrayMode?(xray: PropXrayConfig | undefined): void;
   recolorMatchingParts?(resolver: (nodeName: string) => THREE.Color | null): void;
+  applyCharacterGouacheToonAndInk?(options?: {
+    inkColorHex?: number;
+    outlineThicknessM?: number;
+    excludeNodeRegex?: RegExp;
+  }): void;
   getNodeWorldTransform?(
     nodeName: string,
   ): { position: THREE.Vector3; quaternion: THREE.Quaternion } | null;
@@ -611,6 +623,36 @@ export function buildEnvironmentWorld(options: {
   root.name = `env-${environment.builder}`;
   const wallBoxes = getEnvironmentWallBoxes(environment.builder);
   const updateHooks: Array<(timeSec: number) => void> = [];
+
+  // Declarative World & Set Foundry (`mehan.world_kit/v1`) short-circuit — replaces hardcoded switch cases!
+  if (environment.worldKit) {
+    const compiled = compileWorldKitToGroup({
+      worldKit: environment.worldKit,
+      stylePack,
+      styleParams,
+      quality,
+      pool,
+    });
+    root.add(compiled.group);
+    updateHooks.push(...compiled.updateHooks);
+    for (const sb of environment.signboards ?? []) {
+      root.add(buildDiegeticSignboard3D(sb, pool));
+    }
+    if (environment.godRays?.enabled) {
+      root.add(buildVolumetricGodRays(environment.godRays, pool));
+    }
+    return {
+      root,
+      wallBoxes: compiled.wallBoxes.length > 0 ? compiled.wallBoxes : wallBoxes,
+      ...(updateHooks.length > 0
+        ? {
+            updateAt: (timeSec: number) => {
+              for (const fn of updateHooks) fn(timeSec);
+            },
+          }
+        : {}),
+    };
+  }
 
   switch (environment.builder) {
     case "interior_room": {
@@ -2026,25 +2068,23 @@ export function buildEnvironmentWorld(options: {
         }
       }
 
-      // 5. Lush 68 Multi-Puff Stylized Autumn & Pine Canopy Trees (Instanced + Wind-Swaying!)
+      // 5. Lush 68 Painterly Radial-Normal Storybook Foliage Trees (Zero Low-Poly Facets + Wind Sway!)
       const paletteHexes = isWinter
         ? [0x2a5443, 0x3b6957, 0xcbe0f2, 0xdbeafe, 0x204236]
-        : [0xc94a29, 0xe08420, 0xe8b225, 0x52883a, 0x2a5f38];
+        : [0xb04c28, 0xcc7b28, 0xd4a038, 0x56773c, 0x355836];
+      const leafTex = getPainterlyFoliageTexture();
       const foliageMats = paletteHexes.map((hex) =>
-        pool.track(stylePack.createMaterial("paper", { tintHex: hex }, styleParams)),
+        pool.track(
+          new THREE.MeshStandardMaterial({
+            color: hex,
+            map: leafTex,
+            roughness: 0.88,
+            metalness: 0.02,
+          }),
+        ),
       );
-      const trunkGeo = pool.track(new THREE.CylinderGeometry(0.16, 0.28, 2.2, 8));
-      const puffGeo = pool.track(new THREE.IcosahedronGeometry(1.0, 1));
-      // Add subtle stylized organic irregularity to puff vertices
-      const pAttr = puffGeo.attributes.position!;
-      for (let vi = 0; vi < pAttr.count; vi += 1) {
-        const px = pAttr.getX(vi);
-        const py = pAttr.getY(vi);
-        const pz = pAttr.getZ(vi);
-        const w = 1 + 0.14 * Math.sin(px * 3.7 + py * 2.9) * Math.cos(pz * 3.1);
-        pAttr.setXYZ(vi, px * w * 1.08, py * w * 0.92, pz * w * 1.05);
-      }
-      puffGeo.computeVertexNormals();
+      const trunkGeo = pool.track(new THREE.CylinderGeometry(0.16, 0.28, 2.2, 10));
+      const puffGeo = createPainterlyFoliageGeometry(pool, 1.0);
 
       const treeSpecs: Array<{ x: number; y: number; z: number; sc: number; colIdx: number }> = [];
       for (let i = 0; i < 68; i += 1) {
@@ -2326,6 +2366,14 @@ export function buildEnvironmentWorld(options: {
     }
   }
 
+  // Mount optional diegetic 3D signboards & volumetric god-rays declared on any environment!
+  for (const sb of environment.signboards ?? []) {
+    root.add(buildDiegeticSignboard3D(sb, pool));
+  }
+  if (environment.godRays?.enabled) {
+    root.add(buildVolumetricGodRays(environment.godRays, pool));
+  }
+
   // Near-camera outer-corner foreground framing rocks / posts (`cueDepth` plane 3)
   if (
     environment.builder !== "whitebox_arena" &&
@@ -2414,6 +2462,7 @@ export function buildCatalogPropObject(options: {
       setCutaway: (cutaway, centerHeightY) => inst.setCutaway(cutaway, centerHeightY),
       setXrayMode: (xray) => inst.setXrayMode?.(xray),
       recolorMatchingParts: (resolver) => inst.recolorMatchingParts?.(resolver),
+      applyCharacterGouacheToonAndInk: (opts) => inst.applyCharacterGouacheToonAndInk?.(opts),
       getNodeWorldTransform: (nodeName) => inst.getNodeWorldTransform(nodeName),
       updateAt: (timeSec) => inst.updateAmbientAt(timeSec, seed),
     };

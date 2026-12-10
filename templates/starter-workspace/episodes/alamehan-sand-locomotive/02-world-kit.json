@@ -1,0 +1,232 @@
+{
+  "schema": "mehan.world_kit/v1",
+  "worldId": "sand-creek-pass",
+  "title": "Sand Creek Mountain Grade",
+  "baseBuilder": "railway_pass",
+  "lightMood": "golden_hour",
+  "timeOfDay01": 0.38,
+  "keyFillRatio": 4.5,
+  "weather": "none",
+  "terrain": {
+    "sizeM": 170,
+    "hillAmplitudeM": 6.4,
+    "hillFrequency": 0.042,
+    "valleyClearHalfWidthM": 10.8,
+    "meadowHex": 7177282,
+    "ridgeHex": 4940345,
+    "soilHex": 7758927
+  },
+  "gradeSplines": [
+    {
+      "id": "west-sand-track",
+      "kind": "rail",
+      "points": [
+        [
+          -2.1,
+          0,
+          30
+        ],
+        [
+          -1.95,
+          0.25,
+          14
+        ],
+        [
+          -1.1,
+          1.35,
+          -2
+        ],
+        [
+          0.85,
+          2.85,
+          -18
+        ],
+        [
+          1.6,
+          4.75,
+          -36
+        ],
+        [
+          0.2,
+          6.65,
+          -56
+        ],
+        [
+          -1.2,
+          7.6,
+          -74
+        ]
+      ],
+      "widthM": 1.72,
+      "ballastHex": 6840664,
+      "surfaceHex": 4674921,
+      "sleeperSpacingM": 0.58,
+      "fallenLeaves": true
+    },
+    {
+      "id": "east-rival-track",
+      "kind": "rail",
+      "points": [
+        [
+          2.1,
+          0,
+          30
+        ],
+        [
+          2.25,
+          0.25,
+          14
+        ],
+        [
+          3.1,
+          1.35,
+          -2
+        ],
+        [
+          5.05,
+          2.85,
+          -18
+        ],
+        [
+          5.8,
+          4.75,
+          -36
+        ],
+        [
+          4.4,
+          6.65,
+          -56
+        ],
+        [
+          3,
+          7.6,
+          -74
+        ]
+      ],
+      "widthM": 1.72,
+      "ballastHex": 6840664,
+      "surfaceHex": 4674921,
+      "sleeperSpacingM": 0.58,
+      "fallenLeaves": true
+    }
+  ],
+  "signboards": [
+    {
+      "id": "sand-creek-depot",
+      "text": "SAND CREEK",
+      "subtext": "ELEV 1,420 FT",
+      "position": [
+        -6.4,
+        0.05,
+        19.6
+      ],
+      "rotationDeg": [
+        0,
+        28,
+        0
+      ],
+      "widthM": 2.9,
+      "heightM": 0.86,
+      "bgHex": 5387294,
+      "textHex": 16512486,
+      "borderHex": 14264138,
+      "postStyle": "hanging_wood"
+    },
+    {
+      "id": "hill2-grade-sign",
+      "text": "GRADE 6% · SLIPPERY",
+      "subtext": "SAND RECOMMENDED",
+      "position": [
+        -3.4,
+        2.55,
+        -17.5
+      ],
+      "rotationDeg": [
+        0,
+        26,
+        0
+      ],
+      "widthM": 2.6,
+      "heightM": 0.74,
+      "bgHex": 2503232,
+      "textHex": 16638023,
+      "borderHex": 16096779,
+      "postStyle": "metal_sign"
+    }
+  ],
+  "foliage": {
+    "enabled": true,
+    "treeCount": 118,
+    "bushCount": 74,
+    "rockCount": 38,
+    "seed": 2026,
+    "minClearanceFromSplineM": 4.4,
+    "palette": "meadow_olive"
+  },
+  "structures": [
+    {
+      "id": "depot-station",
+      "kind": "station_shelter",
+      "position": [
+        -7.4,
+        0,
+        17.5
+      ],
+      "yawDeg": 4,
+      "scale": 1.05,
+      "primaryHex": 8213299,
+      "roofHex": 3752783
+    },
+    {
+      "id": "hillside-cottage",
+      "kind": "stone_cottage",
+      "position": [
+        13.5,
+        0,
+        -14
+      ],
+      "yawDeg": -38,
+      "scale": 1.15,
+      "primaryHex": 9338217,
+      "roofHex": 6043434
+    },
+    {
+      "id": "water-tower",
+      "kind": "water_tank",
+      "position": [
+        -8.6,
+        0,
+        2.5
+      ],
+      "yawDeg": 18,
+      "scale": 1
+    },
+    {
+      "id": "depot-fence",
+      "kind": "wooden_fence",
+      "position": [
+        -5.2,
+        0,
+        23
+      ],
+      "yawDeg": 88,
+      "scale": 1
+    }
+  ],
+  "godRays": {
+    "enabled": true,
+    "intensity": 0.68,
+    "colorHex": 16773577,
+    "origin": [
+      -20,
+      20,
+      -14
+    ],
+    "target": [
+      1,
+      1.5,
+      -12
+    ],
+    "beamCount": 4
+  }
+}

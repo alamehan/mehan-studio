@@ -36,6 +36,7 @@ import {
   Sparkles,
   Sun,
   Upload,
+  Workflow,
 } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useEffect, useState } from "react";
 import { STUDIO_COPY } from "./i18n/copy.js";
@@ -46,6 +47,7 @@ import {
   useStudioStore,
 } from "./store/studioStore.js";
 import { AssetsTab } from "./tabs/AssetsTab.js";
+import { PipelineTab } from "./tabs/PipelineTab.js";
 import { formatHumanEpisodeName, StudioTab } from "./tabs/StudioTab.js";
 
 const ByoaiDrawer = lazy(async () => ({
@@ -89,7 +91,7 @@ export function App() {
   const [newStyleId, setNewStyleId] = useState("cinema-3d");
   const [newFormat, setNewFormat] = useState<"9:16" | "16:9" | "1:1">("16:9");
   const [newDurationTarget, setNewDurationTarget] = useState<PromptDurationTarget>("full60s");
-  const [newCastMode, setNewCastMode] = useState<CastModeChoice>("stickman");
+  const [newCastMode, setNewCastMode] = useState<CastModeChoice>("alamehan");
   const [newEpisodeLang, setNewEpisodeLang] = useState<"en" | "id">("en");
   const [newLightMood, setNewLightMood] = useState<
     "auto" | SceneDocumentV1["environment"]["lightMood"]
@@ -142,6 +144,11 @@ export function App() {
   const t = STUDIO_COPY[locale];
 
   const tabItems: readonly { id: StudioTabId; label: string; icon: ReactNode }[] = [
+    {
+      id: "pipeline",
+      label: isId ? "Pipeline" : "Pipeline",
+      icon: <Workflow size={14} />,
+    },
     { id: "studio", label: t.tabs.studio, icon: <Clapperboard size={14} /> },
     {
       id: "assets",
@@ -150,7 +157,7 @@ export function App() {
     },
   ];
 
-  const availableStyles =
+  const availableStyles = (
     stylePacks.length > 0
       ? stylePacks
       : [
@@ -158,8 +165,8 @@ export function App() {
           { id: "illustrated-2d", titleEn: "Illustrated 2.5D", titleId: "Ilustrasi 2.5D" },
           { id: "ink-storybook", titleEn: "Ink & Painted Storybook", titleId: "Buku Cerita Tinta" },
           { id: "pixel-diorama", titleEn: "Crisp Pixel-3D Diorama", titleId: "Diorama Piksel-3D" },
-          { id: "whitebox-lab", titleEn: "Crash-Test Whitebox", titleId: "Whitebox Uji Tabrak" },
-        ];
+        ]
+  ).filter((sp) => sp.id !== "whitebox-lab");
 
   const handleSaveBrand = async () => {
     const payload = ChannelBrandSchema.parse({
@@ -237,7 +244,7 @@ export function App() {
             <span className="ms-brand-name">Mehan Studio</span>
           </button>
 
-          {activeTab === "studio" ? (
+          {activeTab === "studio" || activeTab === "pipeline" ? (
             <>
               {episodes.length > 0 ? (
                 <div style={{ width: 204, flexShrink: 0 }} className="ms-hide-mobile">
@@ -247,7 +254,6 @@ export function App() {
                     value={activeSlug}
                     onChange={(slug) => {
                       if (slug !== activeSlug) void loadState(slug);
-                      if (activeTab !== "studio") setActiveTab("studio");
                     }}
                     options={episodes.map((slug) => ({
                       value: slug,
@@ -382,7 +388,13 @@ export function App() {
         </div>
       ) : null}
 
-      {activeTab === "studio" ? <StudioTab /> : <AssetsTab />}
+      {activeTab === "pipeline" ? (
+        <PipelineTab />
+      ) : activeTab === "studio" ? (
+        <StudioTab />
+      ) : (
+        <AssetsTab />
+      )}
 
       {byoaiOpen ? (
         <Suspense fallback={null}>
@@ -413,7 +425,9 @@ export function App() {
                   if (st.canvasFormat) {
                     setNewFormat(st.canvasFormat);
                   }
-                  setNewCastMode(st.castMode ?? "stickman");
+                  setNewCastMode(
+                    st.castMode === "object_only" ? "object_only" : "alamehan",
+                  );
                   setNewLightMood((st.lightMood as typeof newLightMood | undefined) ?? "auto");
                   setNewCaptionStyle(st.captionStyle ?? "auto");
                 }}
@@ -487,8 +501,10 @@ export function App() {
             onChange={setNewCastMode}
             testIdPrefix="new-film-cast-mode"
             options={[
-              { value: "stickman", label: "Stickman 3D" },
-              { value: "mannequin", label: isId ? "Manekin" : "Mannequin" },
+              {
+                value: "alamehan",
+                label: isId ? "Alamehan & NPC" : "Alamehan & NPC",
+              },
               {
                 value: "object_only",
                 label: isId ? "Sinema Objek" : "Object-Only",

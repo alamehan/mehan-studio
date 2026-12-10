@@ -36,8 +36,8 @@ describe("Iteration V3 — 75-Prop Local Asset Bank, 64+16 Zero-Token Motion Ban
     clearCustomCatalogProps();
   });
 
-  it("ships 75 built-in offline .glb catalog props that all parse synchronously with grounded bounds", () => {
-    expect(UPSTREAM_PROPS.length).toBe(75);
+  it("ships 69 clean built-in offline .glb catalog props (incl. Alamehan & railway heroes) that all parse synchronously with grounded bounds", () => {
+    expect(UPSTREAM_PROPS.length).toBe(69);
     for (const prop of UPSTREAM_PROPS) {
       const tpl = getOrParseCatalogGlbTemplate(prop.id);
       expect(tpl, `Missing compiled .glb template for '${prop.id}'`).toBeDefined();

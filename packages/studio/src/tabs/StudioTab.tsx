@@ -67,21 +67,9 @@ export const FRIENDLY_EPISODE_LABELS: Record<
   { en: string; id: string; tag: string; styleId: string }
 > = {
   "alamehan-sand-locomotive": {
-    en: "Why Mountain Trains Carry Sand (World-First Cinema)",
-    id: "Kenapa Kereta Gunung Membawa Pasir (World-First)",
-    tag: "140m World · 55s",
-    styleId: "cinema-3d",
-  },
-  "alamehan-midnight-spark": {
-    en: "Alamehan: The Midnight Spark (Golden Sample)",
-    id: "Alamehan: Percikan Tengah Malam (Golden Sample)",
-    tag: "7 Scenes · 75s",
-    styleId: "cinema-3d",
-  },
-  "lakeside-to-horizon": {
-    en: "Golden Lakeside Odyssey (1m Gold Master)",
-    id: "Perjalanan Danau Senja (1m Gold Master)",
-    tag: "6 Scenes · 60s",
+    en: "Why Every Train Carries Sand (SegmentZero Master)",
+    id: "Kenapa Kereta Membawa Pasir (Master SegmentZero)",
+    tag: "16:9 SegmentZero Master",
     styleId: "cinema-3d",
   },
 };
@@ -997,7 +985,7 @@ export function StudioTab() {
     return true;
   });
 
-  const availableStyles =
+  const availableStyles = (
     stylePacks.length > 0
       ? stylePacks
       : [
@@ -1005,8 +993,8 @@ export function StudioTab() {
           { id: "illustrated-2d", titleEn: "Illustrated 2.5D", titleId: "Ilustrasi 2.5D", params: [] },
           { id: "ink-storybook", titleEn: "Ink Storybook", titleId: "Buku Cerita Tinta", params: [] },
           { id: "pixel-diorama", titleEn: "Pixel-3D Diorama", titleId: "Diorama Piksel-3D", params: [] },
-          { id: "whitebox-lab", titleEn: "Whitebox Telemetry", titleId: "Whitebox Telemetri", params: [] },
-        ];
+        ]
+  ).filter((sp) => sp.id !== "whitebox-lab" || sp.id === scene.styleId);
   const activeStylePack =
     stylePacks.find((sp) => sp.id === scene.styleId) ?? stylePacks[0];
 
@@ -1070,7 +1058,21 @@ export function StudioTab() {
               const envMeta = ENVIRONMENT_BUILDER_OPTIONS.find(
                 (o) => o.value === act.environment.builder,
               );
-              const shortLoc = envMeta ? (isId ? envMeta.id : envMeta.en) : act.title;
+              const cleanedTitle = (act.title ?? "")
+                .replace(/^Act\s+\d+\s*[·:-]\s*/i, "")
+                .replace(/\s*\([^)]*\)\s*$/, "")
+                .trim();
+              const hasDescriptiveTitle =
+                cleanedTitle.length > 0 && !/^Scene\s+\d+$/i.test(cleanedTitle);
+              const shortLoc = hasDescriptiveTitle
+                ? cleanedTitle.length > 24
+                  ? `${cleanedTitle.slice(0, 23)}…`
+                  : cleanedTitle
+                : envMeta
+                  ? isId
+                    ? envMeta.id
+                    : envMeta.en
+                  : act.title;
               return (
                 <button
                   key={act.id}
@@ -1695,15 +1697,11 @@ export function StudioTab() {
                             <span className="ms-badge" style={{ marginLeft: "auto" }}>
                               {actor.rigStyle === "alamehan"
                                 ? "Alamehan"
-                                : actor.rigStyle === "alamehan_npc"
-                                  ? "NPC"
-                                  : actor.rigStyle === "mannequin"
-                                    ? isId
-                                      ? "Manekin"
-                                      : "Mannequin"
-                                    : actor.rigStyle === "custom_glb"
-                                      ? "3D Custom"
-                                      : "Stickman"}
+                                : actor.rigStyle === "alamehan_npc" || actor.rigStyle === "mannequin"
+                                  ? "Alamehan NPC"
+                                  : actor.rigStyle === "custom_glb"
+                                    ? "3D Custom"
+                                    : "Legacy Rig"}
                             </span>
                           </button>
                         );
@@ -1800,12 +1798,12 @@ export function StudioTab() {
                             if (nextStyle === "alamehan") {
                               ops.push({
                                 path: `cast.${selectedActorIdx}.assetId`,
-                                value: "bank-alamehan-character",
+                                value: "alamehan-character",
                               });
                             } else if (nextStyle === "alamehan_npc") {
                               ops.push({
                                 path: `cast.${selectedActorIdx}.assetId`,
-                                value: "bank-alamehan-npc",
+                                value: "alamehan-npc",
                               });
                             } else if (
                               nextStyle === "custom_glb" &&
@@ -1821,9 +1819,7 @@ export function StudioTab() {
                           }}
                           options={[
                             { value: "alamehan", label: "Alamehan" },
-                            { value: "alamehan_npc", label: "NPC" },
-                            { value: "stickman", label: "Stickman" },
-                            { value: "mannequin", label: isId ? "Manekin" : "Mannequin" },
+                            { value: "alamehan_npc", label: "Alamehan NPC" },
                             ...(savedCustomCharacters.length > 0 ||
                             selectedActor.rigStyle === "custom_glb"
                               ? [{ value: "custom_glb" as const, label: "3D Custom" }]

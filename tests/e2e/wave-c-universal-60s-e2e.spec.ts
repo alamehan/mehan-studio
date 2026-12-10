@@ -32,7 +32,7 @@ test("Wave C Gate 1: Complete ~60s 6-Scene Stickman + Sovereign Sand3D Gold Mast
   try {
     runInitCommand(tmpWs);
 
-    const storySlug = "lakeside-to-horizon";
+    const storySlug = "alamehan-sand-locomotive";
     const storyDir = path.join(tmpWs, "episodes", storySlug);
     expect(existsSync(path.join(storyDir, "scene.json"))).toBe(true);
     expect(existsSync(path.join(storyDir, "word-map.json"))).toBe(true);
@@ -44,38 +44,24 @@ test("Wave C Gate 1: Complete ~60s 6-Scene Stickman + Sovereign Sand3D Gold Mast
       readFileSync(path.join(storyDir, "word-map.json"), "utf8"),
     ) as EpisodeWordMap;
 
-    // 1a. Verify 6 distinct scenes across 5 environment builders, Stylized 3D Stickman cast, sovereign Sand3D + catalog assets
-    expect(storyScene.scenes).toHaveLength(6);
-    expect(new Set(storyScene.scenes.map((s) => s.environment.builder)).size).toBeGreaterThanOrEqual(5);
-    expect(storyScene.cast.every((c) => c.rigStyle === "stickman")).toBe(true);
-    expect(storyScene.beats).toHaveLength(12);
-    expect(storyWordMap.totalDurationSec).toBeGreaterThanOrEqual(52);
-    expect(storyWordMap.totalDurationSec).toBeLessThanOrEqual(85);
+    // 1a. Verify 3-act SegmentZero railway pass with unified Alamehan + Alamehan NPC cast & coupled Sculta trains
+    expect(storyScene.scenes).toHaveLength(3);
+    expect(
+      storyScene.cast.every((c) => c.rigStyle === "alamehan" || c.rigStyle === "alamehan_npc"),
+    ).toBe(true);
+    expect(storyScene.beats).toHaveLength(8);
+    expect(storyWordMap.totalDurationSec).toBeGreaterThanOrEqual(24);
+    expect(storyWordMap.totalDurationSec).toBeLessThanOrEqual(65);
 
     const allCatalogAssetIds = storyScene.scenes.flatMap((s) =>
       s.props.flatMap((p) => (p.source.type === "catalog" ? [p.source.assetId] : [])),
     );
-    const allSand3dEntryIds = storyScene.scenes.flatMap((s) =>
-      s.props.flatMap((p) => (p.source.type === "sand3d" ? [p.source.entryId ?? ""] : [])),
-    );
     expect(allCatalogAssetIds).toEqual(
       expect.arrayContaining([
-        "vintage-lantern",
-        "studio-desk",
-        "wooden-door",
-        "vintage-bicycle",
-        "park-bench",
-        "sand3d-pond",
-        "coastal-lighthouse",
-        "wooden-sailboat",
-        "sand3d-campfire",
-      ]),
-    );
-    expect(allSand3dEntryIds).toEqual(
-      expect.arrayContaining([
-        "articraft-rec_frontload_washing_machine_52b94a9988454debb281bd4533b853e3",
-        "nature-4a3ea536d875e948adf7",
-        "nature-3d4f113e8275dbb4024e",
+        "sand-locomotive-blue",
+        "rival-locomotive-red",
+        "freight-boxcar",
+        "depot-sand-tower",
       ]),
     );
 
@@ -117,17 +103,17 @@ test("Wave C Gate 1: Complete ~60s 6-Scene Stickman + Sovereign Sand3D Gold Mast
     expect(renderRes.probe.ok).toBe(true);
     expect(renderRes.probe.widthPx).toBe(1920);
     expect(renderRes.probe.heightPx).toBe(1080);
-    expect(renderRes.totalFrames).toBeGreaterThanOrEqual(3100);
+    expect(renderRes.totalFrames).toBeGreaterThanOrEqual(1500);
     expect(renderRes.peakNodeRssMb).toBeLessThan(650);
     expect(existsSync(renderRes.mp4Path)).toBe(true);
     cpSync(
       renderRes.mp4Path,
-      path.join(waveCShotsDir, "lakeside-to-horizon-60s-6scenes.mp4"),
+      path.join(waveCShotsDir, "alamehan-sand-locomotive-1080p60.mp4"),
     );
     mkdirSync(path.join(repoRoot, "extras"), { recursive: true });
     cpSync(
       renderRes.mp4Path,
-      path.join(repoRoot, "extras", "lakeside-to-horizon-gold-60s.mp4"),
+      path.join(repoRoot, "extras", "alamehan-sand-locomotive-cinema-3d.mp4"),
     );
   } finally {
     if (prevVaultEnv === undefined) {
@@ -147,7 +133,7 @@ test("Wave C Gate 2: Universal 4-Workflow Studio UI Proof (5-Scene Strip, Zero-B
   mkdirSync(waveCShotsDir, { recursive: true });
 
   const tmpWs = mkdtempSync(path.join(os.tmpdir(), "ms-wave-c-studio-"));
-  const storySlug = "lakeside-to-horizon";
+  const storySlug = "alamehan-sand-locomotive";
 
   try {
     runInitCommand(tmpWs);
@@ -157,11 +143,11 @@ test("Wave C Gate 2: Universal 4-Workflow Studio UI Proof (5-Scene Strip, Zero-B
       await page.goto(running.url);
       await expect(page.getByTestId("panel-studio")).toBeVisible();
 
-      // Inspect all 6 scene pills on the Multi-Scene Strip
+      // Inspect all 3 act pills on the Multi-Scene Strip
       await page.getByTestId("project-switcher-select").click();
       await page.getByTestId(`project-switcher-select-opt-${storySlug}`).click();
 
-      for (const actId of ["s01", "s02", "s03", "s04", "s05", "s06"]) {
+      for (const actId of ["s01", "s02", "s03"]) {
         await expect(page.getByTestId(`scene-act-pill-${actId}`)).toBeVisible();
       }
 

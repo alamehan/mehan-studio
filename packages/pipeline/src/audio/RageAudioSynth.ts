@@ -426,6 +426,77 @@ export function synthesizeSfxCue(options: {
         mono = (squeal + road) * env;
         break;
       }
+      case "steam-chug": {
+        // Rhythmic 2-beat pressurized steam locomotive exhaust puff + cast-iron piston thump
+        const pulse = Math.pow(Math.max(0, Math.sin(Math.PI * (t * 4.2))), 2.2);
+        const n = detNoise(options.seed + 53, i);
+        const cutoff = 520 + pulse * 1450;
+        const f = Math.min(0.72, 2 * Math.sin((Math.PI * cutoff) / sampleRate));
+        bpLow += f * bpBand;
+        const hi = n - bpLow - 0.65 * bpBand;
+        bpBand += f * hi;
+        const chugThump = Math.sin(2 * Math.PI * 74 * t) * Math.exp(-((t * 4.2) % 1) * 14) * 0.28;
+        const env = (1 - Math.exp(-t * 28)) * Math.exp(-t * 1.45);
+        mono = (bpBand * 0.56 * (0.35 + pulse * 0.85) + chugThump) * env;
+        break;
+      }
+      case "wheel-screech": {
+        // Steel-on-steel rail flange slip squeal (1780 Hz + 2640 Hz FM jitter + metallic grind)
+        const flangeHz = 1780 + Math.sin(2 * Math.PI * 34 * t) * 58 - t * 210;
+        sweepPhase += flangeHz * dt;
+        const metallic =
+          Math.sin(2 * Math.PI * sweepPhase) * 0.19 +
+          Math.sin(2 * Math.PI * (sweepPhase * 1.48)) * 0.12;
+        const grit = detNoise(options.seed + 61, i) * 0.14;
+        const env = (1 - Math.exp(-t * 42)) * Math.exp(-t * 2.4);
+        mono = Math.tanh((metallic + grit) * env * 1.25);
+        break;
+      }
+      case "sand-hiss": {
+        // High-frequency compressed air valve + granular quartz sand spray hiss
+        const n = detNoise(options.seed + 71, i);
+        const cutoff = 2800 + Math.sin(t * 19) * 380;
+        const f = Math.min(0.84, 2 * Math.sin((Math.PI * cutoff) / sampleRate));
+        bpLow += f * bpBand;
+        const hi = n - bpLow - 0.42 * bpBand;
+        bpBand += f * hi;
+        const crackle = detNoise(options.seed + 73, i) > 0.78 ? 0.18 : 0;
+        const env = (1 - Math.exp(-t * 48)) * Math.exp(-t * 1.9);
+        mono = (hi * 0.34 + bpBand * 0.22 + crackle) * env;
+        break;
+      }
+      case "lever-clank": {
+        // Mechanical steel detent latch clank (in-cab sand/throttle lever engagement)
+        const modal =
+          Math.sin(2 * Math.PI * 412 * t) * Math.exp(-t * 36) * 0.34 +
+          Math.sin(2 * Math.PI * 1095 * t) * Math.exp(-t * 54) * 0.24 +
+          Math.sin(2 * Math.PI * 2240 * t) * Math.exp(-t * 82) * 0.14;
+        const click = detNoise(options.seed + 83, i) * Math.exp(-t * 140) * 0.22;
+        mono = Math.tanh((modal + click) * 1.3);
+        break;
+      }
+      case "ui-pop": {
+        // Crisp SegmentZero wooden/marimba infographic badge pop (rising pitch 390 Hz -> 820 Hz)
+        const popHz = 390 + (1 - Math.exp(-t * 44)) * 430;
+        sweepPhase += popHz * dt;
+        const tone = Math.sin(2 * Math.PI * sweepPhase) * Math.exp(-t * 26) * 0.44;
+        const harmonic = Math.sin(4 * Math.PI * sweepPhase) * Math.exp(-t * 48) * 0.14;
+        mono = tone + harmonic;
+        break;
+      }
+      case "rain-drizzle": {
+        // Soft stereo mountain rain drizzle bed with delicate droplet ticks
+        const n = detNoise(options.seed + 97, i);
+        const f = Math.min(0.65, 2 * Math.sin((Math.PI * 1650) / sampleRate));
+        bpLow += f * bpBand;
+        const hi = n - bpLow - 0.8 * bpBand;
+        bpBand += f * hi;
+        const drop = detNoise(options.seed + 101, i) > 0.96 ? 0.14 : 0;
+        const env = Math.sin(Math.min(1, t / Math.max(0.08, durationSec)) * Math.PI);
+        mono = (bpBand * 0.24 + hi * 0.1 + drop) * Math.pow(Math.max(0, env), 0.35);
+        stereoMotion = Math.sin(t * 7.5) * 0.2;
+        break;
+      }
       case "footstep-wood":
       default: {
         // Hollow oak floorboard modal resonance (112 Hz + 238 Hz) + crisp heel tap

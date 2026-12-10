@@ -44,36 +44,26 @@ describe("@mehan-studio/pipeline — Guided DirectorBrief, Cast-Free Object Cine
     expect(retention.ok).toBe(true);
   });
 
-  it("ships lakeside-to-horizon as the sole ~60s 6-scene Gold Master starter film with sovereign Sand3D entries, articulated joints, and 0 lint errors", () => {
+  it("ships alamehan-sand-locomotive as the sole SegmentZero-parity Gold Master starter film with Alamehan + Alamehan NPC, WorldKit S-curve splines, coupled boxcars, localized X-Ray, animated HUD, and 0 lint errors", () => {
     const templates = buildFlagshipShowcaseTemplates({ includeRecordedWavPaths: true });
     expect(templates).toHaveLength(1);
-    const lakeside = templates[0]!;
-    expect(lakeside.slug).toBe("lakeside-to-horizon");
+    const flagship = templates[0]!;
+    expect(flagship.slug).toBe("alamehan-sand-locomotive");
+    expect(flagship.storyBrief.schema).toBe("mehan.story_brief/v1");
+    expect(flagship.worldKit.schema).toBe("mehan.world_kit/v1");
 
-    const scene = lakeside.scene;
-    expect(scene.scenes).toHaveLength(6);
-    expect(scene.beats).toHaveLength(12);
+    const scene = flagship.scene;
+    expect(scene.scenes).toHaveLength(3);
+    expect(scene.beats).toHaveLength(8);
     expect(scene.canvasFormat).toBe("16:9");
     expect(scene.captionStyle).toBe("cinema_clean");
     expect(scene.styleId).toBe("cinema-3d");
-    expect(scene.environment.builder).toBe("coastal_water");
-    expect(scene.environment.lightMood).toBe("golden_hour");
+    expect(scene.speechSpeed).toBe(1.18);
+    expect(scene.cast.some((c) => c.rigStyle === "alamehan")).toBe(true);
+    expect(scene.cast.some((c) => c.rigStyle === "alamehan_npc")).toBe(true);
+    expect(scene.hudTrack.length).toBeGreaterThanOrEqual(4);
     expect(scene.beats[0]?.recordedAudioPath).toBe("audio/b01.wav");
-    expect(scene.beats[11]?.recordedAudioPath).toBe("audio/b12.wav");
-
-    const s01Props = scene.scenes[0]!.props;
-    const washer = s01Props.find((p) => p.id === "s01-washer");
-    expect(washer?.source.type).toBe("sand3d");
-    if (washer?.source.type === "sand3d") {
-      expect(washer.source.entryId).toBe(
-        "articraft-rec_frontload_washing_machine_52b94a9988454debb281bd4533b853e3",
-      );
-      expect(washer.source.fallbackAssetId).toBe("washing-machine");
-    }
-
-    expect(
-      scene.beats[0]?.propActions.some((pa) => pa.joint === "body_to_door"),
-    ).toBe(true);
+    expect(scene.beats[7]?.recordedAudioPath).toBe("audio/b08.wav");
 
     const spatial = runMathSafeZoneLinter(scene);
     const retention = runRetentionGate(scene);

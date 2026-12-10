@@ -147,6 +147,18 @@ export {
   sanitizeSand3dShardAssetId,
 } from "./sand3d/Sand3dPackTypes.js";
 export {
+  buildContextualStagePrompt,
+  buildStageRepairPrompt,
+  type ClassifiedUniversalAiReply,
+  classifyUniversalAiReply,
+  extractScultaScriptFromReply,
+  type PipelineStagePromptContext,
+  type UniversalAiReplyKind,
+  validateSceneDocumentPayload,
+  validateStoryBriefPayload,
+  validateWorldKitPayload,
+} from "./pipeline/PipelineStageKit.js";
+export {
   buildFlagshipShowcaseTemplates,
   buildInstantSceneFromPrompt,
   type ShowcaseEpisodeTemplate,

@@ -1,5 +1,12 @@
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import readline from "node:readline";
-import type { ScenePatchOperation } from "@mehan-studio/schema";
+import { buildHeroAssetWithScultaSync, sanitizeLocalBankAssetId } from "@mehan-studio/pipeline";
+import {
+  type ScenePatchOperation,
+  StoryBriefV1Schema,
+  WorldKitV1Schema,
+} from "@mehan-studio/schema";
 import {
   runAlignCommand,
   runBakeCommand,
@@ -163,6 +170,44 @@ export const MCP_TOOLS_MANIFEST = [
       },
     },
   },
+  {
+    name: "save_story_brief",
+    description: "Validate and persist Stage 1 Story Brief (episodes/<slug>/01-story-brief.json) in the unified 6-stage pipeline.",
+    inputSchema: {
+      type: "object",
+      required: ["slug", "brief"],
+      properties: {
+        slug: { type: "string" },
+        brief: { type: "object" },
+      },
+    },
+  },
+  {
+    name: "save_world_kit",
+    description: "Validate and persist Stage 2 Declarative WorldKit (episodes/<slug>/02-world-kit.json) with 3D S-curve splines, signboards, foliage, weather & god-rays.",
+    inputSchema: {
+      type: "object",
+      required: ["slug", "worldKit"],
+      properties: {
+        slug: { type: "string" },
+        worldKit: { type: "object" },
+      },
+    },
+  },
+  {
+    name: "compile_sculta_asset",
+    description: "Compile a watertight multi-part Sculta-Pipe 3D hero asset script into custom-library/asset-bank/ (.glb).",
+    inputSchema: {
+      type: "object",
+      required: ["assetId", "script"],
+      properties: {
+        assetId: { type: "string" },
+        titleEn: { type: "string" },
+        script: { type: "string" },
+        category: { type: "string" },
+      },
+    },
+  },
 ] as const;
 
 export async function handleMcpJsonRpcRequest(
@@ -256,6 +301,56 @@ export async function handleMcpJsonRpcRequest(
               typeof args.completeJobId === "string" ? args.completeJobId : undefined,
           });
           break;
+        case "save_story_brief": {
+          const slug = String(args.slug ?? "").trim();
+          const epDir = path.join(workspaceDir, "episodes", slug);
+          mkdirSync(epDir, { recursive: true });
+          const validated = StoryBriefV1Schema.parse(args.brief);
+          const outPath = path.join(epDir, "01-story-brief.json");
+          writeFileSync(outPath, `${JSON.stringify(validated, null, 2)}\n`, "utf8");
+          payload = { ok: true, slug, path: outPath, beatsCount: validated.beats.length };
+          break;
+        }
+        case "save_world_kit": {
+          const slug = String(args.slug ?? "").trim();
+          const epDir = path.join(workspaceDir, "episodes", slug);
+          mkdirSync(epDir, { recursive: true });
+          const validated = WorldKitV1Schema.parse(args.worldKit);
+          const outPath = path.join(epDir, "02-world-kit.json");
+          writeFileSync(outPath, `${JSON.stringify(validated, null, 2)}\n`, "utf8");
+          payload = {
+            ok: true,
+            slug,
+            path: outPath,
+            splinesCount: validated.gradeSplines.length,
+            signboardsCount: validated.signboards.length,
+          };
+          break;
+        }
+        case "compile_sculta_asset": {
+          const rawId = sanitizeLocalBankAssetId(String(args.assetId ?? "sculta-prop"));
+          const script = String(args.script ?? "").trim();
+          const built = buildHeroAssetWithScultaSync({
+            script,
+            pinToWorkspaceDir: workspaceDir,
+            assetId: rawId,
+            titleEn: typeof args.titleEn === "string" ? args.titleEn : rawId,
+            titleId: typeof args.titleEn === "string" ? args.titleEn : rawId,
+            category:
+              typeof args.category === "string" &&
+              ["furniture", "laboratory", "nature", "street", "vehicle", "artifact"].includes(args.category)
+                ? (args.category as "artifact")
+                : "artifact",
+          });
+          payload = {
+            ok: built.ok,
+            assetId: rawId,
+            byteLength: built.glbBytes?.byteLength ?? 0,
+            stderr: built.stderr,
+            catalogEntry: built.pinnedCatalogEntry,
+          };
+          break;
+        }
         default:
           return {
             jsonrpc: "2.0",

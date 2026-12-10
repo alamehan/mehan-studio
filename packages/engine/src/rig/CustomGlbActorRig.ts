@@ -136,6 +136,15 @@ export class CustomGlbActorRig implements StageCastActor {
       }
     }
 
+    // Apply SegmentZero 2.5D Luminous Gouache Toon Shading + Crisp Inverted-Hull Ink Silhouette
+    if (options.stylePack.manifest.id !== "whitebox-lab" && this.built.applyCharacterGouacheToonAndInk) {
+      this.built.applyCharacterGouacheToonAndInk({
+        inkColorHex: 0x161b26,
+        outlineThicknessM: 0.0085,
+        excludeNodeRegex: STATIC_FACE_PART_REGEX,
+      });
+    }
+
     // Mount curved 512px 2.5D Expressive Face Overlay mathematically 1:1 on `head_cranium`
     let headPivotObj: THREE.Object3D | null = null;
     let headCraniumObj: THREE.Object3D | null = null;
@@ -564,6 +573,10 @@ export class CustomGlbActorRig implements StageCastActor {
     const quaternion = new THREE.Quaternion();
     this.root.getWorldQuaternion(quaternion);
     return { position, quaternion };
+  }
+
+  getBuiltProp(): BuiltCatalogProp {
+    return this.built;
   }
 
   getChestWorldPosition(out = new THREE.Vector3()): THREE.Vector3 {

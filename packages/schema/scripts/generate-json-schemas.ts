@@ -11,7 +11,9 @@ import {
   PhysicsBakeSpecV1Schema,
   SceneDocumentBaseSchema,
   SelectionDocumentSchema,
+  StoryBriefV1Schema,
   StylePackManifestSchema,
+  WorldKitV1Schema,
 } from "../dist/index.js";
 
 export function buildGeneratedJsonSchemas(): Record<string, unknown> {
@@ -19,6 +21,8 @@ export function buildGeneratedJsonSchemas(): Record<string, unknown> {
     "brand-config.schema.json": z.toJSONSchema(BrandConfigSchema),
     "channel-brand.schema.json": z.toJSONSchema(ChannelBrandSchema),
     "scene-v1.schema.json": z.toJSONSchema(SceneDocumentBaseSchema),
+    "story-brief-v1.schema.json": z.toJSONSchema(StoryBriefV1Schema),
+    "world-kit-v1.schema.json": z.toJSONSchema(WorldKitV1Schema),
     "motion-library-v1.schema.json": z.toJSONSchema(MotionLibraryV1BaseSchema),
     "physics-spec-v1.schema.json": z.toJSONSchema(PhysicsBakeSpecV1Schema),
     "word-map-v1.schema.json": z.toJSONSchema(EpisodeWordMapSchema),

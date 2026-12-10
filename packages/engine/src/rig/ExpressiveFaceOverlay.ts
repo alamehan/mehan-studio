@@ -239,25 +239,25 @@ export class ExpressiveFaceOverlay {
       ctx.translate(cx, eyeY);
 
       if (expr === "happy" || expr === "laugh") {
-        // Bold cheerful upward comic arcs (^ ^)
+        // Bold cheerful upward comic arcs (^ ^) — 1.45x thicker for wide/telephoto readability!
         ctx.strokeStyle = "#0b1120";
-        ctx.lineWidth = 22;
+        ctx.lineWidth = 30;
         ctx.beginPath();
-        ctx.arc(0, 26, 52, Math.PI * 1.14, Math.PI * 1.86);
+        ctx.arc(0, 26, 54, Math.PI * 1.14, Math.PI * 1.86);
         ctx.stroke();
         ctx.restore();
         return;
       }
 
-      const eyeRx = expr === "shock" || expr === "panic_sweat" ? 66 : expr === "idea" ? 58 : 54;
+      const eyeRx = expr === "shock" || expr === "panic_sweat" ? 68 : expr === "idea" ? 60 : 56;
       const eyeRy =
-        (expr === "shock" || expr === "panic_sweat" ? 74 : expr === "idea" ? 66 : 60) *
+        (expr === "shock" || expr === "panic_sweat" ? 76 : expr === "idea" ? 68 : 62) *
         blinkScaleY;
 
-      // Crisp white sclera + thick dark ink rim
+      // Crisp white sclera + bold 1.45x dark ink rim (crystal-clear from wide & telephoto shots!)
       ctx.fillStyle = "#ffffff";
       ctx.strokeStyle = "#0b1120";
-      ctx.lineWidth = 17;
+      ctx.lineWidth = 24;
       ctx.beginPath();
       ctx.ellipse(0, 0, eyeRx, eyeRy, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -327,9 +327,9 @@ export class ExpressiveFaceOverlay {
     ctx.quadraticCurveTo(268, noseY + 5, 248, noseY + 15);
     ctx.stroke();
 
-    // 4. Bold Expressive Eyebrows
+    // 4. Bold Expressive Eyebrows (1.4x bolder distant-readable ink strokes)
     ctx.strokeStyle = "#0b1120";
-    ctx.lineWidth = 22;
+    ctx.lineWidth = 30;
     const drawBrow = (cx: number, side: -1 | 1) => {
       ctx.beginPath();
       if (expr === "angry") {
@@ -362,9 +362,9 @@ export class ExpressiveFaceOverlay {
     drawBrow(lx, -1);
     drawBrow(rx, 1);
 
-    // 5. Bold Expressive Mouth + Real-Time Audio Visemes (with white upper teeth & warm tongue!)
+    // 5. Bold Expressive Mouth + Real-Time Audio Visemes (1.4x bolder comic ink rim!)
     ctx.strokeStyle = "#0b1120";
-    ctx.lineWidth = 16;
+    ctx.lineWidth = 22;
     const openAmt = mouthQ / 7;
 
     if (openAmt > 0.14) {

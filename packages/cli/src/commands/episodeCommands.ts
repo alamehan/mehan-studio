@@ -67,7 +67,7 @@ export function runInitCommand(targetDir: string): {
   const absTarget = path.resolve(targetDir);
   scaffoldBuyerWorkspace(resolveStarterTemplateDir(absTarget), absTarget);
 
-  const starterSlug = "lakeside-to-horizon";
+  const starterSlug = "alamehan-sand-locomotive";
   const starterEpDir = path.join(absTarget, "episodes", starterSlug);
   const scenePath = path.join(starterEpDir, "scene.json");
   const metaPath = path.join(starterEpDir, ".history", "meta.json");

@@ -25,6 +25,7 @@ export {
   getCanvasSafeZoneSpec,
   type RectPx,
   type ResolvedHudOverlayItem,
+  type ResolvedInfographicHudItem,
   rectsIntersectPx,
   renderHudCanvasAt,
 } from "./hud/CaptionHudLayer.js";
@@ -77,6 +78,17 @@ export {
   InfiniteHorizonDome,
   type InfiniteHorizonDomeOptions,
 } from "./world/InfiniteHorizonDome.js";
+export {
+  buildDiegeticSignboard3D,
+  buildSurfaceDecal3D,
+  buildVolumetricGodRays,
+  createPainterlyFoliageGeometry,
+  getPainterlyFoliageTexture,
+} from "./world/StorybookPrimitives.js";
+export {
+  type CompiledWorldKitResult,
+  compileWorldKitToGroup,
+} from "./world/WorldKitCompiler.js";
 export {
   applyStylizedPbrToMaterial,
   getStylizedPbrTextures,

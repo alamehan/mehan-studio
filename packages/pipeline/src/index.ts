@@ -143,6 +143,18 @@ export {
   type RetentionGateResult,
   runRetentionGate,
 } from "./lint/RetentionGate.js";
+export {
+  buildContextualStagePrompt,
+  buildStageRepairPrompt,
+  type ClassifiedUniversalAiReply,
+  classifyUniversalAiReply,
+  extractScultaScriptFromReply,
+  type PipelineStagePromptContext,
+  type UniversalAiReplyKind,
+  validateSceneDocumentPayload,
+  validateStoryBriefPayload,
+  validateWorldKitPayload,
+} from "./pipeline/PipelineStageKit.js";
 export { bakeJoltPhysicsSpec } from "./physics/JoltBaker.js";
 export {
   type CompiledSand3dAssetBundle,

@@ -1,0 +1,895 @@
+{
+  "schemaVersion": 1,
+  "episodeSlug": "alamehan-sand-locomotive",
+  "totalDurationSec": 34.8895,
+  "beats": [
+    {
+      "beatId": "b01",
+      "speaker": "narrator",
+      "startSec": 0,
+      "endSec": 4.0862,
+      "words": [
+        {
+          "index": 0,
+          "display": "Two",
+          "spoken": "Two",
+          "spokenWordCount": 1,
+          "startSec": 0.04,
+          "endSec": 0.191
+        },
+        {
+          "index": 1,
+          "display": "massive",
+          "spoken": "massive",
+          "spokenWordCount": 1,
+          "startSec": 0.199,
+          "endSec": 0.59
+        },
+        {
+          "index": 2,
+          "display": "freight",
+          "spoken": "freight",
+          "spokenWordCount": 1,
+          "startSec": 0.69,
+          "endSec": 0.8
+        },
+        {
+          "index": 3,
+          "display": "trains",
+          "spoken": "trains",
+          "spokenWordCount": 1,
+          "startSec": 0.86,
+          "endSec": 1.23
+        },
+        {
+          "index": 4,
+          "display": "leave",
+          "spoken": "leave",
+          "spokenWordCount": 1,
+          "startSec": 1.4,
+          "endSec": 1.6898
+        },
+        {
+          "index": 5,
+          "display": "Sand",
+          "spoken": "Sand",
+          "spokenWordCount": 1,
+          "startSec": 1.6978,
+          "endSec": 1.86
+        },
+        {
+          "index": 6,
+          "display": "Creek",
+          "spoken": "Creek",
+          "spokenWordCount": 1,
+          "startSec": 1.97,
+          "endSec": 2.06
+        },
+        {
+          "index": 7,
+          "display": "to",
+          "spoken": "to",
+          "spokenWordCount": 1,
+          "startSec": 2.32,
+          "endSec": 2.5126
+        },
+        {
+          "index": 8,
+          "display": "climb",
+          "spoken": "climb",
+          "spokenWordCount": 1,
+          "startSec": 2.5206,
+          "endSec": 2.66
+        },
+        {
+          "index": 9,
+          "display": "three",
+          "spoken": "three",
+          "spokenWordCount": 1,
+          "startSec": 2.74,
+          "endSec": 2.9109
+        },
+        {
+          "index": 10,
+          "display": "brutal",
+          "spoken": "brutal",
+          "spokenWordCount": 1,
+          "startSec": 2.9189,
+          "endSec": 3.2315
+        },
+        {
+          "index": 11,
+          "display": "mountain",
+          "spoken": "mountain",
+          "spokenWordCount": 1,
+          "startSec": 3.2395,
+          "endSec": 3.69
+        },
+        {
+          "index": 12,
+          "display": "hills.",
+          "spoken": "hills",
+          "spokenWordCount": 1,
+          "startSec": 3.82,
+          "endSec": 3.91
+        }
+      ]
+    },
+    {
+      "beatId": "b02",
+      "speaker": "actor:vance",
+      "startSec": 4.2862,
+      "endSec": 8.413,
+      "words": [
+        {
+          "index": 0,
+          "display": "Ha!",
+          "spoken": "Ha",
+          "spokenWordCount": 1,
+          "startSec": 4.3262,
+          "endSec": 4.4385
+        },
+        {
+          "index": 1,
+          "display": "Heavy",
+          "spoken": "Heavy",
+          "spokenWordCount": 1,
+          "startSec": 4.4465,
+          "endSec": 4.6637
+        },
+        {
+          "index": 2,
+          "display": "sand",
+          "spoken": "sand",
+          "spokenWordCount": 1,
+          "startSec": 4.6717,
+          "endSec": 4.8358
+        },
+        {
+          "index": 3,
+          "display": "is",
+          "spoken": "is",
+          "spokenWordCount": 1,
+          "startSec": 4.8438,
+          "endSec": 4.9627
+        },
+        {
+          "index": 4,
+          "display": "dead",
+          "spoken": "dead",
+          "spokenWordCount": 1,
+          "startSec": 4.9707,
+          "endSec": 5.0889
+        },
+        {
+          "index": 5,
+          "display": "weight!",
+          "spoken": "weight",
+          "spokenWordCount": 1,
+          "startSec": 5.0969,
+          "endSec": 5.3662
+        },
+        {
+          "index": 6,
+          "display": "Watch",
+          "spoken": "Watch",
+          "spokenWordCount": 1,
+          "startSec": 5.4262,
+          "endSec": 5.8662
+        },
+        {
+          "index": 7,
+          "display": "Express",
+          "spoken": "Express",
+          "spokenWordCount": 1,
+          "startSec": 6.2562,
+          "endSec": 6.6162
+        },
+        {
+          "index": 8,
+          "display": "Seven",
+          "spoken": "Seven",
+          "spokenWordCount": 1,
+          "startSec": 6.6862,
+          "endSec": 7.0612
+        },
+        {
+          "index": 9,
+          "display": "leave",
+          "spoken": "leave",
+          "spokenWordCount": 1,
+          "startSec": 7.0692,
+          "endSec": 7.3566
+        },
+        {
+          "index": 10,
+          "display": "you",
+          "spoken": "you",
+          "spokenWordCount": 1,
+          "startSec": 7.3646,
+          "endSec": 7.5146
+        },
+        {
+          "index": 11,
+          "display": "in",
+          "spoken": "in",
+          "spokenWordCount": 1,
+          "startSec": 7.5226,
+          "endSec": 7.6571
+        },
+        {
+          "index": 12,
+          "display": "the",
+          "spoken": "the",
+          "spokenWordCount": 1,
+          "startSec": 7.6651,
+          "endSec": 7.8383
+        },
+        {
+          "index": 13,
+          "display": "dust!",
+          "spoken": "dust",
+          "spokenWordCount": 1,
+          "startSec": 7.8463,
+          "endSec": 8.1762
+        }
+      ]
+    },
+    {
+      "beatId": "b03",
+      "speaker": "narrator",
+      "startSec": 8.613,
+      "endSec": 13.3403,
+      "words": [
+        {
+          "index": 0,
+          "display": "Then",
+          "spoken": "Then",
+          "spokenWordCount": 1,
+          "startSec": 8.653,
+          "endSec": 8.9492
+        },
+        {
+          "index": 1,
+          "display": "cold",
+          "spoken": "cold",
+          "spokenWordCount": 1,
+          "startSec": 8.9572,
+          "endSec": 9.163
+        },
+        {
+          "index": 2,
+          "display": "drizzle",
+          "spoken": "drizzle",
+          "spokenWordCount": 1,
+          "startSec": 9.223,
+          "endSec": 9.643
+        },
+        {
+          "index": 3,
+          "display": "hits",
+          "spoken": "hits",
+          "spokenWordCount": 1,
+          "startSec": 9.703,
+          "endSec": 9.893
+        },
+        {
+          "index": 4,
+          "display": "Hill",
+          "spoken": "Hill",
+          "spokenWordCount": 1,
+          "startSec": 9.953,
+          "endSec": 10.133
+        },
+        {
+          "index": 5,
+          "display": "Two,",
+          "spoken": "Two",
+          "spokenWordCount": 1,
+          "startSec": 10.533,
+          "endSec": 10.783
+        },
+        {
+          "index": 6,
+          "display": "turning",
+          "spoken": "turning",
+          "spokenWordCount": 1,
+          "startSec": 10.893,
+          "endSec": 11.0709
+        },
+        {
+          "index": 7,
+          "display": "fallen",
+          "spoken": "fallen",
+          "spokenWordCount": 1,
+          "startSec": 11.0789,
+          "endSec": 11.2863
+        },
+        {
+          "index": 8,
+          "display": "leaves",
+          "spoken": "leaves",
+          "spokenWordCount": 1,
+          "startSec": 11.2943,
+          "endSec": 11.643
+        },
+        {
+          "index": 9,
+          "display": "into",
+          "spoken": "into",
+          "spokenWordCount": 1,
+          "startSec": 11.723,
+          "endSec": 11.763
+        },
+        {
+          "index": 10,
+          "display": "pure",
+          "spoken": "pure",
+          "spokenWordCount": 1,
+          "startSec": 11.823,
+          "endSec": 11.983
+        },
+        {
+          "index": 11,
+          "display": "grease",
+          "spoken": "grease",
+          "spokenWordCount": 1,
+          "startSec": 12.053,
+          "endSec": 12.4505
+        },
+        {
+          "index": 12,
+          "display": "on",
+          "spoken": "on",
+          "spokenWordCount": 1,
+          "startSec": 12.4585,
+          "endSec": 12.65
+        },
+        {
+          "index": 13,
+          "display": "steel",
+          "spoken": "steel",
+          "spokenWordCount": 1,
+          "startSec": 12.658,
+          "endSec": 12.923
+        },
+        {
+          "index": 14,
+          "display": "rails.",
+          "spoken": "rails",
+          "spokenWordCount": 1,
+          "startSec": 13.083,
+          "endSec": 13.163
+        }
+      ]
+    },
+    {
+      "beatId": "b04",
+      "speaker": "actor:vance",
+      "startSec": 13.5403,
+      "endSec": 17.1513,
+      "words": [
+        {
+          "index": 0,
+          "display": "Wait—full",
+          "spoken": "Wait—full",
+          "spokenWordCount": 1,
+          "startSec": 13.5702,
+          "endSec": 13.7803
+        },
+        {
+          "index": 1,
+          "display": "throttle",
+          "spoken": "throttle",
+          "spokenWordCount": 1,
+          "startSec": 13.8403,
+          "endSec": 14.2128
+        },
+        {
+          "index": 2,
+          "display": "and",
+          "spoken": "and",
+          "spokenWordCount": 1,
+          "startSec": 14.2208,
+          "endSec": 14.3792
+        },
+        {
+          "index": 3,
+          "display": "we",
+          "spoken": "we",
+          "spokenWordCount": 1,
+          "startSec": 14.3872,
+          "endSec": 14.5203
+        },
+        {
+          "index": 4,
+          "display": "are",
+          "spoken": "are",
+          "spokenWordCount": 1,
+          "startSec": 14.7003,
+          "endSec": 14.9071
+        },
+        {
+          "index": 5,
+          "display": "sliding",
+          "spoken": "sliding",
+          "spokenWordCount": 1,
+          "startSec": 14.9151,
+          "endSec": 15.3564
+        },
+        {
+          "index": 6,
+          "display": "backward!",
+          "spoken": "backward",
+          "spokenWordCount": 1,
+          "startSec": 15.3644,
+          "endSec": 15.7603
+        },
+        {
+          "index": 7,
+          "display": "Zero",
+          "spoken": "Zero",
+          "spokenWordCount": 1,
+          "startSec": 15.8603,
+          "endSec": 16.0503
+        },
+        {
+          "index": 8,
+          "display": "grip!",
+          "spoken": "grip",
+          "spokenWordCount": 1,
+          "startSec": 16.3502,
+          "endSec": 16.8803
+        }
+      ]
+    },
+    {
+      "beatId": "b05",
+      "speaker": "actor:alamehan",
+      "startSec": 17.3513,
+      "endSec": 21.2453,
+      "words": [
+        {
+          "index": 0,
+          "display": "Steel",
+          "spoken": "Steel",
+          "spokenWordCount": 1,
+          "startSec": 17.4813,
+          "endSec": 17.6641
+        },
+        {
+          "index": 1,
+          "display": "on",
+          "spoken": "on",
+          "spokenWordCount": 1,
+          "startSec": 17.6721,
+          "endSec": 17.8158
+        },
+        {
+          "index": 2,
+          "display": "wet",
+          "spoken": "wet",
+          "spokenWordCount": 1,
+          "startSec": 17.8238,
+          "endSec": 17.9513
+        },
+        {
+          "index": 3,
+          "display": "steel",
+          "spoken": "steel",
+          "spokenWordCount": 1,
+          "startSec": 18.0113,
+          "endSec": 18.1013
+        },
+        {
+          "index": 4,
+          "display": "has",
+          "spoken": "has",
+          "spokenWordCount": 1,
+          "startSec": 18.1713,
+          "endSec": 18.3079
+        },
+        {
+          "index": 5,
+          "display": "tiny",
+          "spoken": "tiny",
+          "spokenWordCount": 1,
+          "startSec": 18.3159,
+          "endSec": 18.5913
+        },
+        {
+          "index": 6,
+          "display": "contact—time",
+          "spoken": "contact—time",
+          "spokenWordCount": 1,
+          "startSec": 18.6513,
+          "endSec": 19.3413
+        },
+        {
+          "index": 7,
+          "display": "to",
+          "spoken": "to",
+          "spokenWordCount": 1,
+          "startSec": 19.8513,
+          "endSec": 19.9656
+        },
+        {
+          "index": 8,
+          "display": "pull",
+          "spoken": "pull",
+          "spokenWordCount": 1,
+          "startSec": 19.9736,
+          "endSec": 20.1513
+        },
+        {
+          "index": 9,
+          "display": "the",
+          "spoken": "the",
+          "spokenWordCount": 1,
+          "startSec": 20.2513,
+          "endSec": 20.4311
+        },
+        {
+          "index": 10,
+          "display": "sand",
+          "spoken": "sand",
+          "spokenWordCount": 1,
+          "startSec": 20.4391,
+          "endSec": 20.6513
+        },
+        {
+          "index": 11,
+          "display": "valve!",
+          "spoken": "valve",
+          "spokenWordCount": 1,
+          "startSec": 20.6593,
+          "endSec": 21.0113
+        }
+      ]
+    },
+    {
+      "beatId": "b06",
+      "speaker": "narrator",
+      "startSec": 21.4453,
+      "endSec": 25.9331,
+      "words": [
+        {
+          "index": 0,
+          "display": "Inside",
+          "spoken": "Inside",
+          "spokenWordCount": 1,
+          "startSec": 21.4753,
+          "endSec": 21.7953
+        },
+        {
+          "index": 1,
+          "display": "the",
+          "spoken": "the",
+          "spokenWordCount": 1,
+          "startSec": 21.8253,
+          "endSec": 21.8653
+        },
+        {
+          "index": 2,
+          "display": "front",
+          "spoken": "front",
+          "spokenWordCount": 1,
+          "startSec": 21.9553,
+          "endSec": 22.0553
+        },
+        {
+          "index": 3,
+          "display": "boiler,",
+          "spoken": "boiler",
+          "spokenWordCount": 1,
+          "startSec": 22.1253,
+          "endSec": 22.3853
+        },
+        {
+          "index": 4,
+          "display": "a",
+          "spoken": "a",
+          "spokenWordCount": 1,
+          "startSec": 22.7153,
+          "endSec": 23.1053
+        },
+        {
+          "index": 5,
+          "display": "hidden",
+          "spoken": "hidden",
+          "spokenWordCount": 1,
+          "startSec": 23.1553,
+          "endSec": 23.2653
+        },
+        {
+          "index": 6,
+          "display": "hopper",
+          "spoken": "hopper",
+          "spokenWordCount": 1,
+          "startSec": 23.3053,
+          "endSec": 23.6953
+        },
+        {
+          "index": 7,
+          "display": "blasts",
+          "spoken": "blasts",
+          "spokenWordCount": 1,
+          "startSec": 23.7453,
+          "endSec": 23.9753
+        },
+        {
+          "index": 8,
+          "display": "dry",
+          "spoken": "dry",
+          "spokenWordCount": 1,
+          "startSec": 24.1253,
+          "endSec": 24.2353
+        },
+        {
+          "index": 9,
+          "display": "quartz",
+          "spoken": "quartz",
+          "spokenWordCount": 1,
+          "startSec": 24.2853,
+          "endSec": 24.3453
+        },
+        {
+          "index": 10,
+          "display": "grains",
+          "spoken": "grains",
+          "spokenWordCount": 1,
+          "startSec": 24.4253,
+          "endSec": 24.7453
+        },
+        {
+          "index": 11,
+          "display": "right",
+          "spoken": "right",
+          "spokenWordCount": 1,
+          "startSec": 24.7553,
+          "endSec": 24.9953
+        },
+        {
+          "index": 12,
+          "display": "under",
+          "spoken": "under",
+          "spokenWordCount": 1,
+          "startSec": 25.0353,
+          "endSec": 25.1953
+        },
+        {
+          "index": 13,
+          "display": "every",
+          "spoken": "every",
+          "spokenWordCount": 1,
+          "startSec": 25.2453,
+          "endSec": 25.3453
+        },
+        {
+          "index": 14,
+          "display": "wheel.",
+          "spoken": "wheel",
+          "spokenWordCount": 1,
+          "startSec": 25.3753,
+          "endSec": 25.6753
+        }
+      ]
+    },
+    {
+      "beatId": "b07",
+      "speaker": "narrator",
+      "startSec": 26.1331,
+      "endSec": 30.6623,
+      "words": [
+        {
+          "index": 0,
+          "display": "Crushed",
+          "spoken": "Crushed",
+          "spokenWordCount": 1,
+          "startSec": 26.2031,
+          "endSec": 26.5556
+        },
+        {
+          "index": 1,
+          "display": "into",
+          "spoken": "into",
+          "spokenWordCount": 1,
+          "startSec": 26.5636,
+          "endSec": 26.7831
+        },
+        {
+          "index": 2,
+          "display": "microscopic",
+          "spoken": "microscopic",
+          "spokenWordCount": 1,
+          "startSec": 26.8431,
+          "endSec": 27.8331
+        },
+        {
+          "index": 3,
+          "display": "sandpaper,",
+          "spoken": "sandpaper",
+          "spokenWordCount": 1,
+          "startSec": 28.1931,
+          "endSec": 28.3731
+        },
+        {
+          "index": 4,
+          "display": "each",
+          "spoken": "each",
+          "spokenWordCount": 1,
+          "startSec": 28.4431,
+          "endSec": 28.5556
+        },
+        {
+          "index": 5,
+          "display": "grain",
+          "spoken": "grain",
+          "spokenWordCount": 1,
+          "startSec": 28.5636,
+          "endSec": 28.684
+        },
+        {
+          "index": 6,
+          "display": "locks",
+          "spoken": "locks",
+          "spokenWordCount": 1,
+          "startSec": 28.692,
+          "endSec": 28.827
+        },
+        {
+          "index": 7,
+          "display": "steel",
+          "spoken": "steel",
+          "spokenWordCount": 1,
+          "startSec": 28.835,
+          "endSec": 29.1454
+        },
+        {
+          "index": 8,
+          "display": "to",
+          "spoken": "to",
+          "spokenWordCount": 1,
+          "startSec": 29.1534,
+          "endSec": 29.2843
+        },
+        {
+          "index": 9,
+          "display": "steel",
+          "spoken": "steel",
+          "spokenWordCount": 1,
+          "startSec": 29.2923,
+          "endSec": 29.5955
+        },
+        {
+          "index": 10,
+          "display": "up",
+          "spoken": "up",
+          "spokenWordCount": 1,
+          "startSec": 29.6035,
+          "endSec": 29.7231
+        },
+        {
+          "index": 11,
+          "display": "the",
+          "spoken": "the",
+          "spokenWordCount": 1,
+          "startSec": 29.7931,
+          "endSec": 29.8531
+        },
+        {
+          "index": 12,
+          "display": "final",
+          "spoken": "final",
+          "spokenWordCount": 1,
+          "startSec": 29.9331,
+          "endSec": 30.0938
+        },
+        {
+          "index": 13,
+          "display": "summit!",
+          "spoken": "summit",
+          "spokenWordCount": 1,
+          "startSec": 30.1018,
+          "endSec": 30.4331
+        }
+      ]
+    },
+    {
+      "beatId": "b08",
+      "speaker": "actor:alamehan",
+      "startSec": 30.8623,
+      "endSec": 34.6395,
+      "words": [
+        {
+          "index": 0,
+          "display": "Ten",
+          "spoken": "Ten",
+          "spokenWordCount": 1,
+          "startSec": 30.9423,
+          "endSec": 31.0444
+        },
+        {
+          "index": 1,
+          "display": "thousand",
+          "spoken": "thousand",
+          "spokenWordCount": 1,
+          "startSec": 31.0524,
+          "endSec": 31.3129
+        },
+        {
+          "index": 2,
+          "display": "tons",
+          "spoken": "tons",
+          "spokenWordCount": 1,
+          "startSec": 31.3209,
+          "endSec": 31.4723
+        },
+        {
+          "index": 3,
+          "display": "conquered—all",
+          "spoken": "conquered—all",
+          "spokenWordCount": 1,
+          "startSec": 31.5323,
+          "endSec": 31.8123
+        },
+        {
+          "index": 4,
+          "display": "thanks",
+          "spoken": "thanks",
+          "spokenWordCount": 1,
+          "startSec": 31.8723,
+          "endSec": 32.1023
+        },
+        {
+          "index": 5,
+          "display": "to",
+          "spoken": "to",
+          "spokenWordCount": 1,
+          "startSec": 32.1823,
+          "endSec": 32.2223
+        },
+        {
+          "index": 6,
+          "display": "one",
+          "spoken": "one",
+          "spokenWordCount": 1,
+          "startSec": 32.7023,
+          "endSec": 33.1223
+        },
+        {
+          "index": 7,
+          "display": "bucket",
+          "spoken": "bucket",
+          "spokenWordCount": 1,
+          "startSec": 33.2023,
+          "endSec": 33.6223
+        },
+        {
+          "index": 8,
+          "display": "of",
+          "spoken": "of",
+          "spokenWordCount": 1,
+          "startSec": 33.7023,
+          "endSec": 33.9634
+        },
+        {
+          "index": 9,
+          "display": "dry",
+          "spoken": "dry",
+          "spokenWordCount": 1,
+          "startSec": 33.9714,
+          "endSec": 34.1333
+        },
+        {
+          "index": 10,
+          "display": "sand!",
+          "spoken": "sand",
+          "spokenWordCount": 1,
+          "startSec": 34.1413,
+          "endSec": 34.4023
+        }
+      ]
+    }
+  ]
+}

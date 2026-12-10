@@ -172,7 +172,7 @@ describe("Wave D — External AI Foundry Importer, Anti-Teleport Entrances & Sem
             "templates",
             "starter-workspace",
             "episodes",
-            "lakeside-to-horizon",
+            "alamehan-sand-locomotive",
             "word-map.json",
           ),
           "utf8",

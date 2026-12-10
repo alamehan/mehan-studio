@@ -299,14 +299,38 @@ export function renderOfflineMix(options: OfflineMixOptions): OfflineMixResult {
   const sfxR = new Float32Array(totalFrames);
   let sfxCounter = 0;
 
-  for (const cue of soundPlan.cues) {
+  const SPECIALIZED_FOLEY_IDS = new Set([
+    "tire-screech",
+    "glass-shatter",
+    "steam-chug",
+    "wheel-screech",
+    "sand-hiss",
+    "lever-clank",
+    "ui-pop",
+    "rain-drizzle",
+  ]);
+
+  const effectiveCues = [...soundPlan.cues];
+  for (const hud of options.scene.hudTrack ?? []) {
+    if (hud.popSfx === false) continue;
+    const atSec = resolveTimeAnchor(hud.at, options.wordMap).sec;
+    effectiveCues.push({
+      beatId: `hud:${hud.id}`,
+      atSec,
+      sfxId: "ui-pop",
+      gainDb: -5,
+      source: "auto",
+    });
+  }
+
+  for (const cue of effectiveCues) {
     const panKey = `${cue.beatId}:${sfxCounter}`;
     const pan = options.sfxStereoPans?.get(panKey) ?? ((sfxCounter % 3) - 1) * 0.22;
     sfxCounter += 1;
 
     let sfxAudio: StereoAudioBuffer;
     let leadSec = 0;
-    if (cue.sfxId === "tire-screech" || cue.sfxId === "glass-shatter") {
+    if (SPECIALIZED_FOLEY_IDS.has(cue.sfxId)) {
       sfxAudio = synthesizeSfxCue({
         sfxId: cue.sfxId,
         seed: options.scene.seed + sfxCounter * 17,

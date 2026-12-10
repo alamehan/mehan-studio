@@ -1,5 +1,6 @@
 import type {
   EpisodeWordMap,
+  InfographicHudWidget,
   SceneDocumentV1,
   WordTimingUnit,
 } from "@mehan-studio/schema";
@@ -65,7 +66,7 @@ export function getCanvasSafeZoneSpec(
         safeContentLeftPx: 140,
         safeContentRightPx: 1780,
         safeZoneInnerWidthPx: 1640,
-        captionAnchorY: 850,
+        captionAnchorY: 912,
         exclusionBoxes: [
           { id: "top_header", x: 0, y: 0, width: 1920, height: 80 },
           { id: "bottom_scrubber", x: 0, y: 980, width: 1920, height: 100 },
@@ -416,8 +417,293 @@ function drawActiveHudOverlays(
   }
 }
 
+export interface ResolvedInfographicHudItem {
+  widget: InfographicHudWidget;
+  startSec: number;
+  endSec: number;
+}
+
+function drawActiveInfographicWidgets(
+  ctx2d: CanvasRenderingContext2D,
+  widgets: readonly ResolvedInfographicHudItem[],
+  spec: CanvasSafeZoneSpec,
+  theme: CaptionThemeConfig,
+  timeSec: number,
+): void {
+  const active = widgets.filter((w) => timeSec >= w.startSec && timeSec <= w.endSec);
+  if (active.length === 0) return;
+
+  const isPortrait = spec.canvasFormat === "9:16";
+  const topSafeY = isPortrait ? 132 : 46;
+  const centerX = (spec.safeContentLeftPx + spec.safeContentRightPx) * 0.5;
+  const maxW = spec.safeZoneInnerWidthPx;
+
+  for (const entry of active) {
+    const w = entry.widget;
+    const elapsed = Math.max(0, timeSec - entry.startSec);
+    const dur = Math.max(0.15, entry.endSec - entry.startSec);
+    const u = Math.min(1, elapsed / dur);
+    const smoothU = u * u * (3 - 2 * u);
+    const remaining = Math.max(0, entry.endSec - timeSec);
+    const popScale = elapsed < 0.24 ? outBackPop(elapsed / 0.24) : 1.0;
+    const alpha = remaining < 0.2 ? Math.max(0, remaining / 0.2) : Math.min(1, elapsed / 0.14);
+    if (alpha <= 0.01) continue;
+
+    ctx2d.save();
+    ctx2d.globalAlpha = alpha;
+
+    if (w.kind === "elevation_race_map") {
+      const cardW = Math.min(maxW, isPortrait ? 860 : 680);
+      const cardH = isPortrait ? 148 : 124;
+      const cardX = Math.round(centerX - cardW * 0.5);
+      const cardY = topSafeY;
+
+      ctx2d.translate(cardX + cardW * 0.5, cardY + cardH * 0.5);
+      ctx2d.scale(popScale, popScale);
+      ctx2d.translate(-(cardX + cardW * 0.5), -(cardY + cardH * 0.5));
+
+      ctx2d.fillStyle = "rgba(15, 23, 42, 0.84)";
+      ctx2d.strokeStyle = w.accentHex ?? "#fbbf24";
+      ctx2d.lineWidth = 3;
+      ctx2d.beginPath();
+      ctx2d.roundRect(cardX, cardY, cardW, cardH, 16);
+      ctx2d.fill();
+      ctx2d.stroke();
+
+      if (w.title) {
+        ctx2d.fillStyle = "#f8fafc";
+        ctx2d.font = `800 ${isPortrait ? 20 : 17}px "${theme.fontFamily}", sans-serif`;
+        ctx2d.textAlign = "left";
+        ctx2d.textBaseline = "top";
+        ctx2d.fillText(w.title.toUpperCase(), cardX + 20, cardY + 12);
+      }
+
+      const padX = 34;
+      const plotX0 = cardX + padX;
+      const plotW = cardW - padX * 2;
+      const plotBaseY = cardY + cardH - 28;
+      const plotTopY = cardY + (w.title ? 42 : 24);
+      const plotH = Math.max(32, plotBaseY - plotTopY);
+
+      const profile =
+        w.elevationProfile && w.elevationProfile.length >= 2
+          ? w.elevationProfile
+          : [0.08, 0.42, 0.24, 0.72, 0.46, 0.96, 0.82];
+
+      const sampleElevY = (t01: number): number => {
+        const scaled = Math.max(0, Math.min(1, t01)) * (profile.length - 1);
+        const i0 = Math.floor(scaled);
+        const i1 = Math.min(profile.length - 1, i0 + 1);
+        const frac = scaled - i0;
+        const h01 = profile[i0]! + (profile[i1]! - profile[i0]!) * frac;
+        return plotBaseY - h01 * plotH;
+      };
+
+      ctx2d.beginPath();
+      ctx2d.moveTo(plotX0, plotBaseY);
+      const steps = 48;
+      for (let s = 0; s <= steps; s += 1) {
+        const t = s / steps;
+        ctx2d.lineTo(plotX0 + t * plotW, sampleElevY(t));
+      }
+      ctx2d.lineTo(plotX0 + plotW, plotBaseY);
+      ctx2d.closePath();
+      const grad = ctx2d.createLinearGradient(0, plotTopY, 0, plotBaseY);
+      grad.addColorStop(0, "rgba(134, 179, 86, 0.56)");
+      grad.addColorStop(1, "rgba(45, 76, 46, 0.30)");
+      ctx2d.fillStyle = grad;
+      ctx2d.fill();
+
+      ctx2d.strokeStyle = "#e2e8f0";
+      ctx2d.lineWidth = 3.2;
+      ctx2d.beginPath();
+      for (let s = 0; s <= steps; s += 1) {
+        const t = s / steps;
+        const px = plotX0 + t * plotW;
+        const py = sampleElevY(t);
+        if (s === 0) ctx2d.moveTo(px, py);
+        else ctx2d.lineTo(px, py);
+      }
+      ctx2d.stroke();
+
+      const hills = w.hills && w.hills.length > 0 ? w.hills : ["HILL 1", "HILL 2", "HILL 3"];
+      ctx2d.font = `800 ${isPortrait ? 18 : 15}px "${theme.fontFamily}", sans-serif`;
+      ctx2d.textAlign = "center";
+      ctx2d.textBaseline = "bottom";
+      for (let hi = 0; hi < hills.length; hi += 1) {
+        const hu = (hi + 0.5) / hills.length;
+        const hx = plotX0 + hu * plotW;
+        ctx2d.fillStyle = "rgba(248, 250, 252, 0.88)";
+        ctx2d.fillText(hills[hi]!, hx, cardY + cardH - 6);
+      }
+
+      const tracks = w.tracks ?? [];
+      const pinPositions = tracks.map((tr) => {
+        const p01 = tr.progressStart01 + (tr.progressEnd01 - tr.progressStart01) * smoothU;
+        return { tr, px: plotX0 + p01 * plotW, py: sampleElevY(p01) };
+      });
+      for (let ti = 0; ti < pinPositions.length; ti += 1) {
+        const { tr, px, py } = pinPositions[ti]!;
+        ctx2d.fillStyle = tr.colorHex;
+        ctx2d.strokeStyle = "#ffffff";
+        ctx2d.lineWidth = 3;
+        ctx2d.beginPath();
+        ctx2d.arc(px, py - 8, isPortrait ? 13 : 11, 0, Math.PI * 2);
+        ctx2d.fill();
+        ctx2d.stroke();
+
+        if (tr.label) {
+          let labelX = px;
+          const other = pinPositions.find((p, oi) => oi !== ti && Math.abs(p.px - px) < 92);
+          if (other) {
+            labelX += px <= other.px ? -30 : 30;
+          }
+          ctx2d.fillStyle = "#ffffff";
+          ctx2d.font = `900 ${isPortrait ? 15 : 13}px "${theme.fontFamily}", sans-serif`;
+          ctx2d.textAlign = "center";
+          ctx2d.textBaseline = "bottom";
+          ctx2d.fillText(tr.label, labelX, py - 24);
+        }
+      }
+    } else if (w.kind === "hero_stage_pill") {
+      const text = (w.title ?? "STAGE").toUpperCase();
+      const fontPx = isPortrait ? 44 : 38;
+      ctx2d.font = `900 ${fontPx}px "${theme.fontFamily}", sans-serif`;
+      const tw = ctx2d.measureText(text).width;
+      const pw = Math.min(maxW, Math.ceil(tw + 64));
+      const ph = fontPx + 28;
+      const px =
+        w.position === "top_left"
+          ? spec.safeContentLeftPx
+          : w.position === "top_right"
+            ? spec.safeContentRightPx - pw
+            : Math.round(centerX - pw * 0.5);
+      const py = w.position === "center_top" ? topSafeY + 138 : topSafeY;
+
+      ctx2d.translate(px + pw * 0.5, py + ph * 0.5);
+      ctx2d.scale(popScale, popScale);
+      ctx2d.translate(-(px + pw * 0.5), -(py + ph * 0.5));
+
+      ctx2d.fillStyle = "rgba(15, 23, 42, 0.92)";
+      ctx2d.strokeStyle = w.accentHex ?? "#fbbf24";
+      ctx2d.lineWidth = 5;
+      ctx2d.beginPath();
+      ctx2d.roundRect(px, py, pw, ph, ph * 0.5);
+      ctx2d.fill();
+      ctx2d.stroke();
+
+      ctx2d.fillStyle = "#ffffff";
+      ctx2d.textAlign = "center";
+      ctx2d.textBaseline = "middle";
+      ctx2d.fillText(text, px + pw * 0.5, py + ph * 0.5 + 1);
+    } else if (w.kind === "gauge_meter") {
+      const val =
+        (w.valueStart01 ?? 0.2) + ((w.valueEnd01 ?? 0.9) - (w.valueStart01 ?? 0.2)) * smoothU;
+      const cardW = Math.min(maxW, isPortrait ? 440 : 340);
+      const cardH = 92;
+      const px =
+        w.position === "top_right"
+          ? spec.safeContentRightPx - cardW
+          : w.position === "top_center"
+            ? Math.round(centerX - cardW * 0.5)
+            : spec.safeContentLeftPx;
+      const py = topSafeY;
+
+      ctx2d.translate(px + cardW * 0.5, py + cardH * 0.5);
+      ctx2d.scale(popScale, popScale);
+      ctx2d.translate(-(px + cardW * 0.5), -(py + cardH * 0.5));
+
+      ctx2d.fillStyle = "rgba(15, 23, 42, 0.86)";
+      ctx2d.strokeStyle = w.accentHex ?? "#38bdf8";
+      ctx2d.lineWidth = 3;
+      ctx2d.beginPath();
+      ctx2d.roundRect(px, py, cardW, cardH, 14);
+      ctx2d.fill();
+      ctx2d.stroke();
+
+      const pct = Math.round(val * 100);
+      ctx2d.fillStyle = "#f8fafc";
+      ctx2d.font = `800 20px "${theme.fontFamily}", sans-serif`;
+      ctx2d.textAlign = "left";
+      ctx2d.textBaseline = "top";
+      ctx2d.fillText((w.title ?? "GRIP").toUpperCase(), px + 18, py + 14);
+      ctx2d.textAlign = "right";
+      ctx2d.fillStyle = w.accentHex ?? "#fde047";
+      ctx2d.fillText(`${pct}${w.unit ?? "%"}`, px + cardW - 18, py + 14);
+
+      const barX = px + 18;
+      const barY = py + 52;
+      const barW = cardW - 36;
+      ctx2d.fillStyle = "rgba(255,255,255,0.16)";
+      ctx2d.beginPath();
+      ctx2d.roundRect(barX, barY, barW, 20, 10);
+      ctx2d.fill();
+
+      ctx2d.fillStyle = w.accentHex ?? "#22c55e";
+      ctx2d.beginPath();
+      ctx2d.roundRect(barX, barY, Math.max(12, barW * Math.max(0, Math.min(1, val))), 20, 10);
+      ctx2d.fill();
+    } else if (w.kind === "versus_bar") {
+      const ratio =
+        (w.valueStart01 ?? 0.5) + ((w.valueEnd01 ?? 0.82) - (w.valueStart01 ?? 0.5)) * smoothU;
+      const cardW = Math.min(maxW, isPortrait ? 680 : 540);
+      const cardH = 82;
+      const px = Math.round(centerX - cardW * 0.5);
+      const py = topSafeY;
+
+      ctx2d.fillStyle = "rgba(15, 23, 42, 0.86)";
+      ctx2d.strokeStyle = "#e2e8f0";
+      ctx2d.lineWidth = 2.5;
+      ctx2d.beginPath();
+      ctx2d.roundRect(px, py, cardW, cardH, 14);
+      ctx2d.fill();
+      ctx2d.stroke();
+
+      ctx2d.font = `800 18px "${theme.fontFamily}", sans-serif`;
+      ctx2d.textBaseline = "top";
+      ctx2d.textAlign = "left";
+      ctx2d.fillStyle = w.leftColorHex ?? "#38bdf8";
+      ctx2d.fillText(w.leftLabel ?? "BLUE", px + 18, py + 12);
+      ctx2d.textAlign = "right";
+      ctx2d.fillStyle = w.rightColorHex ?? "#ef4444";
+      ctx2d.fillText(w.rightLabel ?? "RED", px + cardW - 18, py + 12);
+
+      const barX = px + 18;
+      const barY = py + 44;
+      const barW = cardW - 36;
+      const splitW = Math.max(16, Math.min(barW - 16, barW * ratio));
+      ctx2d.fillStyle = w.leftColorHex ?? "#38bdf8";
+      ctx2d.beginPath();
+      ctx2d.roundRect(barX, barY, splitW, 20, [10, 0, 0, 10]);
+      ctx2d.fill();
+      ctx2d.fillStyle = w.rightColorHex ?? "#ef4444";
+      ctx2d.beginPath();
+      ctx2d.roundRect(barX + splitW, barY, barW - splitW, 20, [0, 10, 10, 0]);
+      ctx2d.fill();
+    } else if (w.kind === "floating_counter") {
+      const anchorX = (w.screenAnchor?.[0] ?? 0.5) * spec.widthPx;
+      const anchorY = (w.screenAnchor?.[1] ?? 0.34) * spec.heightPx - smoothU * 48;
+      const fontPx = isPortrait ? 58 : 50;
+      ctx2d.font = `900 ${fontPx}px "${theme.fontFamily}", sans-serif`;
+      ctx2d.textAlign = "center";
+      ctx2d.textBaseline = "middle";
+      ctx2d.lineJoin = "round";
+      ctx2d.lineWidth = 10;
+      ctx2d.strokeStyle = "#0b1120";
+      ctx2d.translate(anchorX, anchorY);
+      ctx2d.scale(popScale, popScale);
+      const txt = w.counterText ?? w.title ?? "+1";
+      ctx2d.strokeText(txt, 0, 0);
+      ctx2d.fillStyle = w.accentHex ?? "#fde047";
+      ctx2d.fillText(txt, 0, 0);
+    }
+
+    ctx2d.restore();
+  }
+}
+
 /**
- * Draws the active kinetic caption pill + active `hudOverlays` at `timeSec` onto a 2D HUD canvas
+ * Draws the active kinetic caption pill + active `hudOverlays` + animated `infographicWidgets` at `timeSec`
  * ONLY when visual HUD state changes, returning `didRedraw = true` when the GPU texture needs upload.
  */
 export function renderHudCanvasAt(options: {
@@ -426,6 +712,7 @@ export function renderHudCanvasAt(options: {
   heightPx: number;
   chunks: readonly CaptionPillChunk[];
   overlays?: readonly ResolvedHudOverlayItem[];
+  infographicWidgets?: readonly ResolvedInfographicHudItem[];
   sceneTransition?: {
     kind: "cut" | "crossfade" | "whip_pan" | "flash_cut";
     progress01: number;
@@ -443,6 +730,7 @@ export function renderHudCanvasAt(options: {
     heightPx,
     chunks,
     overlays = [],
+    infographicWidgets = [],
     sceneTransition,
     theme,
     canvasFormat,
@@ -494,7 +782,17 @@ export function renderHudCanvasAt(options: {
           })
           .join("|");
 
-  if (!active && activeOverlays.length === 0 && !hasVisualTransition) {
+  const activeInfographics = infographicWidgets.filter(
+    (w) => timeSec >= w.startSec && timeSec <= w.endSec,
+  );
+  const infoStatePart =
+    activeInfographics.length === 0
+      ? "inf:none"
+      : activeInfographics
+          .map((w) => `${w.widget.id}@${Math.round((timeSec - w.startSec) * 60)}`)
+          .join("|");
+
+  if (!active && activeOverlays.length === 0 && activeInfographics.length === 0 && !hasVisualTransition) {
     const emptyKey = `empty:${theme.fontFamily}:${widthPx}x${heightPx}`;
     if (previousStateKey === emptyKey) {
       return { stateKey: emptyKey, didRedraw: false };
@@ -511,7 +809,7 @@ export function renderHudCanvasAt(options: {
     resolvedCaptionMode === "cinema_clean" && activeWord
       ? Math.min(10, Math.max(0, Math.floor((timeSec - activeWord.startSec) * 60)))
       : 10;
-  const stateKey = `${resolvedCaptionMode}:${active?.boundingBoxPx.id ?? "no-cap"}:${activeWord?.index ?? -1}:${wordPopFrame}:${overlayStatePart}:${transitionKey}:${theme.fontFamily}:${theme.pillBgCss}:${theme.activeWordAccentCss}:${widthPx}x${heightPx}`;
+  const stateKey = `${resolvedCaptionMode}:${active?.boundingBoxPx.id ?? "no-cap"}:${activeWord?.index ?? -1}:${wordPopFrame}:${overlayStatePart}:${infoStatePart}:${transitionKey}:${theme.fontFamily}:${theme.pillBgCss}:${theme.activeWordAccentCss}:${widthPx}x${heightPx}`;
   if (previousStateKey === stateKey) {
     return { stateKey, didRedraw: false };
   }
@@ -534,6 +832,10 @@ export function renderHudCanvasAt(options: {
   }
 
   const spec = getCanvasSafeZoneSpec(canvasFormat);
+
+  if (activeInfographics.length > 0) {
+    drawActiveInfographicWidgets(ctx2d, activeInfographics, spec, theme, timeSec);
+  }
 
   if (activeOverlays.length > 0) {
     drawActiveHudOverlays(ctx2d, activeOverlays, spec, theme, timeSec);

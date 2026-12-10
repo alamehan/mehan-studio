@@ -14,6 +14,7 @@ import {
   buildInstantSceneFromPrompt,
   buildMigrationTableFromStrictSpec,
   classifyExternalAiJsonPayload,
+  classifyUniversalAiReply,
   type CompiledFoundryBankRecord,
   compileAuthoringToStrictSpec,
   compileDeclarativeFoundryPayloadToBankRecords,
@@ -56,6 +57,10 @@ import {
   type SceneDocumentV1,
   SceneDocumentV1Schema,
   type ScenePatchOperation,
+  type StoryBriefV1,
+  StoryBriefV1Schema,
+  type WorldKitV1,
+  WorldKitV1Schema,
 } from "@mehan-studio/schema";
 import { BUILTIN_STYLE_PACKS } from "@mehan-studio/styles";
 import { fetchAndDecodeBeatWav, setCustomBeatAudio } from "../audio/BeatVoiceStore.js";
@@ -64,6 +69,8 @@ interface StoredEpisodeRecord {
   slug: string;
   history: SceneDocumentV1[];
   cursor: number; // 1-based index into history (1..20)
+  storyBrief?: StoryBriefV1 | null;
+  worldKit?: WorldKitV1 | null;
 }
 
 interface StaticWorkspaceDb {
@@ -72,8 +79,8 @@ interface StaticWorkspaceDb {
   episodes: Record<string, StoredEpisodeRecord>;
 }
 
-const STORAGE_KEY = "mehan-studio-static-ws-v4";
-const LEGACY_STORAGE_KEYS = ["mehan-studio-static-ws-v3"] as const;
+const STORAGE_KEY = "mehan-studio-static-ws-v5";
+const LEGACY_STORAGE_KEYS = ["mehan-studio-static-ws-v4", "mehan-studio-static-ws-v3"] as const;
 
 function computeStaticLintSummary(scene: SceneDocumentV1, wordMap: EpisodeWordMap) {
   const sp = runMathSafeZoneLinter(scene, wordMap);
@@ -114,6 +121,8 @@ function createInitialStaticDb(): StaticWorkspaceDb {
       slug: tpl.slug,
       history: [tpl.scene],
       cursor: 1,
+      storyBrief: tpl.storyBrief,
+      worldKit: tpl.worldKit,
     };
   }
   return {
@@ -454,10 +463,39 @@ export async function handleStaticStudioGet<T>(pathUrl: string): Promise<T> {
     return { ok: true, hits } as unknown as T;
   }
 
+  if (parsed.pathname === "/__studio/api/pipeline/state") {
+    const slug = (parsed.searchParams.get("slug") ?? "").trim();
+    const rec = db.episodes[slug];
+    if (!rec) throw new Error("Episode not found.");
+    const scene = SceneDocumentV1Schema.parse(rec.history[rec.cursor - 1]);
+    const storyBrief = rec.storyBrief ?? null;
+    const worldKit = rec.worldKit ?? scene.environment.worldKit ?? null;
+    const bankRecs = await loadStaticBankRecords();
+    const totalBeats = scene.beats.length;
+    return {
+      ok: true,
+      slug,
+      storyBrief,
+      worldKit,
+      hasScene: true,
+      voicedBeats: totalBeats,
+      totalBeats,
+      assetBankCount: bankRecs.length,
+      stages: {
+        story: storyBrief ? "ready" : "inferred",
+        world: worldKit ? "ready" : "inferred",
+        assets: "ready",
+        scene: "ready",
+        voice: totalBeats > 0 ? "ready" : "pending",
+        qa: "ready",
+      },
+    } as unknown as T;
+  }
+
   if (parsed.pathname === "/__studio/api/state") {
     const slugs = Object.keys(db.episodes).sort((a, b) => {
-      if (a === "lakeside-to-horizon") return -1;
-      if (b === "lakeside-to-horizon") return 1;
+      if (a === "alamehan-sand-locomotive") return -1;
+      if (b === "alamehan-sand-locomotive") return 1;
       return a.localeCompare(b);
     });
     const requestedSlug = parsed.searchParams.get("slug") || slugs[0] || "";
@@ -633,12 +671,13 @@ export async function handleStaticStudioPost<T>(
       body.assetPolicy === "custom_code"
         ? body.assetPolicy
         : undefined;
-    const requestedCastMode: "stickman" | "mannequin" | "object_only" | undefined =
+    const requestedCastMode: "alamehan" | "stickman" | "mannequin" | "object_only" | undefined =
+      body.castMode === "alamehan" ||
       body.castMode === "stickman" ||
       body.castMode === "mannequin" ||
       body.castMode === "object_only"
         ? body.castMode
-        : undefined;
+        : "alamehan";
     const requestedEpisodeLang: "en" | "id" | undefined =
       body.episodeLang === "en" || body.episodeLang === "id" ? body.episodeLang : undefined;
     const validMoods = new Set([
@@ -841,6 +880,7 @@ export async function handleStaticStudioPost<T>(
           rawScript: b.rawScript,
           lang: current.episodeLang,
           voiceId: chosenVoice,
+          speed: current.speechSpeed ?? (current.episodeLang.startsWith("id") ? 0.96 : 1.0),
         });
         setCustomBeatAudio(slug, b.id, synth.audio, b.rawScript);
         nextBeats[i] = { ...b, recordedAudioPath: `audio/${b.id}.wav` };
@@ -862,6 +902,100 @@ export async function handleStaticStudioPost<T>(
       wordMap: wm,
       lintSummary: computeStaticLintSummary(nextDoc, wm),
     } as unknown as T;
+  }
+
+  if (pathUrl === "/__studio/api/pipeline/import-stage") {
+    const slug = String(body.slug ?? "").trim();
+    const rawText = String(body.rawText ?? "").trim();
+    const rec = db.episodes[slug];
+    if (!rec) throw new Error("Episode not found.");
+    const classified = classifyUniversalAiReply(rawText);
+
+    if (classified.kind === "story_brief") {
+      const storyBrief = StoryBriefV1Schema.parse(classified.parsedJson);
+      rec.storyBrief = storyBrief;
+      saveDb(db);
+      return { ok: true, kind: "story_brief", summary: classified.summary, storyBrief } as unknown as T;
+    }
+    if (classified.kind === "world_kit") {
+      const worldKit = WorldKitV1Schema.parse(classified.parsedJson);
+      rec.worldKit = worldKit;
+      const cur = SceneDocumentV1Schema.parse(rec.history[rec.cursor - 1]);
+      const nextDoc = SceneDocumentV1Schema.parse({
+        ...cur,
+        environment: {
+          ...cur.environment,
+          builder: worldKit.baseBuilder,
+          lightMood: worldKit.lightMood,
+          timeOfDay01: worldKit.timeOfDay01,
+          weather: worldKit.weather,
+          keyFillRatio: worldKit.keyFillRatio,
+          worldKit,
+        },
+      });
+      pushHistory(rec, nextDoc);
+      saveDb(db);
+      const wm = await alignSceneInBrowserAsync(slug, nextDoc);
+      return {
+        ok: true,
+        kind: "world_kit",
+        summary: classified.summary,
+        worldKit,
+        scene: nextDoc,
+        baseSha256: computeSceneSha256(nextDoc),
+        historyMeta: { cursor: rec.cursor, count: rec.history.length },
+        wordMap: wm,
+        lintSummary: computeStaticLintSummary(nextDoc, wm),
+      } as unknown as T;
+    }
+    if (classified.kind === "sculta_script") {
+      throw new HttpErrorCtor(400, {
+        ok: false,
+        error:
+          "Sculta-Pipe local compilation requires running local Mehan Studio (`pnpm dev`). In static web mode, paste Foundry JSON (`mehan.foundry/v1`) or upload a compiled `.glb`!",
+      });
+    }
+    if (classified.kind === "foundry_asset" && classified.parsedJson) {
+      const compiled = compileDeclarativeFoundryPayloadToBankRecords(classified.parsedJson);
+      for (const item of compiled) {
+        registerExternalGlbBytes(item.entry.catalogEntry.id, item.glbBytes);
+        await putStaticBankRecord({
+          id: item.entry.catalogEntry.id,
+          entry: item.entry,
+          glbBase64: uint8ToBase64(item.glbBytes),
+          authoringSpec: item.authoringSpec,
+        });
+      }
+      const updated = await loadStaticBankRecords();
+      registerCustomCatalogProps(updated.map((r) => r.entry.catalogEntry));
+      return {
+        ok: true,
+        kind: "foundry_asset",
+        summary: `Compiled ${compiled.length} Foundry 3D asset(s)`,
+        entries: updated.map((r) => r.entry),
+        assetId: compiled[0]?.entry.catalogEntry.id,
+      } as unknown as T;
+    }
+    if (classified.kind === "scene_document" && classified.parsedJson) {
+      const nextDoc = SceneDocumentV1Schema.parse({
+        ...(classified.parsedJson as Record<string, unknown>),
+        episodeSlug: slug,
+      });
+      pushHistory(rec, nextDoc);
+      saveDb(db);
+      const wm = await alignSceneInBrowserAsync(slug, nextDoc);
+      return {
+        ok: true,
+        kind: "scene_document",
+        summary: classified.summary,
+        scene: nextDoc,
+        baseSha256: computeSceneSha256(nextDoc),
+        historyMeta: { cursor: rec.cursor, count: rec.history.length },
+        wordMap: wm,
+        lintSummary: computeStaticLintSummary(nextDoc, wm),
+      } as unknown as T;
+    }
+    throw new HttpErrorCtor(400, { ok: false, error: `Unrecognized AI reply (${classified.summary}).` });
   }
 
   if (pathUrl === "/__studio/api/channel-brand") {

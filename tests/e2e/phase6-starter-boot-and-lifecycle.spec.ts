@@ -29,10 +29,12 @@ test("Phase 6 Gate: <1,500-token idle skill footprint, <3.0s offline 60fps lakes
   const tmpWorkspace = mkdtempSync(path.join(os.tmpdir(), "ms-phase6-e2e-"));
   try {
     runInitCommand(tmpWorkspace);
-    const starterDir = path.join(tmpWorkspace, "episodes", "lakeside-to-horizon");
+    const starterDir = path.join(tmpWorkspace, "episodes", "alamehan-sand-locomotive");
     expect(existsSync(path.join(starterDir, "audio", "b01.wav"))).toBe(true);
-    expect(existsSync(path.join(starterDir, "audio", "b12.wav"))).toBe(true);
+    expect(existsSync(path.join(starterDir, "audio", "b08.wav"))).toBe(true);
     expect(existsSync(path.join(starterDir, "word-map.json"))).toBe(true);
+    expect(existsSync(path.join(starterDir, "01-story-brief.json"))).toBe(true);
+    expect(existsSync(path.join(starterDir, "02-world-kit.json"))).toBe(true);
 
     // 2. Measure cold offline boot of lakeside-to-horizon (<3.0s, 0 external network requests)
     const externalRequests: string[] = [];

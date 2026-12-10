@@ -1,4 +1,12 @@
 import { z } from "zod";
+import {
+  InfographicHudWidgetSchema,
+  PropDecalSpecSchema,
+  WorldGodRaysSpecSchema,
+  WorldKitV1Schema,
+  WorldSignboardSpecSchema,
+  WorldWeatherKindSchema,
+} from "./pipeline-stages.schema.js";
 import { TimeAnchorSchema } from "./time-anchor.js";
 import type { EpisodeWordMap } from "./word-map.schema.js";
 
@@ -59,6 +67,11 @@ export const EnvironmentSpecSchema = z.object({
     "studio_bright",
   ]),
   timeOfDay01: z.number().min(0).max(1).default(0.35),
+  weather: WorldWeatherKindSchema.optional(),
+  keyFillRatio: z.number().min(1).max(8).optional(),
+  signboards: z.array(WorldSignboardSpecSchema).optional(),
+  godRays: WorldGodRaysSpecSchema.optional(),
+  worldKit: WorldKitV1Schema.optional(),
 });
 
 export type EnvironmentSpec = z.infer<typeof EnvironmentSpecSchema>;
@@ -141,18 +154,34 @@ export const PropPathTravelSchema = z.object({
   t1: z.number().min(0).max(1).default(1),
   ease: z.enum(["linear", "easeInOut", "easeOut", "easeIn"]).default("easeInOut"),
   alignYaw: z.boolean().default(true),
+  alignPitch: z.boolean().default(true),
+  /**
+   * Arc-length offset in meters along the spline (`< 0` trails behind a lead locomotive as coupled freight cars).
+   */
+  followOffsetM: z.number().min(-80).max(80).default(0),
+  lateralOffsetM: z.number().min(-20).max(20).optional(),
   chugBounce: z.boolean().optional(),
+  speedBlur: z.boolean().optional(),
   wheelJointPattern: z.string().min(1).optional(),
   wheelRadiusM: z.number().positive().default(0.45),
 });
 
 export type PropPathTravel = z.infer<typeof PropPathTravelSchema>;
 
+export const PropXrayBoundsSchema = z.object({
+  min: z.tuple([z.number(), z.number(), z.number()]),
+  max: z.tuple([z.number(), z.number(), z.number()]),
+  boxGlowHex: z.number().int().min(0).max(0xffffff).default(0x38bdf8),
+  solidOutsideBounds: z.boolean().default(true),
+});
+export type PropXrayBounds = z.infer<typeof PropXrayBoundsSchema>;
+
 export const PropXraySpecSchema = z.object({
   enabled: z.boolean().default(false),
   colorHex: z.number().int().min(0).max(0xffffff).default(0x22d3ee),
   opacity: z.number().min(0.05).max(0.95).default(0.26),
   highlightParts: z.array(z.string().min(1)).default([]),
+  bounds: PropXrayBoundsSchema.optional(),
 });
 
 export type PropXraySpec = z.infer<typeof PropXraySpecSchema>;
@@ -162,8 +191,11 @@ export const PropVfxKindSchema = z.enum([
   "wheel_sparks",
   "impact_dust",
   "chimney_steam",
+  "smoke_ribbon",
   "mechanical_vibrate",
   "sand_stream",
+  "drizzle_spray",
+  "speed_lines",
 ]);
 
 export type PropVfxKind = z.infer<typeof PropVfxKindSchema>;
@@ -177,6 +209,7 @@ export const PropSpecSchema = z.object({
   idleClip: z.string().min(1).optional(),
   pathTravel: PropPathTravelSchema.optional(),
   xray: PropXraySpecSchema.optional(),
+  decals: z.array(PropDecalSpecSchema).optional(),
   cutaway: z
     .object({
       enabled: z.boolean().default(false),
@@ -299,6 +332,7 @@ export const CameraKeyframeSchema = z.object({
         "top_down",
         "isometric_telephoto",
         "follow_spline",
+        "telephoto_chase",
         "crane_reveal",
         "valley_aerial",
       ]),
@@ -345,6 +379,7 @@ export const PropActionSchema = z
     clip: z.string().min(1).optional(),
     clipSpeed: z.number().positive().max(4).optional(),
     xray: z.boolean().optional(),
+    xrayBounds: PropXrayBoundsSchema.optional(),
     highlightParts: z.array(z.string().min(1)).optional(),
     vfx: PropVfxKindSchema.optional(),
     durationSec: z.number().positive().default(0.6),
@@ -457,6 +492,7 @@ export const SceneDocumentBaseSchema = z.object({
   scenes: z.array(StorySceneActSchema).default([]),
   bakedTracks: z.array(BakedTrackRefSchema).default([]),
   beats: z.array(BeatSchema).default([]),
+  hudTrack: z.array(InfographicHudWidgetSchema).default([]),
   cameraTrack: z.array(CameraKeyframeSchema).min(1),
   music: z.object({
     stemPackId: z.string().min(1),

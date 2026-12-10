@@ -90,11 +90,25 @@ export interface PropCutawayConfig {
   offset: number;
 }
 
+export interface PropXrayBoundsConfig {
+  min: [number, number, number];
+  max: [number, number, number];
+  boxGlowHex?: number;
+  solidOutsideBounds?: boolean;
+}
+
 export interface PropXrayConfig {
   enabled: boolean;
   colorHex?: number;
   opacity?: number;
   highlightParts?: readonly string[];
+  bounds?: PropXrayBoundsConfig;
+}
+
+export interface CharacterGouacheOptions {
+  inkColorHex?: number;
+  outlineThicknessM?: number;
+  excludeNodeRegex?: RegExp;
 }
 
 export interface ArticulatedGlbInstance {
@@ -112,6 +126,7 @@ export interface ArticulatedGlbInstance {
   setCutaway(cutaway: PropCutawayConfig | undefined, centerHeightY: number): void;
   setXrayMode?(xray: PropXrayConfig | undefined): void;
   recolorMatchingParts?(resolver: (nodeName: string) => THREE.Color | null): void;
+  applyCharacterGouacheToonAndInk?(options?: CharacterGouacheOptions): void;
   getNodeWorldTransform(
     nodeName: string,
   ): { position: THREE.Vector3; quaternion: THREE.Quaternion } | null;
@@ -1589,6 +1604,9 @@ export function instantiateArticulatedGlb(options: {
 
   let xrayShellMat: THREE.ShaderMaterial | null = null;
   let xrayGoldMat: THREE.MeshStandardMaterial | null = null;
+  const localizedXrayMatByMesh = new WeakMap<THREE.Mesh, THREE.ShaderMaterial>();
+  let xrayBoxGroup: THREE.Group | null = null;
+  const sharedRootInvMat = new THREE.Matrix4();
   let lastXrayKey = "off";
 
   const ensureXrayMaterials = (colorHex: number, opacity: number): void => {
@@ -1637,22 +1655,175 @@ export function instantiateArticulatedGlb(options: {
         new THREE.MeshStandardMaterial({
           color: new THREE.Color(0xfcd34d),
           emissive: new THREE.Color(0xf59e0b),
-          emissiveIntensity: 1.75,
+          emissiveIntensity: 1.95,
           roughness: 0.22,
-          metalness: 0.16,
+          metalness: 0.18,
         }),
       );
     }
+  };
+
+  const getOrCreateLocalizedXrayMaterial = (
+    mesh: THREE.Mesh,
+    baseMat: THREE.Material,
+    bounds: PropXrayBoundsConfig,
+    colorHex: number,
+    opacity: number,
+  ): THREE.ShaderMaterial => {
+    let mat = localizedXrayMatByMesh.get(mesh);
+    const baseColor =
+      "color" in baseMat && (baseMat as THREE.MeshStandardMaterial).color
+        ? (baseMat as THREE.MeshStandardMaterial).color.clone()
+        : new THREE.Color(0x285475);
+    if (!mat) {
+      mat = pool.track(
+        new THREE.ShaderMaterial({
+          transparent: true,
+          depthWrite: true,
+          side: THREE.DoubleSide,
+          uniforms: {
+            uBaseColor: { value: baseColor },
+            uXrayColor: { value: new THREE.Color(colorHex) },
+            uXrayOpacity: { value: opacity },
+            uBoundsMin: { value: new THREE.Vector3(...bounds.min) },
+            uBoundsMax: { value: new THREE.Vector3(...bounds.max) },
+            uRootInvMat: { value: sharedRootInvMat },
+          },
+          vertexShader: /* glsl */ `
+            uniform mat4 uRootInvMat;
+            varying vec3 vPropLocalPos;
+            varying vec3 vWorldNormal;
+            varying vec3 vNormalView;
+            varying vec3 vViewDir;
+            void main() {
+              vec4 worldPos = modelMatrix * vec4(position, 1.0);
+              vPropLocalPos = (uRootInvMat * worldPos).xyz;
+              vWorldNormal = normalize(mat3(modelMatrix) * normal);
+              vec4 mvPos = viewMatrix * worldPos;
+              vNormalView = normalize(normalMatrix * normal);
+              vViewDir = normalize(-mvPos.xyz);
+              gl_Position = projectionMatrix * mvPos;
+            }
+          `,
+          fragmentShader: /* glsl */ `
+            precision highp float;
+            uniform vec3 uBaseColor;
+            uniform vec3 uXrayColor;
+            uniform float uXrayOpacity;
+            uniform vec3 uBoundsMin;
+            uniform vec3 uBoundsMax;
+            varying vec3 vPropLocalPos;
+            varying vec3 vWorldNormal;
+            varying vec3 vNormalView;
+            varying vec3 vViewDir;
+            void main() {
+              vec3 dMin = vPropLocalPos - uBoundsMin;
+              vec3 dMax = uBoundsMax - vPropLocalPos;
+              float insideDist = min(min(min(dMin.x, dMin.y), dMin.z), min(min(dMax.x, dMax.y), dMax.z));
+              bool inside = insideDist > 0.0;
+              if (inside) {
+                // Soft cyan holographic glass shell with glowing cut-seam rim!
+                float ndotv = abs(dot(normalize(vNormalView), normalize(vViewDir)));
+                float fresnel = pow(1.0 - clamp(ndotv, 0.0, 1.0), 1.75);
+                float seamGlow = smoothstep(0.08, 0.0, insideDist);
+                float scan = 0.88 + 0.12 * sin(vPropLocalPos.y * 46.0);
+                vec3 col = mix(uXrayColor * 0.42, uXrayColor * 1.65 + vec3(0.32), max(fresnel, seamGlow)) * scan;
+                float alpha = clamp(uXrayOpacity * 0.32 + fresnel * 0.56 + seamGlow * 0.58, 0.08, 0.88);
+                gl_FragColor = vec4(col, alpha);
+              } else {
+                // Solid painted metal outside the holographic cutaway box!
+                vec3 lightDir = normalize(vec3(0.58, 0.72, 0.38));
+                float ndl = max(dot(normalize(vWorldNormal), lightDir), 0.0);
+                float shade = 0.36 + ndl * 0.72;
+                float rimEdge = smoothstep(-0.045, 0.0, insideDist);
+                vec3 solidCol = uBaseColor * shade;
+                solidCol = mix(solidCol, uXrayColor * 1.45 + vec3(0.25), rimEdge * 0.82);
+                gl_FragColor = vec4(solidCol, 1.0);
+              }
+            }
+          `,
+        }),
+      );
+      localizedXrayMatByMesh.set(mesh, mat);
+    } else {
+      (mat.uniforms.uBaseColor!.value as THREE.Color).copy(baseColor);
+      (mat.uniforms.uXrayColor!.value as THREE.Color).setHex(colorHex);
+      mat.uniforms.uXrayOpacity!.value = opacity;
+      (mat.uniforms.uBoundsMin!.value as THREE.Vector3).set(...bounds.min);
+      (mat.uniforms.uBoundsMax!.value as THREE.Vector3).set(...bounds.max);
+    }
+    mesh.onBeforeRender = () => {
+      sharedRootInvMat.copy(root.matrixWorld).invert();
+    };
+    return mat;
+  };
+
+  const syncXrayBoundsBox = (bounds: PropXrayBoundsConfig | undefined): void => {
+    if (!bounds) {
+      if (xrayBoxGroup) xrayBoxGroup.visible = false;
+      return;
+    }
+    const glowHex = bounds.boxGlowHex ?? 0x38bdf8;
+    const sx = Math.max(0.08, bounds.max[0] - bounds.min[0]);
+    const sy = Math.max(0.08, bounds.max[1] - bounds.min[1]);
+    const sz = Math.max(0.08, bounds.max[2] - bounds.min[2]);
+    const cx = (bounds.min[0] + bounds.max[0]) * 0.5;
+    const cy = (bounds.min[1] + bounds.max[1]) * 0.5;
+    const cz = (bounds.min[2] + bounds.max[2]) * 0.5;
+
+    if (!xrayBoxGroup) {
+      xrayBoxGroup = new THREE.Group();
+      xrayBoxGroup.name = "xray_hologram_bounds_box";
+      const unitBoxGeo = pool.track(new THREE.BoxGeometry(1, 1, 1));
+      const fillMat = pool.track(
+        new THREE.MeshBasicMaterial({
+          color: new THREE.Color(glowHex),
+          transparent: true,
+          opacity: 0.11,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        }),
+      );
+      const fillMesh = new THREE.Mesh(unitBoxGeo, fillMat);
+      fillMesh.name = "xray_box_fill";
+      fillMesh.renderOrder = 2;
+
+      const edgesGeo = pool.track(new THREE.EdgesGeometry(unitBoxGeo));
+      const edgeMat = pool.track(
+        new THREE.LineBasicMaterial({
+          color: new THREE.Color(glowHex),
+          transparent: true,
+          opacity: 0.92,
+        }),
+      );
+      const edgeLines = new THREE.LineSegments(edgesGeo, edgeMat);
+      edgeLines.name = "xray_box_wireframe";
+      edgeLines.renderOrder = 5;
+
+      // Subtle glowing inner glass grid frames for SegmentZero blueprint feel
+      const innerEdges = new THREE.LineSegments(edgesGeo, edgeMat);
+      innerEdges.scale.set(0.985, 0.985, 0.985);
+      innerEdges.renderOrder = 5;
+
+      xrayBoxGroup.add(fillMesh, edgeLines, innerEdges);
+      root.add(xrayBoxGroup);
+    }
+
+    xrayBoxGroup.visible = true;
+    xrayBoxGroup.position.set(cx, cy, cz);
+    xrayBoxGroup.scale.set(sx, sy, sz);
   };
 
   const setXrayMode = (xray: PropXrayConfig | undefined): void => {
     if (!xray || !xray.enabled) {
       if (lastXrayKey === "off") return;
       lastXrayKey = "off";
+      syncXrayBoundsBox(undefined);
       for (const b of bindings) {
         for (const m of b.meshes) {
           m.mesh.material = m.baseMaterial;
           m.mesh.renderOrder = 0;
+          m.mesh.onBeforeRender = () => {};
         }
       }
       return;
@@ -1660,9 +1831,62 @@ export function instantiateArticulatedGlb(options: {
     const colorHex = xray.colorHex ?? 0x22d3ee;
     const opacity = xray.opacity ?? 0.24;
     const highlights = (xray.highlightParts ?? []).map((p) => p.trim().toLowerCase()).filter(Boolean);
-    const key = `on:${colorHex}:${opacity.toFixed(2)}:${highlights.join(",")}`;
+    const bounds = xray.bounds;
+    const boundsKey = bounds
+      ? `b:${bounds.min.join(",")}:${bounds.max.join(",")}:${bounds.solidOutsideBounds !== false ? 1 : 0}`
+      : "full";
+    const key = `on:${colorHex}:${opacity.toFixed(2)}:${highlights.join(",")}:${boundsKey}`;
     lastXrayKey = key;
     ensureXrayMaterials(colorHex, opacity);
+    syncXrayBoundsBox(bounds);
+
+    if (bounds && bounds.solidOutsideBounds !== false) {
+      root.updateMatrixWorld(true);
+      sharedRootInvMat.copy(root.matrixWorld).invert();
+      const boxBounds = new THREE.Box3(
+        new THREE.Vector3(...bounds.min),
+        new THREE.Vector3(...bounds.max),
+      );
+      const meshBox = new THREE.Box3();
+      const relMat = new THREE.Matrix4();
+
+      for (const b of bindings) {
+        const gName = b.group.name.toLowerCase();
+        const isHighlighted = highlights.some((h) => gName === h || gName.includes(h));
+        for (const m of b.meshes) {
+          if (isHighlighted && xrayGoldMat) {
+            if (m.mesh.material !== xrayGoldMat) m.mesh.material = xrayGoldMat;
+            m.mesh.renderOrder = 4;
+            m.mesh.onBeforeRender = () => {};
+            continue;
+          }
+          m.mesh.geometry.computeBoundingBox();
+          const gb = m.mesh.geometry.boundingBox;
+          let overlaps = true;
+          if (gb) {
+            relMat.multiplyMatrices(sharedRootInvMat, m.mesh.matrixWorld);
+            meshBox.copy(gb).applyMatrix4(relMat);
+            overlaps = meshBox.intersectsBox(boxBounds);
+          }
+          if (!overlaps) {
+            m.mesh.material = m.baseMaterial;
+            m.mesh.renderOrder = 0;
+            m.mesh.onBeforeRender = () => {};
+          } else {
+            const locMat = getOrCreateLocalizedXrayMaterial(
+              m.mesh,
+              m.baseMaterial,
+              bounds,
+              colorHex,
+              opacity,
+            );
+            m.mesh.material = locMat;
+            m.mesh.renderOrder = 2;
+          }
+        }
+      }
+      return;
+    }
 
     for (const b of bindings) {
       const gName = b.group.name.toLowerCase();
@@ -1759,6 +1983,82 @@ export function instantiateArticulatedGlb(options: {
           pool.track(cloned);
           m.baseMaterial = cloned;
           m.mesh.material = cloned;
+        }
+      }
+    },
+    applyCharacterGouacheToonAndInk(opts?: CharacterGouacheOptions): void {
+      // 3-stop luminous warm gouache gradient (eliminates muddy grey-brown PBR neck/chin shadows!)
+      const rampData = new Uint8Array([
+        172, 168, 174, 255, // clean warm-shadow band (never muddy dark!)
+        228, 226, 224, 255, // crisp midtone band
+        255, 255, 255, 255, // bright sunlit gouache highlight
+      ]);
+      const gradTex = pool.track(new THREE.DataTexture(rampData, 3, 1, THREE.RGBAFormat));
+      gradTex.minFilter = THREE.NearestFilter;
+      gradTex.magFilter = THREE.NearestFilter;
+      gradTex.generateMipmaps = false;
+      gradTex.needsUpdate = true;
+
+      const inkColor = new THREE.Color(opts?.inkColorHex ?? 0x161b26);
+      const thickness = opts?.outlineThicknessM ?? 0.0085;
+      const excludeRx = opts?.excludeNodeRegex;
+
+      const hullMat = pool.track(
+        new THREE.ShaderMaterial({
+          side: THREE.BackSide,
+          depthWrite: true,
+          uniforms: {
+            uInkColor: { value: inkColor },
+            uThickness: { value: thickness },
+          },
+          vertexShader: /* glsl */ `
+            uniform float uThickness;
+            void main() {
+              vec3 extruded = position + normalize(normal) * uThickness;
+              gl_Position = projectionMatrix * modelViewMatrix * vec4(extruded, 1.0);
+            }
+          `,
+          fragmentShader: /* glsl */ `
+            precision highp float;
+            uniform vec3 uInkColor;
+            void main() {
+              gl_FragColor = vec4(uInkColor, 1.0);
+            }
+          `,
+        }),
+      );
+
+      for (const b of bindings) {
+        if (excludeRx && excludeRx.test(b.group.name)) continue;
+        for (const m of b.meshes) {
+          const prevColor =
+            "color" in m.baseMaterial && (m.baseMaterial as THREE.MeshStandardMaterial).color
+              ? (m.baseMaterial as THREE.MeshStandardMaterial).color.clone()
+              : new THREE.Color(0xf4cfa8);
+          const hasVColor = Boolean(m.mesh.geometry.getAttribute("color"));
+          const toonMat = pool.track(
+            new THREE.MeshToonMaterial({
+              color: prevColor,
+              gradientMap: gradTex,
+              vertexColors: hasVColor,
+              // Subtle warm self-lift so characters stay luminous & clean even inside shaded train cabs!
+              emissive: prevColor.clone().multiplyScalar(0.14),
+            }),
+          );
+          m.baseMaterial = toonMat;
+          m.mesh.material = toonMat;
+          m.mesh.receiveShadow = false; // Prevents jagged self-shadow acne on smooth comic skin/hair!
+
+          // Attach crisp inverted-hull backface ink contour shell (true 2.5D SegmentZero silhouette!)
+          if (!m.mesh.userData.__inkHullAttached) {
+            const inkShell = new THREE.Mesh(m.mesh.geometry, hullMat);
+            inkShell.name = `${m.mesh.name}_ink_hull`;
+            inkShell.castShadow = false;
+            inkShell.receiveShadow = false;
+            inkShell.frustumCulled = m.mesh.frustumCulled;
+            m.mesh.add(inkShell);
+            m.mesh.userData.__inkHullAttached = true;
+          }
         }
       }
     },

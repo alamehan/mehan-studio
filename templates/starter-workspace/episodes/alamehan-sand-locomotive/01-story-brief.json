@@ -1,0 +1,146 @@
+{
+  "schema": "mehan.story_brief/v1",
+  "episodeSlug": "alamehan-sand-locomotive",
+  "title": "Why Every Train Carries Sand",
+  "episodeLang": "en",
+  "storyGenre": "factual",
+  "canvasFormat": "16:9",
+  "speechSpeed": 1.18,
+  "hook": "A 10,000-ton train can lose to wet autumn leaves — unless it drops a tiny pinch of sand.",
+  "logline": "Alamehan pilots Prussian Blue Locomotive #1 with a secret golden sand hopper up steep Sand Creek Pass while Vance's faster Rival Express #7 spins helplessly on wet steel rails.",
+  "visualDirection": "SegmentZero 2.5D inked gouache Alamehan & NPC characters inside tactile filmic 3D railway pass, telephoto FOV 23deg, coupled multi-car freight trains, localized holographic cyan boiler X-ray box, and live elevation race HUD.",
+  "castPlan": [
+    {
+      "id": "alamehan",
+      "displayName": "Alamehan",
+      "rigStyle": "alamehan",
+      "accentColor": "#2563eb",
+      "accessory": "none",
+      "role": "Hero engineer piloting Sand Express #1"
+    },
+    {
+      "id": "vance",
+      "displayName": "Vance",
+      "rigStyle": "alamehan_npc",
+      "accentColor": "#9a3412",
+      "accessory": "cap",
+      "role": "Rival conductor on Hilltop Express #7 without sand"
+    }
+  ],
+  "requiredProps": [
+    {
+      "id": "sand-locomotive-blue",
+      "name": "Prussian Blue Sand Locomotive #1",
+      "method": "builtin_catalog"
+    },
+    {
+      "id": "rival-locomotive-red",
+      "name": "Barn-Crimson Rival Locomotive #7",
+      "method": "builtin_catalog"
+    },
+    {
+      "id": "freight-boxcar",
+      "name": "Weathered Timber Freight Boxcar",
+      "method": "builtin_catalog"
+    },
+    {
+      "id": "depot-sand-tower",
+      "name": "Timber Sand-Supply Depot Tower",
+      "method": "builtin_catalog"
+    }
+  ],
+  "beats": [
+    {
+      "id": "b01",
+      "sceneId": "s01",
+      "speaker": "narrator",
+      "rawScript": "Two massive freight trains leave Sand Creek to climb three brutal mountain hills.",
+      "visualBeat": "Telephoto establishing shot of both 4-car trains departing Sand Creek depot under golden god-rays.",
+      "cameraIdea": "telephoto_chase FOV 23deg",
+      "hudIdea": "elevation_race_map HILL 1-2-3",
+      "sfxIdea": "steam-chug, ui-pop"
+    },
+    {
+      "id": "b02",
+      "sceneId": "s01",
+      "speaker": "actor:vance",
+      "rawScript": "Ha! Heavy sand is dead weight! Watch Express Seven leave you in the dust!",
+      "visualBeat": "Smug Vance leans out the crimson cab as Red #7 surges ahead on dry Hill 1.",
+      "cameraIdea": "follow_spline close on rival cab",
+      "hudIdea": "versus_bar speed lead",
+      "sfxIdea": "steam-chug"
+    },
+    {
+      "id": "b03",
+      "sceneId": "s02",
+      "speaker": "narrator",
+      "rawScript": "Then cold drizzle hits Hill Two, turning fallen leaves into pure grease on steel rails.",
+      "visualBeat": "Storm drizzle + wet leaves; Red #7's spoked wheels slip violently spraying golden sparks.",
+      "cameraIdea": "telephoto_chase on rival wheels",
+      "hudIdea": "hero_stage_pill HILL 2 · WET RAILS",
+      "sfxIdea": "rain-drizzle, wheel-screech, ui-pop"
+    },
+    {
+      "id": "b04",
+      "sceneId": "s02",
+      "speaker": "actor:vance",
+      "rawScript": "Wait—full throttle and we are sliding backward! Zero grip!",
+      "visualBeat": "Panicked Vance sweats in the crimson cab as Red #7 stalls on the 6% grade.",
+      "cameraIdea": "low_angle_close_up on Vance",
+      "hudIdea": "floating_counter SLIP!",
+      "sfxIdea": "wheel-screech"
+    },
+    {
+      "id": "b05",
+      "sceneId": "s02",
+      "speaker": "actor:alamehan",
+      "rawScript": "Steel on wet steel has tiny contact—time to pull the sand valve!",
+      "visualBeat": "Alamehan grins in the Prussian Blue cab and pulls the red cab throttle lever.",
+      "cameraIdea": "low_angle_close_up on Alamehan pulling cab lever",
+      "hudIdea": "gauge_meter TRACTION GRIP",
+      "sfxIdea": "lever-clank"
+    },
+    {
+      "id": "b06",
+      "sceneId": "s02",
+      "speaker": "narrator",
+      "rawScript": "Inside the front boiler, a hidden hopper blasts dry quartz grains right under every wheel.",
+      "visualBeat": "Localized holographic cyan X-ray cutaway box opens ONLY the front boiler showing glowing golden sand hopper & pipes.",
+      "cameraIdea": "telephoto_chase focused on front boiler X-ray box",
+      "hudIdea": "floating_counter +340% GRIP!",
+      "sfxIdea": "sand-hiss, shimmer"
+    },
+    {
+      "id": "b07",
+      "sceneId": "s03",
+      "speaker": "narrator",
+      "rawScript": "Crushed into microscopic sandpaper, each grain locks steel to steel up the final summit!",
+      "visualBeat": "Golden hour returns as Blue #1 and all three freight boxcars power smoothly past stalled Red #7.",
+      "cameraIdea": "telephoto_chase sweeping mountain curve",
+      "hudIdea": "elevation_race_map Blue cresting Hill 3",
+      "sfxIdea": "steam-chug, sand-hiss"
+    },
+    {
+      "id": "b08",
+      "sceneId": "s03",
+      "speaker": "actor:alamehan",
+      "rawScript": "Ten thousand tons conquered—all thanks to one bucket of dry sand!",
+      "visualBeat": "Alamehan cheers triumphantly at the summit as the long blue consist sails into golden sunset.",
+      "cameraIdea": "crane_reveal golden finale",
+      "hudIdea": "hero_stage_pill SUMMIT CONQUERED",
+      "sfxIdea": "ui-pop, shimmer"
+    }
+  ],
+  "sources": [
+    {
+      "claim": "Locomotive sanding pipes blast dry silica sand directly ahead of driving wheels to boost wet-rail adhesion up to 3x.",
+      "title": "Railway Wheel-Rail Adhesion & Sanding Systems",
+      "urlOrCitation": "FRA / Rail Safety Standards Technical Compendium"
+    },
+    {
+      "claim": "Autumn leaf mulch crushed under heavy steel wheels forms a low-friction pectin film that drops rail adhesion below 0.05.",
+      "title": "Low Adhesion on the Railway Network — Leaf Contamination Physics",
+      "urlOrCitation": "RSSB / Network Rail Adhesion Working Group Technical Report"
+    }
+  ]
+}

@@ -357,22 +357,65 @@ export function solveActPlacements(
     };
   };
 
-  const splineById = new Map((act.splines ?? []).map((sp) => [sp.id, sp]));
+  const splineById = new Map<string, (typeof act.splines)[number]>();
+  for (const sp of act.splines ?? []) {
+    splineById.set(sp.id, sp);
+  }
+  for (const gsp of act.environment.worldKit?.gradeSplines ?? []) {
+    if (!splineById.has(gsp.id)) {
+      splineById.set(gsp.id, {
+        id: gsp.id,
+        kind: gsp.kind,
+        points: gsp.points,
+        closed: false,
+      });
+    }
+  }
   const applyPropSplineTravel = (prop: PropSpec, solved: SolvedEntityPlacement): void => {
     if (!prop.pathTravel) return;
     const spline = splineById.get(prop.pathTravel.splineId);
     if (!spline) return;
     const dur = Math.max(0.1, prop.pathTravel.durationSec);
-    const localU = Math.max(0, Math.min(1, (actLocalSec - prop.pathTravel.startSec) / dur));
-    const u01 = prop.pathTravel.t0 + (prop.pathTravel.t1 - prop.pathTravel.t0) * localU;
-    const sample = evaluateWorldSplineAt(spline, u01, prop.pathTravel.ease);
-    const sampleStart = evaluateWorldSplineAt(spline, prop.pathTravel.t0, "linear");
+    const rawLocalU = Math.max(0, Math.min(1, (actLocalSec - prop.pathTravel.startSec) / dur));
+    const easedLocalU =
+      prop.pathTravel.ease === "easeIn"
+        ? rawLocalU * rawLocalU * rawLocalU
+        : prop.pathTravel.ease === "easeOut"
+          ? 1 - (1 - rawLocalU) ** 3
+          : prop.pathTravel.ease === "easeInOut"
+            ? -(Math.cos(Math.PI * rawLocalU) - 1) * 0.5
+            : rawLocalU;
+    const u01 = prop.pathTravel.t0 + (prop.pathTravel.t1 - prop.pathTravel.t0) * easedLocalU;
+    const followOffsetM = prop.pathTravel.followOffsetM ?? 0;
+    const lateralOffsetM = prop.pathTravel.lateralOffsetM ?? 0;
+    const sample = evaluateWorldSplineAt(
+      spline,
+      u01,
+      "linear",
+      followOffsetM,
+      lateralOffsetM,
+    );
+    const sampleStart = evaluateWorldSplineAt(
+      spline,
+      prop.pathTravel.t0,
+      "linear",
+      followOffsetM,
+      lateralOffsetM,
+    );
     const travelDist = Math.abs(sample.arcDistanceM - sampleStart.arcDistanceM);
+    const frontYawOff = solved.frontYawOffsetDeg ?? 0;
     const yawDeg = prop.pathTravel.alignYaw
-      ? (sample.yawRad * 180) / Math.PI - (solved.frontYawOffsetDeg ?? 0)
+      ? (sample.yawRad * 180) / Math.PI - frontYawOff
       : solved.rotationDeg[1];
+    // Auto-pitch along 3D climbing splines (`dY/dS`), respecting flipped-Z Sculta/glTF noses!
+    const normOff = ((frontYawOff % 360) + 360) % 360;
+    const pitchSign = normOff > 90 && normOff < 270 ? 1 : -1;
+    const pitchDeg =
+      prop.pathTravel.alignPitch !== false
+        ? pitchSign * ((sample.pitchRad * 180) / Math.PI)
+        : solved.rotationDeg[0];
     solved.position = sample.position;
-    solved.rotationDeg = [solved.rotationDeg[0], yawDeg, solved.rotationDeg[2]];
+    solved.rotationDeg = [pitchDeg, yawDeg, solved.rotationDeg[2]];
     solved.worldBox = makeAabbFromBottomOrigin(solved.position, solved.dimensions, solved.scale);
     solved.expectedSupportY = sample.position[1];
     solved.travelDistanceM = travelDist;

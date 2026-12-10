@@ -9,7 +9,7 @@ import {
 import type { EpisodeWordMap, SceneDocumentV1 } from "@mehan-studio/schema";
 import { isStaticWebStudioMode, studioPostJson } from "../security/studioRpcClient.js";
 
-const SHOWCASE_SLUGS = new Set(["lakeside-to-horizon"]);
+const SHOWCASE_SLUGS = new Set(["alamehan-sand-locomotive", "lakeside-to-horizon"]);
 
 /**
  * In-memory custom voice store (holds live mic takes & browser-synthesized neural WAVs in static web mode,
@@ -118,7 +118,8 @@ async function autoSynthesizeMissingBeatHumanVoice(
   versionKey: string,
 ): Promise<StereoAudioBuffer | null> {
   if (!beat.rawScript.trim()) return null;
-  const inflightKey = `${slug}:${beat.id}:${beat.rawScript}`;
+  const speedKey = (scene.speechSpeed ?? 1.0).toFixed(2);
+  const inflightKey = `${slug}:${beat.id}:${speedKey}:${beat.rawScript}`;
   const existing = inflightAutoSynthMap.get(inflightKey);
   if (existing) return existing;
 
@@ -155,6 +156,7 @@ async function autoSynthesizeMissingBeatHumanVoice(
         rawScript: beat.rawScript,
         lang: scene.episodeLang,
         voiceId,
+        speed: scene.speechSpeed ?? (scene.episodeLang.startsWith("id") ? 0.96 : 1.0),
       });
       if (browserSynth.audio.left.length > 0) {
         customBeatAudioMap.set(`${slug}:${beat.id}`, {

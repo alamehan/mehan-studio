@@ -32,9 +32,11 @@ import {
   assertVoiceboxModelCommercialSafe,
   autoSnapAuthoringToGround,
   buildFlagshipShowcaseTemplates,
+  buildHeroAssetWithScultaSync,
   buildInstantSceneFromPrompt,
   buildMigrationTableFromStrictSpec,
   classifyExternalAiJsonPayload,
+  classifyUniversalAiReply,
   type CompiledFoundryBankRecord,
   compileAuthoringToStrictSpec,
   compileDeclarativeFoundryPayloadToBankRecords,
@@ -91,11 +93,15 @@ import {
   LockedPathError,
   normalizeScenePath,
   patchSceneDocument,
+  type PipelineStageId,
+  PipelineStageIdSchema,
   SceneConflictError,
   type SceneDocumentV1,
   SceneDocumentV1Schema,
   type ScenePatchOperation,
   SelectionDocumentSchema,
+  StoryBriefV1Schema,
+  WorldKitV1Schema,
 } from "@mehan-studio/schema";
 import { BUILTIN_STYLE_PACKS } from "@mehan-studio/styles";
 import { probeAntigravityBridge, triggerAntigravityFilmBuild } from "./agyBridge.js";
@@ -424,6 +430,7 @@ async function synthesizeEpisodeHumanVoices(
       rawScript: beat.rawScript,
       lang: scene.episodeLang,
       voiceId,
+      speed: scene.speechSpeed,
     });
     lastEngine = synth.engineUsed;
     const relWav = `audio/${beat.id}.wav`;
@@ -816,8 +823,8 @@ export async function startStudioServer(options: {
                 .sort((a, b) => {
                   if (a === "alamehan-midnight-spark") return -1;
                   if (b === "alamehan-midnight-spark") return 1;
-                  if (a === "lakeside-to-horizon") return -1;
-                  if (b === "lakeside-to-horizon") return 1;
+                  if (a === "alamehan-sand-locomotive") return -1;
+                  if (b === "alamehan-sand-locomotive") return 1;
                   return a.localeCompare(b);
                 })
             : [];
@@ -1211,12 +1218,13 @@ export async function startStudioServer(options: {
             body.assetPolicy === "custom_code"
               ? body.assetPolicy
               : undefined;
-          const requestedCastMode: "stickman" | "mannequin" | "object_only" | undefined =
+          const requestedCastMode: "alamehan" | "stickman" | "mannequin" | "object_only" | undefined =
+            body.castMode === "alamehan" ||
             body.castMode === "stickman" ||
             body.castMode === "mannequin" ||
             body.castMode === "object_only"
               ? body.castMode
-              : undefined;
+              : "alamehan";
           const requestedEpisodeLang: "en" | "id" | undefined =
             body.episodeLang === "en" || body.episodeLang === "id" ? body.episodeLang : undefined;
           const validMoods = new Set([
@@ -1349,11 +1357,17 @@ export async function startStudioServer(options: {
           const localBank = loadWorkspaceAssetBankSync(workspaceDir);
           registerCustomCatalogProps(localBank.manifest.entries.map((e) => e.catalogEntry));
 
+          const pipelineStageParsed = PipelineStageIdSchema.safeParse(body.pipelineStage);
+          const pipelineStage: PipelineStageId | undefined = pipelineStageParsed.success
+            ? pipelineStageParsed.data
+            : undefined;
+
           const result = await triggerAntigravityFilmBuild({
             workspaceDir,
             episodeSlug: slug,
             prompt: promptText,
             autopilot: Boolean(body.autopilot),
+            ...(pipelineStage ? { pipelineStage } : {}),
             assetPolicy: requestedAssetPolicy,
           });
 
@@ -1775,6 +1789,310 @@ export async function startStudioServer(options: {
             joints: compiled.conversion.joints,
             attribution: compiled.attribution,
           });
+        }
+
+        if (req.method === "GET" && pathname === "/__studio/api/pipeline/state") {
+          const slug = (parsedUrl.searchParams.get("slug") ?? "").trim();
+          const epDir = safeEpisodeDir(workspaceDir, slug);
+          if (!epDir || !existsSync(epDir)) {
+            return sendJson(res, 404, { ok: false, error: "Episode folder not found." });
+          }
+          let storyBrief = null;
+          const briefPath = path.join(epDir, "01-story-brief.json");
+          if (existsSync(briefPath)) {
+            try {
+              storyBrief = StoryBriefV1Schema.parse(JSON.parse(readFileSync(briefPath, "utf8")));
+            } catch {
+              storyBrief = null;
+            }
+          }
+          let worldKit = null;
+          const worldPath = path.join(epDir, "02-world-kit.json");
+          if (existsSync(worldPath)) {
+            try {
+              worldKit = WorldKitV1Schema.parse(JSON.parse(readFileSync(worldPath, "utf8")));
+            } catch {
+              worldKit = null;
+            }
+          }
+          let scene: SceneDocumentV1 | null = null;
+          const scenePath = path.join(epDir, "scene.json");
+          if (existsSync(scenePath)) {
+            try {
+              scene = SceneDocumentV1Schema.parse(JSON.parse(readFileSync(scenePath, "utf8")));
+            } catch {
+              scene = null;
+            }
+          }
+          if (!worldKit && scene?.environment.worldKit) {
+            worldKit = scene.environment.worldKit;
+          }
+          const audioDir = path.join(epDir, "audio");
+          const voicedBeats = scene
+            ? scene.beats.filter((b) => existsSync(path.join(audioDir, `${b.id}.wav`))).length
+            : 0;
+          const totalBeats = scene?.beats.length ?? storyBrief?.beats.length ?? 0;
+          const bank = loadWorkspaceAssetBankSync(workspaceDir);
+
+          return sendJson(res, 200, {
+            ok: true,
+            slug,
+            storyBrief,
+            worldKit,
+            hasScene: Boolean(scene),
+            voicedBeats,
+            totalBeats,
+            assetBankCount: bank.manifest.entries.length,
+            stages: {
+              story: storyBrief ? "ready" : scene ? "inferred" : "pending",
+              world: worldKit ? "ready" : scene ? "inferred" : "pending",
+              assets: "ready",
+              scene: scene ? "ready" : "pending",
+              voice:
+                totalBeats > 0 && voicedBeats >= totalBeats
+                  ? "ready"
+                  : voicedBeats > 0
+                    ? "partial"
+                    : "pending",
+              qa: scene ? "ready" : "pending",
+            },
+          });
+        }
+
+        if (req.method === "POST" && pathname === "/__studio/api/sculta/compile") {
+          const body = await readJsonBody(req);
+          const script = String(body.script ?? "").trim();
+          if (!script) {
+            return sendJson(res, 400, { ok: false, error: "Missing Sculta-Pipe script." });
+          }
+          const rawId = String(body.assetId ?? `sculta-${Date.now().toString(36)}`).trim();
+          const assetId = sanitizeLocalBankAssetId(rawId);
+          const titleEn = String(body.titleEn ?? assetId).trim() || assetId;
+          const titleId = String(body.titleId ?? titleEn).trim() || titleEn;
+          const category =
+            typeof body.category === "string" &&
+            ["furniture", "laboratory", "nature", "street", "vehicle", "artifact"].includes(body.category)
+              ? (body.category as "artifact")
+              : "artifact";
+          const built = buildHeroAssetWithScultaSync({
+            script,
+            pinToWorkspaceDir: workspaceDir,
+            assetId,
+            titleEn,
+            titleId,
+            category,
+          });
+          if (!built.ok || !built.glbBytes) {
+            return sendJson(res, 400, {
+              ok: false,
+              error: built.stderr || "Sculta compilation failed.",
+              stdout: built.stdout,
+            });
+          }
+          const rawRootAbs = path.resolve(options.workspaceDir);
+          if (rawRootAbs !== workspaceDir && existsSync(path.join(rawRootAbs, "pnpm-workspace.yaml"))) {
+            buildHeroAssetWithScultaSync({
+              script,
+              pinToWorkspaceDir: rawRootAbs,
+              assetId,
+              titleEn,
+              titleId,
+              category,
+            });
+          }
+          const bank = loadWorkspaceAssetBankSync(workspaceDir);
+          registerCustomCatalogProps(bank.manifest.entries.map((e) => e.catalogEntry));
+          return sendJson(res, 200, {
+            ok: true,
+            assetId,
+            catalogEntry: built.pinnedCatalogEntry,
+            glbBase64: Buffer.from(built.glbBytes).toString("base64"),
+            previewPngDataUri: built.previewPngBytes
+              ? `data:image/png;base64,${Buffer.from(built.previewPngBytes).toString("base64")}`
+              : undefined,
+            stdout: built.stdout,
+            entries: bank.manifest.entries,
+          });
+        }
+
+        if (req.method === "POST" && pathname === "/__studio/api/pipeline/import-stage") {
+          const body = await readJsonBody(req);
+          const slug = String(body.slug ?? "").trim();
+          const rawText = String(body.rawText ?? "").trim();
+          const epDir = safeEpisodeDir(workspaceDir, slug);
+          if (!epDir || !existsSync(epDir)) {
+            return sendJson(res, 404, { ok: false, error: "Invalid episode slug." });
+          }
+          if (!rawText) {
+            return sendJson(res, 400, { ok: false, error: "Paste an AI JSON or Sculta-Pipe reply first." });
+          }
+
+          const classified = classifyUniversalAiReply(rawText);
+          try {
+            if (classified.kind === "story_brief") {
+              const brief = StoryBriefV1Schema.parse(classified.parsedJson);
+              atomicWriteUtf8Sync(
+                path.join(epDir, "01-story-brief.json"),
+                `${JSON.stringify(brief, null, 2)}\n`,
+              );
+              return sendJson(res, 200, {
+                ok: true,
+                kind: "story_brief",
+                summary: classified.summary,
+                storyBrief: brief,
+              });
+            }
+
+            if (classified.kind === "world_kit") {
+              const worldKit = WorldKitV1Schema.parse(classified.parsedJson);
+              atomicWriteUtf8Sync(
+                path.join(epDir, "02-world-kit.json"),
+                `${JSON.stringify(worldKit, null, 2)}\n`,
+              );
+              let updatedScene: SceneDocumentV1 | undefined;
+              let historyMeta: UndoMeta | undefined;
+              let wordMap: EpisodeWordMap | undefined;
+              const scenePath = path.join(epDir, "scene.json");
+              if (existsSync(scenePath)) {
+                const cur = SceneDocumentV1Schema.parse(JSON.parse(readFileSync(scenePath, "utf8")));
+                const nextScenes =
+                  cur.scenes.length > 0
+                    ? cur.scenes.map((s, idx) =>
+                        idx === 0
+                          ? {
+                              ...s,
+                              environment: {
+                                ...s.environment,
+                                builder: worldKit.baseBuilder,
+                                lightMood: worldKit.lightMood,
+                                timeOfDay01: worldKit.timeOfDay01,
+                                weather: worldKit.weather,
+                                keyFillRatio: worldKit.keyFillRatio,
+                                worldKit,
+                              },
+                            }
+                          : s,
+                      )
+                    : cur.scenes;
+                updatedScene = SceneDocumentV1Schema.parse({
+                  ...cur,
+                  environment: {
+                    ...cur.environment,
+                    builder: worldKit.baseBuilder,
+                    lightMood: worldKit.lightMood,
+                    timeOfDay01: worldKit.timeOfDay01,
+                    weather: worldKit.weather,
+                    keyFillRatio: worldKit.keyFillRatio,
+                    worldKit,
+                  },
+                  scenes: nextScenes,
+                });
+                historyMeta = pushUndoSnapshotAndWriteScene(epDir, updatedScene);
+                wordMap = ensureWordMapForEpisode(epDir, updatedScene, false);
+              }
+              return sendJson(res, 200, {
+                ok: true,
+                kind: "world_kit",
+                summary: classified.summary,
+                worldKit,
+                ...(updatedScene
+                  ? {
+                      scene: updatedScene,
+                      baseSha256: computeSceneSha256(updatedScene),
+                      historyMeta,
+                      wordMap,
+                      lintSummary: wordMap ? computeLintSummary(updatedScene, wordMap, workspaceDir) : undefined,
+                    }
+                  : {}),
+              });
+            }
+
+            if (classified.kind === "sculta_script" && classified.scultaScript) {
+              const assetId = sanitizeLocalBankAssetId(
+                String(body.assetId ?? `sculta-${Date.now().toString(36)}`),
+              );
+              const titleEn = String(body.titleEn ?? assetId).trim() || assetId;
+              const built = buildHeroAssetWithScultaSync({
+                script: classified.scultaScript,
+                pinToWorkspaceDir: workspaceDir,
+                assetId,
+                titleEn,
+                titleId: titleEn,
+                category: "artifact",
+              });
+              if (!built.ok || !built.glbBytes) {
+                return sendJson(res, 400, {
+                  ok: false,
+                  error: built.stderr || "Sculta compilation error.",
+                });
+              }
+              const bank = loadWorkspaceAssetBankSync(workspaceDir);
+              registerCustomCatalogProps(bank.manifest.entries.map((e) => e.catalogEntry));
+              return sendJson(res, 200, {
+                ok: true,
+                kind: "sculta_script",
+                summary: `Compiled Sculta .glb '${assetId}' (${(built.glbBytes.byteLength / 1024).toFixed(1)} KB)`,
+                assetId,
+                glbBase64: Buffer.from(built.glbBytes).toString("base64"),
+                previewPngDataUri: built.previewPngBytes
+                  ? `data:image/png;base64,${Buffer.from(built.previewPngBytes).toString("base64")}`
+                  : undefined,
+                entries: bank.manifest.entries,
+              });
+            }
+
+            if (classified.kind === "foundry_asset" && classified.parsedJson) {
+              const recs = compileDeclarativeFoundryPayloadToBankRecords(classified.parsedJson);
+              let latestManifest = loadWorkspaceAssetBankSync(workspaceDir).manifest;
+              for (let i = recs.length - 1; i >= 0; i -= 1) {
+                const rec = recs[i]!;
+                latestManifest = saveEntryToWorkspaceAssetBankSync(
+                  workspaceDir,
+                  rec.entry,
+                  rec.glbBytes,
+                  rec.authoringSpec,
+                );
+              }
+              registerCustomCatalogProps(latestManifest.entries.map((e) => e.catalogEntry));
+              return sendJson(res, 200, {
+                ok: true,
+                kind: "foundry_asset",
+                summary: `Compiled ${recs.length} Foundry 3D asset(s)`,
+                entries: latestManifest.entries,
+                glbBase64: recs[0] ? Buffer.from(recs[0].glbBytes).toString("base64") : undefined,
+                assetId: recs[0]?.entry.catalogEntry.id,
+              });
+            }
+
+            if (classified.kind === "scene_document" && classified.parsedJson) {
+              const parsedScene = SceneDocumentV1Schema.parse({
+                ...(classified.parsedJson as Record<string, unknown>),
+                episodeSlug: slug,
+              });
+              const historyMeta = pushUndoSnapshotAndWriteScene(epDir, parsedScene);
+              const wordMap = ensureWordMapForEpisode(epDir, parsedScene, true);
+              return sendJson(res, 200, {
+                ok: true,
+                kind: "scene_document",
+                summary: classified.summary,
+                scene: parsedScene,
+                baseSha256: computeSceneSha256(parsedScene),
+                historyMeta,
+                wordMap,
+                lintSummary: computeLintSummary(parsedScene, wordMap, workspaceDir),
+              });
+            }
+
+            return sendJson(res, 400, {
+              ok: false,
+              error: `Unsupported or unrecognized AI reply (${classified.summary}).`,
+            });
+          } catch (err) {
+            return sendJson(res, 400, {
+              ok: false,
+              error: err instanceof Error ? err.message : String(err),
+            });
+          }
         }
 
         if (req.method === "GET" && pathname === "/__studio/api/asset-bank") {

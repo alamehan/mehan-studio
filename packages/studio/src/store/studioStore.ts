@@ -35,9 +35,9 @@ import {
 
 export const CLIENT_STUDIO_BUILD_STAMP = "iteration-v3.0";
 export type PromptDurationTarget = "short15s" | "standard" | "full60s";
-export type CastModeChoice = "stickman" | "mannequin" | "object_only";
+export type CastModeChoice = "alamehan" | "stickman" | "mannequin" | "object_only";
 
-export type StudioTabId = "studio" | "assets";
+export type StudioTabId = "pipeline" | "studio" | "assets";
 export type StudioTheme = "light" | "dark";
 export type MehanAtmosphere = "porcelain" | "confectionery" | "stone" | "matcha" | "obsidian";
 export type MehanAccent = "blueberry" | "tangerine" | "strawberry" | "mint" | "grape" | "teal";
@@ -303,7 +303,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
   crewPrompt: "",
   crewDurationTarget: "standard",
   crewAssetPolicy: "smart_hybrid",
-  crewCastMode: "stickman",
+  crewCastMode: "alamehan",
   crewActiveStep: 0,
   byoaiOpen: false,
   newFilmOpen: false,
@@ -413,7 +413,15 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
   setCrewDurationTarget: (crewDurationTarget) => set({ crewDurationTarget }),
   setCrewAssetPolicy: (crewAssetPolicy) => set({ crewAssetPolicy }),
   setCrewCastMode: (crewCastMode) => set({ crewCastMode }),
-  setByoaiOpen: (byoaiOpen) => set({ byoaiOpen }),
+  setByoaiOpen: (byoaiOpen) => {
+    // Unified single front door: route BYOAI handover straight into the 6-Stage Pipeline Dashboard!
+    if (byoaiOpen) {
+      stageAudioPlayer.stop();
+      set({ activeTab: "pipeline", byoaiOpen: false, isPlaying: false });
+    } else {
+      set({ byoaiOpen: false });
+    }
+  },
   setNewFilmOpen: (newFilmOpen) => set({ newFilmOpen }),
   openSand3dLibrary: (targetPropId = null) => {
     stageAudioPlayer.stop();

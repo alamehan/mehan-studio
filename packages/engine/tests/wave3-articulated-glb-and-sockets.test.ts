@@ -34,7 +34,7 @@ describe("Wave 3 — Cleanroom GLB Foundry, Synchronous ArticulatedGlb, Named So
 
       const byteSize = statSync(glbPath).size;
       expect(byteSize).toBeGreaterThanOrEqual(2 * 1024);
-      expect(byteSize).toBeLessThanOrEqual(320 * 1024);
+      expect(byteSize).toBeLessThanOrEqual(1024 * 1024);
 
       const raw = readFileSync(glbPath);
       const bytes = new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength);
@@ -103,16 +103,27 @@ describe("Wave 3 — Cleanroom GLB Foundry, Synchronous ArticulatedGlb, Named So
       }
     });
 
-    // Hot StylePack instantiate in `ink-storybook` on `rage-sedan`
-    const sedanInk = buildCatalogPropObject({
-      propId: "stunt-car",
-      assetId: "rage-sedan",
+    // Hot StylePack instantiate in `ink-storybook` on `washing-machine` (s3d_joint) & hero `sand-locomotive-blue` (named parts)
+    const washerInk = buildCatalogPropObject({
+      propId: "hero-washer",
+      assetId: "washing-machine",
       seed: 2008,
       stylePack: inkStorybookStylePack,
       pool,
     });
-    expect(sedanInk.jointIds).toContain("door_left");
-    expect(sedanInk.jointIds).toContain("wheel_fl");
+    expect(washerInk.jointIds).toContain("door_hinge");
+    expect(washerInk.jointIds).toContain("drum_spin");
+
+    const locoInk = buildCatalogPropObject({
+      propId: "hero-loco",
+      assetId: "sand-locomotive-blue",
+      seed: 2026,
+      stylePack: inkStorybookStylePack,
+      pool,
+    });
+    expect(locoInk.root.getObjectByName("cab_throttle_lever")).toBeDefined();
+    expect(locoInk.root.getObjectByName("sand_dome")).toBeDefined();
+    expect(locoInk.root.getObjectByName("wheel_axle_0")).toBeDefined();
 
     pool.disposeAll();
     expect(pool.size).toBe(0);

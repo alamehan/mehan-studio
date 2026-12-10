@@ -22,7 +22,7 @@ test("Wave 4B Gate: Full-res 1080x1920 4x-MSAA default, 6-Cues visual metrics (c
     await page.goto(running.url);
     await expect(page.getByTestId("panel-studio")).toBeVisible();
     await page.getByTestId("project-switcher-select").click();
-    await page.getByTestId("project-switcher-select-opt-lakeside-to-horizon").click();
+    await page.getByTestId("project-switcher-select-opt-alamehan-sand-locomotive").click();
     await page.waitForTimeout(350);
 
     // 1. Assert 16:9 Studio boots in featherweight Draft (`960x540`) for snappy live editing, and upgrades to full `1920x1080` on Ultra HD

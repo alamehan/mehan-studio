@@ -30,9 +30,20 @@ function solveRawKeyframePose(
   shotProgress01 = 0,
 ): { position: THREE.Vector3; target: THREE.Vector3; fovDeg: number } {
   if (kf.framing.kind === "manual") {
+    const rawPos = new THREE.Vector3(...kf.framing.position);
+    const target = new THREE.Vector3(...kf.framing.target);
+    // Automatic `9:16` horizontal-FOV pullback on manual shots so 16:9 telephoto shots never crop characters on portrait screens!
+    if (canvasFormat === "9:16") {
+      const offset = rawPos.clone().sub(target);
+      const dist = offset.length();
+      if (dist > 0.25) {
+        const pullback = kf.framing.fovDeg <= 28 ? 1.42 : 1.28;
+        rawPos.copy(target).addScaledVector(offset, pullback);
+      }
+    }
     return {
-      position: new THREE.Vector3(...kf.framing.position),
-      target: new THREE.Vector3(...kf.framing.target),
+      position: rawPos,
+      target,
       fovDeg: kf.framing.fovDeg,
     };
   }
@@ -110,8 +121,8 @@ function solveRawKeyframePose(
     }
     case "low_angle_close_up":
       dist = 1.72 * portraitPullback;
-      camYOffset = height * 0.71;
-      targetYOffset = height * 0.87;
+      camYOffset = height * 0.69;
+      targetYOffset = height * 0.79;
       break;
     case "macro_prop":
       dist = Math.max(0.68, height * 2.15) * portraitPullback;
@@ -129,16 +140,36 @@ function solveRawKeyframePose(
       const tang = solved?.travelTangent;
       const travelYaw = tang ? Math.atan2(tang[0], tang[2]) : baseYawRad;
       resolvedOrbitRad = travelYaw + ((kf.framing.orbitDeg || 64) * Math.PI) / 180;
-      dist = Math.max(2.9, Math.min(6.4, height * 2.35)) * portraitPullback;
-      camYOffset = Math.max(1.25, height * 0.85);
+      const propMaxHoriz = solved
+        ? Math.max(solved.dimensions[0], solved.dimensions[2]) * solved.scale
+        : 0;
+      const desiredDist = Math.max(height * 2.35, propMaxHoriz * 0.96);
+      dist = Math.max(2.9, Math.min(10.6, desiredDist)) * portraitPullback;
+      camYOffset = Math.max(1.25, height * 0.92);
       targetYOffset = height * 0.52;
+      break;
+    }
+    case "telephoto_chase": {
+      // SegmentZero signature telephoto lens (`FOV 23°` default): compresses valley + train scale dramatically!
+      resolvedFovDeg = isDefaultFov ? 23 : Math.min(30, kf.framing.fovDeg);
+      const tang = solved?.travelTangent;
+      const travelYaw = tang ? Math.atan2(tang[0], tang[2]) : baseYawRad;
+      resolvedOrbitRad = travelYaw + ((kf.framing.orbitDeg || 52) * Math.PI) / 180;
+      const telePullback = (canvasFormat === "9:16" ? 1.42 : 1.0) * (23 / Math.max(14, resolvedFovDeg));
+      dist = Math.max(8.8, Math.min(18.5, height * 4.4)) * telePullback;
+      camYOffset = Math.max(2.9, height * 1.25);
+      targetYOffset = height * 0.54;
       break;
     }
     case "crane_reveal": {
       // Continuous ascending crane boom: sweeps from intimate detail up to full valley/corridor overview!
       const u = Math.max(0, Math.min(1, shotProgress01));
-      dist = (3.4 + u * 8.2) * portraitPullback;
-      camYOffset = 1.55 + u * 5.2;
+      const propMaxHoriz = solved
+        ? Math.max(solved.dimensions[0], solved.dimensions[2]) * solved.scale
+        : 0;
+      const baseCraneDist = Math.max(3.4, Math.min(7.8, propMaxHoriz * 0.85));
+      dist = (baseCraneDist + u * 8.2) * portraitPullback;
+      camYOffset = Math.max(1.55, height * 0.95) + u * 5.2;
       targetYOffset = height * (0.62 - u * 0.14);
       resolvedOrbitRad = orbitRad + u * 0.28;
       break;

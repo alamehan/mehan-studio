@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { formatCompactMotionPromptIndex } from "@mehan-studio/assets-core";
-import type { AssetAssemblyPolicy } from "@mehan-studio/schema";
+import type { AssetAssemblyPolicy, PipelineStageId } from "@mehan-studio/schema";
 
 export interface AgyStatusReport {
   mode: "antigravity" | "standalone_queue";
@@ -19,6 +19,7 @@ export interface StudioQueuedJob {
   episodeSlug: string;
   prompt: string;
   autopilot: boolean;
+  pipelineStage?: PipelineStageId;
   assetPolicy?: AssetAssemblyPolicy;
   status: "queued" | "claimed" | "completed";
   activeContext?: Record<string, unknown>;
@@ -30,6 +31,7 @@ export interface TriggerFilmBuildInput {
   episodeSlug: string;
   prompt: string;
   autopilot: boolean;
+  pipelineStage?: PipelineStageId;
   assetPolicy?: AssetAssemblyPolicy;
 }
 
@@ -205,10 +207,15 @@ export async function triggerAntigravityFilmBuild(
             ? "AssetPolicy=custom_code: Prefer Local Bank `.glb`s first, allow `sand3d` Hub or `defineProp` custom modules when needed."
             : "AssetPolicy=smart_hybrid (Recommended): Match the 75+ Local Asset Bank `.glb` props first (`mstudio catalog`), and only emit `source: { type: 'sand3d', query: '<english noun>' }` when a key story object is missing locally.";
 
+      const stageDirective = input.pipelineStage
+        ? `PipelineStage=${input.pipelineStage}: Execute ONLY Stage '${input.pipelineStage}' of the 6-stage Mehan Studio pipeline (story -> world -> assets -> scene -> voice -> qa) while preserving all other stage files untouched.`
+        : "PipelineMode=end-to-end: Follow the unified 6-stage pipeline (01-story-brief.json -> 02-world-kit.json -> Asset Bank / Sculta -> scene.json -> Neural Voice -> 2s Shot Stills QA).";
+
       const promptLines = [
-        `[Mehan Studio — ${input.autopilot ? "Autopilot" : "Co-Director"}]`,
+        `[Mehan Studio — ${input.autopilot ? "Autopilot" : "Co-Director"}${input.pipelineStage ? ` · Stage: ${input.pipelineStage}` : ""}]`,
         `Episode: episodes/${input.episodeSlug}/`,
         `Brief: ${input.prompt}`,
+        stageDirective,
         policyDirective,
         ...(ctx.activeContext
           ? [
@@ -219,8 +226,10 @@ export async function triggerAntigravityFilmBuild(
           ? [`SketchNotes: ${ctx.selectionNotes.join(" | ")}`]
           : []),
         "Follow skill 'mstudio-router' and respect userLockedPaths.",
-        "Available StylePacks: 'cinema-3d', 'illustrated-2d', 'ink-storybook', 'pixel-diorama', 'whitebox-lab'.",
-        "Available environments: 'open_horizon', 'coastal_water', 'planet_surface', 'forest_clearing', 'editorial_cyclorama', 'interior_room', 'diorama_island', 'exterior_road', 'exterior_trench', 'whitebox_arena'.",
+        "Available StylePacks: 'cinema-3d' (default SegmentZero look), 'illustrated-2d', 'ink-storybook', 'pixel-diorama'.",
+        "Cast Family: ALWAYS use rigStyle 'alamehan' (Alamehan Hero) & 'alamehan_npc' (modular Neutral NPC with accentColor + accessory). NEVER use stickman or mannequin.",
+        "World Builders: 'railway_pass', 'valley_corridor', 'open_horizon', 'coastal_water', 'forest_clearing', 'interior_room', 'exterior_road', 'exterior_trench', 'diorama_island', 'planet_surface', 'editorial_cyclorama', OR declarative 'environment.worldKit' (02-world-kit.json with 3D S-curve gradeSplines, signboards, painterly foliage, weather, godRays).",
+        "SegmentZero Visual Features: telephoto_chase (FOV 23deg), coupled train cars (pathTravel.followOffsetM + alignPitch), localized cyan X-Ray cutaway (xrayBounds), live animated hudTrack (elevation_race_map, hero_stage_pill, gauge_meter, versus_bar, floating_counter), decals[], speechSpeed (1.18x).",
         formatCompactMotionPromptIndex(),
         `Verify via: ${cliCommandHint}`,
       ];
@@ -256,6 +265,7 @@ export async function triggerAntigravityFilmBuild(
     episodeSlug: input.episodeSlug,
     prompt: input.prompt,
     autopilot: input.autopilot,
+    ...(input.pipelineStage ? { pipelineStage: input.pipelineStage } : {}),
     ...(input.assetPolicy ? { assetPolicy: input.assetPolicy } : {}),
     status: "queued",
     ...(ctx.activeContext ? { activeContext: ctx.activeContext } : {}),

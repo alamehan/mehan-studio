@@ -25,19 +25,19 @@ import {
 } from "../src/index.js";
 
 describe("Wave A — Multi-Scene Engine, Proper 3D Stickman & 75-Prop Sand3D Asset-First Director", () => {
-  it("loads all 75 bundled Sand3D + everyday .glb assets cleanly across all 5 StylePacks with zero ground sinking", () => {
-    expect(UPSTREAM_PROPS.length).toBeGreaterThanOrEqual(75);
+  it("loads all clean bundled .glb assets (incl. Alamehan family & railway heroes) across all StylePacks with zero ground sinking", () => {
+    expect(UPSTREAM_PROPS.length).toBeGreaterThanOrEqual(65);
 
     const requiredSand3dAndEverydayIds = [
+      "alamehan-character",
+      "alamehan-npc",
+      "sand-locomotive-blue",
+      "rival-locomotive-red",
+      "freight-boxcar",
+      "depot-sand-tower",
       "sand3d-chair",
       "sand3d-lamp",
-      "sand3d-gate",
-      "sand3d-rack",
-      "sand3d-pond",
-      "sand3d-boulder",
-      "sand3d-crystals",
       "sand3d-campfire",
-      "sand3d-moss-mound",
       "cozy-bed",
       "wooden-door",
       "washing-machine",

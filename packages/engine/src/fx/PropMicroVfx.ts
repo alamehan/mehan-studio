@@ -39,6 +39,9 @@ export class PropMicroVfxSystem {
   private readonly dustMeshes: THREE.Mesh[] = [];
   private readonly steamMeshes: THREE.Mesh[] = [];
   private readonly sandMeshes: THREE.Mesh[] = [];
+  private readonly speedLinePositions: Float32Array;
+  private readonly speedLineGeo: THREE.BufferGeometry;
+  private readonly speedLines: THREE.LineSegments;
 
   constructor(pool: DisposablePool) {
     this.root.name = "prop-micro-vfx-system";
@@ -80,18 +83,18 @@ export class PropMicroVfxSystem {
       this.dustMeshes.push(m);
     }
 
-    // 3. Chimney / Exhaust Steam Puffs (`24` voluminous soft white puffs)
-    const steamGeo = pool.track(new THREE.IcosahedronGeometry(0.28, 1));
-    for (let i = 0; i < 24; i += 1) {
+    // 3. Chimney / Connected Smoke Ribbon Puffs (`40` smooth soft cloud puffs for continuous ribbon!)
+    const steamGeo = pool.track(new THREE.SphereGeometry(0.32, 14, 10));
+    for (let i = 0; i < 40; i += 1) {
       const mat = pool.track(
         new THREE.MeshStandardMaterial({
-          color: 0xf8fafc,
-          emissive: 0xe2e8f0,
-          emissiveIntensity: 0.32,
-          roughness: 0.88,
+          color: 0xf4f5f0,
+          emissive: 0xdbe2ea,
+          emissiveIntensity: 0.28,
+          roughness: 0.92,
           metalness: 0,
           transparent: true,
-          opacity: 0.82,
+          opacity: 0.84,
           depthWrite: false,
         }),
       );
@@ -100,6 +103,24 @@ export class PropMicroVfxSystem {
       this.root.add(m);
       this.steamMeshes.push(m);
     }
+
+    // 3b. Horizontal Speed-Blur Smear Lines (`speed_lines` for high-speed SegmentZero chase shots!)
+    const speedLineCount = 44;
+    this.speedLinePositions = new Float32Array(speedLineCount * 6);
+    this.speedLineGeo = pool.track(new THREE.BufferGeometry());
+    this.speedLineGeo.setAttribute("position", new THREE.BufferAttribute(this.speedLinePositions, 3));
+    const speedMat = pool.track(
+      new THREE.LineBasicMaterial({
+        color: 0xf8fafc,
+        transparent: true,
+        opacity: 0.52,
+        depthWrite: false,
+      }),
+    );
+    this.speedLines = new THREE.LineSegments(this.speedLineGeo, speedMat);
+    this.speedLines.frustumCulled = false;
+    this.speedLines.visible = false;
+    this.root.add(this.speedLines);
 
     // 4. Golden Sand-Stream Jet Granules (`28` warm glowing sand beads + rail bounce spray)
     const sandGeo = pool.track(new THREE.DodecahedronGeometry(0.052, 0));
@@ -124,6 +145,7 @@ export class PropMicroVfxSystem {
 
   evaluateCues(cues: readonly ActivePropVfxCue[]): void {
     let anySparks = false;
+    let anySpeedLines = false;
     let dustIdx = 0;
     let steamIdx = 0;
     let sandIdx = 0;
@@ -131,6 +153,7 @@ export class PropMicroVfxSystem {
     for (const m of this.dustMeshes) m.visible = false;
     for (const m of this.steamMeshes) m.visible = false;
     for (const m of this.sandMeshes) m.visible = false;
+    this.speedLines.visible = false;
 
     const sparkCues = cues.filter((c) => c.kind === "wheel_sparks");
     if (sparkCues.length > 0) {
@@ -200,28 +223,79 @@ export class PropMicroVfxSystem {
           m.scale.setScalar(sc);
           (m.material as THREE.MeshStandardMaterial).opacity = (1 - u) * 0.72;
         }
-      } else if (cue.kind === "chimney_steam") {
+      } else if (cue.kind === "chimney_steam" || cue.kind === "smoke_ribbon") {
         const fwdX = cue.tangent?.[0] ?? 0;
+        const fwdY = cue.tangent?.[1] ?? 0;
         const fwdZ = cue.tangent?.[2] ?? -1;
         const backX = -fwdX;
+        const backY = -fwdY;
         const backZ = -fwdZ;
-        // Anchor puffs cleanly over the front smokestack (~30% forward along long vehicles)
-        const stackFwd = cue.dims[2] > 3.5 ? cue.dims[2] * 0.28 : 0;
-        for (let i = 0; i < 12 && steamIdx < this.steamMeshes.length; i += 1, steamIdx += 1) {
+        const isRibbon = cue.kind === "smoke_ribbon";
+        const count = isRibbon ? 28 : 14;
+        const stackFwd = cue.dims[2] > 3.5 ? cue.dims[2] * 0.25 : 0;
+        for (let i = 0; i < count && steamIdx < this.steamMeshes.length; i += 1, steamIdx += 1) {
           const m = this.steamMeshes[steamIdx]!;
-          const period = 1.45;
-          const phase = ((cue.localSec + (i / 12) * period) % period) / period;
-          const lift = phase * 3.1;
-          const driftBack = phase * 3.6;
+          const period = isRibbon ? 2.25 : 1.5;
+          const phase = ((cue.localSec + (i / count) * period) % period) / period;
+          const lift = isRibbon ? Math.pow(phase, 0.72) * 3.85 : phase * 3.1;
+          const driftBack = isRibbon ? phase * 11.5 : phase * 4.2;
+          const curl = Math.sin(phase * 10 + i * 0.8) * (0.14 + phase * 0.42);
           m.visible = true;
           m.position.set(
-            cue.origin.x + fwdX * stackFwd + backX * driftBack + Math.sin(phase * 7 + i) * 0.22,
-            cue.origin.y + cue.dims[1] * 0.88 + lift,
-            cue.origin.z + fwdZ * stackFwd + backZ * driftBack + Math.cos(phase * 6 + i) * 0.22,
+            cue.origin.x + fwdX * stackFwd + backX * driftBack + curl,
+            cue.origin.y + cue.dims[1] * 0.9 + fwdY * stackFwd + backY * driftBack * 0.25 + lift,
+            cue.origin.z + fwdZ * stackFwd + backZ * driftBack + Math.cos(phase * 8 + i) * 0.22,
           );
-          const sc = 0.48 + phase * 2.25;
-          m.scale.set(sc * 1.15, sc * 0.92, sc * 1.15);
-          (m.material as THREE.MeshStandardMaterial).opacity = Math.sin(phase * Math.PI) * 0.84;
+          const sc = isRibbon ? 0.56 + Math.pow(phase, 0.65) * 2.55 : 0.48 + phase * 2.25;
+          m.scale.set(sc * 1.24, sc * 0.88, sc * 1.24);
+          const fade = Math.min(1, phase * 7) * Math.pow(Math.max(0, 1 - phase), 0.75);
+          (m.material as THREE.MeshStandardMaterial).opacity = fade * (isRibbon ? 0.86 : 0.82);
+        }
+      } else if (cue.kind === "speed_lines") {
+        anySpeedLines = true;
+        const fwdX = cue.tangent?.[0] ?? 0;
+        const fwdZ = cue.tangent?.[2] ?? -1;
+        const rightX = -fwdZ;
+        const rightZ = fwdX;
+        const total = this.speedLinePositions.length / 6;
+        for (let k = 0; k < total; k += 1) {
+          const life = 0.28 + hash01(k * 5, cue.seed) * 0.22;
+          const phase = ((cue.localSec + hash01(k * 11, cue.seed) * life) % life) / life;
+          const lat = (hash01(k * 13, cue.seed) - 0.5) * 7.5;
+          const hOff = 0.25 + hash01(k * 17, cue.seed) * 3.2;
+          const along = 5.5 - phase * 15.0;
+          const len = 1.6 + hash01(k * 19, cue.seed) * 2.2;
+          const px = cue.origin.x + fwdX * along + rightX * lat;
+          const py = cue.origin.y + hOff;
+          const pz = cue.origin.z + fwdZ * along + rightZ * lat;
+          const o = k * 6;
+          this.speedLinePositions[o] = px;
+          this.speedLinePositions[o + 1] = py;
+          this.speedLinePositions[o + 2] = pz;
+          this.speedLinePositions[o + 3] = px - fwdX * len;
+          this.speedLinePositions[o + 4] = py;
+          this.speedLinePositions[o + 5] = pz - fwdZ * len;
+        }
+        (this.speedLineGeo.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
+      } else if (cue.kind === "drizzle_spray") {
+        const fwdX = cue.tangent?.[0] ?? 0;
+        const fwdZ = cue.tangent?.[2] ?? -1;
+        const rightX = -fwdZ;
+        const rightZ = fwdX;
+        for (let i = 0; i < 8 && dustIdx < this.dustMeshes.length; i += 1, dustIdx += 1) {
+          const m = this.dustMeshes[dustIdx]!;
+          const side = i % 2 === 0 ? -1 : 1;
+          const phase = ((cue.localSec + i * 0.11) % 0.55) / 0.55;
+          m.visible = true;
+          m.position.set(
+            cue.origin.x - fwdX * (1.2 + phase * 3.5) + rightX * side * (0.85 + phase * 0.9),
+            cue.origin.y + 0.14 + phase * 0.65,
+            cue.origin.z - fwdZ * (1.2 + phase * 3.5) + rightZ * side * (0.85 + phase * 0.9),
+          );
+          m.scale.setScalar(0.55 + phase * 1.1);
+          const mat = m.material as THREE.MeshStandardMaterial;
+          mat.color.setHex(0xcbd5e1);
+          mat.opacity = (1 - phase) * 0.42;
         }
       } else if (cue.kind === "sand_stream") {
         const fwdX = cue.tangent?.[0] ?? 0;
@@ -258,6 +332,7 @@ export class PropMicroVfxSystem {
         }
       }
     }
+    this.speedLines.visible = anySpeedLines;
   }
 }
 

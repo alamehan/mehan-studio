@@ -1,0 +1,680 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "default": "mehan.world_kit/v1",
+      "type": "string",
+      "const": "mehan.world_kit/v1"
+    },
+    "worldId": {
+      "default": "custom-world",
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$"
+    },
+    "title": {
+      "default": "Custom Storybook World",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "baseBuilder": {
+      "default": "railway_pass",
+      "type": "string",
+      "enum": [
+        "interior_room",
+        "exterior_trench",
+        "exterior_road",
+        "diorama_island",
+        "whitebox_arena",
+        "open_horizon",
+        "coastal_water",
+        "planet_surface",
+        "forest_clearing",
+        "editorial_cyclorama",
+        "valley_corridor",
+        "railway_pass"
+      ]
+    },
+    "lightMood": {
+      "default": "golden_hour",
+      "type": "string",
+      "enum": [
+        "daylight",
+        "golden_hour",
+        "overcast_storm",
+        "dusk",
+        "tense_lab",
+        "practical_night",
+        "foggy_blue",
+        "ember",
+        "studio_bright"
+      ]
+    },
+    "timeOfDay01": {
+      "default": 0.42,
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "keyFillRatio": {
+      "default": 4.5,
+      "type": "number",
+      "minimum": 1,
+      "maximum": 8
+    },
+    "weather": {
+      "default": "none",
+      "type": "string",
+      "enum": [
+        "none",
+        "drizzle_rain",
+        "autumn_leaves",
+        "snow",
+        "embers"
+      ]
+    },
+    "fogColorHex": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 16777215
+    },
+    "fogDensity": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 0.08
+    },
+    "terrain": {
+      "type": "object",
+      "properties": {
+        "sizeM": {
+          "default": 150,
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 400
+        },
+        "hillAmplitudeM": {
+          "default": 7.5,
+          "type": "number",
+          "minimum": 0,
+          "maximum": 32
+        },
+        "hillFrequency": {
+          "default": 0.048,
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 0.25
+        },
+        "valleyClearHalfWidthM": {
+          "default": 6.5,
+          "type": "number",
+          "minimum": 0,
+          "maximum": 30
+        },
+        "meadowHex": {
+          "default": 7243076,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16777215
+        },
+        "ridgeHex": {
+          "default": 5005882,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16777215
+        },
+        "soilHex": {
+          "default": 8153170,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16777215
+        },
+        "snowCapHex": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16777215
+        }
+      },
+      "required": [
+        "sizeM",
+        "hillAmplitudeM",
+        "hillFrequency",
+        "valleyClearHalfWidthM",
+        "meadowHex",
+        "ridgeHex",
+        "soilHex"
+      ],
+      "additionalProperties": false
+    },
+    "gradeSplines": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "kind": {
+            "default": "rail",
+            "type": "string",
+            "enum": [
+              "rail",
+              "road",
+              "river",
+              "path"
+            ]
+          },
+          "points": {
+            "minItems": 2,
+            "type": "array",
+            "items": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "items": false,
+              "minItems": 3,
+              "maxItems": 3
+            }
+          },
+          "widthM": {
+            "default": 1.72,
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 24
+          },
+          "ballastHex": {
+            "default": 7103836,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 16777215
+          },
+          "surfaceHex": {
+            "default": 4674921,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 16777215
+          },
+          "sleeperSpacingM": {
+            "default": 0.58,
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 3
+          },
+          "fallenLeaves": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "points",
+          "widthM",
+          "ballastHex",
+          "surfaceHex",
+          "sleeperSpacingM",
+          "fallenLeaves"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "interiorFinish": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "roomSize": {
+          "default": [
+            9,
+            4.2,
+            8
+          ],
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          ],
+          "items": false,
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "floorPattern": {
+          "default": "checkered",
+          "type": "string",
+          "enum": [
+            "checkered",
+            "timber_planks",
+            "stone_tile"
+          ]
+        },
+        "floorPrimaryHex": {
+          "default": 15065041,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16777215
+        },
+        "floorSecondaryHex": {
+          "default": 3093565,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16777215
+        },
+        "wallPattern": {
+          "default": "striped_wallpaper",
+          "type": "string",
+          "enum": [
+            "striped_wallpaper",
+            "plaster",
+            "wood_panel"
+          ]
+        },
+        "wallPrimaryHex": {
+          "default": 8952194,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16777215
+        },
+        "wallSecondaryHex": {
+          "default": 7767920,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16777215
+        },
+        "wainscotHex": {
+          "default": 5190690,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16777215
+        },
+        "windowSunbeam": {
+          "default": true,
+          "type": "boolean"
+        },
+        "doorwayOpen": {
+          "default": true,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "enabled",
+        "roomSize",
+        "floorPattern",
+        "floorPrimaryHex",
+        "floorSecondaryHex",
+        "wallPattern",
+        "wallPrimaryHex",
+        "wallSecondaryHex",
+        "wainscotHex",
+        "windowSunbeam",
+        "doorwayOpen"
+      ],
+      "additionalProperties": false
+    },
+    "signboards": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "subtext": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "position": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "items": false,
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "rotationDeg": {
+            "default": [
+              0,
+              0,
+              0
+            ],
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "items": false,
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "widthM": {
+            "default": 2.6,
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 16
+          },
+          "heightM": {
+            "default": 0.76,
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 8
+          },
+          "bgHex": {
+            "default": 5387294,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 16777215
+          },
+          "textHex": {
+            "default": 16512486,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 16777215
+          },
+          "borderHex": {
+            "default": 14264138,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 16777215
+          },
+          "postStyle": {
+            "default": "hanging_wood",
+            "type": "string",
+            "enum": [
+              "hanging_wood",
+              "twin_post",
+              "wall_plaque",
+              "metal_sign"
+            ]
+          }
+        },
+        "required": [
+          "text",
+          "position",
+          "rotationDeg",
+          "widthM",
+          "heightM",
+          "bgHex",
+          "textHex",
+          "borderHex",
+          "postStyle"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "foliage": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "default": true,
+          "type": "boolean"
+        },
+        "treeCount": {
+          "default": 96,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 260
+        },
+        "bushCount": {
+          "default": 70,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 220
+        },
+        "rockCount": {
+          "default": 36,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 120
+        },
+        "seed": {
+          "default": 42,
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "minClearanceFromSplineM": {
+          "default": 3.6,
+          "type": "number",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "palette": {
+          "default": "meadow_olive",
+          "type": "string",
+          "enum": [
+            "meadow_olive",
+            "autumn_amber",
+            "alpine_pine",
+            "coastal_sage"
+          ]
+        }
+      },
+      "required": [
+        "enabled",
+        "treeCount",
+        "bushCount",
+        "rockCount",
+        "seed",
+        "minClearanceFromSplineM",
+        "palette"
+      ],
+      "additionalProperties": false
+    },
+    "structures": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "station_shelter",
+              "stone_cottage",
+              "wooden_fence",
+              "timber_bridge",
+              "water_tank",
+              "lamp_post"
+            ]
+          },
+          "position": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "items": false,
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "yawDeg": {
+            "default": 0,
+            "type": "number"
+          },
+          "scale": {
+            "default": 1,
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 8
+          },
+          "primaryHex": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 16777215
+          },
+          "roofHex": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 16777215
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 48
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "position",
+          "yawDeg",
+          "scale"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "godRays": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "intensity": {
+          "default": 0.65,
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 2
+        },
+        "colorHex": {
+          "default": 16773577,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16777215
+        },
+        "origin": {
+          "default": [
+            -12,
+            16,
+            -8
+          ],
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "items": false,
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "target": {
+          "default": [
+            0,
+            1.5,
+            0
+          ],
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "items": false,
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "beamCount": {
+          "default": 4,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
+        }
+      },
+      "required": [
+        "enabled",
+        "intensity",
+        "colorHex",
+        "origin",
+        "target",
+        "beamCount"
+      ],
+      "additionalProperties": false
+    },
+    "notes": {
+      "type": "string",
+      "maxLength": 600
+    }
+  },
+  "required": [
+    "schema",
+    "worldId",
+    "title",
+    "baseBuilder",
+    "lightMood",
+    "timeOfDay01",
+    "keyFillRatio",
+    "weather",
+    "gradeSplines",
+    "signboards",
+    "structures"
+  ],
+  "additionalProperties": false
+}

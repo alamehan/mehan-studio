@@ -35,7 +35,7 @@ test("Closing Master Gate: 100% offline Sovereign Sand3D Lakeside Sunset (16:9 C
     runInitCommand(tmpWorkspace);
     const running = await startStudioServer({ workspaceDir: tmpWorkspace, port: 0 });
     try {
-    await page.goto(`${running.url}/?slug=lakeside-to-horizon`);
+    await page.goto(`${running.url}/?slug=alamehan-sand-locomotive`);
     await expect(page.getByTestId("stage-container")).toBeVisible({ timeout: 30_000 });
 
     const assertZeroHorizontalOverflow = async (label: string) => {
@@ -83,7 +83,7 @@ test("Closing Master Gate: 100% offline Sovereign Sand3D Lakeside Sunset (16:9 C
       const downloadPromise = page.waitForEvent("download");
       await page.getByTestId("hd-snapshot-btn").click();
       const download = await downloadPromise;
-      expect(download.suggestedFilename()).toContain("lakeside-to-horizon-hd-");
+      expect(download.suggestedFilename()).toContain("alamehan-sand-locomotive-hd-");
       await page.getByTestId("quality-ultra").click();
       await page.waitForTimeout(200);
 

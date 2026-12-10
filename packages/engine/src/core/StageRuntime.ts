@@ -40,6 +40,7 @@ import {
   computeCaptionChunks,
   getCanvasSafeZoneSpec,
   type ResolvedHudOverlayItem,
+  type ResolvedInfographicHudItem,
   renderHudCanvasAt,
 } from "../hud/CaptionHudLayer.js";
 import { DisposablePool } from "../math/DeterministicRng.js";
@@ -71,6 +72,8 @@ import { evaluateClayDropAt } from "../transitions/ClayDrop.js";
 import {
   type ArticulatedGlbInstance,
   type ArticulatedJointSpec,
+  type PropXrayBoundsConfig,
+  type PropXrayConfig,
   applyObjectCutawayPlane,
   getOrParseCatalogGlbTemplate,
   hasRegisteredGlbAsset,
@@ -82,6 +85,7 @@ import {
   buildCatalogPropObject,
   buildEnvironmentWorld,
 } from "../world/KitbashCore.js";
+import { buildSurfaceDecal3D } from "../world/StorybookPrimitives.js";
 
 export interface StageInitOptions {
   canvas: HTMLCanvasElement;
@@ -234,6 +238,7 @@ export class StageRuntime {
   private activeHudOverlays: Array<
     Omit<ResolvedHudOverlayItem, "targetScreenNorm"> & { targetId?: string }
   > = [];
+  private activeInfographicWidgets: ResolvedInfographicHudItem[] = [];
   private readonly actStages = new Map<string, MountedActStage>();
 
   private readonly actors = new Map<string, StageCastActor>();
@@ -522,6 +527,7 @@ export class StageRuntime {
         endSec: number;
         enabled: boolean;
         highlightParts?: readonly string[];
+        bounds?: PropXrayBoundsConfig;
       }> = [];
       const vfxActions: Array<{
         startSec: number;
@@ -605,6 +611,7 @@ export class StageRuntime {
               endSec: startSec + durationSec,
               enabled: pa.xray,
               ...(pa.highlightParts ? { highlightParts: pa.highlightParts } : {}),
+              ...(pa.xrayBounds ? { bounds: pa.xrayBounds } : {}),
             });
           }
           if (pa.vfx && pa.vfx !== "none") {
@@ -741,6 +748,7 @@ export class StageRuntime {
           solved.position[1] + clay.yOffset + posOffY,
           solved.position[2] + posOffZ,
         );
+        targetGroup.rotation.order = "YXZ";
         targetGroup.rotation.set(
           (solved.rotationDeg[0] * Math.PI) / 180 + rotOffX,
           (solved.rotationDeg[1] * Math.PI) / 180 + rotOffY,
@@ -926,17 +934,21 @@ export class StageRuntime {
       builtCat?.updateAt?.(this.currentTimeSec);
       customMounted?.definition.update?.(this.currentTimeSec, customMounted.ctx, customMounted.root);
 
-      // SegmentZero-style Translucent Cyan X-Ray Blueprint Reveal (`propSpec.xray` + dynamic `propActions[].xray`)
+      // SegmentZero-style Translucent Cyan X-Ray Blueprint Reveal (`propSpec.xray` + dynamic `propActions[].xray` + localized `bounds`)
       if (builtCat?.setXrayMode) {
-        let activeXray = propSpec.xray?.enabled ? propSpec.xray : undefined;
+        let activeXray: PropXrayConfig | undefined = propSpec.xray?.enabled
+          ? propSpec.xray
+          : undefined;
         for (const xt of xrayToggles) {
           if (this.currentTimeSec >= xt.startSec && this.currentTimeSec <= xt.endSec) {
+            const effBounds = xt.bounds ?? propSpec.xray?.bounds;
             activeXray = xt.enabled
               ? {
                   enabled: true,
                   colorHex: propSpec.xray?.colorHex ?? 0x22d3ee,
                   opacity: propSpec.xray?.opacity ?? 0.26,
                   highlightParts: [...(xt.highlightParts ?? propSpec.xray?.highlightParts ?? [])],
+                  ...(effBounds ? { bounds: effBounds } : {}),
                 }
               : undefined;
           }
@@ -1287,6 +1299,7 @@ export class StageRuntime {
       heightPx: this.hudCanvas.height,
       chunks: this.activeCaptionChunks,
       overlays: resolvedOverlays,
+      infographicWidgets: this.activeInfographicWidgets,
       sceneTransition:
         activeStage.act.index >= 1
           ? {
@@ -1563,9 +1576,15 @@ export class StageRuntime {
         actorSpec.rigStyle === "custom_glb"
           ? actorSpec.assetId
           : actorSpec.rigStyle === "alamehan"
-            ? (actorSpec.assetId ?? "bank-alamehan-character")
-            : actorSpec.rigStyle === "alamehan_npc"
-              ? (actorSpec.assetId ?? "bank-alamehan-npc")
+            ? (actorSpec.assetId ??
+              (hasRegisteredGlbAsset("bank-alamehan-character")
+                ? "bank-alamehan-character"
+                : "alamehan-character"))
+            : actorSpec.rigStyle === "alamehan_npc" || actorSpec.rigStyle === "mannequin"
+              ? (actorSpec.assetId ??
+                (hasRegisteredGlbAsset("bank-alamehan-npc")
+                  ? "bank-alamehan-npc"
+                  : "alamehan-npc"))
               : undefined;
       const useCustomGlb = Boolean(requestedGlbId && hasRegisteredGlbAsset(requestedGlbId));
       const rig: StageCastActor = useCustomGlb
@@ -1626,10 +1645,26 @@ export class StageRuntime {
 
       let shadowLight: THREE.DirectionalLight | undefined;
       let baseShadowOffset: THREE.Vector3 | undefined;
+      const desiredKeyFill =
+        act.environment.keyFillRatio ??
+        act.environment.worldKit?.keyFillRatio ??
+        (scene.styleId === "cinema-3d" ? 4.2 : undefined);
       lightingRig.root.traverse((obj) => {
         if (!shadowLight && (obj as THREE.DirectionalLight).isDirectionalLight && obj.castShadow) {
           shadowLight = obj as THREE.DirectionalLight;
           baseShadowOffset = shadowLight.position.clone();
+        }
+        // Sculpt dramatic SegmentZero low-angle key-vs-fill lighting contrast (`~4.2:1` warm key vs cool shadow!)
+        if (desiredKeyFill && desiredKeyFill >= 2.5 && scene.styleId !== "whitebox-lab") {
+          const boost = Math.min(1.45, 0.95 + (desiredKeyFill - 2.0) * 0.14);
+          if ((obj as THREE.DirectionalLight).isDirectionalLight && obj.castShadow) {
+            (obj as THREE.DirectionalLight).intensity *= boost;
+          } else if (
+            (obj as THREE.HemisphereLight).isHemisphereLight ||
+            (obj as THREE.AmbientLight).isAmbientLight
+          ) {
+            (obj as THREE.Light).intensity *= Math.max(0.58, 1 / Math.sqrt(boost));
+          }
         }
       });
       if (shadowLight) {
@@ -1682,6 +1717,9 @@ export class StageRuntime {
             pool: this.scenePool,
           });
           catalogProps.set(propSpec.id, built);
+          for (const decal of propSpec.decals ?? []) {
+            built.root.add(buildSurfaceDecal3D(decal, this.scenePool));
+          }
           if (contactPlaneGeo && contactPlaneMat && propSpec.placement.mode === "ground") {
             const solvedP = baseLayoutAtZero.entities.get(propSpec.id);
             if ((solvedP?.expectedSupportY ?? 0) >= -0.05) {
@@ -1713,6 +1751,9 @@ export class StageRuntime {
             pool: this.scenePool,
           });
           catalogProps.set(propSpec.id, built);
+          for (const decal of propSpec.decals ?? []) {
+            built.root.add(buildSurfaceDecal3D(decal, this.scenePool));
+          }
           if (contactPlaneGeo && contactPlaneMat && propSpec.placement.mode === "ground") {
             const solvedP = baseLayoutAtZero.entities.get(propSpec.id);
             if ((solvedP?.expectedSupportY ?? 0) >= -0.05) {
@@ -1882,6 +1923,15 @@ export class StageRuntime {
         });
       }
     }
+
+    this.activeInfographicWidgets = (scene.hudTrack ?? []).map((widget) => {
+      const startSec = resolveTimeAnchor(widget.at, wordMap).sec;
+      return {
+        widget,
+        startSec,
+        endSec: startSec + widget.durationSec,
+      };
+    });
     // In Ultra HD mode, disable frustum lazy upload so frame-0 offscreen casts are pre-warmed;
     // in featherweight Draft mode, keep frustum culling active on inactive acts to save VRAM & draw work.
     if (this.quality !== "draft") {

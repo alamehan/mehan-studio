@@ -1,0 +1,3037 @@
+{
+  "schemaVersion": 1,
+  "episodeSlug": "alamehan-sand-locomotive",
+  "title": "Why Every Train Carries Sand",
+  "episodeLang": "en",
+  "storyGenre": "factual",
+  "canvasFormat": "16:9",
+  "durationMode": "standard",
+  "maxDurationSec": 60,
+  "speechSpeed": 1.18,
+  "captionStyle": "cinema_clean",
+  "styleId": "cinema-3d",
+  "styleParams": {},
+  "seed": 2026,
+  "introTransition": "none",
+  "loopBridge": "match_cut",
+  "sources": [
+    {
+      "claim": "Locomotive sanding pipes blast dry silica sand directly ahead of driving wheels to boost wet-rail adhesion up to 3x.",
+      "title": "Railway Wheel-Rail Adhesion & Sanding Systems",
+      "urlOrCitation": "FRA / Rail Safety Standards Technical Compendium"
+    },
+    {
+      "claim": "Autumn leaf mulch crushed under heavy steel wheels forms a low-friction pectin film that drops rail adhesion below 0.05.",
+      "title": "Low Adhesion on the Railway Network — Leaf Contamination Physics",
+      "urlOrCitation": "RSSB / Network Rail Adhesion Working Group Technical Report"
+    }
+  ],
+  "environment": {
+    "builder": "railway_pass",
+    "params": {},
+    "lightMood": "golden_hour",
+    "timeOfDay01": 0.38,
+    "keyFillRatio": 4.5,
+    "worldKit": {
+      "schema": "mehan.world_kit/v1",
+      "worldId": "sand-creek-pass",
+      "title": "Sand Creek Mountain Grade",
+      "baseBuilder": "railway_pass",
+      "lightMood": "golden_hour",
+      "timeOfDay01": 0.38,
+      "keyFillRatio": 4.5,
+      "weather": "none",
+      "terrain": {
+        "sizeM": 170,
+        "hillAmplitudeM": 6.4,
+        "hillFrequency": 0.042,
+        "valleyClearHalfWidthM": 10.8,
+        "meadowHex": 7177282,
+        "ridgeHex": 4940345,
+        "soilHex": 7758927
+      },
+      "gradeSplines": [
+        {
+          "id": "west-sand-track",
+          "kind": "rail",
+          "points": [
+            [
+              -2.1,
+              0,
+              30
+            ],
+            [
+              -1.95,
+              0.25,
+              14
+            ],
+            [
+              -1.1,
+              1.35,
+              -2
+            ],
+            [
+              0.85,
+              2.85,
+              -18
+            ],
+            [
+              1.6,
+              4.75,
+              -36
+            ],
+            [
+              0.2,
+              6.65,
+              -56
+            ],
+            [
+              -1.2,
+              7.6,
+              -74
+            ]
+          ],
+          "widthM": 1.72,
+          "ballastHex": 6840664,
+          "surfaceHex": 4674921,
+          "sleeperSpacingM": 0.58,
+          "fallenLeaves": true
+        },
+        {
+          "id": "east-rival-track",
+          "kind": "rail",
+          "points": [
+            [
+              2.1,
+              0,
+              30
+            ],
+            [
+              2.25,
+              0.25,
+              14
+            ],
+            [
+              3.1,
+              1.35,
+              -2
+            ],
+            [
+              5.05,
+              2.85,
+              -18
+            ],
+            [
+              5.8,
+              4.75,
+              -36
+            ],
+            [
+              4.4,
+              6.65,
+              -56
+            ],
+            [
+              3,
+              7.6,
+              -74
+            ]
+          ],
+          "widthM": 1.72,
+          "ballastHex": 6840664,
+          "surfaceHex": 4674921,
+          "sleeperSpacingM": 0.58,
+          "fallenLeaves": true
+        }
+      ],
+      "signboards": [
+        {
+          "id": "sand-creek-depot",
+          "text": "SAND CREEK",
+          "subtext": "ELEV 1,420 FT",
+          "position": [
+            -6.4,
+            0.05,
+            19.6
+          ],
+          "rotationDeg": [
+            0,
+            28,
+            0
+          ],
+          "widthM": 2.9,
+          "heightM": 0.86,
+          "bgHex": 5387294,
+          "textHex": 16512486,
+          "borderHex": 14264138,
+          "postStyle": "hanging_wood"
+        },
+        {
+          "id": "hill2-grade-sign",
+          "text": "GRADE 6% · SLIPPERY",
+          "subtext": "SAND RECOMMENDED",
+          "position": [
+            -3.4,
+            2.55,
+            -17.5
+          ],
+          "rotationDeg": [
+            0,
+            26,
+            0
+          ],
+          "widthM": 2.6,
+          "heightM": 0.74,
+          "bgHex": 2503232,
+          "textHex": 16638023,
+          "borderHex": 16096779,
+          "postStyle": "metal_sign"
+        }
+      ],
+      "foliage": {
+        "enabled": true,
+        "treeCount": 118,
+        "bushCount": 74,
+        "rockCount": 38,
+        "seed": 2026,
+        "minClearanceFromSplineM": 4.4,
+        "palette": "meadow_olive"
+      },
+      "structures": [
+        {
+          "id": "depot-station",
+          "kind": "station_shelter",
+          "position": [
+            -7.4,
+            0,
+            17.5
+          ],
+          "yawDeg": 4,
+          "scale": 1.05,
+          "primaryHex": 8213299,
+          "roofHex": 3752783
+        },
+        {
+          "id": "hillside-cottage",
+          "kind": "stone_cottage",
+          "position": [
+            13.5,
+            0,
+            -14
+          ],
+          "yawDeg": -38,
+          "scale": 1.15,
+          "primaryHex": 9338217,
+          "roofHex": 6043434
+        },
+        {
+          "id": "water-tower",
+          "kind": "water_tank",
+          "position": [
+            -8.6,
+            0,
+            2.5
+          ],
+          "yawDeg": 18,
+          "scale": 1
+        },
+        {
+          "id": "depot-fence",
+          "kind": "wooden_fence",
+          "position": [
+            -5.2,
+            0,
+            23
+          ],
+          "yawDeg": 88,
+          "scale": 1
+        }
+      ],
+      "godRays": {
+        "enabled": true,
+        "intensity": 0.68,
+        "colorHex": 16773577,
+        "origin": [
+          -20,
+          20,
+          -14
+        ],
+        "target": [
+          1,
+          1.5,
+          -12
+        ],
+        "beamCount": 4
+      }
+    }
+  },
+  "splines": [],
+  "cast": [
+    {
+      "id": "alamehan",
+      "displayName": "Alamehan",
+      "rigStyle": "alamehan",
+      "assetId": "alamehan-character",
+      "accentColor": "#2563eb",
+      "accessory": "none",
+      "costumeId": "casual-hoodie",
+      "bodyBuild": "regular",
+      "voiceProfileId": "am_michael",
+      "initialPlacement": {
+        "mode": "surface",
+        "targetId": "blue-loco-s1",
+        "socket": "cab_window",
+        "align": "center",
+        "offsetXZ": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "vance",
+      "displayName": "Vance",
+      "rigStyle": "alamehan_npc",
+      "assetId": "alamehan-npc",
+      "accentColor": "#9a3412",
+      "accessory": "cap",
+      "costumeId": "street-driver",
+      "bodyBuild": "regular",
+      "voiceProfileId": "bm_george",
+      "initialPlacement": {
+        "mode": "surface",
+        "targetId": "red-loco-s1",
+        "socket": "cab_window_right",
+        "align": "center",
+        "offsetXZ": [
+          0,
+          0
+        ]
+      }
+    }
+  ],
+  "props": [],
+  "scenes": [
+    {
+      "id": "s01",
+      "title": "Act 1 · Sand Creek Departure (Hill 1)",
+      "transition": "cut",
+      "environment": {
+        "builder": "railway_pass",
+        "params": {},
+        "lightMood": "golden_hour",
+        "timeOfDay01": 0.38,
+        "keyFillRatio": 4.5,
+        "worldKit": {
+          "schema": "mehan.world_kit/v1",
+          "worldId": "sand-creek-pass",
+          "title": "Sand Creek Mountain Grade",
+          "baseBuilder": "railway_pass",
+          "lightMood": "golden_hour",
+          "timeOfDay01": 0.38,
+          "keyFillRatio": 4.5,
+          "weather": "none",
+          "terrain": {
+            "sizeM": 170,
+            "hillAmplitudeM": 6.4,
+            "hillFrequency": 0.042,
+            "valleyClearHalfWidthM": 10.8,
+            "meadowHex": 7177282,
+            "ridgeHex": 4940345,
+            "soilHex": 7758927
+          },
+          "gradeSplines": [
+            {
+              "id": "west-sand-track",
+              "kind": "rail",
+              "points": [
+                [
+                  -2.1,
+                  0,
+                  30
+                ],
+                [
+                  -1.95,
+                  0.25,
+                  14
+                ],
+                [
+                  -1.1,
+                  1.35,
+                  -2
+                ],
+                [
+                  0.85,
+                  2.85,
+                  -18
+                ],
+                [
+                  1.6,
+                  4.75,
+                  -36
+                ],
+                [
+                  0.2,
+                  6.65,
+                  -56
+                ],
+                [
+                  -1.2,
+                  7.6,
+                  -74
+                ]
+              ],
+              "widthM": 1.72,
+              "ballastHex": 6840664,
+              "surfaceHex": 4674921,
+              "sleeperSpacingM": 0.58,
+              "fallenLeaves": true
+            },
+            {
+              "id": "east-rival-track",
+              "kind": "rail",
+              "points": [
+                [
+                  2.1,
+                  0,
+                  30
+                ],
+                [
+                  2.25,
+                  0.25,
+                  14
+                ],
+                [
+                  3.1,
+                  1.35,
+                  -2
+                ],
+                [
+                  5.05,
+                  2.85,
+                  -18
+                ],
+                [
+                  5.8,
+                  4.75,
+                  -36
+                ],
+                [
+                  4.4,
+                  6.65,
+                  -56
+                ],
+                [
+                  3,
+                  7.6,
+                  -74
+                ]
+              ],
+              "widthM": 1.72,
+              "ballastHex": 6840664,
+              "surfaceHex": 4674921,
+              "sleeperSpacingM": 0.58,
+              "fallenLeaves": true
+            }
+          ],
+          "signboards": [
+            {
+              "id": "sand-creek-depot",
+              "text": "SAND CREEK",
+              "subtext": "ELEV 1,420 FT",
+              "position": [
+                -6.4,
+                0.05,
+                19.6
+              ],
+              "rotationDeg": [
+                0,
+                28,
+                0
+              ],
+              "widthM": 2.9,
+              "heightM": 0.86,
+              "bgHex": 5387294,
+              "textHex": 16512486,
+              "borderHex": 14264138,
+              "postStyle": "hanging_wood"
+            },
+            {
+              "id": "hill2-grade-sign",
+              "text": "GRADE 6% · SLIPPERY",
+              "subtext": "SAND RECOMMENDED",
+              "position": [
+                -3.4,
+                2.55,
+                -17.5
+              ],
+              "rotationDeg": [
+                0,
+                26,
+                0
+              ],
+              "widthM": 2.6,
+              "heightM": 0.74,
+              "bgHex": 2503232,
+              "textHex": 16638023,
+              "borderHex": 16096779,
+              "postStyle": "metal_sign"
+            }
+          ],
+          "foliage": {
+            "enabled": true,
+            "treeCount": 118,
+            "bushCount": 74,
+            "rockCount": 38,
+            "seed": 2026,
+            "minClearanceFromSplineM": 4.4,
+            "palette": "meadow_olive"
+          },
+          "structures": [
+            {
+              "id": "depot-station",
+              "kind": "station_shelter",
+              "position": [
+                -7.4,
+                0,
+                17.5
+              ],
+              "yawDeg": 4,
+              "scale": 1.05,
+              "primaryHex": 8213299,
+              "roofHex": 3752783
+            },
+            {
+              "id": "hillside-cottage",
+              "kind": "stone_cottage",
+              "position": [
+                13.5,
+                0,
+                -14
+              ],
+              "yawDeg": -38,
+              "scale": 1.15,
+              "primaryHex": 9338217,
+              "roofHex": 6043434
+            },
+            {
+              "id": "water-tower",
+              "kind": "water_tank",
+              "position": [
+                -8.6,
+                0,
+                2.5
+              ],
+              "yawDeg": 18,
+              "scale": 1
+            },
+            {
+              "id": "depot-fence",
+              "kind": "wooden_fence",
+              "position": [
+                -5.2,
+                0,
+                23
+              ],
+              "yawDeg": 88,
+              "scale": 1
+            }
+          ],
+          "godRays": {
+            "enabled": true,
+            "intensity": 0.68,
+            "colorHex": 16773577,
+            "origin": [
+              -20,
+              20,
+              -14
+            ],
+            "target": [
+              1,
+              1.5,
+              -12
+            ],
+            "beamCount": 4
+          }
+        }
+      },
+      "splines": [],
+      "castPlacements": [
+        {
+          "actorId": "alamehan",
+          "placement": {
+            "mode": "surface",
+            "targetId": "blue-loco-s1",
+            "socket": "cab_window",
+            "align": "center",
+            "offsetXZ": [
+              0,
+              0
+            ]
+          },
+          "visible": true
+        },
+        {
+          "actorId": "vance",
+          "placement": {
+            "mode": "surface",
+            "targetId": "red-loco-s1",
+            "socket": "cab_window_right",
+            "align": "center",
+            "offsetXZ": [
+              0,
+              0
+            ]
+          },
+          "visible": true
+        }
+      ],
+      "props": [
+        {
+          "id": "depot-tower-s1",
+          "source": {
+            "type": "catalog",
+            "assetId": "depot-sand-tower"
+          },
+          "placement": {
+            "mode": "ground",
+            "x": -7.8,
+            "z": 12.2,
+            "yawDeg": 18
+          },
+          "scale": 1.05,
+          "explode01": 0
+        },
+        {
+          "id": "blue-loco-s1",
+          "source": {
+            "type": "catalog",
+            "assetId": "sand-locomotive-blue"
+          },
+          "placement": {
+            "mode": "ground",
+            "x": 0,
+            "z": 0,
+            "yawDeg": 0
+          },
+          "scale": 1,
+          "pathTravel": {
+            "splineId": "west-sand-track",
+            "startSec": 0,
+            "durationSec": 11,
+            "t0": 0.14,
+            "t1": 0.42,
+            "ease": "easeInOut",
+            "alignYaw": true,
+            "alignPitch": true,
+            "followOffsetM": 0,
+            "chugBounce": true,
+            "wheelJointPattern": "wheel_axle",
+            "wheelRadiusM": 0.44
+          },
+          "xray": {
+            "enabled": false,
+            "colorHex": 3718648,
+            "opacity": 0.24,
+            "highlightParts": [
+              "sand_dome",
+              "sand_pipes"
+            ],
+            "bounds": {
+              "min": [
+                -0.96,
+                0.06,
+                -2.25
+              ],
+              "max": [
+                0.96,
+                2.78,
+                0.34
+              ],
+              "boxGlowHex": 3718648,
+              "solidOutsideBounds": true
+            }
+          },
+          "decals": [
+            {
+              "text": "SAND EXPRESS #1",
+              "subtext": "DRY QUARTZ HOPPER",
+              "position": [
+                -0.74,
+                1.24,
+                4.08
+              ],
+              "rotationDeg": [
+                0,
+                -90,
+                0
+              ],
+              "widthM": 1.72,
+              "heightM": 0.44,
+              "bgHex": 1459814,
+              "textHex": 16512486,
+              "borderHex": 14264138
+            },
+            {
+              "text": "SAND EXPRESS #1",
+              "subtext": "DRY QUARTZ HOPPER",
+              "position": [
+                0.74,
+                1.24,
+                4.08
+              ],
+              "rotationDeg": [
+                0,
+                90,
+                0
+              ],
+              "widthM": 1.72,
+              "heightM": 0.44,
+              "bgHex": 1459814,
+              "textHex": 16512486,
+              "borderHex": 14264138
+            }
+          ],
+          "explode01": 0
+        },
+        {
+          "id": "blue-s1-car-1",
+          "source": {
+            "type": "catalog",
+            "assetId": "freight-boxcar"
+          },
+          "placement": {
+            "mode": "ground",
+            "x": 0,
+            "z": 0,
+            "yawDeg": 0
+          },
+          "scale": 1,
+          "pathTravel": {
+            "splineId": "west-sand-track",
+            "startSec": 0,
+            "durationSec": 11,
+            "t0": 0.14,
+            "t1": 0.42,
+            "ease": "easeInOut",
+            "alignYaw": true,
+            "alignPitch": true,
+            "followOffsetM": -7.55,
+            "chugBounce": true,
+            "wheelJointPattern": "wheel_axle",
+            "wheelRadiusM": 0.32
+          },
+          "explode01": 0
+        },
+        {
+          "id": "blue-s1-car-2",
+          "source": {
+            "type": "catalog",
+            "assetId": "freight-boxcar"
+          },
+          "placement": {
+            "mode": "ground",
+            "x": 0,
+            "z": 0,
+            "yawDeg": 0
+          },
+          "scale": 1,
+          "pathTravel": {
+            "splineId": "west-sand-track",
+            "startSec": 0,
+            "durationSec": 11,
+            "t0": 0.14,
+            "t1": 0.42,
+            "ease": "easeInOut",
+            "alignYaw": true,
+            "alignPitch": true,
+            "followOffsetM": -13.15,
+            "chugBounce": true,
+            "wheelJointPattern": "wheel_axle",
+            "wheelRadiusM": 0.32
+          },
+          "explode01": 0
+        },
+        {
+          "id": "blue-s1-car-3",
+          "source": {
+            "type": "catalog",
+            "assetId": "freight-boxcar"
+          },
+          "placement": {
+            "mode": "ground",
+            "x": 0,
+            "z": 0,
+            "yawDeg": 0
+          },
+          "scale": 1,
+          "pathTravel": {
+            "splineId": "west-sand-track",
+            "startSec": 0,
+            "durationSec": 11,
+            "t0": 0.14,
+            "t1": 0.42,
+            "ease": "easeInOut",
+            "alignYaw": true,
+            "alignPitch": true,
+            "followOffsetM": -18.75,
+            "chugBounce": true,
+            "wheelJointPattern": "wheel_axle",
+            "wheelRadiusM": 0.32
+          },
+          "explode01": 0
+        },
+        {
+          "id": "red-loco-s1",
+          "source": {
+            "type": "catalog",
+            "assetId": "rival-locomotive-red"
+          },
+          "placement": {
+            "mode": "ground",
+            "x": 0,
+            "z": 0,
+            "yawDeg": 0
+          },
+          "scale": 1,
+          "pathTravel": {
+            "splineId": "east-rival-track",
+            "startSec": 0,
+            "durationSec": 11,
+            "t0": 0.16,
+            "t1": 0.49,
+            "ease": "easeInOut",
+            "alignYaw": true,
+            "alignPitch": true,
+            "followOffsetM": 0,
+            "chugBounce": true,
+            "wheelJointPattern": "wheel_axle",
+            "wheelRadiusM": 0.44
+          },
+          "decals": [
+            {
+              "text": "HILLTOP LINE #7",
+              "subtext": "NO SAND · FAST CARGO",
+              "position": [
+                -0.74,
+                1.24,
+                4.08
+              ],
+              "rotationDeg": [
+                0,
+                -90,
+                0
+              ],
+              "widthM": 1.72,
+              "heightM": 0.44,
+              "bgHex": 7545115,
+              "textHex": 16512486,
+              "borderHex": 14264138
+            },
+            {
+              "text": "HILLTOP LINE #7",
+              "subtext": "NO SAND · FAST CARGO",
+              "position": [
+                0.74,
+                1.24,
+                4.08
+              ],
+              "rotationDeg": [
+                0,
+                90,
+                0
+              ],
+              "widthM": 1.72,
+              "heightM": 0.44,
+              "bgHex": 7545115,
+              "textHex": 16512486,
+              "borderHex": 14264138
+            }
+          ],
+          "explode01": 0
+        },
+        {
+          "id": "red-s1-car-1",
+          "source": {
+            "type": "catalog",
+            "assetId": "freight-boxcar"
+          },
+          "placement": {
+            "mode": "ground",
+            "x": 0,
+            "z": 0,
+            "yawDeg": 0
+          },
+          "scale": 1,
+          "pathTravel": {
+            "splineId": "east-rival-track",
+            "startSec": 0,
+            "durationSec": 11,
+            "t0": 0.16,
+            "t1": 0.49,
+            "ease": "easeInOut",
+            "alignYaw": true,
+            "alignPitch": true,
+            "followOffsetM": -7.55,
+            "chugBounce": true,
+            "wheelJointPattern": "wheel_axle",
+            "wheelRadiusM": 0.32
+          },
+          "explode01": 0
+        },
+        {
+          "id": "red-s1-car-2",
+          "source": {
+            "type": "catalog",
+            "assetId": "freight-boxcar"
+          },
+          "placement": {
+            "mode": "ground",
+            "x": 0,
+            "z": 0,
+            "yawDeg": 0
+          },
+          "scale": 1,
+          "pathTravel": {
+            "splineId": "east-rival-track",
+            "startSec": 0,
+            "durationSec": 11,
+            "t0": 0.16,
+            "t1": 0.49,
+            "ease": "easeInOut",
+            "alignYaw": true,
+            "alignPitch": true,
+            "followOffsetM": -13.15,
+            "chugBounce": true,
+            "wheelJointPattern": "wheel_axle",
+            "wheelRadiusM": 0.32
+          },
+          "explode01": 0
+        },
+        {
+          "id": "red-s1-car-3",
+          "source": {
+            "type": "catalog",
+            "assetId": "freight-boxcar"
+          },
+          "placement": {
+            "mode": "ground",
+            "x": 0,
+            "z": 0,
+            "yawDeg": 0
+          },
+          "scale": 1,
+          "pathTravel": {
+            "splineId": "east-rival-track",
+            "startSec": 0,
+            "durationSec": 11,
+            "t0": 0.16,
+            "t1": 0.49,
+            "ease": "easeInOut",
+            "alignYaw": true,
+            "alignPitch": true,
+            "followOffsetM": -18.75,
+            "chugBounce": true,
+            "wheelJointPattern": "wheel_axle",
+            "wheelRadiusM": 0.32
+          },
+          "explode01": 0
+        }
+      ]
+    },
+    {
+      "id": "s02",
+      "title": "Act 2 · Wet Leaves & Sand Valve Reveal (Hill 2)",
+      "transition": "whip_pan",
+      "environment": {
+        "builder": "railway_pass",
+        "params": {},
+        "lightMood": "overcast_storm",
+        "timeOfDay01": 0.52,
+        "weather": "drizzle_rain",
+        "keyFillRatio": 2.8,
+        "worldKit": {
+          "schema": "mehan.world_kit/v1",
+          "worldId": "sand-creek-wet-grade",
+          "title": "Sand Creek Mountain Grade",
+          "baseBuilder": "railway_pass",
+          "lightMood": "overcast_storm",
+          "timeOfDay01": 0.52,
+          "keyFillRatio": 4.5,
+          "weather": "drizzle_rain",
+          "terrain": {
+            "sizeM": 170,
+            "hillAmplitudeM": 6.4,
+            "hillFrequency": 0.042,
+            "valleyClearHalfWidthM": 10.8,
+            "meadowHex": 5401401,
+            "ridgeHex": 3886642,
+            "soilHex": 7758927
+          },
+          "gradeSplines": [
+            {
+              "id": "west-sand-track",
+              "kind": "rail",
+              "points": [
+                [
+                  -2.1,
+                  0,
+                  30
+                ],
+                [
+                  -1.95,
+                  0.25,
+                  14
+                ],
+                [
+                  -1.1,
+                  1.35,
+                  -2
+                ],
+                [
+                  0.85,
+                  2.85,
+                  -18
+                ],
+                [
+                  1.6,
+                  4.75,
+                  -36
+                ],
+                [
+                  0.2,
+                  6.65,
+                  -56
+                ],
+                [
+                  -1.2,
+                  7.6,
+                  -74
+                ]
+              ],
+              "widthM": 1.72,
+              "ballastHex": 6840664,
+              "surfaceHex": 4674921,
+              "sleeperSpacingM": 0.58,
+              "fallenLeaves": true
+            },
+            {
+              "id": "east-rival-track",
+              "kind": "rail",
+              "points": [
+                [
+                  2.1,
+                  0,
+                  30
+                ],
+                [
+                  2.25,
+                  0.25,
+                  14
+                ],
+                [
+                  3.1,
+                  1.35,
+                  -2
+                ],
+                [
+                  5.05,
+                  2.85,
+                  -18
+                ],
+                [
+                  5.8,
+                  4.75,
+                  -36
+                ],
+                [
+                  4.4,
+                  6.65,
+                  -56
+                ],
+                [
+                  3,
+                  7.6,
+                  -74
+                ]
+              ],
+              "widthM": 1.72,
+              "ballastHex": 6840664,
+              "surfaceHex": 4674921,
+              "sleeperSpacingM": 0.58,
+              "fallenLeaves": true
+            }
+          ],
+          "signboards": [
+            {
+              "id": "sand-creek-depot",
+              "text": "SAND CREEK",
+              "subtext": "ELEV 1,420 FT",
+              "position": [
+                -6.4,
+                0.05,
+                19.6
+              ],
+              "rotationDeg": [
+                0,
+                28,
+                0
+              ],
+              "widthM": 2.9,
+              "heightM": 0.86,
+              "bgHex": 5387294,
+              "textHex": 16512486,
+              "borderHex": 14264138,
+              "postStyle": "hanging_wood"
+            },
+            {
+              "id": "hill2-grade-sign",
+              "text": "GRADE 6% · SLIPPERY",
+              "subtext": "SAND RECOMMENDED",
+              "position": [
+                -3.4,
+                2.55,
+                -17.5
+              ],
+              "rotationDeg": [
+                0,
+                26,
+                0
+              ],
+              "widthM": 2.6,
+              "heightM": 0.74,
+              "bgHex": 2503232,
+              "textHex": 16638023,
+              "borderHex": 16096779,
+              "postStyle": "metal_sign"
+            }
+          ],
+          "foliage": {
+            "enabled": true,
+            "treeCount": 118,
+            "bushCount": 74,
+            "rockCount": 38,
+            "seed": 2026,
+            "minClearanceFromSplineM": 4.4,
+            "palette": "autumn_amber"
+          },
+          "structures": [
+            {
+              "id": "depot-station",
+              "kind": "station_shelter",
+              "position": [
+                -7.4,
+                0,
+                17.5
+              ],
+              "yawDeg": 4,
+              "scale": 1.05,
+              "primaryHex": 8213299,
+              "roofHex": 3752783
+            },
+            {
+              "id": "hillside-cottage",
+              "kind": "stone_cottage",
+              "position": [
+                13.5,
+                0,
+                -14
+              ],
+              "yawDeg": -38,
+              "scale": 1.15,
+              "primaryHex": 9338217,
+              "roofHex": 6043434
+            },
+            {
+              "id": "water-tower",
+              "kind": "water_tank",
+              "position": [
+                -8.6,
+                0,
+                2.5
+              ],
+              "yawDeg": 18,
+              "scale": 1
+            },
+            {
+              "id": "depot-fence",
+              "kind": "wooden_fence",
+              "position": [
+                -5.2,
+                0,
+                23
+              ],
+              "yawDeg": 88,
+              "scale": 1
+            }
+          ],
+          "godRays": {
+            "enabled": false,
+            "intensity": 0.68,
+            "colorHex": 16773577,
+            "origin": [
+              -20,
+              20,
+              -14
+            ],
+            "target": [
+              1,
+              1.5,
+              -12
+            ],
+            "beamCount": 4
+          }
+        }
+      },
+      "splines": [],
+      "castPlacements": [
+        {
+          "actorId": "alamehan",
+          "placement": {
+            "mode": "surface",
+            "targetId": "blue-loco-s2",
+            "socket": "cab_window",
+            "align": "center",
+            "offsetXZ": [
+              0,
+              0
+            ]
+          },
+          "visible": true
+        },
+        {
+          "actorId": "vance",
+          "placement": {
+            "mode": "surface",
+            "targetId": "red-loco-s2",
+            "socket": "cab_window_right",
+            "align": "center",
+            "offsetXZ": [
+              0,
+              0
+            ]
+          },
+          "visible": true
+        }
+      ],
+      "props": [
+        {
+          "id": "blue-loco-s2",
+          "source": {
+            "type": "catalog",
+            "assetId": "sand-locomotive-blue"
+          },
+          "placement": {
+            "mode": "ground",
+            "x": 0,
+            "z": 0,
+            "yawDeg": 0
+          },
+          "scale": 1,
+          "pathTravel": {
+            "splineId": "west-sand-track",
+            "startSec": 0,
+            "durationSec": 18,
+            "t0": 0.42,
+            "t1": 0.72,
+            "ease": "linear",
+            "alignYaw": true,
+            "alignPitch": true,
+            "followOffsetM": 0,
+            "chugBounce": true,
+            "wheelJointPattern": "wheel_axle",
+            "wheelRadiusM": 0.44
+          },
+          "xray": {
+            "enabled": false,
+            "colorHex": 3718648,
+            "opacity": 0.24,
+            "highlightParts": [
+              "sand_dome",
+              "sand_pipes"
+            ],
+            "bounds": {
+              "min": [
+                -0.96,
+                0.06,
+                -2.25
+              ],
+              "max": [
+                0.96,
+                2.78,
+                0.34
+              ],
+              "boxGlowHex": 3718648,
+              "solidOutsideBounds": true
+            }
+          },
+          "decals": [
+            {
+              "text": "SAND EXPRESS #1",
+              "subtext": "SANDING ACTIVE",
+              "position": [
+                -0.74,
+                1.24,
+                4.08
+              ],
+              "rotationDeg": [
+                0,
+                -90,
+                0
+              ],
+              "widthM": 1.72,
+              "heightM": 0.44,
+              "bgHex": 1459814,
+              "textHex": 16512486,
+              "borderHex": 14264138
+            },
+            {
+              "text": "SAND EXPRESS #1",
+              "subtext": "SANDING ACTIVE",
+              "position": [
+                0.74,
+                1.24,
+                4.08
+              ],
+              "rotationDeg": [
+                0,
+                90,
+                0
+              ],
+              "widthM": 1.72,
+              "heightM": 0.44,
+              "bgHex": 1459814,
+              "textHex": 16512486,
+              "borderHex": 14264138
+            }
+          ],
+          "explode01": 0
+        },
+        {
+          "id": "blue-s2-car-1",
+          "source": {
+            "type": "catalog",
+            "assetId": "freight-boxcar"
+          },
+          "placement": {
+            "mode": "ground",
+            "x": 0,
+            "z": 0,
+            "yawDeg": 0
+          },
+          "scale": 1,
+          "pathTravel": {
+            "splineId": "west-sand-track",
+            "startSec": 0,
+            "durationSec": 18,
+            "t0": 0.42,
+            "t1": 0.72,
+            "ease": "linear",
+            "alignYaw": true,
+            "alignPitch": true,
+            "followOffsetM": -7.55,
+            "chugBounce": true,
+            "wheelJointPattern": "wheel_axle",
+            "wheelRadiusM": 0.32
+          },
+          "explode01": 0
+        },
+        {
+          "id": "blue-s2-car-2",
+          "source": {
+            "type": "catalog",
+            "assetId": "freight-boxcar"
+          },
+          "placement": {
+            "mode": "ground",
+            "x": 0,
+            "z": 0,
+            "yawDeg": 0
+          },
+          "scale": 1,
+          "pathTravel": {
+            "splineId": "west-sand-track",
+            "startSec": 0,
+            "durationSec": 18,
+            "t0": 0.42,
+            "t1": 0.72,
+            "ease": "linear",
+            "alignYaw": true,
+            "alignPitch": true,
+            "followOffsetM": -13.15,
+            "chugBounce": true,
+            "wheelJointPattern": "wheel_axle",
+            "wheelRadiusM": 0.32
+          },
+          "explode01": 0
+        },
+        {
+          "id": "blue-s2-car-3",
+          "source": {
+            "type": "catalog",
+            "assetId": "freight-boxcar"
+          },
+          "placement": {
+            "mode": "ground",
+            "x": 0,
+            "z": 0,
+            "yawDeg": 0
+          },
+          "scale": 1,
+          "pathTravel": {
+            "splineId": "west-sand-track",
+            "startSec": 0,
+            "durationSec": 18,
+            "t0": 0.42,
+            "t1": 0.72,
+            "ease": "linear",
+            "alignYaw": true,
+            "alignPitch": true,
+            "followOffsetM": -18.75,
+            "chugBounce": true,
+            "wheelJointPattern": "wheel_axle",
+            "wheelRadiusM": 0.32
+          },
+          "explode01": 0
+        },
+        {
+          "id": "red-loco-s2",
+          "source": {
+            "type": "catalog",
+            "assetId": "rival-locomotive-red"
+          },
+          "placement": {
+            "mode": "ground",
+            "x": 0,
+            "z": 0,
+            "yawDeg": 0
+          },
+          "scale": 1,
+          "pathTravel": {
+            "splineId": "east-rival-track",
+            "startSec": 0,
+            "durationSec": 18,
+            "t0": 0.54,
+            "t1": 0.51,
+            "ease": "easeOut",
+            "alignYaw": true,
+            "alignPitch": true,
+            "followOffsetM": 0,
+            "chugBounce": true,
+            "wheelJointPattern": "wheel_axle",
+            "wheelRadiusM": 0.44
+          },
+          "decals": [
+            {
+              "text": "HILLTOP LINE #7",
+              "subtext": "WHEEL SLIP!",
+              "position": [
+                -0.74,
+                1.24,
+                4.08
+              ],
+              "rotationDeg": [
+                0,
+                -90,
+                0
+              ],
+              "widthM": 1.72,
+              "heightM": 0.44,
+              "bgHex": 7545115,
+              "textHex": 16512486,
+              "borderHex": 14264138
+            },
+            {
+              "text": "HILLTOP LINE #7",
+              "subtext": "WHEEL SLIP!",
+              "position": [
+                0.74,
+                1.24,
+                4.08
+              ],
+              "rotationDeg": [
+                0,
+                90,
+                0
+              ],
+              "widthM": 1.72,
+              "heightM": 0.44,
+              "bgHex": 7545115,
+              "textHex": 16512486,
+              "borderHex": 14264138
+            }
+          ],
+          "explode01": 0
+        },
+        {
+          "id": "red-s2-car-1",
+          "source": {
+            "type": "catalog",
+            "assetId": "freight-boxcar"
+          },
+          "placement": {
+            "mode": "ground",
+            "x": 0,
+            "z": 0,
+            "yawDeg": 0
+          },
+          "scale": 1,
+          "pathTravel": {
+            "splineId": "east-rival-track",
+            "startSec": 0,
+            "durationSec": 18,
+            "t0": 0.54,
+            "t1": 0.51,
+            "ease": "easeOut",
+            "alignYaw": true,
+            "alignPitch": true,
+            "followOffsetM": -7.55,
+            "chugBounce": true,
+            "wheelJointPattern": "wheel_axle",
+            "wheelRadiusM": 0.32
+          },
+          "explode01": 0
+        },
+        {
+          "id": "red-s2-car-2",
+          "source": {
+            "type": "catalog",
+            "assetId": "freight-boxcar"
+          },
+          "placement": {
+            "mode": "ground",
+            "x": 0,
+            "z": 0,
+            "yawDeg": 0
+          },
+          "scale": 1,
+          "pathTravel": {
+            "splineId": "east-rival-track",
+            "startSec": 0,
+            "durationSec": 18,
+            "t0": 0.54,
+            "t1": 0.51,
+            "ease": "easeOut",
+            "alignYaw": true,
+            "alignPitch": true,
+            "followOffsetM": -13.15,
+            "chugBounce": true,
+            "wheelJointPattern": "wheel_axle",
+            "wheelRadiusM": 0.32
+          },
+          "explode01": 0
+        },
+        {
+          "id": "red-s2-car-3",
+          "source": {
+            "type": "catalog",
+            "assetId": "freight-boxcar"
+          },
+          "placement": {
+            "mode": "ground",
+            "x": 0,
+            "z": 0,
+            "yawDeg": 0
+          },
+          "scale": 1,
+          "pathTravel": {
+            "splineId": "east-rival-track",
+            "startSec": 0,
+            "durationSec": 18,
+            "t0": 0.54,
+            "t1": 0.51,
+            "ease": "easeOut",
+            "alignYaw": true,
+            "alignPitch": true,
+            "followOffsetM": -18.75,
+            "chugBounce": true,
+            "wheelJointPattern": "wheel_axle",
+            "wheelRadiusM": 0.32
+          },
+          "explode01": 0
+        }
+      ]
+    },
+    {
+      "id": "s03",
+      "title": "Act 3 · Golden Summit Victory (Hill 3)",
+      "transition": "crossfade",
+      "environment": {
+        "builder": "railway_pass",
+        "params": {},
+        "lightMood": "golden_hour",
+        "timeOfDay01": 0.36,
+        "keyFillRatio": 4.8,
+        "worldKit": {
+          "schema": "mehan.world_kit/v1",
+          "worldId": "sand-creek-pass",
+          "title": "Sand Creek Mountain Grade",
+          "baseBuilder": "railway_pass",
+          "lightMood": "golden_hour",
+          "timeOfDay01": 0.38,
+          "keyFillRatio": 4.5,
+          "weather": "none",
+          "terrain": {
+            "sizeM": 170,
+            "hillAmplitudeM": 6.4,
+            "hillFrequency": 0.042,
+            "valleyClearHalfWidthM": 10.8,
+            "meadowHex": 7177282,
+            "ridgeHex": 4940345,
+            "soilHex": 7758927
+          },
+          "gradeSplines": [
+            {
+              "id": "west-sand-track",
+              "kind": "rail",
+              "points": [
+                [
+                  -2.1,
+                  0,
+                  30
+                ],
+                [
+                  -1.95,
+                  0.25,
+                  14
+                ],
+                [
+                  -1.1,
+                  1.35,
+                  -2
+                ],
+                [
+                  0.85,
+                  2.85,
+                  -18
+                ],
+                [
+                  1.6,
+                  4.75,
+                  -36
+                ],
+                [
+                  0.2,
+                  6.65,
+                  -56
+                ],
+                [
+                  -1.2,
+                  7.6,
+                  -74
+                ]
+              ],
+              "widthM": 1.72,
+              "ballastHex": 6840664,
+              "surfaceHex": 4674921,
+              "sleeperSpacingM": 0.58,
+              "fallenLeaves": true
+            },
+            {
+              "id": "east-rival-track",
+              "kind": "rail",
+              "points": [
+                [
+                  2.1,
+                  0,
+                  30
+                ],
+                [
+                  2.25,
+                  0.25,
+                  14
+                ],
+                [
+                  3.1,
+                  1.35,
+                  -2
+                ],
+                [
+                  5.05,
+                  2.85,
+                  -18
+                ],
+                [
+                  5.8,
+                  4.75,
+                  -36
+                ],
+                [
+                  4.4,
+                  6.65,
+                  -56
+                ],
+                [
+                  3,
+                  7.6,
+                  -74
+                ]
+              ],
+              "widthM": 1.72,
+              "ballastHex": 6840664,
+              "surfaceHex": 4674921,
+              "sleeperSpacingM": 0.58,
+              "fallenLeaves": true
+            }
+          ],
+          "signboards": [
+            {
+              "id": "sand-creek-depot",
+              "text": "SAND CREEK",
+              "subtext": "ELEV 1,420 FT",
+              "position": [
+                -6.4,
+                0.05,
+                19.6
+              ],
+              "rotationDeg": [
+                0,
+                28,
+                0
+              ],
+              "widthM": 2.9,
+              "heightM": 0.86,
+              "bgHex": 5387294,
+              "textHex": 16512486,
+              "borderHex": 14264138,
+              "postStyle": "hanging_wood"
+            },
+            {
+              "id": "hill2-grade-sign",
+              "text": "GRADE 6% · SLIPPERY",
+              "subtext": "SAND RECOMMENDED",
+              "position": [
+                -3.4,
+                2.55,
+                -17.5
+              ],
+              "rotationDeg": [
+                0,
+                26,
+                0
+              ],
+              "widthM": 2.6,
+              "heightM": 0.74,
+              "bgHex": 2503232,
+              "textHex": 16638023,
+              "borderHex": 16096779,
+              "postStyle": "metal_sign"
+            }
+          ],
+          "foliage": {
+            "enabled": true,
+            "treeCount": 118,
+            "bushCount": 74,
+            "rockCount": 38,
+            "seed": 2026,
+            "minClearanceFromSplineM": 4.4,
+            "palette": "meadow_olive"
+          },
+          "structures": [
+            {
+              "id": "depot-station",
+              "kind": "station_shelter",
+              "position": [
+                -7.4,
+                0,
+                17.5
+              ],
+              "yawDeg": 4,
+              "scale": 1.05,
+              "primaryHex": 8213299,
+              "roofHex": 3752783
+            },
+            {
+              "id": "hillside-cottage",
+              "kind": "stone_cottage",
+              "position": [
+                13.5,
+                0,
+                -14
+              ],
+              "yawDeg": -38,
+              "scale": 1.15,
+              "primaryHex": 9338217,
+              "roofHex": 6043434
+            },
+            {
+              "id": "water-tower",
+              "kind": "water_tank",
+              "position": [
+                -8.6,
+                0,
+                2.5
+              ],
+              "yawDeg": 18,
+              "scale": 1
+            },
+            {
+              "id": "depot-fence",
+              "kind": "wooden_fence",
+              "position": [
+                -5.2,
+                0,
+                23
+              ],
+              "yawDeg": 88,
+              "scale": 1
+            }
+          ],
+          "godRays": {
+            "enabled": true,
+            "intensity": 0.68,
+            "colorHex": 16773577,
+            "origin": [
+              -20,
+              20,
+              -14
+            ],
+            "target": [
+              1,
+              1.5,
+              -12
+            ],
+            "beamCount": 4
+          }
+        }
+      },
+      "splines": [],
+      "castPlacements": [
+        {
+          "actorId": "alamehan",
+          "placement": {
+            "mode": "surface",
+            "targetId": "blue-loco-s3",
+            "socket": "cab_window",
+            "align": "center",
+            "offsetXZ": [
+              0,
+              0
+            ]
+          },
+          "visible": true
+        },
+        {
+          "actorId": "vance",
+          "placement": {
+            "mode": "surface",
+            "targetId": "red-loco-s3",
+            "socket": "cab_window_right",
+            "align": "center",
+            "offsetXZ": [
+              0,
+              0
+            ]
+          },
+          "visible": true
+        }
+      ],
+      "props": [
+        {
+          "id": "blue-loco-s3",
+          "source": {
+            "type": "catalog",
+            "assetId": "sand-locomotive-blue"
+          },
+          "placement": {
+            "mode": "ground",
+            "x": 0,
+            "z": 0,
+            "yawDeg": 0
+          },
+          "scale": 1,
+          "pathTravel": {
+            "splineId": "west-sand-track",
+            "startSec": 0,
+            "durationSec": 11,
+            "t0": 0.72,
+            "t1": 0.96,
+            "ease": "easeOut",
+            "alignYaw": true,
+            "alignPitch": true,
+            "followOffsetM": 0,
+            "chugBounce": true,
+            "wheelJointPattern": "wheel_axle",
+            "wheelRadiusM": 0.44
+          },
+          "decals": [
+            {
+              "text": "SAND EXPRESS #1",
+              "subtext": "SUMMIT CHAMPION",
+              "position": [
+                -0.74,
+                1.24,
+                4.08
+              ],
+              "rotationDeg": [
+                0,
+                -90,
+                0
+              ],
+              "widthM": 1.72,
+              "heightM": 0.44,
+              "bgHex": 1459814,
+              "textHex": 16512486,
+              "borderHex": 14264138
+            },
+            {
+              "text": "SAND EXPRESS #1",
+              "subtext": "SUMMIT CHAMPION",
+              "position": [
+                0.74,
+                1.24,
+                4.08
+              ],
+              "rotationDeg": [
+                0,
+                90,
+                0
+              ],
+              "widthM": 1.72,
+              "heightM": 0.44,
+              "bgHex": 1459814,
+              "textHex": 16512486,
+              "borderHex": 14264138
+            }
+          ],
+          "explode01": 0
+        },
+        {
+          "id": "blue-s3-car-1",
+          "source": {
+            "type": "catalog",
+            "assetId": "freight-boxcar"
+          },
+          "placement": {
+            "mode": "ground",
+            "x": 0,
+            "z": 0,
+            "yawDeg": 0
+          },
+          "scale": 1,
+          "pathTravel": {
+            "splineId": "west-sand-track",
+            "startSec": 0,
+            "durationSec": 11,
+            "t0": 0.72,
+            "t1": 0.96,
+            "ease": "easeOut",
+            "alignYaw": true,
+            "alignPitch": true,
+            "followOffsetM": -7.55,
+            "chugBounce": true,
+            "wheelJointPattern": "wheel_axle",
+            "wheelRadiusM": 0.32
+          },
+          "explode01": 0
+        },
+        {
+          "id": "blue-s3-car-2",
+          "source": {
+            "type": "catalog",
+            "assetId": "freight-boxcar"
+          },
+          "placement": {
+            "mode": "ground",
+            "x": 0,
+            "z": 0,
+            "yawDeg": 0
+          },
+          "scale": 1,
+          "pathTravel": {
+            "splineId": "west-sand-track",
+            "startSec": 0,
+            "durationSec": 11,
+            "t0": 0.72,
+            "t1": 0.96,
+            "ease": "easeOut",
+            "alignYaw": true,
+            "alignPitch": true,
+            "followOffsetM": -13.15,
+            "chugBounce": true,
+            "wheelJointPattern": "wheel_axle",
+            "wheelRadiusM": 0.32
+          },
+          "explode01": 0
+        },
+        {
+          "id": "blue-s3-car-3",
+          "source": {
+            "type": "catalog",
+            "assetId": "freight-boxcar"
+          },
+          "placement": {
+            "mode": "ground",
+            "x": 0,
+            "z": 0,
+            "yawDeg": 0
+          },
+          "scale": 1,
+          "pathTravel": {
+            "splineId": "west-sand-track",
+            "startSec": 0,
+            "durationSec": 11,
+            "t0": 0.72,
+            "t1": 0.96,
+            "ease": "easeOut",
+            "alignYaw": true,
+            "alignPitch": true,
+            "followOffsetM": -18.75,
+            "chugBounce": true,
+            "wheelJointPattern": "wheel_axle",
+            "wheelRadiusM": 0.32
+          },
+          "explode01": 0
+        },
+        {
+          "id": "red-loco-s3",
+          "source": {
+            "type": "catalog",
+            "assetId": "rival-locomotive-red"
+          },
+          "placement": {
+            "mode": "ground",
+            "x": 0,
+            "z": 0,
+            "yawDeg": 0
+          },
+          "scale": 1,
+          "pathTravel": {
+            "splineId": "east-rival-track",
+            "startSec": 0,
+            "durationSec": 11,
+            "t0": 0.52,
+            "t1": 0.5,
+            "ease": "linear",
+            "alignYaw": true,
+            "alignPitch": true,
+            "followOffsetM": 0,
+            "chugBounce": true,
+            "wheelJointPattern": "wheel_axle",
+            "wheelRadiusM": 0.44
+          },
+          "decals": [
+            {
+              "text": "HILLTOP LINE #7",
+              "subtext": "STALLED",
+              "position": [
+                -0.74,
+                1.24,
+                4.08
+              ],
+              "rotationDeg": [
+                0,
+                -90,
+                0
+              ],
+              "widthM": 1.72,
+              "heightM": 0.44,
+              "bgHex": 7545115,
+              "textHex": 16512486,
+              "borderHex": 14264138
+            },
+            {
+              "text": "HILLTOP LINE #7",
+              "subtext": "STALLED",
+              "position": [
+                0.74,
+                1.24,
+                4.08
+              ],
+              "rotationDeg": [
+                0,
+                90,
+                0
+              ],
+              "widthM": 1.72,
+              "heightM": 0.44,
+              "bgHex": 7545115,
+              "textHex": 16512486,
+              "borderHex": 14264138
+            }
+          ],
+          "explode01": 0
+        },
+        {
+          "id": "red-s3-car-1",
+          "source": {
+            "type": "catalog",
+            "assetId": "freight-boxcar"
+          },
+          "placement": {
+            "mode": "ground",
+            "x": 0,
+            "z": 0,
+            "yawDeg": 0
+          },
+          "scale": 1,
+          "pathTravel": {
+            "splineId": "east-rival-track",
+            "startSec": 0,
+            "durationSec": 11,
+            "t0": 0.52,
+            "t1": 0.5,
+            "ease": "linear",
+            "alignYaw": true,
+            "alignPitch": true,
+            "followOffsetM": -7.55,
+            "chugBounce": true,
+            "wheelJointPattern": "wheel_axle",
+            "wheelRadiusM": 0.32
+          },
+          "explode01": 0
+        },
+        {
+          "id": "red-s3-car-2",
+          "source": {
+            "type": "catalog",
+            "assetId": "freight-boxcar"
+          },
+          "placement": {
+            "mode": "ground",
+            "x": 0,
+            "z": 0,
+            "yawDeg": 0
+          },
+          "scale": 1,
+          "pathTravel": {
+            "splineId": "east-rival-track",
+            "startSec": 0,
+            "durationSec": 11,
+            "t0": 0.52,
+            "t1": 0.5,
+            "ease": "linear",
+            "alignYaw": true,
+            "alignPitch": true,
+            "followOffsetM": -13.15,
+            "chugBounce": true,
+            "wheelJointPattern": "wheel_axle",
+            "wheelRadiusM": 0.32
+          },
+          "explode01": 0
+        },
+        {
+          "id": "red-s3-car-3",
+          "source": {
+            "type": "catalog",
+            "assetId": "freight-boxcar"
+          },
+          "placement": {
+            "mode": "ground",
+            "x": 0,
+            "z": 0,
+            "yawDeg": 0
+          },
+          "scale": 1,
+          "pathTravel": {
+            "splineId": "east-rival-track",
+            "startSec": 0,
+            "durationSec": 11,
+            "t0": 0.52,
+            "t1": 0.5,
+            "ease": "linear",
+            "alignYaw": true,
+            "alignPitch": true,
+            "followOffsetM": -18.75,
+            "chugBounce": true,
+            "wheelJointPattern": "wheel_axle",
+            "wheelRadiusM": 0.32
+          },
+          "explode01": 0
+        }
+      ]
+    }
+  ],
+  "bakedTracks": [],
+  "beats": [
+    {
+      "id": "b01",
+      "sceneId": "s01",
+      "speaker": "narrator",
+      "rawScript": "Two massive freight trains leave Sand Creek to climb three brutal mountain hills.",
+      "recordedAudioPath": "audio/b01.wav",
+      "actions": [
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b01",
+            "wordIndex": 0,
+            "offsetSec": 0
+          },
+          "actorId": "alamehan",
+          "clip": "wave",
+          "expression": "happy"
+        },
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b01",
+            "wordIndex": 0,
+            "offsetSec": 0
+          },
+          "actorId": "vance",
+          "clip": "confident",
+          "expression": "smug"
+        }
+      ],
+      "hudOverlays": [],
+      "propActions": [
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b01",
+            "wordIndex": 0,
+            "offsetSec": 0
+          },
+          "propId": "blue-loco-s1",
+          "vfx": "smoke_ribbon",
+          "durationSec": 8
+        },
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b01",
+            "wordIndex": 0,
+            "offsetSec": 0
+          },
+          "propId": "red-loco-s1",
+          "vfx": "smoke_ribbon",
+          "durationSec": 8
+        }
+      ],
+      "sfxCues": [
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b01",
+            "wordIndex": 1,
+            "offsetSec": 0
+          },
+          "sfxId": "steam-chug",
+          "gainDb": -4
+        }
+      ]
+    },
+    {
+      "id": "b02",
+      "sceneId": "s01",
+      "speaker": "actor:vance",
+      "rawScript": "Ha! Heavy sand is dead weight! Watch Express Seven leave you in the dust!",
+      "recordedAudioPath": "audio/b02.wav",
+      "actions": [
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b02",
+            "wordIndex": 0,
+            "offsetSec": 0
+          },
+          "actorId": "vance",
+          "clip": "laugh",
+          "lookAtId": "alamehan",
+          "expression": "laugh"
+        },
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b02",
+            "wordIndex": 3,
+            "offsetSec": 0
+          },
+          "actorId": "alamehan",
+          "clip": "think",
+          "lookAtId": "vance",
+          "expression": "focused"
+        }
+      ],
+      "hudOverlays": [],
+      "propActions": [
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b02",
+            "wordIndex": 0,
+            "offsetSec": 0
+          },
+          "propId": "red-loco-s1",
+          "vfx": "speed_lines",
+          "durationSec": 3.2
+        }
+      ],
+      "sfxCues": [
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b02",
+            "wordIndex": 4,
+            "offsetSec": 0
+          },
+          "sfxId": "steam-chug",
+          "gainDb": -5
+        }
+      ]
+    },
+    {
+      "id": "b03",
+      "sceneId": "s02",
+      "speaker": "narrator",
+      "rawScript": "Then cold drizzle hits Hill Two, turning fallen leaves into pure grease on steel rails.",
+      "recordedAudioPath": "audio/b03.wav",
+      "actions": [
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b03",
+            "wordIndex": 0,
+            "offsetSec": 0
+          },
+          "actorId": "vance",
+          "clip": "shock",
+          "expression": "shock"
+        },
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b03",
+            "wordIndex": 0,
+            "offsetSec": 0
+          },
+          "actorId": "alamehan",
+          "clip": "focused",
+          "expression": "focused"
+        }
+      ],
+      "hudOverlays": [],
+      "propActions": [
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b03",
+            "wordIndex": 0,
+            "offsetSec": 0
+          },
+          "propId": "red-loco-s2",
+          "vfx": "wheel_sparks",
+          "durationSec": 5.5
+        },
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b03",
+            "wordIndex": 0,
+            "offsetSec": 0
+          },
+          "propId": "red-loco-s2",
+          "vfx": "mechanical_vibrate",
+          "durationSec": 5
+        },
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b03",
+            "wordIndex": 0,
+            "offsetSec": 0
+          },
+          "propId": "blue-loco-s2",
+          "vfx": "smoke_ribbon",
+          "durationSec": 9
+        }
+      ],
+      "sfxCues": [
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b03",
+            "wordIndex": 0,
+            "offsetSec": 0
+          },
+          "sfxId": "rain-drizzle",
+          "gainDb": -6
+        },
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b03",
+            "wordIndex": 5,
+            "offsetSec": 0
+          },
+          "sfxId": "wheel-screech",
+          "gainDb": -3
+        }
+      ]
+    },
+    {
+      "id": "b04",
+      "sceneId": "s02",
+      "speaker": "actor:vance",
+      "rawScript": "Wait—full throttle and we are sliding backward! Zero grip!",
+      "recordedAudioPath": "audio/b04.wav",
+      "actions": [
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b04",
+            "wordIndex": 0,
+            "offsetSec": 0
+          },
+          "actorId": "vance",
+          "clip": "panic",
+          "expression": "panic_sweat"
+        }
+      ],
+      "hudOverlays": [],
+      "propActions": [
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b04",
+            "wordIndex": 0,
+            "offsetSec": 0
+          },
+          "propId": "red-loco-s2",
+          "vfx": "wheel_sparks",
+          "durationSec": 4.5
+        },
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b04",
+            "wordIndex": 0,
+            "offsetSec": 0
+          },
+          "propId": "red-loco-s2",
+          "vfx": "drizzle_spray",
+          "durationSec": 4.5
+        }
+      ],
+      "sfxCues": [
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b04",
+            "wordIndex": 2,
+            "offsetSec": 0
+          },
+          "sfxId": "wheel-screech",
+          "gainDb": -4
+        }
+      ]
+    },
+    {
+      "id": "b05",
+      "sceneId": "s02",
+      "speaker": "actor:alamehan",
+      "rawScript": "Steel on wet steel has tiny contact—time to pull the sand valve!",
+      "recordedAudioPath": "audio/b05.wav",
+      "actions": [
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b05",
+            "wordIndex": 0,
+            "offsetSec": 0
+          },
+          "actorId": "alamehan",
+          "clip": "point_forward",
+          "expression": "idea"
+        },
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b05",
+            "wordIndex": 6,
+            "offsetSec": 0
+          },
+          "actorId": "alamehan",
+          "clip": "pull_lever",
+          "expression": "smug"
+        }
+      ],
+      "hudOverlays": [],
+      "propActions": [
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b05",
+            "wordIndex": 6,
+            "offsetSec": 0
+          },
+          "propId": "blue-loco-s2",
+          "part": "cab_throttle_lever",
+          "rotateDeg": [
+            -38,
+            0,
+            0
+          ],
+          "durationSec": 0.45
+        },
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b05",
+            "wordIndex": 7,
+            "offsetSec": 0
+          },
+          "propId": "blue-loco-s2",
+          "vfx": "sand_stream",
+          "durationSec": 7.5
+        }
+      ],
+      "sfxCues": [
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b05",
+            "wordIndex": 6,
+            "offsetSec": 0
+          },
+          "sfxId": "lever-clank",
+          "gainDb": -1
+        },
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b05",
+            "wordIndex": 8,
+            "offsetSec": 0
+          },
+          "sfxId": "sand-hiss",
+          "gainDb": -2
+        }
+      ]
+    },
+    {
+      "id": "b06",
+      "sceneId": "s02",
+      "speaker": "narrator",
+      "rawScript": "Inside the front boiler, a hidden hopper blasts dry quartz grains right under every wheel.",
+      "recordedAudioPath": "audio/b06.wav",
+      "actions": [
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b06",
+            "wordIndex": 0,
+            "offsetSec": 0
+          },
+          "actorId": "alamehan",
+          "clip": "explain",
+          "expression": "focused"
+        }
+      ],
+      "hudOverlays": [],
+      "propActions": [
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b06",
+            "wordIndex": 0,
+            "offsetSec": 0
+          },
+          "propId": "blue-loco-s2",
+          "xray": true,
+          "xrayBounds": {
+            "min": [
+              -0.96,
+              0.06,
+              -2.25
+            ],
+            "max": [
+              0.96,
+              2.78,
+              0.34
+            ],
+            "boxGlowHex": 3718648,
+            "solidOutsideBounds": true
+          },
+          "highlightParts": [
+            "sand_dome",
+            "sand_pipes"
+          ],
+          "durationSec": 5.2
+        },
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b06",
+            "wordIndex": 1,
+            "offsetSec": 0
+          },
+          "propId": "blue-loco-s2",
+          "vfx": "sand_stream",
+          "durationSec": 5
+        }
+      ],
+      "sfxCues": [
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b06",
+            "wordIndex": 0,
+            "offsetSec": 0
+          },
+          "sfxId": "shimmer",
+          "gainDb": -4
+        },
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b06",
+            "wordIndex": 5,
+            "offsetSec": 0
+          },
+          "sfxId": "sand-hiss",
+          "gainDb": -2
+        }
+      ]
+    },
+    {
+      "id": "b07",
+      "sceneId": "s03",
+      "speaker": "narrator",
+      "rawScript": "Crushed into microscopic sandpaper, each grain locks steel to steel up the final summit!",
+      "recordedAudioPath": "audio/b07.wav",
+      "actions": [
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b07",
+            "wordIndex": 0,
+            "offsetSec": 0
+          },
+          "actorId": "alamehan",
+          "clip": "confident",
+          "expression": "smug"
+        },
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b07",
+            "wordIndex": 0,
+            "offsetSec": 0
+          },
+          "actorId": "vance",
+          "clip": "sigh",
+          "expression": "tired"
+        }
+      ],
+      "hudOverlays": [],
+      "propActions": [
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b07",
+            "wordIndex": 0,
+            "offsetSec": 0
+          },
+          "propId": "blue-loco-s3",
+          "vfx": "smoke_ribbon",
+          "durationSec": 8.5
+        },
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b07",
+            "wordIndex": 0,
+            "offsetSec": 0
+          },
+          "propId": "blue-loco-s3",
+          "vfx": "sand_stream",
+          "durationSec": 4.5
+        },
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b07",
+            "wordIndex": 2,
+            "offsetSec": 0
+          },
+          "propId": "blue-loco-s3",
+          "vfx": "speed_lines",
+          "durationSec": 4.2
+        }
+      ],
+      "sfxCues": [
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b07",
+            "wordIndex": 0,
+            "offsetSec": 0
+          },
+          "sfxId": "steam-chug",
+          "gainDb": -3
+        }
+      ]
+    },
+    {
+      "id": "b08",
+      "sceneId": "s03",
+      "speaker": "actor:alamehan",
+      "rawScript": "Ten thousand tons conquered—all thanks to one bucket of dry sand!",
+      "recordedAudioPath": "audio/b08.wav",
+      "actions": [
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b08",
+            "wordIndex": 0,
+            "offsetSec": 0
+          },
+          "actorId": "alamehan",
+          "clip": "celebrate",
+          "expression": "happy"
+        }
+      ],
+      "hudOverlays": [],
+      "propActions": [
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b08",
+            "wordIndex": 0,
+            "offsetSec": 0
+          },
+          "propId": "blue-loco-s3",
+          "vfx": "smoke_ribbon",
+          "durationSec": 6
+        }
+      ],
+      "sfxCues": [
+        {
+          "at": {
+            "kind": "word",
+            "beatId": "b08",
+            "wordIndex": 0,
+            "offsetSec": 0
+          },
+          "sfxId": "shimmer",
+          "gainDb": -3
+        }
+      ]
+    }
+  ],
+  "hudTrack": [
+    {
+      "id": "hud-race-1",
+      "at": {
+        "kind": "word",
+        "beatId": "b01",
+        "wordIndex": 0,
+        "offsetSec": 0
+      },
+      "durationSec": 7.5,
+      "kind": "elevation_race_map",
+      "title": "Sand Creek Pass · 3-Hill Climb",
+      "position": "top_center",
+      "hills": [
+        "HILL 1",
+        "HILL 2",
+        "HILL 3"
+      ],
+      "elevationProfile": [
+        0.08,
+        0.34,
+        0.22,
+        0.64,
+        0.45,
+        0.96,
+        0.88
+      ],
+      "tracks": [
+        {
+          "id": "blue",
+          "label": "#1 SAND",
+          "colorHex": "#38bdf8",
+          "progressStart01": 0.08,
+          "progressEnd01": 0.36,
+          "icon": "train"
+        },
+        {
+          "id": "red",
+          "label": "#7 RIVAL",
+          "colorHex": "#ef4444",
+          "progressStart01": 0.1,
+          "progressEnd01": 0.44,
+          "icon": "train"
+        }
+      ],
+      "popSfx": true
+    },
+    {
+      "id": "hud-hill2-pill",
+      "at": {
+        "kind": "word",
+        "beatId": "b03",
+        "wordIndex": 0,
+        "offsetSec": 0
+      },
+      "durationSec": 3.4,
+      "kind": "hero_stage_pill",
+      "title": "HILL 2 · WET RAILS",
+      "accentHex": "#fbbf24",
+      "position": "top_center",
+      "popSfx": true
+    },
+    {
+      "id": "hud-slip-counter",
+      "at": {
+        "kind": "word",
+        "beatId": "b04",
+        "wordIndex": 3,
+        "offsetSec": 0
+      },
+      "durationSec": 2.2,
+      "kind": "floating_counter",
+      "accentHex": "#ef4444",
+      "position": "top_right",
+      "counterText": "0% GRIP!",
+      "screenAnchor": [
+        0.68,
+        0.36
+      ],
+      "popSfx": true
+    },
+    {
+      "id": "hud-traction-gauge",
+      "at": {
+        "kind": "word",
+        "beatId": "b05",
+        "wordIndex": 6,
+        "offsetSec": 0
+      },
+      "durationSec": 5.5,
+      "kind": "gauge_meter",
+      "title": "WHEEL TRACTION",
+      "accentHex": "#22c55e",
+      "position": "top_right",
+      "valueStart01": 0.18,
+      "valueEnd01": 0.94,
+      "unit": "%",
+      "popSfx": true
+    },
+    {
+      "id": "hud-grip-pop",
+      "at": {
+        "kind": "word",
+        "beatId": "b06",
+        "wordIndex": 4,
+        "offsetSec": 0
+      },
+      "durationSec": 2.8,
+      "kind": "floating_counter",
+      "accentHex": "#fde047",
+      "position": "top_center",
+      "counterText": "+340% GRIP",
+      "screenAnchor": [
+        0.5,
+        0.25
+      ],
+      "popSfx": true
+    },
+    {
+      "id": "hud-race-final",
+      "at": {
+        "kind": "word",
+        "beatId": "b07",
+        "wordIndex": 0,
+        "offsetSec": 0
+      },
+      "durationSec": 6.5,
+      "kind": "elevation_race_map",
+      "title": "Summit Climb · Sand Wins",
+      "position": "top_center",
+      "hills": [
+        "HILL 1",
+        "HILL 2",
+        "HILL 3"
+      ],
+      "elevationProfile": [
+        0.08,
+        0.34,
+        0.22,
+        0.64,
+        0.45,
+        0.96,
+        0.88
+      ],
+      "tracks": [
+        {
+          "id": "red",
+          "label": "#7 STALLED",
+          "colorHex": "#ef4444",
+          "progressStart01": 0.52,
+          "progressEnd01": 0.49,
+          "icon": "train"
+        },
+        {
+          "id": "blue",
+          "label": "#1 SAND",
+          "colorHex": "#38bdf8",
+          "progressStart01": 0.56,
+          "progressEnd01": 0.94,
+          "icon": "train"
+        }
+      ],
+      "popSfx": true
+    }
+  ],
+  "cameraTrack": [
+    {
+      "id": "cam-01-tele-depot",
+      "at": {
+        "kind": "word",
+        "beatId": "b01",
+        "wordIndex": 0,
+        "offsetSec": 0
+      },
+      "framing": {
+        "kind": "preset",
+        "shot": "telephoto_chase",
+        "subjectId": "blue-loco-s1",
+        "orbitDeg": 38,
+        "fovDeg": 28
+      },
+      "focusTargetId": "blue-loco-s1",
+      "shakePreset": "handheld_subtle"
+    },
+    {
+      "id": "cam-02-vance-cab",
+      "at": {
+        "kind": "word",
+        "beatId": "b02",
+        "wordIndex": 0,
+        "offsetSec": 0
+      },
+      "framing": {
+        "kind": "preset",
+        "shot": "low_angle_close_up",
+        "subjectId": "vance",
+        "orbitDeg": -10,
+        "fovDeg": 34
+      },
+      "focusTargetId": "vance",
+      "shakePreset": "handheld_subtle"
+    },
+    {
+      "id": "cam-03-hill2-sparks",
+      "at": {
+        "kind": "word",
+        "beatId": "b03",
+        "wordIndex": 0,
+        "offsetSec": 0
+      },
+      "framing": {
+        "kind": "preset",
+        "shot": "telephoto_chase",
+        "subjectId": "red-loco-s2",
+        "orbitDeg": -48,
+        "fovDeg": 25
+      },
+      "focusTargetId": "red-loco-s2",
+      "shakePreset": "tense_pulse"
+    },
+    {
+      "id": "cam-04-vance-panic",
+      "at": {
+        "kind": "word",
+        "beatId": "b04",
+        "wordIndex": 0,
+        "offsetSec": 0
+      },
+      "framing": {
+        "kind": "preset",
+        "shot": "low_angle_close_up",
+        "subjectId": "vance",
+        "orbitDeg": -8,
+        "fovDeg": 32
+      },
+      "focusTargetId": "vance",
+      "shakePreset": "tense_pulse"
+    },
+    {
+      "id": "cam-05-alamehan-lever",
+      "at": {
+        "kind": "word",
+        "beatId": "b05",
+        "wordIndex": 0,
+        "offsetSec": 0
+      },
+      "framing": {
+        "kind": "preset",
+        "shot": "low_angle_close_up",
+        "subjectId": "alamehan",
+        "orbitDeg": 10,
+        "fovDeg": 32
+      },
+      "focusTargetId": "alamehan",
+      "shakePreset": "handheld_subtle"
+    },
+    {
+      "id": "cam-06-xray-cutaway",
+      "at": {
+        "kind": "word",
+        "beatId": "b06",
+        "wordIndex": 0,
+        "offsetSec": 0
+      },
+      "framing": {
+        "kind": "preset",
+        "shot": "follow_spline",
+        "subjectId": "blue-loco-s2",
+        "orbitDeg": 78,
+        "fovDeg": 36
+      },
+      "focusTargetId": "blue-loco-s2",
+      "shakePreset": "handheld_subtle"
+    },
+    {
+      "id": "cam-07-tele-climb",
+      "at": {
+        "kind": "word",
+        "beatId": "b07",
+        "wordIndex": 0,
+        "offsetSec": 0
+      },
+      "framing": {
+        "kind": "preset",
+        "shot": "follow_spline",
+        "subjectId": "blue-loco-s3",
+        "orbitDeg": 40,
+        "fovDeg": 28
+      },
+      "focusTargetId": "blue-loco-s3",
+      "shakePreset": "handheld_subtle"
+    },
+    {
+      "id": "cam-08-summit-finale",
+      "at": {
+        "kind": "word",
+        "beatId": "b08",
+        "wordIndex": 0,
+        "offsetSec": 0
+      },
+      "framing": {
+        "kind": "preset",
+        "shot": "crane_reveal",
+        "subjectId": "blue-loco-s3",
+        "orbitDeg": 36,
+        "fovDeg": 28
+      },
+      "focusTargetId": "blue-loco-s3",
+      "shakePreset": "none"
+    }
+  ],
+  "music": {
+    "stemPackId": "storybook-warm-01",
+    "climaxAt": {
+      "kind": "word",
+      "beatId": "b07",
+      "wordIndex": 0,
+      "offsetSec": 0
+    },
+    "autoSfx": true,
+    "ambientTone": "wind"
+  },
+  "userLockedPaths": []
+}

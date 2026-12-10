@@ -25,21 +25,24 @@ import {
   type ArticulatedJointSpec,
   type BuiltCatalogProp,
   buildCatalogPropObject,
+  CustomGlbActorRig,
   DisposablePool,
   evaluateMotionClipsAt,
   evaluateObjectMotionsAt,
   getOrParseCatalogGlbTemplate,
   hasRegisteredGlbAsset,
-  MehanRig,
+  registerExternalGlbBytes,
 } from "@mehan-studio/engine";
 import {
   type DeclarativeFoundrySpec,
+  extractScultaScriptFromReply,
   type FoundryValidationReport,
   SAND3D_VAULT_DOMAINS,
   type Sand3dVaultDomainId,
 } from "@mehan-studio/pipeline/browser";
 import {
   type CastAccessory,
+  type FaceExpression,
   type MotionClipSpec,
   type ObjectActionMotion,
   type ObjectIdleMotion,
@@ -101,7 +104,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import { studioGetJson } from "../security/studioRpcClient.js";
+import { studioGetJson, studioPostJson } from "../security/studioRpcClient.js";
 import { useStudioStore } from "../store/studioStore.js";
 import { hydrateSingleLocalBankAsset } from "../viewport/sand3dClientHydrator.js";
 import {
@@ -145,13 +148,33 @@ interface UnifiedMotionCard {
 }
 
 const PAGE_SIZE = 60;
-const BUILTIN_STICKMAN_KEY = "builtin:stickman";
-const BUILTIN_MANNEQUIN_KEY = "builtin:mannequin";
+const BUILTIN_ALAMEHAN_KEY = "alamehan-character";
+const BUILTIN_ALAMEHAN_NPC_KEY = "alamehan-npc";
+const PREVIEW_FACE_EXPRESSIONS: readonly { id: FaceExpression; label: string }[] = [
+  { id: "neutral", label: "Neutral" },
+  { id: "happy", label: "Happy" },
+  { id: "laugh", label: "Laugh" },
+  { id: "shock", label: "Shock" },
+  { id: "panic_sweat", label: "Panic" },
+  { id: "angry", label: "Angry" },
+  { id: "smug", label: "Smug" },
+  { id: "focused", label: "Focused" },
+  { id: "idea", label: "Idea" },
+  { id: "tired", label: "Tired" },
+];
+const PREVIEW_JACKET_SWATCHES = [
+  { hex: "#2563eb", label: "Cobalt" },
+  { hex: "#9a3412", label: "Rust" },
+  { hex: "#15803d", label: "Pine" },
+  { hex: "#6d28d9", label: "Violet" },
+  { hex: "#334155", label: "Slate" },
+] as const;
 const DEFAULT_OBJECT_PREVIEW_IDS = [
+  "sand-locomotive-blue",
+  "freight-boxcar",
   "wooden-workbench",
   "modern-laptop",
   "aqua-regia-jar",
-  "rage-sedan",
   "microscope",
   "coastal-lighthouse",
   "ceramic-mug",
@@ -283,18 +306,21 @@ export function AssetsTab() {
     }
   }, [sand3dTargetPropId]);
 
-  // --- PILLAR 1: Characters (`Saved mehan-rig/v1` + Built-in Stickman 3D & 3D Mannequin) ---
+  // --- PILLAR 1: Characters (`Alamehan Hero`, `Alamehan NPC`, + Saved Custom `mehan-rig/v1` GLBs) ---
   const [charScope, setCharScope] = useState<CharacterScope>("all");
   const [charSearch, setCharSearch] = useState("");
-  const [selectedCharacterKey, setSelectedCharacterKey] = useState<string>(BUILTIN_STICKMAN_KEY);
+  const [selectedCharacterKey, setSelectedCharacterKey] = useState<string>(BUILTIN_ALAMEHAN_KEY);
   const [charTestMotion, setCharTestMotion] = useState<UnifiedMotionSelection | null>({
     kind: "char_preset",
     id: "idle",
   });
   const [charTestMotionStartSec, setCharTestMotionStartSec] = useState(0);
   const [auditionSeated, setAuditionSeated] = useState(false);
-  const [auditionAccessory, setAuditionAccessory] = useState<CastAccessory>("glasses");
+  const [auditionAccessory, setAuditionAccessory] = useState<CastAccessory>("none");
   const [auditionCostumeId, setAuditionCostumeId] = useState("casual-hoodie");
+  const [auditionExpression, setAuditionExpression] = useState<FaceExpression>("happy");
+  const [auditionTalkDemo, setAuditionTalkDemo] = useState(false);
+  const [auditionAccentColor, setAuditionAccentColor] = useState("#2563eb");
 
   // --- PILLAR 2: 3D Objects (Strictly Non-Character Props, Mechanisms & Sand3D Vault) ---
   const [propSearch, setPropSearch] = useState("");
@@ -319,7 +345,7 @@ export function AssetsTab() {
   const [prevClipState, setPrevClipState] = useState<{ id: string; switchedAtSec: number } | null>(
     null,
   );
-  const [motionPreviewCharKey, setMotionPreviewCharKey] = useState<string>(BUILTIN_STICKMAN_KEY);
+  const [motionPreviewCharKey, setMotionPreviewCharKey] = useState<string>(BUILTIN_ALAMEHAN_KEY);
   const [motionPreviewPropId, setMotionPreviewPropId] = useState<string>("wooden-workbench");
   const [targetBeatId, setTargetBeatId] = useState<string>("");
 
@@ -415,16 +441,25 @@ export function AssetsTab() {
   }, [isFullscreen, importModalOpen]);
 
   // --- Saved Custom 3D Humanoid Characters vs Non-Character 3D Objects ---
+  // Exclude promoted built-in Alamehan / NPC IDs so they never duplicate in "My Custom 3D"
+  const PROMOTED_BUILTIN_CHAR_IDS = new Set([
+    "alamehan-character",
+    "alamehan-npc",
+    "bank-alamehan-character",
+    "bank-alamehan-npc",
+  ]);
   const savedHumanoidCharacters = useMemo(
     () =>
       localAssetBank
         .map((e) => e.catalogEntry)
-        .filter((entry) =>
-          isHumanoidAssetMetadata({
-            rig: entry.rig,
-            jointIds: entry.joints,
-            tags: entry.tags,
-          }),
+        .filter(
+          (entry) =>
+            !PROMOTED_BUILTIN_CHAR_IDS.has(entry.id) &&
+            isHumanoidAssetMetadata({
+              rig: entry.rig,
+              jointIds: entry.joints,
+              tags: entry.tags,
+            }),
         ),
     [localAssetBank],
   );
@@ -443,15 +478,15 @@ export function AssetsTab() {
   // Keep selectedCharacterKey & motionPreviewCharKey valid if a custom character is removed
   useEffect(() => {
     const validIds = new Set([
-      BUILTIN_STICKMAN_KEY,
-      BUILTIN_MANNEQUIN_KEY,
+      BUILTIN_ALAMEHAN_KEY,
+      BUILTIN_ALAMEHAN_NPC_KEY,
       ...savedHumanoidCharacters.map((c) => c.id),
     ]);
     if (!validIds.has(selectedCharacterKey)) {
-      setSelectedCharacterKey(savedHumanoidCharacters[0]?.id ?? BUILTIN_STICKMAN_KEY);
+      setSelectedCharacterKey(BUILTIN_ALAMEHAN_KEY);
     }
     if (!validIds.has(motionPreviewCharKey)) {
-      setMotionPreviewCharKey(savedHumanoidCharacters[0]?.id ?? BUILTIN_STICKMAN_KEY);
+      setMotionPreviewCharKey(BUILTIN_ALAMEHAN_KEY);
     }
   }, [savedHumanoidCharacters, selectedCharacterKey, motionPreviewCharKey]);
 
@@ -460,9 +495,10 @@ export function AssetsTab() {
     void sand3dHydrationTick;
     const all = getAllAvailableCatalogProps().filter((p) => {
       if (p.sourceOrigin === "sand3d_shard") return false;
-      // Keep humanoid characters strictly in the `Characters` tab!
+      // Keep humanoid characters (both built-in Alamehan family and Local Bank characters) strictly in the `Characters` tab!
       if (
-        p.sourceOrigin === "local_bank" &&
+        p.id === BUILTIN_ALAMEHAN_KEY ||
+        p.id === BUILTIN_ALAMEHAN_NPC_KEY ||
         isHumanoidAssetMetadata({ rig: p.rig, jointIds: p.joints, tags: p.tags })
       ) {
         return false;
@@ -596,36 +632,44 @@ export function AssetsTab() {
   // --- Filtered Characters List ---
   const displayedCharacterCards = useMemo(() => {
     const q = charSearch.trim().toLowerCase();
-    const customCards = savedHumanoidCharacters.map((entry) => ({
-      key: entry.id,
-      isCustom: true as const,
-      titleEn: humanizeAssetTitle(entry.titleEn),
-      titleId: humanizeAssetTitle(entry.titleId),
-      subtitleEn: `${entry.nJoints ?? entry.joints?.length ?? 0} joints · ${formatDimensionsCompact(entry.dimensions) ?? "mehan-rig/v1"}`,
-      subtitleId: `${entry.nJoints ?? entry.joints?.length ?? 0} sendi · ${formatDimensionsCompact(entry.dimensions) ?? "mehan-rig/v1"}`,
-      entry,
-      searchBlob: `${entry.id} ${entry.titleEn} ${entry.titleId} ${entry.tags.join(" ")}`.toLowerCase(),
-    }));
+    const customCards = savedHumanoidCharacters
+      .filter(
+        (entry) =>
+          entry.id !== "bank-alamehan-character" &&
+          entry.id !== "bank-alamehan-npc" &&
+          entry.id !== BUILTIN_ALAMEHAN_KEY &&
+          entry.id !== BUILTIN_ALAMEHAN_NPC_KEY,
+      )
+      .map((entry) => ({
+        key: entry.id,
+        isCustom: true as const,
+        titleEn: humanizeAssetTitle(entry.titleEn),
+        titleId: humanizeAssetTitle(entry.titleId),
+        subtitleEn: `${entry.nJoints ?? entry.joints?.length ?? 0} joints · ${formatDimensionsCompact(entry.dimensions) ?? "mehan-rig/v1"}`,
+        subtitleId: `${entry.nJoints ?? entry.joints?.length ?? 0} sendi · ${formatDimensionsCompact(entry.dimensions) ?? "mehan-rig/v1"}`,
+        entry,
+        searchBlob: `${entry.id} ${entry.titleEn} ${entry.titleId} ${entry.tags.join(" ")}`.toLowerCase(),
+      }));
     const builtinCards = [
       {
-        key: BUILTIN_STICKMAN_KEY,
+        key: BUILTIN_ALAMEHAN_KEY,
         isCustom: false as const,
-        titleEn: "Stickman 3D",
-        titleId: "Stickman 3D",
-        subtitleEn: "Built-in Expressive Rig · 64+ Motions",
-        subtitleId: "Rig Bawaan Ekspresif · 64+ Gerak",
-        entry: undefined,
-        searchBlob: "stickman 3d built-in actor rig karakter bawaan",
+        titleEn: "Alamehan (Hero)",
+        titleId: "Alamehan (Utama)",
+        subtitleEn: "2.5D Inked Gouache · 10 Faces · 64+ Motions",
+        subtitleId: "Gouache Tinta 2.5D · 10 Ekspresi · 64+ Gerak",
+        entry: findCatalogProp(BUILTIN_ALAMEHAN_KEY),
+        searchBlob: "alamehan hero character protagonist 2.5d inked gouache karakter utama bawaan",
       },
       {
-        key: BUILTIN_MANNEQUIN_KEY,
+        key: BUILTIN_ALAMEHAN_NPC_KEY,
         isCustom: false as const,
-        titleEn: "3D Mannequin",
-        titleId: "Manekin 3D",
-        subtitleEn: "Built-in Studio Rig · 64+ Motions",
-        subtitleId: "Rig Studio Bawaan · 64+ Gerak",
-        entry: undefined,
-        searchBlob: "mannequin manekin 3d built-in actor rig karakter bawaan",
+        titleEn: "Alamehan NPC (Modular)",
+        titleId: "NPC Alamehan (Modular)",
+        subtitleEn: "Custom Jacket Color & Accessories · 10 Faces",
+        subtitleId: "Warna Jaket & Aksesori Bebas · 10 Ekspresi",
+        entry: findCatalogProp(BUILTIN_ALAMEHAN_NPC_KEY),
+        searchBlob: "alamehan npc modular supporting engineer cast karakter bawaan",
       },
     ];
 
@@ -634,7 +678,7 @@ export function AssetsTab() {
         ? customCards
         : charScope === "builtin"
           ? builtinCards
-          : [...customCards, ...builtinCards];
+          : [...builtinCards, ...customCards];
 
     if (!q) return pool;
     return pool.filter((c) => c.searchBlob.includes(q));
@@ -992,7 +1036,12 @@ export function AssetsTab() {
     auditionSeated,
     auditionAccessory,
     auditionCostumeId,
-    activeCharRig: savedHumanoidCharacters.find((c) => c.id === stageMode.charKey)?.rig,
+    auditionExpression,
+    auditionTalkDemo,
+    auditionAccentColor,
+    activeCharRig:
+      findCatalogProp(stageMode.charKey)?.rig ??
+      savedHumanoidCharacters.find((c) => c.id === stageMode.charKey)?.rig,
     activePropRig: activeSelectedObjectProp?.rig,
     auditionIdleMotion,
     auditionActionMotion,
@@ -1022,7 +1071,12 @@ export function AssetsTab() {
     auditionSeated,
     auditionAccessory,
     auditionCostumeId,
-    activeCharRig: savedHumanoidCharacters.find((c) => c.id === stageMode.charKey)?.rig,
+    auditionExpression,
+    auditionTalkDemo,
+    auditionAccentColor,
+    activeCharRig:
+      findCatalogProp(stageMode.charKey)?.rig ??
+      savedHumanoidCharacters.find((c) => c.id === stageMode.charKey)?.rig,
     activePropRig: activeSelectedObjectProp?.rig,
     auditionIdleMotion,
     auditionActionMotion,
@@ -1130,7 +1184,7 @@ export function AssetsTab() {
 
     let activePool = new DisposablePool();
     let mountedKey = "";
-    let activeRig: MehanRig | null = null;
+    let activeRig: CustomGlbActorRig | null = null;
     let activeProp: BuiltCatalogProp | null = null;
     let propDims: [number, number, number] = [0.8, 0.8, 0.8];
     let propFrontYawRad = 0;
@@ -1139,9 +1193,7 @@ export function AssetsTab() {
       const p = liveParamsRef.current;
       const sm = p.stageMode;
       const desiredKey = sm.isCharacterStage
-        ? sm.charKey.startsWith("builtin:")
-          ? `char-builtin:${p.auditionStyleId}:${sm.charKey}:${p.auditionAccessory}:${p.auditionCostumeId}:${p.auditionSeated ? "seat" : "stand"}`
-          : `char-glb:${p.auditionStyleId}:${sm.charKey}:${p.auditionSeated ? "seat" : "stand"}:${p.sand3dHydrationTick}`
+        ? `char-custom:${p.auditionStyleId}:${sm.charKey}:${p.auditionAccessory}:${p.auditionAccentColor}:${p.auditionSeated ? "seat" : "stand"}:${p.sand3dHydrationTick}`
         : `prop:${p.auditionStyleId}:${sm.propId}:${p.sand3dHydrationTick}`;
       if (desiredKey === mountedKey) return;
       mountedKey = desiredKey;
@@ -1168,41 +1220,30 @@ export function AssetsTab() {
           });
           mountGroup.add(seatProp.root);
         }
-        if (sm.charKey.startsWith("builtin:")) {
-          const rigStyle = sm.charKey === BUILTIN_MANNEQUIN_KEY ? "mannequin" : "stickman";
-          activeRig = new MehanRig({
-            actorId: "audition-actor",
-            rigStyle,
-            accessory: p.auditionAccessory,
-            costumeId: p.auditionCostumeId,
-            bodyBuild: "regular",
-            seed: 42,
-            stylePack,
-            pool: activePool,
-          });
-          if (p.auditionSeated) {
-            activeRig.root.position.set(0, 0.45, 0.02);
-          }
-          mountGroup.add(activeRig.root);
-        } else {
-          const tpl = getOrParseCatalogGlbTemplate(sm.charKey);
-          propDims = tpl
-            ? [
-                Math.max(0.12, tpl.boundsMax[0] - tpl.boundsMin[0]),
-                Math.max(0.12, tpl.boundsMax[1] - tpl.boundsMin[1]),
-                Math.max(0.12, tpl.boundsMax[2] - tpl.boundsMin[2]),
-              ]
-            : [0.56, 1.48, 0.44];
-          propFrontYawRad = tpl ? -((tpl.frontYawOffsetDeg ?? 0) * Math.PI) / 180 : 0;
-          activeProp = buildCatalogPropObject({
-            propId: "audition-custom-char",
-            assetId: sm.charKey,
-            seed: 42,
-            stylePack,
-            pool: activePool,
-          });
-          mountGroup.add(activeProp.root);
+        const tpl = getOrParseCatalogGlbTemplate(sm.charKey);
+        propDims = tpl
+          ? [
+              Math.max(0.12, tpl.boundsMax[0] - tpl.boundsMin[0]),
+              Math.max(0.12, tpl.boundsMax[1] - tpl.boundsMin[1]),
+              Math.max(0.12, tpl.boundsMax[2] - tpl.boundsMin[2]),
+            ]
+          : [0.56, 1.52, 0.36];
+        propFrontYawRad = tpl ? -((tpl.frontYawOffsetDeg ?? 0) * Math.PI) / 180 : 0;
+
+        activeRig = new CustomGlbActorRig({
+          actorId: "audition-actor",
+          assetId: sm.charKey,
+          seed: 42,
+          stylePack,
+          accentColor: p.auditionAccentColor,
+          accessory: p.auditionAccessory,
+          pool: activePool,
+        });
+        activeProp = activeRig.getBuiltProp();
+        if (p.auditionSeated) {
+          activeRig.root.position.set(0, 0.45, 0.02);
         }
+        mountGroup.add(activeRig.root);
       } else {
         const tpl = getOrParseCatalogGlbTemplate(sm.propId);
         if (tpl) {
@@ -1251,55 +1292,51 @@ export function AssetsTab() {
       let baseCamDist = 3.1;
 
       if (sm.isCharacterStage && activeRig) {
-        const presetId =
-          sm.motion?.kind === "char_preset"
-            ? sm.motion.id
-            : p.auditionSeated
-              ? "sit"
-              : "idle";
-        const clipLocalSec = Math.max(0, t - clipStartClockRef.current);
-        const fadeDur = 0.22;
-        const prev = p.prevClipState;
-        const sinceSwitch = prev ? Math.max(0, t - prev.switchedAtSec) : 99;
-        const useBlend = Boolean(prev && prev.id !== presetId && sinceSwitch < fadeDur);
-        const rawU = useBlend ? sinceSwitch / fadeDur : 1;
-        const blendW = rawU * rawU * (3 - 2 * rawU);
+        const hasManualRigInspection =
+          p.subview === "characters" &&
+          (p.rigCalibrationActive || p.autoSweepJoints || Object.keys(p.jointOverrides).length > 0);
 
-        activeRig.evaluateAt({
-          timeSec: t,
-          activeClip: presetId,
-          clipLocalSec,
-          ...(useBlend && prev
-            ? {
-                prevClip: prev.id,
-                prevClipLocalSec: sinceSwitch + 0.6,
-                blendWeight01: blendW,
-              }
-            : {}),
-          isSpeakingThisActor:
-            presetId.startsWith("explain") ||
-            presetId === "present_board" ||
-            presetId === "welcome_open",
-          speechRms01: 0.45 + 0.35 * Math.abs(Math.sin(t * 12.0)),
-          activeWordText: "Story",
-          isSeated: p.auditionSeated,
-        });
-        baseTargetY = p.auditionSeated ? 0.72 : 0.88;
-        baseCamDist = p.auditionSeated ? 2.75 : 3.15;
-      } else if (sm.isCharacterStage && activeProp) {
-        const tpl = getOrParseCatalogGlbTemplate(sm.charKey);
-        const seatedY = p.auditionSeated ? 0.45 - propDims[1] * 0.285 : 0;
-        const seatedZ = p.auditionSeated ? 0.04 : 0;
+        if (!hasManualRigInspection) {
+          const presetId =
+            sm.motion?.kind === "char_preset" || sm.motion?.kind === "library_clip"
+              ? sm.motion.id
+              : p.auditionSeated
+                ? "sit"
+                : "idle";
+          const startBase =
+            p.subview === "characters" ? sm.motionStartSec : clipStartClockRef.current;
+          const clipLocalSec = Math.max(0, t - startBase);
+          const fadeDur = 0.22;
+          const prev = p.prevClipState;
+          const sinceSwitch = prev ? Math.max(0, t - prev.switchedAtSec) : 99;
+          const useBlend = Boolean(prev && prev.id !== presetId && sinceSwitch < fadeDur);
+          const rawU = useBlend ? sinceSwitch / fadeDur : 1;
+          const blendW = rawU * rawU * (3 - 2 * rawU);
 
-        activeProp.root.position.set(0, seatedY, seatedZ);
-        activeProp.root.rotation.set(0, propFrontYawRad, 0);
-        activeProp.root.scale.set(1, 1, 1);
-
-        if (activeProp.resetParts) activeProp.resetParts();
-        if (activeProp.resetJoints && activeProp.setJointValue) {
+          activeRig.evaluateAt({
+            timeSec: t,
+            activeClip: presetId,
+            clipLocalSec,
+            ...(useBlend && prev
+              ? {
+                  prevClip: prev.id,
+                  prevClipLocalSec: sinceSwitch + 0.6,
+                  blendWeight01: blendW,
+                }
+              : {}),
+            expression: p.auditionExpression,
+            isSpeakingThisActor:
+              p.auditionTalkDemo ||
+              presetId.startsWith("explain") ||
+              presetId === "present_board" ||
+              presetId === "welcome_open",
+            speechRms01: 0.48 + 0.36 * Math.abs(Math.sin(t * 11.5)),
+            activeWordText: Math.floor(t * 4) % 2 === 0 ? "Story" : "Aha",
+            isSeated: p.auditionSeated,
+          });
+        } else if (activeProp && activeProp.resetJoints && activeProp.setJointValue) {
           activeProp.resetJoints();
-
-          if (p.subview === "characters" && p.rigCalibrationActive && p.rigCalibrationSteps.length > 0) {
+          if (p.rigCalibrationActive && p.rigCalibrationSteps.length > 0) {
             const cal = evaluateRigCalibrationAt(
               p.rigCalibrationSteps,
               Math.max(0, t - p.rigCalibrationStartClockSec),
@@ -1312,103 +1349,20 @@ export function AssetsTab() {
                 setRigCalibrationCaption(nextCap);
               }
             }
-          } else {
-            if (lastCalibrationCaptionRef.current !== null) {
-              lastCalibrationCaptionRef.current = null;
-              setRigCalibrationCaption(null);
-            }
-
-            if (p.subview === "characters" && p.autoSweepJoints && p.activeJointSpecs.length > 0) {
-              for (let idx = 0; idx < p.activeJointSpecs.length; idx += 1) {
-                const j = p.activeJointSpecs[idx]!;
-                const mid = (j.min + j.max) * 0.5;
-                const half = (j.max - j.min) * 0.42;
-                activeProp.setJointValue(j.id, mid + Math.sin(t * 2.15 + idx * 0.82) * half);
-              }
-            } else if (sm.motion?.kind === "library_clip") {
-              const libClip = findMotionClipById(sm.motion.id);
-              if (libClip) {
-                const startBase =
-                  p.subview === "characters" ? sm.motionStartSec : clipStartClockRef.current;
-                const libEval = evaluateMotionClipsAt({
-                  timeSec: t,
-                  restHeightM: propDims[1],
-                  joints: tpl?.joints ?? new Map(),
-                  rig: p.activeCharRig,
-                  ...(libClip.loop
-                    ? { idleClip: libClip, sceneStartSec: startBase }
-                    : { scheduledClips: [{ clip: libClip, startSec: startBase }] }),
-                });
-                activeProp.root.position.set(
-                  libEval.posOffset[0],
-                  seatedY + libEval.posOffset[1],
-                  seatedZ + libEval.posOffset[2],
-                );
-                activeProp.root.rotation.set(
-                  libEval.rotRadOffset[0],
-                  propFrontYawRad + libEval.rotRadOffset[1],
-                  libEval.rotRadOffset[2],
-                );
-                activeProp.root.scale.set(
-                  libEval.scaleMul[0],
-                  libEval.scaleMul[1],
-                  libEval.scaleMul[2],
-                );
-                for (const [jId, jVal] of libEval.jointValues) {
-                  activeProp.setJointValue(jId, jVal);
-                }
-                if (activeProp.setPartOverride && libEval.partOverrides.size > 0) {
-                  for (const [pId, ov] of libEval.partOverrides) {
-                    activeProp.setPartOverride(pId, ov);
-                  }
-                }
-              }
-            } else if (sm.motion?.kind === "char_preset") {
-              const clipId = sm.motion.id;
-              const startBase =
-                p.subview === "characters" ? sm.motionStartSec : clipStartClockRef.current;
-              const clipLocalSec = Math.max(0, t - startBase);
-              const prev = p.prevClipState;
-              const sinceSwitch = prev ? Math.max(0, t - prev.switchedAtSec) : 99;
-              const useBlend = Boolean(prev && prev.id !== clipId && sinceSwitch < 0.22);
-              const rawU = useBlend ? sinceSwitch / 0.22 : 1;
-              const blendW = rawU * rawU * (3 - 2 * rawU);
-              applyRetargetedCharacterPresetToGlb({
-                instance: activeProp as ArticulatedGlbInstance,
-                joints: tpl?.joints ?? new Map(),
-                rig: p.activeCharRig,
-                restHeightM: propDims[1],
-                activeClip: clipId,
-                clipLocalSec,
-                timeSec: t,
-                ...(useBlend && prev
-                  ? {
-                      prevClip: prev.id,
-                      prevClipLocalSec: sinceSwitch + 0.6,
-                      blendWeight01: blendW,
-                    }
-                  : {}),
-                isSeated: p.auditionSeated,
-                isSpeaking:
-                  clipId.startsWith("explain") ||
-                  clipId === "present_board" ||
-                  clipId === "welcome_open",
-                speechRms01: 0.45 + 0.35 * Math.abs(Math.sin(t * 12.0)),
-                activeWordText: "Story",
-              });
-            }
-
-            if (p.subview === "characters") {
-              for (const [jId, jVal] of Object.entries(p.jointOverrides)) {
-                activeProp.setJointValue(jId, jVal);
-              }
+          } else if (p.autoSweepJoints && p.activeJointSpecs.length > 0) {
+            for (let idx = 0; idx < p.activeJointSpecs.length; idx += 1) {
+              const j = p.activeJointSpecs[idx]!;
+              const mid = (j.min + j.max) * 0.5;
+              const half = (j.max - j.min) * 0.42;
+              activeProp.setJointValue(j.id, mid + Math.sin(t * 2.15 + idx * 0.82) * half);
             }
           }
+          for (const [jId, jVal] of Object.entries(p.jointOverrides)) {
+            activeProp.setJointValue(jId, jVal);
+          }
         }
-        activeProp.updateAt?.(t);
-        const maxSpan = Math.max(propDims[0], propDims[1], propDims[2]);
-        baseTargetY = Math.max(0.28, propDims[1] * 0.5);
-        baseCamDist = Math.min(5.2, Math.max(1.85, maxSpan * 2.18));
+        baseTargetY = p.auditionSeated ? 0.72 : Math.max(0.74, propDims[1] * 0.54);
+        baseCamDist = p.auditionSeated ? 2.65 : 2.95;
       } else if (activeProp) {
         const tpl = getOrParseCatalogGlbTemplate(sm.propId);
         const effLibClipId =
@@ -1702,7 +1656,9 @@ export function AssetsTab() {
   // --- Primary Actions: Use as Film Actor / Add Object to Scene / Apply Motion to Beat ---
   const handleUseCharacterAsFilmActor = async () => {
     if (!scene) return;
-    const isCustom = !selectedCharacterKey.startsWith("builtin:");
+    const isBuiltinHero = selectedCharacterKey === BUILTIN_ALAMEHAN_KEY;
+    const isBuiltinNpc = selectedCharacterKey === BUILTIN_ALAMEHAN_NPC_KEY;
+    const isCustom = !isBuiltinHero && !isBuiltinNpc;
     if (isCustom) {
       setHydratingPropId(selectedCharacterKey);
       await hydrateSingleLocalBankAsset(selectedCharacterKey);
@@ -1710,23 +1666,21 @@ export function AssetsTab() {
       bumpSand3dHydrationTick();
     }
 
-    const rigStyle = isCustom
-      ? ("custom_glb" as const)
-      : selectedCharacterKey === BUILTIN_MANNEQUIN_KEY
-        ? ("mannequin" as const)
-        : ("stickman" as const);
+    const rigStyle = isBuiltinHero
+      ? ("alamehan" as const)
+      : isBuiltinNpc
+        ? ("alamehan_npc" as const)
+        : ("custom_glb" as const);
 
-    const displayName = isCustom
-      ? humanizeAssetTitle(
-          (isId
-            ? activeSelectedCharacterEntry?.titleId
-            : activeSelectedCharacterEntry?.titleEn) ?? "Hero",
-        )
-      : rigStyle === "mannequin"
-        ? isId
-          ? "Manekin"
-          : "Mannequin"
-        : "Stickman";
+    const displayName = isBuiltinHero
+      ? "Alamehan"
+      : isBuiltinNpc
+        ? "Alamehan NPC"
+        : humanizeAssetTitle(
+            (isId
+              ? activeSelectedCharacterEntry?.titleId
+              : activeSelectedCharacterEntry?.titleEn) ?? "Hero",
+          );
 
     if (scene.cast.length > 0) {
       const targetIdx = 0;
@@ -1735,13 +1689,9 @@ export function AssetsTab() {
         ...existing,
         displayName,
         rigStyle,
-        ...(isCustom
-          ? { assetId: selectedCharacterKey }
-          : {
-              assetId: undefined,
-              costumeId: auditionCostumeId,
-              accessory: auditionAccessory,
-            }),
+        assetId: selectedCharacterKey,
+        accentColor: auditionAccentColor,
+        accessory: auditionAccessory,
       };
       const ok = await patchScene(
         [{ path: `cast.${targetIdx}`, value: updatedActor }],
@@ -2125,6 +2075,41 @@ export function AssetsTab() {
         return;
       }
 
+      const scultaScript = extractScultaScriptFromReply(trimmed);
+      if (scultaScript && !trimmed.startsWith("{") && !trimmed.startsWith("[")) {
+        try {
+          const scultaRes = await studioPostJson<{
+            ok: boolean;
+            assetId: string;
+            catalogEntry?: CatalogPropEntry;
+            glbBase64?: string;
+            error?: string;
+          }>("/__studio/api/sculta/compile", {
+            script: scultaScript,
+            assetId: `sculta-${Date.now().toString(36)}`,
+          });
+          if (!scultaRes.ok || !scultaRes.catalogEntry) {
+            setImportErrorText(scultaRes.error ?? "Sculta compilation failed.");
+            return;
+          }
+          if (scultaRes.glbBase64) {
+            const bin = atob(scultaRes.glbBase64);
+            const bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+            registerExternalGlbBytes(scultaRes.assetId, bytes);
+          }
+          registerCustomCatalogProps([scultaRes.catalogEntry]);
+          bumpSand3dHydrationTick();
+          routeImportedEntry(scultaRes.catalogEntry);
+          setImportJsonDraft("");
+          setImportModalOpen(false);
+          return;
+        } catch (err) {
+          setImportErrorText(err instanceof Error ? err.message : String(err));
+          return;
+        }
+      }
+
       const res = trimmed.startsWith("#usda")
         ? await importExternalAiPayloadToStudio({
             kind: "usda",
@@ -2179,8 +2164,8 @@ export function AssetsTab() {
   // --- Stage Title & Derived Options ---
   const stageHeaderTitle = useMemo(() => {
     if (subview === "characters") {
-      if (selectedCharacterKey === BUILTIN_STICKMAN_KEY) return "Stickman 3D";
-      if (selectedCharacterKey === BUILTIN_MANNEQUIN_KEY) return isId ? "Manekin 3D" : "3D Mannequin";
+      if (selectedCharacterKey === BUILTIN_ALAMEHAN_KEY) return isId ? "Alamehan (Utama)" : "Alamehan (Hero)";
+      if (selectedCharacterKey === BUILTIN_ALAMEHAN_NPC_KEY) return isId ? "NPC Alamehan (Modular)" : "Alamehan NPC (Modular)";
       return activeSelectedCharacterEntry
         ? humanizeAssetTitle(
             isId ? activeSelectedCharacterEntry.titleId : activeSelectedCharacterEntry.titleEn,
@@ -2875,8 +2860,8 @@ export function AssetsTab() {
                     onChange={(e) => setCharSearch(e.target.value)}
                     placeholder={
                       isId
-                        ? "Cari karakter (mis. alamehan, stickman, manekin)..."
-                        : "Search characters (e.g. alamehan, stickman, mannequin)..."
+                        ? "Cari karakter (mis. alamehan, npc, karakter kustom)..."
+                        : "Search characters (e.g. alamehan, npc, custom character)..."
                     }
                     testId="character-search-input"
                   />
@@ -3371,7 +3356,6 @@ export function AssetsTab() {
                       { value: "illustrated-2d", label: "Illustrated 2.5D" },
                       { value: "ink-storybook", label: "Ink Storybook" },
                       { value: "pixel-diorama", label: "Pixel Diorama" },
-                      { value: "whitebox-lab", label: "Whitebox Lab" },
                     ]}
                   />
                   {isFullscreen ? (
@@ -3593,39 +3577,77 @@ export function AssetsTab() {
                     ))}
                   </div>
 
-                  {/* Built-in Stickman / Mannequin only — hidden for custom 3D GLBs */}
-                  {selectedCharacterKey.startsWith("builtin:") ? (
-                    <>
-                      <PropertyRow label={isId ? "Kostum" : "Outfit"}>
-                        <Select
-                          compact
-                          ariaLabel="Preview Outfit"
-                          value={auditionCostumeId}
-                          onChange={setAuditionCostumeId}
-                          options={UPSTREAM_COSTUMES.map((c) => ({
-                            value: c.id,
-                            label: isId ? c.titleId : c.titleEn,
-                          }))}
-                        />
-                      </PropertyRow>
-                      <PropertyRow label={isId ? "Aksen" : "Accessory"}>
-                        <Select
-                          compact
-                          ariaLabel="Preview Accessory"
-                          value={auditionAccessory}
-                          onChange={(v) => setAuditionAccessory(v as CastAccessory)}
-                          options={[
-                            { value: "none", label: isId ? "Tanpa" : "None" },
-                            { value: "glasses", label: isId ? "Kacamata" : "Glasses" },
-                            { value: "cap", label: isId ? "Topi" : "Cap" },
-                            { value: "tie", label: isId ? "Dasi" : "Tie" },
-                            { value: "headband", label: "Headband" },
-                            { value: "hardhat", label: "Hardhat" },
-                          ]}
-                        />
-                      </PropertyRow>
-                    </>
-                  ) : null}
+                  {/* Live 2.5D SegmentZero Comic Face Expressions, Lip-Sync, Jacket Accent & Accessories */}
+                  <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 8 }}>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                      <span className="ms-label" style={{ margin: 0 }}>
+                        {isId ? "Ekspresi Wajah 2.5D" : "2.5D Face Expression"}
+                      </span>
+                      <button
+                        type="button"
+                        className={`ms-chip ${auditionTalkDemo ? "is-active" : ""}`}
+                        onClick={() => setAuditionTalkDemo((v) => !v)}
+                        data-testid="audition-talk-lipsync-toggle"
+                      >
+                        <span>{auditionTalkDemo ? (isId ? "● Bicara Aktif" : "● Talking") : (isId ? "Tes Lip-Sync" : "Talk Test")}</span>
+                      </button>
+                    </div>
+                    <div className="ms-quick-chips" data-testid="audition-expression-chips">
+                      {PREVIEW_FACE_EXPRESSIONS.map((expr) => (
+                        <button
+                          key={expr.id}
+                          type="button"
+                          className={`ms-chip ${auditionExpression === expr.id ? "is-active" : ""}`}
+                          onClick={() => setAuditionExpression(expr.id)}
+                          data-testid={`audition-expr-${expr.id}`}
+                        >
+                          <span>{expr.label}</span>
+                        </button>
+                      ))}
+                    </div>
+
+                    <PropertyRow label={isId ? "Warna Jaket" : "Jacket Accent"}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                        {PREVIEW_JACKET_SWATCHES.map((sw) => (
+                          <button
+                            key={sw.hex}
+                            type="button"
+                            title={sw.label}
+                            aria-label={sw.label}
+                            onClick={() => setAuditionAccentColor(sw.hex)}
+                            style={{
+                              width: 22,
+                              height: 22,
+                              borderRadius: 999,
+                              background: sw.hex,
+                              cursor: "pointer",
+                              border:
+                                auditionAccentColor === sw.hex
+                                  ? "2.5px solid var(--ms-ink)"
+                                  : "1.5px solid var(--ms-border)",
+                            }}
+                          />
+                        ))}
+                      </div>
+                    </PropertyRow>
+
+                    <PropertyRow label={isId ? "Aksesori 3D" : "3D Accessory"}>
+                      <Select
+                        compact
+                        ariaLabel="Preview Accessory"
+                        value={auditionAccessory}
+                        onChange={(v) => setAuditionAccessory(v as CastAccessory)}
+                        options={[
+                          { value: "none", label: isId ? "Tanpa" : "None" },
+                          { value: "cap", label: isId ? "Topi Masinis" : "Conductor Cap" },
+                          { value: "hardhat", label: "Hardhat" },
+                          { value: "glasses", label: isId ? "Kacamata" : "Glasses" },
+                          { value: "tie", label: isId ? "Dasi" : "Tie" },
+                          { value: "headband", label: "Headband" },
+                        ]}
+                      />
+                    </PropertyRow>
+                  </div>
                 </div>
 
                 {renderOnDemandTechnicalDrawers()}
@@ -3696,15 +3718,20 @@ export function AssetsTab() {
                         onChange={setMotionPreviewCharKey}
                         testId="motion-preview-subject-select"
                         options={[
-                          ...savedHumanoidCharacters.map((ch) => ({
-                            value: ch.id,
-                            label: `★ ${humanizeAssetTitle(isId ? ch.titleId : ch.titleEn)}`,
-                          })),
-                          { value: BUILTIN_STICKMAN_KEY, label: "Stickman 3D" },
-                          {
-                            value: BUILTIN_MANNEQUIN_KEY,
-                            label: isId ? "Manekin 3D" : "3D Mannequin",
-                          },
+                          { value: BUILTIN_ALAMEHAN_KEY, label: isId ? "Alamehan (Utama)" : "Alamehan (Hero)" },
+                          { value: BUILTIN_ALAMEHAN_NPC_KEY, label: isId ? "NPC Alamehan (Modular)" : "Alamehan NPC (Modular)" },
+                          ...savedHumanoidCharacters
+                            .filter(
+                              (ch) =>
+                                ch.id !== "bank-alamehan-character" &&
+                                ch.id !== "bank-alamehan-npc" &&
+                                ch.id !== BUILTIN_ALAMEHAN_KEY &&
+                                ch.id !== BUILTIN_ALAMEHAN_NPC_KEY,
+                            )
+                            .map((ch) => ({
+                              value: ch.id,
+                              label: `★ ${humanizeAssetTitle(isId ? ch.titleId : ch.titleEn)}`,
+                            })),
                         ]}
                       />
                     ) : (

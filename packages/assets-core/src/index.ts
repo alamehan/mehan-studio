@@ -225,6 +225,23 @@ const BUILTIN_GLB_JOINT_MAP: Readonly<Record<string, readonly string[]>> = {
   "wooden-sailboat": ["sail_trim"],
   "wooden-workbench": ["drawer_left", "drawer_slide", "lamp_arm"],
   "world-globe": ["globe_spin"],
+  "sand-locomotive-blue": [
+    "wheel_axle_0",
+    "wheel_axle_1",
+    "wheel_axle_2",
+    "wheel_axle_3",
+    "wheel_axle_4",
+    "cab_throttle_lever",
+  ],
+  "rival-locomotive-red": [
+    "wheel_axle_0",
+    "wheel_axle_1",
+    "wheel_axle_2",
+    "wheel_axle_3",
+    "wheel_axle_4",
+    "cab_throttle_lever",
+  ],
+  "freight-boxcar": ["wheel_axle_0", "wheel_axle_1"],
 };
 
 const RAW_UPSTREAM_PROPS: readonly CatalogPropEntry[] = [
@@ -1442,9 +1459,207 @@ const RAW_UPSTREAM_PROPS: readonly CatalogPropEntry[] = [
     recommendedMotions: ["pop_in"],
     tags: ["street-bench", "promenade", "plaza", "evening-park", "avenue", "taman-kota"],
   },
+  // --- Built-in Alamehan Character Family & Filmic Railway Heroes (Promoted v3) ---
+  {
+    id: "alamehan-character",
+    titleEn: "Alamehan Hero Character (2.5D Expressive)",
+    titleId: "Karakter Utama Alamehan (Ekspresif 2.5D)",
+    category: "artifact",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [0.56, 1.54, 0.34],
+    primaryRole: "fabric",
+    secondaryRole: "skin",
+    primaryTintHex: 0x2563eb,
+    secondaryTintHex: 0xf4cfa8,
+    rig: {
+      contract: "mehan-rig/v1",
+      kind: "humanoid",
+    },
+    sockets: {
+      hand_r: { position: [-0.26, 0.88, 0.08], rotationDeg: [0, 0, 0] },
+      hand_l: { position: [0.26, 0.88, 0.08], rotationDeg: [0, 0, 0] },
+      head_top: { position: [0, 1.54, 0], rotationDeg: [0, 0, 0] },
+    },
+    joints: [
+      "hips_height",
+      "spine_pitch",
+      "spine_yaw",
+      "head_pitch",
+      "head_yaw",
+      "shoulder_l_pitch",
+      "shoulder_l_abduct",
+      "elbow_l_flex",
+      "shoulder_r_pitch",
+      "shoulder_r_abduct",
+      "elbow_r_flex",
+      "hip_l_pitch",
+      "knee_l_flex",
+      "hip_r_pitch",
+      "knee_r_flex",
+    ],
+    sourceOrigin: "builtin",
+    tags: ["alamehan", "character", "hero", "humanoid", "protagonist", "host", "expressive"],
+  },
+  {
+    id: "alamehan-npc",
+    titleEn: "Alamehan Neutral NPC (Modular Cast)",
+    titleId: "Karakter NPC Netral Alamehan (Modular)",
+    category: "artifact",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [0.54, 1.48, 0.34],
+    primaryRole: "fabric",
+    secondaryRole: "skin",
+    primaryTintHex: 0x475569,
+    secondaryTintHex: 0xf4cfa8,
+    rig: {
+      contract: "mehan-rig/v1",
+      kind: "humanoid",
+    },
+    sockets: {
+      hand_r: { position: [-0.25, 0.85, 0.08], rotationDeg: [0, 0, 0] },
+      hand_l: { position: [0.25, 0.85, 0.08], rotationDeg: [0, 0, 0] },
+      head_top: { position: [0, 1.48, 0], rotationDeg: [0, 0, 0] },
+    },
+    joints: [
+      "hips_height",
+      "spine_pitch",
+      "spine_yaw",
+      "head_pitch",
+      "head_yaw",
+      "shoulder_l_pitch",
+      "shoulder_l_abduct",
+      "elbow_l_flex",
+      "shoulder_r_pitch",
+      "shoulder_r_abduct",
+      "elbow_r_flex",
+      "hip_l_pitch",
+      "knee_l_flex",
+      "hip_r_pitch",
+      "knee_r_flex",
+    ],
+    sourceOrigin: "builtin",
+    tags: ["npc", "alamehan", "character", "humanoid", "modular", "engineer", "cast", "supporting"],
+  },
+  {
+    id: "sand-locomotive-blue",
+    titleEn: "Prussian Blue Sand Locomotive",
+    titleId: "Lokomotif Pasir Biru Prusia",
+    category: "vehicle",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [1.82, 2.86, 8.7],
+    frontYawOffsetDeg: 180,
+    primaryRole: "paper",
+    secondaryRole: "metal",
+    primaryTintHex: 0x1c5d85,
+    secondaryTintHex: 0xd9a74a,
+    sockets: {
+      cab_window: { position: [-0.36, 0.74, 1.66], rotationDeg: [0, -86, 0] },
+      cab_window_right: { position: [0.36, 0.74, 1.66], rotationDeg: [0, 86, 0] },
+      lever_grip: { position: [-0.18, 1.88, 1.16], rotationDeg: [0, 0, 0] },
+      top_deck: { position: [0, 2.6, 1.68], rotationDeg: [0, 0, 0] },
+    },
+    sourceOrigin: "builtin",
+    tags: ["locomotive", "train", "railway", "sand-dome", "tender", "spoked-wheels", "vehicle"],
+  },
+  {
+    id: "rival-locomotive-red",
+    titleEn: "Barn-Crimson Mountain Locomotive",
+    titleId: "Lokomotif Gunung Merah Tua",
+    category: "vehicle",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [1.82, 2.86, 8.7],
+    frontYawOffsetDeg: 180,
+    primaryRole: "paper",
+    secondaryRole: "metal",
+    primaryTintHex: 0x942c24,
+    secondaryTintHex: 0xd9a74a,
+    sockets: {
+      cab_window: { position: [-0.36, 0.74, 1.66], rotationDeg: [0, -86, 0] },
+      cab_window_right: { position: [0.36, 0.74, 1.66], rotationDeg: [0, 86, 0] },
+      top_deck: { position: [0, 2.6, 1.68], rotationDeg: [0, 0, 0] },
+    },
+    sourceOrigin: "builtin",
+    tags: ["locomotive", "train", "railway", "crimson", "tender", "spoked-wheels", "vehicle"],
+  },
+  {
+    id: "freight-boxcar",
+    titleEn: "Weathered Timber Freight Boxcar",
+    titleId: "Gerbong Kargo Kayu Klasik",
+    category: "vehicle",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [1.72, 2.55, 5.18],
+    primaryRole: "paper",
+    secondaryRole: "wood",
+    primaryTintHex: 0x784f34,
+    secondaryTintHex: 0x8f4030,
+    sockets: {
+      top_deck: { position: [0, 2.55, 0], rotationDeg: [0, 0, 0] },
+    },
+    sourceOrigin: "builtin",
+    tags: ["boxcar", "freight", "train", "wagon", "railway", "cargo", "vehicle"],
+  },
+  {
+    id: "depot-sand-tower",
+    titleEn: "Timber Sand-Supply Depot Tower",
+    titleId: "Menara Pasokan Pasir Stasiun",
+    category: "street",
+    license: "PROCEDURAL-CLEANROOM",
+    dimensions: [2.2, 3.92, 1.55],
+    primaryRole: "paper",
+    secondaryRole: "wood",
+    primaryTintHex: 0x1c5d85,
+    secondaryTintHex: 0x7a5130,
+    sockets: {
+      top_surface: { position: [0, 2.15, 0], rotationDeg: [0, 0, 0] },
+    },
+    sourceOrigin: "builtin",
+    tags: ["sand-tower", "depot", "station", "railway", "silo", "timber"],
+  },
 ];
 
-export const UPSTREAM_PROPS: readonly CatalogPropEntry[] = RAW_UPSTREAM_PROPS.map((prop) => {
+/**
+ * 12 legacy rough crash-test / placeholder prototype props pruned from active creator UI & `UPSTREAM_PROPS`.
+ * Legacy episode JSON referencing any of these IDs gracefully resolves via `LEGACY_PROP_ALIASES` in `findCatalogProp`.
+ */
+export const PRUNED_LEGACY_PROP_IDS: ReadonlySet<string> = new Set([
+  "rage-sedan",
+  "explosive-barrel",
+  "street-barrier",
+  "traffic-cone",
+  "sand3d-moss-mound",
+  "sand3d-boulder",
+  "sand3d-pond",
+  "sand3d-crystals",
+  "sand3d-gate",
+  "sand3d-rack",
+  "first-aid-kit",
+  "shopping-cart",
+]);
+
+const LEGACY_PROP_ALIASES: Readonly<Record<string, string>> = {
+  "rage-sedan": "sand-locomotive-blue",
+  "explosive-barrel": "steel-toolbox",
+  "street-barrier": "park-bench-lamp",
+  "traffic-cone": "vintage-lantern",
+  "sand3d-moss-mound": "oak-tree",
+  "sand3d-boulder": "boulder-formation",
+  "sand3d-pond": "wooden-sailboat",
+  "sand3d-crystals": "aqua-regia-jar",
+  "sand3d-gate": "wooden-door",
+  "sand3d-rack": "lab-shelf",
+  "first-aid-kit": "steel-toolbox",
+  "shopping-cart": "luggage-suitcase",
+  "bank-alamehan-character": "alamehan-character",
+  "bank-alamehan-npc": "alamehan-npc",
+  "bank-sand-locomotive-blue": "sand-locomotive-blue",
+  "bank-rival-locomotive-red": "rival-locomotive-red",
+  "bank-freight-boxcar": "freight-boxcar",
+  "bank-depot-sand-tower": "depot-sand-tower",
+};
+
+export const UPSTREAM_PROPS: readonly CatalogPropEntry[] = RAW_UPSTREAM_PROPS.filter(
+  (prop) => !PRUNED_LEGACY_PROP_IDS.has(prop.id),
+).map((prop) => {
   const glbJoints = BUILTIN_GLB_JOINT_MAP[prop.id];
   if (!glbJoints || glbJoints.length === 0) return prop;
   const mergedJoints = Array.from(new Set([...(prop.joints ?? []), ...glbJoints]));
@@ -1509,6 +1724,13 @@ export const UPSTREAM_SFX_CUES: readonly CatalogSfxEntry[] = [
   { id: "glass-shatter", category: "destruction", durationSec: 0.85, license: "PROCEDURAL-CLEANROOM", tags: ["glass", "break", "shards"] },
   { id: "tire-screech", category: "vehicle", durationSec: 0.95, license: "PROCEDURAL-CLEANROOM", tags: ["car", "drift", "brake"] },
   { id: "impact-heavy", category: "impact", durationSec: 0.65, license: "PROCEDURAL-CLEANROOM", tags: ["crash", "hit", "physics"] },
+  // SegmentZero Mechanical, Weather & Infographic UI Foley Pack
+  { id: "steam-chug", category: "vehicle", durationSec: 0.9, license: "PROCEDURAL-CLEANROOM", tags: ["train", "locomotive", "steam", "chug", "railway"] },
+  { id: "wheel-screech", category: "vehicle", durationSec: 0.85, license: "PROCEDURAL-CLEANROOM", tags: ["rail", "train", "slip", "metal", "sparks", "friction"] },
+  { id: "sand-hiss", category: "foley", durationSec: 0.8, license: "PROCEDURAL-CLEANROOM", tags: ["sand", "grit", "spray", "air", "valve", "traction"] },
+  { id: "lever-clank", category: "foley", durationSec: 0.28, license: "PROCEDURAL-CLEANROOM", tags: ["lever", "switch", "clank", "cab", "metal", "mechanism"] },
+  { id: "ui-pop", category: "transition", durationSec: 0.16, license: "PROCEDURAL-CLEANROOM", tags: ["hud", "badge", "ui", "pop", "infographic", "counter"] },
+  { id: "rain-drizzle", category: "foley", durationSec: 1.4, license: "PROCEDURAL-CLEANROOM", tags: ["rain", "drizzle", "weather", "storm", "wet"] },
 ];
 
 const customBankPropsMap = new Map<string, CatalogPropEntry>();
@@ -1570,7 +1792,13 @@ export function buildCatalogIndex(): CatalogIndexV1 {
 }
 
 export function findCatalogProp(propId: string): CatalogPropEntry | undefined {
-  return customBankPropsMap.get(propId) ?? UPSTREAM_PROPS.find((p) => p.id === propId);
+  const direct = customBankPropsMap.get(propId) ?? UPSTREAM_PROPS.find((p) => p.id === propId);
+  if (direct) return direct;
+  const alias = LEGACY_PROP_ALIASES[propId];
+  if (alias) {
+    return customBankPropsMap.get(alias) ?? UPSTREAM_PROPS.find((p) => p.id === alias);
+  }
+  return RAW_UPSTREAM_PROPS.find((p) => p.id === propId);
 }
 
 export function findCatalogCostume(costumeId: string): CatalogCostumeEntry | undefined {

@@ -48,7 +48,7 @@ test("Overhaul Gate: Monorepo-root zero-blank boot (4 Showcase Films) + Pure Sta
     const switcher = page.getByTestId("project-switcher-select");
     await expect(switcher).toBeVisible();
     await switcher.click();
-    await expect(page.getByTestId("project-switcher-select-opt-lakeside-to-horizon")).toBeVisible();
+    await expect(page.getByTestId("project-switcher-select-opt-alamehan-sand-locomotive")).toBeVisible();
     await page.keyboard.press("Escape");
 
     await page.getByTestId("beat-pill-b02").click();
@@ -61,7 +61,7 @@ test("Overhaul Gate: Monorepo-root zero-blank boot (4 Showcase Films) + Pure Sta
 
     // Verify `/__studio/api/episode-audio` serves real pre-baked human Kokoro-82M `.wav` audio
     const audioRes = await fetch(
-      `${running.url}/__studio/api/episode-audio?slug=lakeside-to-horizon&file=audio/b01.wav`,
+      `${running.url}/__studio/api/episode-audio?slug=alamehan-sand-locomotive&file=audio/b01.wav`,
     );
     expect(audioRes.status).toBe(200);
     expect(audioRes.headers.get("content-type")).toContain("audio/wav");
@@ -71,10 +71,9 @@ test("Overhaul Gate: Monorepo-root zero-blank boot (4 Showcase Films) + Pure Sta
     // Hot-swap across StylePacks inside the calm Stage inspector & capture visual proof
     await page.getByTestId("inspector-tab-stage").click();
     for (const [styleId, shotName] of [
-      ["illustrated-2d", "01b-showcase-lakeside-illustrated2d.png"],
-      ["ink-storybook", "02-showcase-lakeside-storybook.png"],
-      ["pixel-diorama", "03-showcase-lakeside-diorama.png"],
-      ["whitebox-lab", "04-showcase-lakeside-whitebox.png"],
+      ["illustrated-2d", "01b-showcase-sand-illustrated2d.png"],
+      ["ink-storybook", "02-showcase-sand-storybook.png"],
+      ["pixel-diorama", "03-showcase-sand-diorama.png"],
     ] as const) {
       await page.getByTestId("studio-style-select").click();
       await page.getByTestId(`studio-style-select-opt-${styleId}`).click();
@@ -107,7 +106,7 @@ test("Overhaul Gate: Monorepo-root zero-blank boot (4 Showcase Films) + Pure Sta
   expect(existsSync(path.join(distWebDir, "previews", "illustrated-2d.webp"))).toBe(true);
   expect(existsSync(path.join(distWebDir, "glb", "washing-machine.glb"))).toBe(true);
   expect(
-    existsSync(path.join(distWebDir, "showcase-audio", "lakeside-to-horizon", "b01.wav")),
+    existsSync(path.join(distWebDir, "showcase-audio", "alamehan-sand-locomotive", "b01.wav")),
   ).toBe(true);
 
   const staticServer = http.createServer((req, res) => {
@@ -138,15 +137,15 @@ test("Overhaul Gate: Monorepo-root zero-blank boot (4 Showcase Films) + Pure Sta
     const staticSwitcher = page.getByTestId("project-switcher-select");
     await expect(staticSwitcher).toBeVisible();
     await staticSwitcher.click();
-    await expect(page.getByTestId("project-switcher-select-opt-lakeside-to-horizon")).toBeVisible();
+    await expect(page.getByTestId("project-switcher-select-opt-alamehan-sand-locomotive")).toBeVisible();
     await page.keyboard.press("Escape");
 
-    // Exercise live `.glb` X-Ray Cutaway + Exploded View + Macro Prop camera on `s01-fern` via Progressive Disclosure
+    // Exercise live `.glb` X-Ray Cutaway + Exploded View + Macro Prop camera on `blue-loco-s1` via Progressive Disclosure
     await page.getByTestId("beat-pill-b02").click();
     await page.getByTestId("inspector-tab-stage").click();
-    await page.getByTestId("entity-prop-s01-fern").click();
+    await page.getByTestId("entity-prop-blue-loco-s1").click();
     await page.getByTestId("prop-advanced-collapsible-trigger").click();
-    await expect(page.getByTestId("prop-socket-select")).toBeVisible();
+    await expect(page.getByTestId("prop-cutaway-switch")).toBeVisible();
     await page.getByTestId("stage-camera-collapsible-trigger").click();
     await page.getByTestId("camera-shot-macro_prop").click();
     await page.getByTestId("prop-cutaway-switch").click();

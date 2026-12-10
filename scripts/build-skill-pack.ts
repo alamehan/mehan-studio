@@ -75,6 +75,16 @@ async function buildFlagshipStarterEpisodes(repoRoot: string, starterDir: string
     mkdirSync(canonicalEpAudioDir, { recursive: true });
 
     writeFileSync(path.join(epDir, "script.md"), tpl.scriptMd, "utf8");
+    writeFileSync(
+      path.join(epDir, "01-story-brief.json"),
+      `${JSON.stringify(tpl.storyBrief, null, 2)}\n`,
+      "utf8",
+    );
+    writeFileSync(
+      path.join(epDir, "02-world-kit.json"),
+      `${JSON.stringify(tpl.worldKit, null, 2)}\n`,
+      "utf8",
+    );
     const scene = tpl.scene;
     const beatAudios = new Map<string, ReturnType<typeof decodeWavToStereo>>();
 
@@ -84,11 +94,12 @@ async function buildFlagshipStarterEpisodes(repoRoot: string, starterDir: string
       const epWavPath = path.join(audioDir, `${b.id}.wav`);
       const voiceId = selectKokoroVoiceForBeat(scene, b, idx);
 
-      // Synthesize via Kokoro-82M (`Apache-2.0`) with SHA-256 disk caching so script edits regenerate automatically
+      // Synthesize via Kokoro-82M (`Apache-2.0`) with SHA-256 disk caching + `speechSpeed` pacing
       const synth = await synthesizeKokoroNeuralNode({
         rawScript: b.rawScript,
         lang: scene.episodeLang,
         voiceId,
+        speed: scene.speechSpeed,
       });
 
       let wavBytes = synth.wavBytes;

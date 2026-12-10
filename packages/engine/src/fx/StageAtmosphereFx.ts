@@ -109,15 +109,20 @@ interface LandingBurstBinding {
   puffs: Array<{ mesh: THREE.Mesh; angle: number; lift: number; size: number }>;
 }
 
-type ResolvedWeatherKind = "rain" | "snow" | "embers" | "fireflies" | "motes";
+type ResolvedWeatherKind = "rain" | "snow" | "embers" | "fireflies" | "autumn_leaves" | "motes";
 
 function resolveWeatherKind(actEnvironment: SceneDocumentV1["environment"]): ResolvedWeatherKind {
-  const explicit = String(actEnvironment.params?.weather ?? "").toLowerCase();
-  if (explicit === "rain" || explicit === "storm") return "rain";
-  if (explicit === "snow" || explicit === "mist") return "snow";
-  if (explicit === "embers" || explicit === "sparks") return "embers";
-  if (explicit === "fireflies" || explicit === "night") return "fireflies";
-  if (explicit === "none" || explicit === "clear") return "motes";
+  const schemaWeather = String(
+    actEnvironment.weather ?? actEnvironment.worldKit?.weather ?? actEnvironment.params?.weather ?? "",
+  ).toLowerCase();
+  if (schemaWeather === "rain" || schemaWeather === "drizzle_rain" || schemaWeather === "storm") {
+    return "rain";
+  }
+  if (schemaWeather === "autumn_leaves" || schemaWeather === "leaves") return "autumn_leaves";
+  if (schemaWeather === "snow" || schemaWeather === "mist") return "snow";
+  if (schemaWeather === "embers" || schemaWeather === "sparks") return "embers";
+  if (schemaWeather === "fireflies" || schemaWeather === "night") return "fireflies";
+  if (schemaWeather === "none" || schemaWeather === "clear") return "motes";
 
   if (actEnvironment.lightMood === "overcast_storm") return "rain";
   if (actEnvironment.lightMood === "foggy_blue") return "snow";
@@ -230,15 +235,15 @@ export class StageAtmosphereFx {
       scene.styleId === "whitebox-lab" ? "motes" : resolveWeatherKind(actEnvironment);
 
     if (this.weatherKind === "rain") {
-      const dropCount = 240;
+      const dropCount = 340;
       const rainPos = new Float32Array(dropCount * 6);
       for (let i = 0; i < dropCount; i += 1) {
         const spec: RainDropSpec = {
-          baseX: (rng() - 0.5) * 11.5,
-          baseY: rng() * 5.6,
-          baseZ: -4.2 + rng() * 8.2,
-          speedY: 7.4 + rng() * 3.4,
-          streakLen: 0.22 + rng() * 0.16,
+          baseX: (rng() - 0.5) * 28.0,
+          baseY: rng() * 11.5,
+          baseZ: (rng() - 0.5) * 34.0,
+          speedY: 8.6 + rng() * 3.8,
+          streakLen: 0.34 + rng() * 0.24,
         };
         this.rainSpecs.push(spec);
       }
@@ -283,31 +288,42 @@ export class StageAtmosphereFx {
     } else if (
       this.weatherKind === "snow" ||
       this.weatherKind === "embers" ||
-      this.weatherKind === "fireflies"
+      this.weatherKind === "fireflies" ||
+      this.weatherKind === "autumn_leaves"
     ) {
       const count =
-        this.weatherKind === "snow" ? 190 : this.weatherKind === "embers" ? 150 : 76;
+        this.weatherKind === "snow"
+          ? 190
+          : this.weatherKind === "autumn_leaves"
+            ? 140
+            : this.weatherKind === "embers"
+              ? 150
+              : 76;
       const wPos = new Float32Array(count * 3);
       for (let i = 0; i < count; i += 1) {
         const spec: WeatherFlakeSpec = {
-          baseX: (rng() - 0.5) * (this.weatherKind === "fireflies" ? 7.6 : 10.6),
+          baseX: (rng() - 0.5) * (this.weatherKind === "fireflies" ? 7.6 : 22.0),
           baseY:
             this.weatherKind === "fireflies"
               ? 0.32 + rng() * 2.55
-              : rng() * (this.weatherKind === "snow" ? 4.8 : 4.2),
-          baseZ: -4.0 + rng() * 7.8,
+              : rng() * (this.weatherKind === "snow" || this.weatherKind === "autumn_leaves" ? 7.5 : 4.2),
+          baseZ: (rng() - 0.5) * 26.0,
           speedY:
             this.weatherKind === "snow"
               ? -(0.48 + rng() * 0.48)
-              : this.weatherKind === "embers"
-                ? 0.58 + rng() * 0.82
-                : 0.06 + rng() * 0.09,
+              : this.weatherKind === "autumn_leaves"
+                ? -(0.62 + rng() * 0.55)
+                : this.weatherKind === "embers"
+                  ? 0.58 + rng() * 0.82
+                  : 0.06 + rng() * 0.09,
           swayAmp:
-            this.weatherKind === "snow"
-              ? 0.28 + rng() * 0.32
-              : this.weatherKind === "embers"
-                ? 0.16 + rng() * 0.24
-                : 0.22 + rng() * 0.34,
+            this.weatherKind === "autumn_leaves"
+              ? 0.65 + rng() * 0.6
+              : this.weatherKind === "snow"
+                ? 0.28 + rng() * 0.32
+                : this.weatherKind === "embers"
+                  ? 0.16 + rng() * 0.24
+                  : 0.22 + rng() * 0.34,
           swayFreq: 0.55 + rng() * 1.25,
           phase: rng() * Math.PI * 2,
         };
@@ -321,13 +337,27 @@ export class StageAtmosphereFx {
       const wColor =
         this.weatherKind === "snow"
           ? 0xe0f2fe
-          : this.weatherKind === "embers"
-            ? 0xff8a1e
-            : 0xfde047;
+          : this.weatherKind === "autumn_leaves"
+            ? 0xd97706
+            : this.weatherKind === "embers"
+              ? 0xff8a1e
+              : 0xfde047;
       const wSize =
-        this.weatherKind === "snow" ? 0.072 : this.weatherKind === "embers" ? 0.068 : 0.095;
+        this.weatherKind === "autumn_leaves"
+          ? 0.13
+          : this.weatherKind === "snow"
+            ? 0.072
+            : this.weatherKind === "embers"
+              ? 0.068
+              : 0.095;
       const wOpacity =
-        this.weatherKind === "snow" ? 0.68 : this.weatherKind === "embers" ? 0.84 : 0.78;
+        this.weatherKind === "autumn_leaves"
+          ? 0.88
+          : this.weatherKind === "snow"
+            ? 0.68
+            : this.weatherKind === "embers"
+              ? 0.84
+              : 0.78;
       const wMat = pool.track(
         new THREE.PointsMaterial({
           color: wColor,
@@ -336,7 +366,8 @@ export class StageAtmosphereFx {
           transparent: true,
           opacity: wOpacity,
           depthWrite: false,
-          blending: THREE.AdditiveBlending,
+          blending:
+            this.weatherKind === "autumn_leaves" ? THREE.NormalBlending : THREE.AdditiveBlending,
           sizeAttenuation: true,
         }),
       );

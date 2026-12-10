@@ -57,9 +57,11 @@ describe("Phase 7 — Source-Free pack:release, create-mehan-studio & Standalone
     expect(entries).toContain("packages/studio/dist/client/index.html");
     expect(entries).toContain("starter-workspace/_gitignore");
     expect(entries).toContain("starter-workspace/package.json");
-    expect(entries).toContain("starter-workspace/episodes/lakeside-to-horizon/scene.json");
-    expect(entries).toContain("starter-workspace/episodes/lakeside-to-horizon/word-map.json");
-    expect(entries).toContain("starter-workspace/episodes/lakeside-to-horizon/audio/b01.wav");
+    expect(entries).toContain("starter-workspace/episodes/alamehan-sand-locomotive/01-story-brief.json");
+    expect(entries).toContain("starter-workspace/episodes/alamehan-sand-locomotive/02-world-kit.json");
+    expect(entries).toContain("starter-workspace/episodes/alamehan-sand-locomotive/scene.json");
+    expect(entries).toContain("starter-workspace/episodes/alamehan-sand-locomotive/word-map.json");
+    expect(entries).toContain("starter-workspace/episodes/alamehan-sand-locomotive/audio/b01.wav");
 
     // 3. Scaffold buyer workspace via create-mehan-studio from v1.0.0 bundle
     const scaffolded = await createMehanStudio({
@@ -93,7 +95,7 @@ describe("Phase 7 — Source-Free pack:release, create-mehan-studio & Standalone
     expect(catalogJson.props.some((p) => p.id === "aqua-regia-jar")).toBe(true);
 
     const lintJson = JSON.parse(
-      execFileSync(process.execPath, [standaloneBin, "lint", "lakeside-to-horizon"], {
+      execFileSync(process.execPath, [standaloneBin, "lint", "alamehan-sand-locomotive"], {
         cwd: buyerDir,
         encoding: "utf8",
       }),
@@ -133,7 +135,7 @@ describe("Phase 7 — Source-Free pack:release, create-mehan-studio & Standalone
     mkdirSync(path.join(buyerDir, "episodes", "my-second-film"), { recursive: true });
     writeFileSync(
       path.join(buyerDir, "episodes", "my-second-film", "scene.json"),
-      readFileSync(path.join(buyerDir, "episodes", "lakeside-to-horizon", "scene.json"), "utf8"),
+      readFileSync(path.join(buyerDir, "episodes", "alamehan-sand-locomotive", "scene.json"), "utf8"),
       "utf8",
     );
 
@@ -180,7 +182,7 @@ describe("Phase 7 — Source-Free pack:release, create-mehan-studio & Standalone
       [
         "diff",
         "--",
-        "episodes/lakeside-to-horizon",
+        "episodes/alamehan-sand-locomotive",
         "episodes/my-second-film",
         "custom-library",
         "channel-brand.json",

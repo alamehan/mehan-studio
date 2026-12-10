@@ -1,0 +1,254 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "default": "mehan.story_brief/v1",
+      "type": "string",
+      "const": "mehan.story_brief/v1"
+    },
+    "episodeSlug": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 140
+    },
+    "episodeLang": {
+      "default": "en",
+      "type": "string",
+      "pattern": "^[a-z]{2}(-[A-Z]{2})?$"
+    },
+    "storyGenre": {
+      "default": "factual",
+      "type": "string",
+      "enum": [
+        "factual",
+        "fiction",
+        "promo",
+        "simulation_take"
+      ]
+    },
+    "canvasFormat": {
+      "default": "16:9",
+      "type": "string",
+      "enum": [
+        "16:9",
+        "9:16",
+        "1:1"
+      ]
+    },
+    "speechSpeed": {
+      "default": 1.18,
+      "type": "number",
+      "minimum": 0.8,
+      "maximum": 1.5
+    },
+    "hook": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 240
+    },
+    "logline": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+    },
+    "visualDirection": {
+      "default": "SegmentZero 2.5D inked storybook gouache over rich tactile 3D miniature world",
+      "type": "string",
+      "maxLength": 500
+    },
+    "castPlan": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "rigStyle": {
+            "default": "alamehan",
+            "type": "string",
+            "enum": [
+              "alamehan",
+              "alamehan_npc",
+              "custom_glb"
+            ]
+          },
+          "accentColor": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$"
+          },
+          "accessory": {
+            "default": "none",
+            "type": "string",
+            "enum": [
+              "none",
+              "glasses",
+              "cap",
+              "tie",
+              "headband",
+              "hardhat"
+            ]
+          },
+          "role": {
+            "type": "string",
+            "maxLength": 140
+          }
+        },
+        "required": [
+          "id",
+          "displayName",
+          "rigStyle",
+          "accessory",
+          "role"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "requiredProps": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "method": {
+            "default": "builtin_catalog",
+            "type": "string",
+            "enum": [
+              "builtin_catalog",
+              "sculta_hero",
+              "foundry_json"
+            ]
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 240
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "method"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "beats": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^b\\d{2,3}$"
+          },
+          "sceneId": {
+            "default": "s01",
+            "type": "string",
+            "pattern": "^s\\d{2,3}$"
+          },
+          "speaker": {
+            "default": "narrator",
+            "type": "string",
+            "pattern": "^(narrator|actor:[a-z0-9-]+)$"
+          },
+          "rawScript": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          },
+          "visualBeat": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 320
+          },
+          "cameraIdea": {
+            "type": "string",
+            "maxLength": 180
+          },
+          "hudIdea": {
+            "type": "string",
+            "maxLength": 180
+          },
+          "sfxIdea": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "required": [
+          "id",
+          "sceneId",
+          "speaker",
+          "rawScript",
+          "visualBeat"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "sources": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "claim": {
+            "type": "string",
+            "minLength": 1
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "urlOrCitation": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "claim",
+          "title",
+          "urlOrCitation"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schema",
+    "episodeSlug",
+    "title",
+    "episodeLang",
+    "storyGenre",
+    "canvasFormat",
+    "speechSpeed",
+    "hook",
+    "logline",
+    "visualDirection",
+    "castPlan",
+    "requiredProps",
+    "beats",
+    "sources"
+  ],
+  "additionalProperties": false
+}
