@@ -31,7 +31,6 @@ import {
   applyFoundryPatch,
   assertVoiceboxModelCommercialSafe,
   autoSnapAuthoringToGround,
-  buildFilmFromIntent,
   buildFlagshipShowcaseTemplates,
   buildHeroAssetWithScultaSync,
   buildInstantSceneFromPrompt,
@@ -49,6 +48,7 @@ import {
   convertSand3dUsdaToGlb,
   DeclarativeFoundrySpecSchema,
   decodeWavToStereo,
+  directFilm,
   ensureSand3dVaultAssetBakedAsync,
   extractJsonFromAiReply,
   extractSand3dPackAssetGlbSync,
@@ -79,6 +79,7 @@ import {
   saveEntryToWorkspaceAssetBankSync,
   saveLibraryToWorkspaceMotionBankSync,
   searchSand3dHub,
+  pickRelevantSand3dVaultMatch,
   searchSand3dPackVaultSync,
   selectKokoroVoiceForBeat,
   synthesizeDeterministicDraftSpeech,
@@ -227,15 +228,14 @@ async function prehydrateSceneSand3dPropsOnDisk(
       }
     }
 
-    const vaultHit = searchSand3dPackVaultSync(workspaceDir, {
+    const vaultHit = pickRelevantSand3dVaultMatch(workspaceDir, {
       query: prop.source.query,
       dataset: prop.source.dataset as Sand3dDatasetShortId | undefined,
       stageRole: "prop",
-      limit: 1,
     });
-    if (vaultHit.items.length > 0) {
+    if (vaultHit) {
       const bakedVault = await ensureSand3dVaultAssetBakedAsync(workspaceDir, {
-        assetId: vaultHit.items[0]!.id,
+        assetId: vaultHit.id,
       });
       if (bakedVault) {
         writeFileSync(glbPath, bakedVault.glbBytes);
@@ -1721,14 +1721,13 @@ export async function startStudioServer(options: {
           }
 
           // Query local vault by semantic keyword before considering remote HuggingFace
-          const vaultQuerySearch = searchSand3dPackVaultSync(workspaceDir, {
+          const vaultQueryMatch = pickRelevantSand3dVaultMatch(workspaceDir, {
             query,
             dataset,
             stageRole: "prop",
-            limit: 1,
           });
-          if (vaultQuerySearch.items.length > 0) {
-            const matchedItem = vaultQuerySearch.items[0]!;
+          if (vaultQueryMatch) {
+            const matchedItem = vaultQueryMatch;
             const bakedMatch = await ensureSand3dVaultAssetBakedAsync(workspaceDir, {
               assetId: matchedItem.id,
             });
@@ -1977,7 +1976,7 @@ export async function startStudioServer(options: {
           const baseScene = replacing
             ? SceneDocumentV1Schema.parse(JSON.parse(readFileSync(path.join(epDir, "scene.json"), "utf8")))
             : undefined;
-          const film = buildFilmFromIntent(intake.intent, {
+          const film = directFilm(intake.intent, {
             slug,
             assetPolicy,
             extraLocalCatalogProps: localBank.manifest.entries.map((e) => e.catalogEntry),

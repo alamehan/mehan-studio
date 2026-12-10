@@ -348,6 +348,11 @@ export const CameraKeyframeSchema = z.object({
     }),
   ]),
   focusTargetId: z.string().optional(),
+  /**
+   * How the camera arrives at this keyframe from the previous one inside the same act:
+   * `cut` (instant), or `glide` (0.85 s ease). Omitted: legacy films glide, fitted films cut.
+   */
+  transition: z.enum(["cut", "glide"]).optional(),
   shakePreset: z
     .enum(["none", "handheld_subtle", "tense_pulse", "impact"])
     .default("handheld_subtle"),
@@ -466,6 +471,11 @@ export const SceneDocumentBaseSchema = z.object({
   episodeLang: z.string().regex(/^[a-z]{2}(-[A-Z]{2})?$/).default("en"),
   storyGenre: z.enum(["factual", "fiction", "promo", "simulation_take"]).default("factual"),
   canvasFormat: z.enum(["9:16", "16:9", "1:1"]).default("16:9"),
+  /**
+   * Preset camera solver. `fit` sizes every shot to its subject and the real frame (any
+   * aspect) and steers around props and people; omitted keeps the legacy fixed-distance rig.
+   */
+  cameraSolver: z.enum(["legacy", "fit"]).optional(),
   durationMode: z.enum(["test8s", "short15s", "standard"]).default("standard"),
   maxDurationSec: z.number().positive().max(180).default(90),
   speechSpeed: z.number().min(0.8).max(1.5).optional(),

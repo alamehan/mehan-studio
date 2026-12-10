@@ -2,8 +2,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import {
   buildExpressIntentPrompt,
-  buildFilmFromIntent,
   buildStepIntentPrompt,
+  directFilm,
   type IntentIntakeResult,
   type IntentStepId,
   intakeFilmIntent,
@@ -101,7 +101,7 @@ export function runIntentApplyCommand(opts: IntentApplyCommandOptions): IntentAp
   mkdirSync(epDir, { recursive: true });
 
   const bank = loadWorkspaceAssetBankSync(opts.workspaceDir);
-  const film = buildFilmFromIntent(intake.intent, {
+  const film = directFilm(intake.intent, {
     slug,
     extraLocalCatalogProps: bank.manifest.entries.map((e) => e.catalogEntry),
     ...(replacing ? { baseScene: loadEpisodeScene(epDir) } : {}),

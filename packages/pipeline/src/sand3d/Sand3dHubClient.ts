@@ -1,3 +1,4 @@
+import { isRelevantSand3dTitle } from "./Sand3dRelevance.js";
 import {
   convertSand3dUsdaToGlb,
   type UsdaToGlbConversionResult,
@@ -399,7 +400,8 @@ export async function resolveAndCompileSand3dAsset(options: {
       targetHit =
         candidates.find((c) => c.entryId === options.entryId) ?? candidates[0] ?? null;
     } else {
-      targetHit = candidates[0] ?? null;
+      // Automatic pick: only an asset that really names the thing (else the caller's stand-in).
+      targetHit = candidates.find((c) => isRelevantSand3dTitle(options.query, c.title)) ?? null;
     }
   }
 

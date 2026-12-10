@@ -11,7 +11,6 @@ import {
   applyFoundryPatch,
   autoSnapAuthoringToGround,
   buildExpressIntentPrompt,
-  buildFilmFromIntent,
   buildFlagshipShowcaseTemplates,
   buildInstantSceneFromPrompt,
   buildStepIntentPrompt,
@@ -29,6 +28,7 @@ import {
   convertSand3dUsdaToGlb,
   DeclarativeFoundrySpecSchema,
   decodeWavToStereo,
+  directFilm,
   extractJsonFromAiReply,
   formatJointTableForPrompt5,
   type KokoroVoiceId,
@@ -951,7 +951,7 @@ export async function handleStaticStudioPost<T>(
             .slice(0, 48) || "film",
           (s) => s in db.episodes,
         );
-    const film = buildFilmFromIntent(intake.intent, {
+    const film = directFilm(intake.intent, {
       slug,
       assetPolicy,
       extraLocalCatalogProps,

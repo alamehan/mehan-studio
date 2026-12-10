@@ -26,7 +26,7 @@ import {
   resolveAndCompileSand3dAsset,
   runAstGate,
   type Sand3dDatasetShortId,
-  searchSand3dPackVaultSync,
+  pickRelevantSand3dVaultMatch,
   selectKokoroVoiceForBeat,
   synthesizeDeterministicDraftSpeech,
   synthesizeKokoroNeuralNode,
@@ -472,13 +472,12 @@ export async function resolveSand3dGlbBase64ForRender(
       continue;
     }
 
-    const vaultMatch = searchSand3dPackVaultSync(workspaceDir, {
+    const vaultMatch = pickRelevantSand3dVaultMatch(workspaceDir, {
       query: prop.source.query,
       dataset: prop.source.dataset as Sand3dDatasetShortId | undefined,
-      limit: 1,
     });
-    if (vaultMatch.items.length > 0) {
-      const vaultGlb = extractSand3dPackAssetGlbSync(workspaceDir, vaultMatch.items[0]!.id);
+    if (vaultMatch) {
+      const vaultGlb = extractSand3dPackAssetGlbSync(workspaceDir, vaultMatch.id);
       if (vaultGlb) {
         out[runtimeId] = Buffer.from(vaultGlb).toString("base64");
         continue;

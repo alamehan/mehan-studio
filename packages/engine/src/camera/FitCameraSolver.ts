@@ -1,0 +1,270 @@
+import type { CameraKeyframe, SceneDocumentV1 } from "@mehan-studio/schema";
+import * as THREE from "three";
+import type { SolvedEntityPlacement, SolvedSceneLayout } from "../placement/SocketSolver.js";
+
+/**
+ * Camera Solver v2 ("fit"). A preset names the kind of shot; the distance comes from the
+ * subject's real size and the real frame (vertical and horizontal field of view for any aspect),
+ * and the camera steers around props, people and walls instead of ending up inside them.
+ */
+
+type PresetFraming = Extract<CameraKeyframe["framing"], { kind: "preset" }>;
+type Shot = PresetFraming["shot"];
+
+export const FIT_SOLVED_SHOTS: ReadonlySet<Shot> = new Set<Shot>([
+  "establishing_wide",
+  "medium_two_shot",
+  "over_shoulder",
+  "low_angle_close_up",
+  "macro_prop",
+  "top_down",
+  "isometric_telephoto",
+  "crane_reveal",
+]);
+
+const ASPECT: Record<SceneDocumentV1["canvasFormat"], number> = { "16:9": 16 / 9, "9:16": 9 / 16, "1:1": 1 };
+
+interface ShotProfile {
+  /** Share of the frame (the tighter of height and width) the framed region fills. */
+  fill: number;
+  /** Camera elevation above the aim point, degrees (negative: looking up). */
+  elevDeg: number;
+  fovDeg: number;
+  /** What part of a person is framed: whole body, upper body, head and shoulders. */
+  actorCrop: "full" | "upper" | "head";
+  /** Include neighbours within this many metres in the framed region (0: subject only). */
+  contextM: number;
+  /** Horizontal composition offset on wide frames, NDC (rule of thirds). */
+  thirds: number;
+}
+
+const PROFILE: Record<Shot, ShotProfile> = {
+  establishing_wide: { fill: 0.78, elevDeg: 15, fovDeg: 38, actorCrop: "full", contextM: 4.5, thirds: 0.16 },
+  crane_reveal: { fill: 0.6, elevDeg: 9, fovDeg: 38, actorCrop: "full", contextM: 0, thirds: 0.12 },
+  medium_two_shot: { fill: 0.74, elevDeg: 6, fovDeg: 34, actorCrop: "upper", contextM: 2.2, thirds: 0.14 },
+  over_shoulder: { fill: 0.66, elevDeg: 8, fovDeg: 34, actorCrop: "upper", contextM: 0, thirds: 0.18 },
+  low_angle_close_up: { fill: 0.6, elevDeg: -9, fovDeg: 32, actorCrop: "head", contextM: 0, thirds: 0.12 },
+  macro_prop: { fill: 0.58, elevDeg: 20, fovDeg: 30, actorCrop: "head", contextM: 0, thirds: 0.1 },
+  top_down: { fill: 0.78, elevDeg: 56, fovDeg: 34, actorCrop: "full", contextM: 1.6, thirds: 0 },
+  isometric_telephoto: { fill: 0.72, elevDeg: 30, fovDeg: 20, actorCrop: "full", contextM: 2.8, thirds: 0.08 },
+  follow_spline: { fill: 0.6, elevDeg: 10, fovDeg: 34, actorCrop: "full", contextM: 0, thirds: 0 },
+  telephoto_chase: { fill: 0.6, elevDeg: 10, fovDeg: 23, actorCrop: "full", contextM: 0, thirds: 0 },
+  valley_aerial: { fill: 0.6, elevDeg: 30, fovDeg: 34, actorCrop: "full", contextM: 0, thirds: 0 },
+};
+
+type ShotClass = "wide" | "medium" | "close";
+function shotClass(shot: Shot): ShotClass {
+  if (shot === "low_angle_close_up" || shot === "macro_prop") return "close";
+  if (shot === "medium_two_shot" || shot === "over_shoulder") return "medium";
+  return "wide";
+}
+const MIN_SUBJECT_SHARE: Record<ShotClass, number> = { wide: 0.12, medium: 0.3, close: 0.42 };
+
+/**
+ * Indoor walls split space: the lens must stay on the subject's side of every wall (a camera
+ * above a low wall still looks into the room from outside it).
+ */
+function crossesWall(subject: THREE.Vector3, cam: THREE.Vector3, walls: readonly THREE.Box3[]): boolean {
+  for (const w of walls) {
+    const s = w.getSize(new THREE.Vector3());
+    const axis: "x" | "z" = s.x < s.z ? "x" : "z";
+    const side = (p: THREE.Vector3) => (p[axis] < w.min[axis] ? -1 : p[axis] > w.max[axis] ? 1 : 0);
+    const other: "x" | "z" = axis === "x" ? "z" : "x";
+    const along = cam[other] >= w.min[other] - 1.5 && cam[other] <= w.max[other] + 1.5;
+    if (along && side(cam) !== side(subject)) return true;
+  }
+  return false;
+}
+
+function regionOf(e: SolvedEntityPlacement, crop: ShotProfile["actorCrop"], offset?: THREE.Vector3): THREE.Box3 {
+  const box = e.worldBox.clone();
+  if (offset) box.translate(offset);
+  if (e.kind === "actor" && crop !== "full") {
+    const h = box.max.y - box.min.y;
+    // Stylised characters carry big heads: a head-and-shoulders crop is the top ~45%.
+    box.min.y = box.max.y - h * (crop === "head" ? 0.45 : 0.62);
+    box.max.y += h * 0.04; // hair and headroom
+  }
+  return box;
+}
+
+/** Things the camera must not sit in or look through for this subject. */
+function obstaclesFor(layout: SolvedSceneLayout, subject: SolvedEntityPlacement | undefined, region: THREE.Box3): THREE.Box3[] {
+  const out: THREE.Box3[] = [];
+  for (const e of layout.entities.values()) {
+    if (e.visible === false || !subject) continue;
+    if (e.id === subject.id) continue;
+    if (e.id === subject.carrierId) continue; // the table a cup stands on
+    if (e.carrierId === subject.id) continue; // what the subject carries or holds
+    if (e.mode === "hold") continue;
+    void region;
+    out.push(e.worldBox.clone().expandByScalar(0.08));
+  }
+  return out;
+}
+
+function segmentBlocked(from: THREE.Vector3, to: THREE.Vector3, boxes: readonly THREE.Box3[], skipNear: number): number | null {
+  const dir = to.clone().sub(from);
+  const len = dir.length();
+  if (len < 1e-4) return null;
+  dir.divideScalar(len);
+  const ray = new THREE.Ray(from, dir);
+  const hit = new THREE.Vector3();
+  let nearest: number | null = null;
+  for (const b of boxes) {
+    if (b.containsPoint(from)) continue;
+    if (ray.intersectBox(b, hit)) {
+      const d = from.distanceTo(hit);
+      if (d > skipNear && d < len && (nearest === null || d < nearest)) nearest = d;
+    }
+  }
+  return nearest;
+}
+
+export interface FitPose {
+  position: THREE.Vector3;
+  target: THREE.Vector3;
+  fovDeg: number;
+}
+
+export function solveFitPose(
+  framing: PresetFraming,
+  layout: SolvedSceneLayout,
+  canvasFormat: SceneDocumentV1["canvasFormat"],
+  options: {
+    dynamicEntityPositions?: ReadonlyMap<string, THREE.Vector3>;
+    shotProgress01?: number;
+    wallBoxes?: readonly THREE.Box3[];
+  } = {},
+): FitPose {
+  const aspect = ASPECT[canvasFormat];
+  const prof = PROFILE[framing.shot];
+  const subject = layout.entities.get(framing.subjectId);
+  const dyn = options.dynamicEntityPositions?.get(framing.subjectId);
+  const offset = subject && dyn ? dyn.clone().sub(new THREE.Vector3(...subject.position)) : undefined;
+  const u = Math.max(0, Math.min(1, options.shotProgress01 ?? 0));
+
+  // Framed region: the subject (cropped for people), plus close context for wider shots.
+  const region = subject ? regionOf(subject, prof.actorCrop, offset) : new THREE.Box3(new THREE.Vector3(-0.3, 0, -0.3), new THREE.Vector3(0.3, 1.6, 0.3));
+  const subjectCentre = region.getCenter(new THREE.Vector3());
+  const subjectH = region.max.y - region.min.y;
+  // Portrait frames are narrow: neighbours are only pulled in from half as far.
+  let contextM = prof.contextM * (aspect < 1 ? 0.5 : 1);
+  const indoor = (options.wallBoxes?.length ?? 0) > 0;
+  // Indoors the crane only rises to a gentle high angle: a room seen from above its walls reads empty.
+  if (framing.shot === "crane_reveal") contextM = (indoor ? 2.5 : 5) * u;
+  if (contextM > 0 && subject) {
+    for (const e of layout.entities.values()) {
+      if (e.visible === false || e.id === subject.id) continue;
+      const c = e.worldBox.getCenter(new THREE.Vector3());
+      const d = Math.hypot(c.x - subjectCentre.x, c.z - subjectCentre.z);
+      if (d > contextM) continue;
+      // Wide context keeps people whole; tall scenery is framed only from the ground up to 2.6 m.
+      const b = regionOf(e, framing.shot === "medium_two_shot" ? "upper" : "full");
+      b.max.y = Math.min(b.max.y, Math.max(region.max.y, 2.6));
+      region.union(b);
+    }
+  }
+  const size = region.getSize(new THREE.Vector3());
+  const target = region.getCenter(new THREE.Vector3());
+
+  const fovDeg = framing.fovDeg !== 38 ? framing.fovDeg : prof.fovDeg;
+  const vHalf = (fovDeg * Math.PI) / 360;
+  const hHalf = Math.atan(Math.tan(vHalf) * aspect);
+  const elevDeg = framing.shot === "crane_reveal" ? prof.elevDeg + (indoor ? 13 : 30) * u : prof.elevDeg;
+  const elev = (elevDeg * Math.PI) / 180;
+
+  const baseYaw = subject
+    ? ((subject.rotationDeg[1] + (subject.kind === "prop" ? (subject.frontYawOffsetDeg ?? 0) : 0)) * Math.PI) / 180
+    : 0;
+  const fill = framing.shot === "crane_reveal" ? prof.fill / (1 + (indoor ? 0.6 : 1.4) * u) : prof.fill;
+
+  const fitDistance = (yaw: number): number => {
+    // Apparent extent of the region seen from this direction.
+    const sx = Math.abs(Math.cos(yaw)) * size.x + Math.abs(Math.sin(yaw)) * size.z;
+    const depth = Math.abs(Math.sin(yaw)) * size.x + Math.abs(Math.cos(yaw)) * size.z;
+    const apparentH = size.y * Math.cos(elev) + depth * Math.abs(Math.sin(elev));
+    const dH = apparentH / (2 * Math.tan(vHalf) * fill);
+    const dW = sx / (2 * Math.tan(hHalf) * fill);
+    // Context never shrinks the subject below its share of the frame for this kind of shot.
+    const maxD = subjectH / (2 * Math.tan(vHalf) * MIN_SUBJECT_SHARE[shotClass(framing.shot)]);
+    return Math.min(Math.max(dH, dW) + depth * 0.5, Math.max(maxD, 0.3));
+  };
+
+  const minDist = Math.max(0.32, Math.max(size.x, size.z) * 0.5 + 0.22);
+  const poseAt = (yaw: number, distScale = 1): { position: THREE.Vector3; aim: THREE.Vector3; dist: number } => {
+    const dist = Math.max(minDist, fitDistance(yaw) * distScale);
+    const dir = new THREE.Vector3(Math.sin(yaw) * Math.cos(elev), Math.sin(elev), Math.cos(yaw) * Math.cos(elev));
+    const aim = target.clone();
+    // Rule of thirds on wide frames: put the subject off centre, toward the orbit side.
+    if (prof.thirds > 0 && aspect > 1.05) {
+      const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+      const side = framing.orbitDeg >= 0 ? 1 : -1;
+      aim.addScaledVector(right, side * prof.thirds * Math.tan(hHalf) * dist);
+    }
+    const position = aim.clone().addScaledVector(dir, dist);
+    if (position.y < 0.24) position.y = 0.24;
+    return { position, aim, dist };
+  };
+
+  const obstacles = [...obstaclesFor(layout, subject, region), ...(options.wallBoxes ?? [])];
+  // The subject must be seen: test the line from the subject (not the wider region) to the lens.
+  const sightFrom = subjectCentre;
+  const sightBoxes = obstacles.filter((b) => !b.containsPoint(sightFrom));
+  const walls = options.wallBoxes ?? [];
+  const clear = (p: { position: THREE.Vector3 }): boolean =>
+    !obstacles.some((b) => b.containsPoint(p.position)) &&
+    !crossesWall(sightFrom, p.position, walls) &&
+    segmentBlocked(sightFrom, p.position, sightBoxes, 0.05) === null;
+
+  // Composition: other people are either whole in frame or out of it, never sliced by an edge.
+  const people = subject
+    ? [...layout.entities.values()].filter((e) => e.kind === "actor" && e.visible !== false && e.id !== subject.id)
+    : [];
+  const probe = new THREE.PerspectiveCamera(fovDeg, aspect, 0.1, 1000);
+  const corner = new THREE.Vector3();
+  const slicesSomeone = (p: { position: THREE.Vector3; aim: THREE.Vector3 }): boolean => {
+    if (people.length === 0) return false;
+    probe.position.copy(p.position);
+    probe.lookAt(p.aim);
+    probe.updateMatrixWorld();
+    for (const e of people) {
+      const b = e.worldBox;
+      let x0 = Infinity;
+      let x1 = -Infinity;
+      let y0 = Infinity;
+      let y1 = -Infinity;
+      let behind = false;
+      for (let i = 0; i < 8; i += 1) {
+        corner.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).project(probe);
+        if (corner.z > 1) behind = true;
+        x0 = Math.min(x0, corner.x);
+        x1 = Math.max(x1, corner.x);
+        y0 = Math.min(y0, corner.y);
+        y1 = Math.max(y1, corner.y);
+      }
+      if (behind) continue;
+      const area = Math.max(1e-6, (x1 - x0) * (y1 - y0));
+      const inside = Math.max(0, Math.min(1, x1) - Math.max(-1, x0)) * Math.max(0, Math.min(1, y1) - Math.max(-1, y0));
+      const frac = inside / area;
+      if (frac > 0.08 && frac < 0.8) return true;
+    }
+    return false;
+  };
+
+  const yaw0 = baseYaw + (framing.orbitDeg * Math.PI) / 180;
+  const sweep = [0, 18, -18, 36, -36, 56, -56, 80, -80, 110, -110];
+  const poses = sweep.map((dDeg) => poseAt(yaw0 + ((dDeg * Math.PI) / 180) * (framing.orbitDeg >= 0 ? 1 : -1)));
+  const clean = poses.find((p) => clear(p) && !slicesSomeone(p)) ?? poses.find((p) => clear(p));
+  if (clean) return { position: clean.position, target: clean.aim, fovDeg };
+  // Nothing clear at the fitted distance: move in along the original direction, widening the lens.
+  const p = poseAt(yaw0);
+  const hitD = segmentBlocked(sightFrom, p.position, sightBoxes, 0.05);
+  if (hitD !== null && hitD > minDist) {
+    const dir = p.position.clone().sub(sightFrom).normalize();
+    const pulled = sightFrom.clone().addScaledVector(dir, hitD - 0.15);
+    const widened = Math.min(60, (2 * Math.atan(Math.tan(vHalf) * (p.dist / Math.max(0.3, hitD - 0.15))) * 180) / Math.PI);
+    return { position: pulled, target: p.aim, fovDeg: widened };
+  }
+  return { position: p.position, target: p.aim, fovDeg };
+}

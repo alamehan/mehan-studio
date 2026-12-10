@@ -183,3 +183,6 @@ export {
 } from "./tts/KokoroG2p.js";
 
 export * from "./intent/index.js";
+
+export { type DirectedFilm, type DirectFilmOptions, directFilm } from "./director/DirectorBrain.js";
+export { buildPacedWordMap, evaluateFraming, type FramingReport } from "./qa/FramingGate.js";

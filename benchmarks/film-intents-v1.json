@@ -1,0 +1,210 @@
+{
+  "$comment": "Film Intents (mehan.film_intent/v2) for the 8 corpus briefs in film-corpus-v1.json, written the way a good AI answer looks. They are the input of the P2 Director Brain gates: no camera, light, colour or timing numbers anywhere.",
+  "version": 1,
+  "intents": {
+    "lab-night": {
+      "title": "Why does a glow stick only glow after you bend it?",
+      "hook": "This stick is dark until you break its heart.",
+      "logline": "Bending a glow stick snaps a glass vial so two chemicals mix and release energy as light.",
+      "lang": "en",
+      "genre": "factual",
+      "aspect": "16:9",
+      "duration": "standard",
+      "world": { "place": "a small chemistry lab after hours, benches with glassware", "setting": "indoor", "scale": "room", "timeOfDay": "night", "weather": "clear", "mood": "tense", "palette": "cold teal with neon green" },
+      "cast": [{ "id": "chemist", "name": "Chemist", "role": "Night-shift chemist who demonstrates", "look": "alamehan", "accessory": "glasses" }],
+      "props": [
+        { "id": "glow-stick", "name": "Glow stick", "importance": "hero" },
+        { "id": "lab-bench", "name": "Lab bench with glassware", "importance": "dressing" },
+        { "id": "glass-vial", "name": "Thin glass vial", "importance": "support" }
+      ],
+      "beats": [
+        { "id": "b01", "narration": "This stick is dark until you break its heart.", "speaker": "narrator", "visual": "A dark glow stick lies on a dim lab bench", "function": "establish", "focus": "glow-stick", "energy": "low" },
+        { "id": "b02", "narration": "Inside there is a tiny glass vial floating in liquid.", "speaker": "narrator", "visual": "Cutaway of the stick shows a glass vial inside the outer tube", "function": "xray", "focus": "glass-vial", "energy": "low" },
+        { "id": "b03", "narration": "Bend it, and the vial snaps.", "speaker": "actor:chemist", "visual": "The chemist bends the stick; a sharp crack", "function": "action", "focus": "chemist", "energy": "high", "sfx": "glass snap" },
+        { "id": "b04", "narration": "Two chemicals finally meet and pass energy to a dye.", "speaker": "narrator", "visual": "Two liquids swirl together; molecules pass a spark to dye molecules", "function": "explain", "focus": "glow-stick", "energy": "medium", "hud": { "kind": "label", "label": "Chemiluminescence" } },
+        { "id": "b05", "narration": "The dye lets that energy go as light, not heat.", "speaker": "narrator", "visual": "The whole stick blooms green and lights the chemist's face", "function": "reveal", "focus": "glow-stick", "energy": "high" },
+        { "id": "b06", "narration": "Cold light, made by chemistry.", "speaker": "actor:chemist", "visual": "The chemist holds the glowing stick up in the dark lab", "function": "outro", "focus": "chemist", "energy": "low" }
+      ],
+      "sources": [{ "claim": "Glow sticks produce light by chemiluminescence when hydrogen peroxide reacts with a phenyl oxalate ester and a dye", "citation": "Encyclopaedia Britannica, 'Chemiluminescence'" }]
+    },
+    "kitchen-day": {
+      "title": "Why does bread rise in a warm kitchen?",
+      "hook": "Your bread is breathing.",
+      "logline": "Yeast eats sugar and breathes out gas; the stretchy dough traps it, and warmth speeds it up.",
+      "lang": "en",
+      "genre": "factual",
+      "aspect": "16:9",
+      "duration": "standard",
+      "world": { "place": "a warm home kitchen with flour on the counter and morning sun through the window", "setting": "indoor", "scale": "room", "timeOfDay": "morning", "weather": "clear", "mood": "warm", "palette": "butter yellow and terracotta" },
+      "cast": [{ "id": "baker", "name": "Baker", "role": "Home baker", "look": "alamehan", "accessory": "none" }],
+      "props": [
+        { "id": "dough-bowl", "name": "Bowl of dough", "importance": "hero" },
+        { "id": "oven", "name": "Kitchen oven", "importance": "support" },
+        { "id": "flour-bag", "name": "Bag of flour", "importance": "dressing" }
+      ],
+      "beats": [
+        { "id": "b01", "narration": "Your bread is breathing.", "speaker": "narrator", "visual": "A bowl of dough slowly swells under a cloth in the sun", "function": "establish", "focus": "dough-bowl", "energy": "low" },
+        { "id": "b02", "narration": "Tiny yeast cells eat the sugar in the flour.", "speaker": "narrator", "visual": "Inside the dough, glowing yeast cells nibble sugar", "function": "xray", "focus": "dough-bowl", "energy": "medium" },
+        { "id": "b03", "narration": "They breathe out carbon dioxide, bubble by bubble.", "speaker": "narrator", "visual": "Bubbles bloom and push the dough outward", "function": "explain", "focus": "dough-bowl", "energy": "medium", "hud": { "kind": "counter", "label": "Bubbles", "value": "x1000" } },
+        { "id": "b04", "narration": "Warmth makes them work faster, so the dough doubles.", "speaker": "actor:baker", "visual": "The baker lifts the cloth; the dough has doubled", "function": "reveal", "focus": "baker", "energy": "high" },
+        { "id": "b05", "narration": "In the oven, the bubbles set into a soft crumb.", "speaker": "narrator", "visual": "The loaf puffs up in the glowing oven", "function": "climax", "focus": "oven", "energy": "high", "location": "beside the oven", "sfx": "oven door" },
+        { "id": "b06", "narration": "Every hole in your bread was a yeast breath.", "speaker": "actor:baker", "visual": "The baker slices the loaf and shows the airy crumb", "function": "outro", "focus": "baker", "energy": "low" }
+      ],
+      "sources": [{ "claim": "Yeast fermentation releases carbon dioxide that leavens bread", "citation": "Encyclopaedia Britannica, 'Yeast'" }]
+    },
+    "snow-storm": {
+      "title": "How do rescue dogs find people under snow?",
+      "hook": "Under this snow, someone is breathing.",
+      "logline": "Avalanche dogs follow human scent that rises through snow, then dig where it is strongest.",
+      "lang": "en",
+      "genre": "factual",
+      "aspect": "9:16",
+      "duration": "standard",
+      "world": { "place": "a snowy mountain slope after an avalanche", "setting": "outdoor", "scale": "landscape", "timeOfDay": "afternoon", "weather": "snow", "mood": "epic", "palette": "white, steel blue and rescue orange" },
+      "cast": [
+        { "id": "handler", "name": "Rescuer", "role": "Mountain rescuer and dog handler", "look": "alamehan", "accessory": "hardhat" },
+        { "id": "hiker", "name": "Hiker", "role": "Buried hiker", "look": "alamehan_npc", "accessory": "none" }
+      ],
+      "props": [
+        { "id": "rescue-dog", "name": "Rescue dog", "importance": "hero" },
+        { "id": "probe-pole", "name": "Avalanche probe", "importance": "support" },
+        { "id": "rescue-flag", "name": "Orange marker flag", "importance": "dressing" }
+      ],
+      "beats": [
+        { "id": "b01", "narration": "Under this snow, someone is breathing.", "speaker": "narrator", "visual": "Wide snow slope, a single marker flag flapping in the storm", "function": "establish", "focus": "place", "energy": "medium" },
+        { "id": "b02", "narration": "Warm skin and breath release scent that seeps up through the snow.", "speaker": "narrator", "visual": "Cross-section of the snowpack: scent drifts up from the buried hiker", "function": "xray", "focus": "hiker", "energy": "low" },
+        { "id": "b03", "narration": "A trained dog zigzags across the wind to catch it.", "speaker": "narrator", "visual": "The rescue dog sprints in zigzags across the slope", "function": "action", "focus": "rescue-dog", "energy": "high" },
+        { "id": "b04", "narration": "Where the scent is strongest, it starts to dig.", "speaker": "actor:handler", "visual": "The dog stops and digs furiously; the rescuer runs in", "function": "reveal", "focus": "rescue-dog", "energy": "high", "hud": { "kind": "gauge", "label": "Scent", "value": "92%" } },
+        { "id": "b05", "narration": "One dog can search a field faster than twenty people.", "speaker": "narrator", "visual": "Split view: one dog versus a line of rescuers with poles", "function": "compare", "focus": "rescue-dog", "energy": "medium", "hud": { "kind": "versus", "label": "1 dog vs 20 people" } },
+        { "id": "b06", "narration": "That nose saves lives every winter.", "speaker": "actor:handler", "visual": "The rescuer hugs the dog as the hiker is pulled free", "function": "outro", "focus": "handler", "energy": "low" }
+      ],
+      "sources": [{ "claim": "A trained avalanche dog can search an area much faster than a team of human probers", "citation": "Swiss Federal Institute for Snow and Avalanche Research (SLF)" }]
+    },
+    "rainy-street": {
+      "title": "Why do streets shine at night after rain?",
+      "hook": "Rain turns every street into a mirror.",
+      "logline": "A thin film of water fills the rough pores of asphalt, making a smooth surface that reflects streetlights.",
+      "lang": "en",
+      "genre": "factual",
+      "aspect": "16:9",
+      "duration": "standard",
+      "world": { "place": "a city street at night with shop signs and streetlights", "setting": "outdoor", "scale": "street", "timeOfDay": "night", "weather": "rain", "mood": "mysterious", "palette": "wet asphalt, amber lamps, magenta signs" },
+      "cast": [{ "id": "walker", "name": "Walker", "role": "Curious night walker with an umbrella", "look": "alamehan", "accessory": "none" }],
+      "props": [
+        { "id": "streetlight", "name": "Streetlight", "importance": "hero" },
+        { "id": "umbrella", "name": "Umbrella", "importance": "support" },
+        { "id": "puddle", "name": "Puddle", "importance": "support" }
+      ],
+      "beats": [
+        { "id": "b01", "narration": "Rain turns every street into a mirror.", "speaker": "narrator", "visual": "A rainy street at night glitters with reflected lamps", "function": "establish", "focus": "place", "energy": "low" },
+        { "id": "b02", "narration": "Dry asphalt is full of tiny bumps that scatter light.", "speaker": "narrator", "visual": "Macro of dry asphalt; light rays bounce in all directions", "function": "xray", "focus": "puddle", "energy": "low" },
+        { "id": "b03", "narration": "Water fills those bumps and makes the surface smooth.", "speaker": "narrator", "visual": "Rainwater flows into the pores and forms a flat film", "function": "explain", "focus": "puddle", "energy": "medium" },
+        { "id": "b04", "narration": "Smooth surfaces bounce light back like glass.", "speaker": "actor:walker", "visual": "The walker looks down at a lamp perfectly mirrored in the street", "function": "reveal", "focus": "walker", "energy": "medium" },
+        { "id": "b05", "narration": "And at night, the only light is from lamps and signs, so the reflections pop.", "speaker": "narrator", "visual": "Signs flicker on and their colours streak across the wet road", "function": "climax", "focus": "streetlight", "energy": "high" },
+        { "id": "b06", "narration": "Same street, just a little water.", "speaker": "actor:walker", "visual": "The walker closes the umbrella as the rain stops", "function": "outro", "focus": "walker", "energy": "low" }
+      ],
+      "sources": [{ "claim": "Wet surfaces appear darker and shinier because water fills surface roughness and increases specular reflection", "citation": "Lekner & Dorf (1988), 'Why some things are darker when wet', Applied Optics" }]
+    },
+    "macro-abstract": {
+      "title": "What happens inside a battery when it charges?",
+      "hook": "Charging is a tiny migration.",
+      "logline": "Charging pushes lithium ions through the electrolyte from the cathode into the graphite anode, storing energy to release later.",
+      "lang": "en",
+      "genre": "factual",
+      "aspect": "1:1",
+      "duration": "standard",
+      "world": { "place": "inside a lithium-ion battery cell, a clean cutaway", "setting": "abstract", "scale": "macro", "timeOfDay": "noon", "weather": "clear", "mood": "wonder", "palette": "graphite grey, copper and electric blue" },
+      "cast": [],
+      "props": [
+        { "id": "battery-cell", "name": "Battery cell cutaway", "importance": "hero" },
+        { "id": "lithium-ion", "name": "Lithium ion", "importance": "support" },
+        { "id": "graphite-layer", "name": "Graphite layers", "importance": "support" }
+      ],
+      "beats": [
+        { "id": "b01", "narration": "Charging is a tiny migration.", "speaker": "narrator", "visual": "A battery cell splits open into a clean cutaway", "function": "establish", "focus": "battery-cell", "energy": "medium" },
+        { "id": "b02", "narration": "On one side, lithium sits in the metal oxide cathode.", "speaker": "narrator", "visual": "Glowing lithium ions rest in a crystal lattice", "function": "xray", "focus": "lithium-ion", "energy": "low" },
+        { "id": "b03", "narration": "The charger pulls electrons around the outside.", "speaker": "narrator", "visual": "Electrons race through the outer wire like a light trail", "function": "explain", "focus": "battery-cell", "energy": "medium" },
+        { "id": "b04", "narration": "Lithium ions follow through the electrolyte to the other side.", "speaker": "narrator", "visual": "Ions swim across the separator in a steady stream", "function": "action", "focus": "lithium-ion", "energy": "high", "hud": { "kind": "progress_map", "label": "Charge", "value": "0 to 100%" } },
+        { "id": "b05", "narration": "They tuck between graphite layers, storing energy.", "speaker": "narrator", "visual": "Ions slide between stacked graphite sheets", "function": "reveal", "focus": "graphite-layer", "energy": "medium", "hud": { "kind": "gauge", "label": "Battery", "value": "100%" } },
+        { "id": "b06", "narration": "Use your phone, and they walk all the way back.", "speaker": "narrator", "visual": "The flow reverses and lights up a small phone screen", "function": "outro", "focus": "battery-cell", "energy": "low" }
+      ],
+      "sources": [{ "claim": "During charging, lithium ions move from the cathode to intercalate into the graphite anode", "citation": "Goodenough & Park (2013), 'The Li-ion rechargeable battery: a perspective', JACS" }]
+    },
+    "autumn-field": {
+      "title": "Why do leaves change colour before they fall?",
+      "hook": "Those reds and golds were hiding all summer.",
+      "logline": "As days shorten, trees stop making green chlorophyll, revealing yellow pigments and making new red ones before the leaves drop.",
+      "lang": "en",
+      "genre": "factual",
+      "aspect": "16:9",
+      "duration": "standard",
+      "world": { "place": "the edge of a maple forest by a meadow", "setting": "outdoor", "scale": "landscape", "timeOfDay": "golden_hour", "weather": "autumn_leaves", "mood": "calm", "palette": "amber, crimson and moss green" },
+      "cast": [{ "id": "walker", "name": "Walker", "role": "Hiker enjoying the forest", "look": "alamehan", "accessory": "cap" }],
+      "props": [
+        { "id": "maple-tree", "name": "Maple tree", "importance": "hero" },
+        { "id": "leaf", "name": "Single maple leaf", "importance": "support" },
+        { "id": "bench", "name": "Wooden bench", "importance": "dressing" }
+      ],
+      "beats": [
+        { "id": "b01", "narration": "Those reds and golds were hiding all summer.", "speaker": "narrator", "visual": "A maple forest glows in low autumn sun as leaves drift down", "function": "establish", "focus": "maple-tree", "energy": "low" },
+        { "id": "b02", "narration": "In summer, green chlorophyll covers every other colour.", "speaker": "narrator", "visual": "Inside a leaf, green chlorophyll masks yellow pigments", "function": "xray", "focus": "leaf", "energy": "low" },
+        { "id": "b03", "narration": "When days get shorter, the tree stops making it.", "speaker": "narrator", "visual": "A day-length bar shrinks as the leaf turns from green to yellow", "function": "explain", "focus": "leaf", "energy": "medium", "hud": { "kind": "gauge", "label": "Daylight", "value": "10 h" } },
+        { "id": "b04", "narration": "The yellow was there all along, and some trees add new reds.", "speaker": "actor:walker", "visual": "The walker holds up a leaf against the sun, half gold half red", "function": "reveal", "focus": "walker", "energy": "medium" },
+        { "id": "b05", "narration": "Then a corky seal cuts the leaf off, and it falls.", "speaker": "narrator", "visual": "Close-up of the stem breaking free; the leaf spins down", "function": "insert", "focus": "leaf", "energy": "high" },
+        { "id": "b06", "narration": "The tree rests, and saves its energy for spring.", "speaker": "actor:walker", "visual": "The walker sits on the bench as leaves fall around", "function": "outro", "focus": "walker", "energy": "low" }
+      ],
+      "sources": [{ "claim": "Autumn colours appear as chlorophyll breaks down, revealing carotenoids, while some species produce new anthocyanins", "citation": "USDA Forest Service, 'Why Leaves Change Color'" }]
+    },
+    "coast-dusk": {
+      "title": "How did lighthouses warn ships before GPS?",
+      "hook": "Every lighthouse blinks its own name.",
+      "logline": "Each lighthouse flashes a unique pattern so sailors at night can tell exactly where they are.",
+      "lang": "en",
+      "genre": "factual",
+      "aspect": "9:16",
+      "duration": "standard",
+      "world": { "place": "a rocky coast with a tall lighthouse above the sea", "setting": "outdoor", "scale": "landscape", "timeOfDay": "dusk", "weather": "clear", "mood": "wonder", "palette": "deep blue sea, warm lamp light" },
+      "cast": [{ "id": "keeper", "name": "Keeper", "role": "Lighthouse keeper", "look": "alamehan", "accessory": "cap" }],
+      "props": [
+        { "id": "lighthouse", "name": "Lighthouse", "importance": "hero" },
+        { "id": "ship", "name": "Sailing ship", "importance": "support" },
+        { "id": "fresnel-lens", "name": "Fresnel lens", "importance": "support" }
+      ],
+      "beats": [
+        { "id": "b01", "narration": "Every lighthouse blinks its own name.", "speaker": "narrator", "visual": "A tall lighthouse on the rocks starts its beam at dusk", "function": "establish", "focus": "lighthouse", "energy": "low" },
+        { "id": "b02", "narration": "A giant glass lens bends a small flame into a powerful beam.", "speaker": "narrator", "visual": "Inside the lamp room, a ringed glass lens focuses the light", "function": "xray", "focus": "fresnel-lens", "energy": "medium" },
+        { "id": "b03", "narration": "The lens turns, so ships see a flash, then darkness.", "speaker": "actor:keeper", "visual": "The keeper winds the clockwork; the beam sweeps the sea", "function": "action", "focus": "keeper", "energy": "medium" },
+        { "id": "b04", "narration": "Each station has its own rhythm, like two flashes every ten seconds.", "speaker": "narrator", "visual": "Two lighthouses blink different patterns along the coast", "function": "compare", "focus": "lighthouse", "energy": "medium", "hud": { "kind": "label", "label": "Fl(2) 10s" } },
+        { "id": "b05", "narration": "A sailor counts the flashes, checks the chart, and knows the rocks are near.", "speaker": "narrator", "visual": "A ship turns away from the rocks as the beam passes over it", "function": "climax", "focus": "ship", "energy": "high" },
+        { "id": "b06", "narration": "A light that speaks without words.", "speaker": "actor:keeper", "visual": "The keeper watches the ship sail safely past", "function": "outro", "focus": "keeper", "energy": "low" }
+      ],
+      "sources": [{ "claim": "Lighthouses are identified by distinctive light characteristics listed on nautical charts", "citation": "IALA, 'Navguide' (aids to navigation manual)" }]
+    },
+    "candle-interior": {
+      "title": "How did people read at night before electricity?",
+      "hook": "Night reading used to cost money.",
+      "logline": "Before electric light, people read by candles and oil lamps, which were dim, smoky and expensive, so they used mirrors and short evenings.",
+      "lang": "en",
+      "genre": "factual",
+      "aspect": "16:9",
+      "duration": "standard",
+      "world": { "place": "a 1700s study with bookshelves, a desk and one candle", "setting": "indoor", "scale": "room", "era": "18th century", "timeOfDay": "night", "weather": "clear", "mood": "warm", "palette": "candle amber, dark walnut, parchment" },
+      "cast": [{ "id": "scholar", "name": "Scholar", "role": "A scholar reading late", "look": "alamehan", "accessory": "glasses" }],
+      "props": [
+        { "id": "candle", "name": "Candle", "importance": "hero" },
+        { "id": "book", "name": "Old book", "importance": "support" },
+        { "id": "mirror", "name": "Small mirror", "importance": "support" },
+        { "id": "bookshelf", "name": "Bookshelf", "importance": "dressing" }
+      ],
+      "beats": [
+        { "id": "b01", "narration": "Night reading used to cost money.", "speaker": "narrator", "visual": "A single candle lights a dark study and an open book", "function": "establish", "focus": "candle", "energy": "low" },
+        { "id": "b02", "narration": "A candle gives about one hundredth of a modern bulb's light.", "speaker": "narrator", "visual": "A candle beside a modern bulb, with a light meter between them", "function": "compare", "focus": "candle", "energy": "medium", "hud": { "kind": "versus", "label": "Candle vs bulb", "value": "1 : 100" } },
+        { "id": "b03", "narration": "So readers sat close and used mirrors to double the glow.", "speaker": "actor:scholar", "visual": "The scholar angles a small mirror behind the candle; the page brightens", "function": "explain", "focus": "scholar", "energy": "medium" },
+        { "id": "b04", "narration": "Good wax candles were expensive, so many families went to bed early.", "speaker": "narrator", "visual": "A coin stack shrinks as the candle burns down", "function": "insert", "focus": "candle", "energy": "low", "hud": { "kind": "counter", "label": "Cost per night", "value": "high" } },
+        { "id": "b05", "narration": "Then gas lamps arrived and lit whole rooms at once.", "speaker": "narrator", "visual": "Gas lamps flare on and the whole study fills with warm light", "function": "reveal", "focus": "place", "energy": "high" },
+        { "id": "b06", "narration": "Every page by candlelight was a small luxury.", "speaker": "actor:scholar", "visual": "The scholar closes the book and pinches the candle out", "function": "outro", "focus": "scholar", "energy": "low" }
+      ],
+      "sources": [{ "claim": "Candle light output is roughly one candela, far below modern household bulbs", "citation": "Encyclopaedia Britannica, 'Candle'" }]
+    }
+  }
+}

@@ -229,6 +229,7 @@ export {
   type Sand3dDnaCatalogItem,
   type Sand3dPackIndexedRecord,
   type SearchSand3dPackOptions,
+  pickRelevantSand3dVaultMatch,
   searchSand3dPackVaultSync,
   writeSand3dGlobalIndexFileSync,
 } from "./sand3d/Sand3dPackVault.js";
@@ -271,3 +272,15 @@ export {
 } from "./tts/VoiceboxBridge.js";
 
 export * from "./intent/index.js";
+
+export {
+  buildPacedWordMap,
+  evaluateFraming,
+  type FramingGateOptions,
+  type FramingIssue,
+  type FramingReport,
+  type FramingSample,
+} from "./qa/FramingGate.js";
+
+export { findBestCatalogMatch, resolveIntentProp, scoreCatalogMatch } from "./director/PropResolver.js";
+export { type DirectedFilm, type DirectFilmOptions, directFilm } from "./director/DirectorBrain.js";

@@ -39,6 +39,13 @@
         "1:1"
       ]
     },
+    "cameraSolver": {
+      "type": "string",
+      "enum": [
+        "legacy",
+        "fit"
+      ]
+    },
     "durationMode": {
       "default": "standard",
       "type": "string",
@@ -4926,6 +4933,13 @@
           },
           "focusTargetId": {
             "type": "string"
+          },
+          "transition": {
+            "type": "string",
+            "enum": [
+              "cut",
+              "glide"
+            ]
           },
           "shakePreset": {
             "default": "handheld_subtle",

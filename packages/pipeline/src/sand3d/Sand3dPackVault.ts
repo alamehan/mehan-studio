@@ -12,6 +12,7 @@ import zlib from "node:zlib";
 import type { CatalogPropEntry } from "@mehan-studio/assets-core";
 import type { SceneDocumentV1 } from "@mehan-studio/schema";
 import type { Sand3dDatasetShortId, Sand3dSearchHit } from "./Sand3dHubClient.js";
+import { isRelevantSand3dTitle } from "./Sand3dRelevance.js";
 import {
   buildCatalogEntryFromCompiledMeta,
   compileSand3dProgramOffline,
@@ -848,6 +849,22 @@ export interface SearchSand3dPackOptions {
   bakedOnly?: boolean;
   limit?: number;
   offset?: number;
+}
+
+/**
+ * Pick a vault asset for a film prop automatically. Unlike browsing, an automatic pick must
+ * really be the thing named: the query's head noun has to appear as a whole word in the asset
+ * title ("ion" must not match "pavilion", "cell" must not match "cellar"). Returns null when
+ * nothing relevant exists, so the caller keeps its stand-in.
+ */
+export function pickRelevantSand3dVaultMatch(
+  workspaceRoot: string,
+  options: Pick<SearchSand3dPackOptions, "query" | "dataset" | "stageRole">,
+): CatalogPropEntry | null {
+  const query = options.query ?? "";
+  if (!query.trim()) return null;
+  const { items } = searchSand3dPackVaultSync(workspaceRoot, { ...options, limit: 12 });
+  return items.find((it) => isRelevantSand3dTitle(query, it.titleEn)) ?? null;
 }
 
 export function searchSand3dPackVaultSync(

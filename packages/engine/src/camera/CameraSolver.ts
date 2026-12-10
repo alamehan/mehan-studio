@@ -11,6 +11,7 @@ import { easeDirector, settleDirector } from "../math/AnimationDirectorKinematic
 import { deterministicWave } from "../math/DeterministicRng.js";
 import { type SolvedSceneLayout, solveActPlacements } from "../placement/SocketSolver.js";
 import { getEnvironmentWallBoxes } from "../world/KitbashCore.js";
+import { FIT_SOLVED_SHOTS, solveFitPose } from "./FitCameraSolver.js";
 
 export interface SolvedCameraPose {
   position: THREE.Vector3;
@@ -28,7 +29,15 @@ function solveRawKeyframePose(
   canvasFormat: SceneDocumentV1["canvasFormat"],
   dynamicEntityPositions?: ReadonlyMap<string, THREE.Vector3>,
   shotProgress01 = 0,
+  fit?: { wallBoxes: readonly THREE.Box3[] },
 ): { position: THREE.Vector3; target: THREE.Vector3; fovDeg: number } {
+  if (fit && kf.framing.kind === "preset" && FIT_SOLVED_SHOTS.has(kf.framing.shot)) {
+    return solveFitPose(kf.framing, layout, canvasFormat, {
+      ...(dynamicEntityPositions ? { dynamicEntityPositions } : {}),
+      shotProgress01,
+      wallBoxes: fit.wallBoxes,
+    });
+  }
   if (kf.framing.kind === "manual") {
     const rawPos = new THREE.Vector3(...kf.framing.position);
     const target = new THREE.Vector3(...kf.framing.target);
@@ -316,6 +325,8 @@ export function evaluateCameraAt(options: {
   const shotEndSec = idxB !== idxA ? entryB.sec : totalSec;
   const shotSpan = Math.max(0.4, shotEndSec - entryA.sec);
   const shotProgressA = easeDirector((timeSec - entryA.sec) / shotSpan, "inOutSine");
+  const fitted = scene.cameraSolver === "fit";
+  const fit = fitted ? { wallBoxes } : undefined;
 
   const poseA = solveRawKeyframePose(
     entryA.kf,
@@ -323,6 +334,7 @@ export function evaluateCameraAt(options: {
     scene.canvasFormat,
     dynamicEntityPositions,
     shotProgressA,
+    fit,
   );
   const poseB = solveRawKeyframePose(
     entryB.kf,
@@ -330,6 +342,7 @@ export function evaluateCameraAt(options: {
     scene.canvasFormat,
     dynamicEntityPositions,
     0,
+    fit,
   );
 
   // Continuous one-way eased shot push-in (`5.5%` `inOutSine` drift across active shot span,
@@ -365,7 +378,8 @@ export function evaluateCameraAt(options: {
   const actAtB = resolveActiveSceneActAtTime(scene, wordMap, entryB.sec).activeAct.id;
   const sameSceneAct = actAtA === actAtB;
 
-  if (idxB !== idxA && span > 0.05 && sameSceneAct) {
+  const glides = entryB.kf.transition ? entryB.kf.transition === "glide" : !fitted;
+  if (idxB !== idxA && span > 0.05 && sameSceneAct && glides) {
     const transDur = Math.min(span, 0.85);
     const transStart = entryB.sec - transDur;
     if (timeSec > transStart) {
@@ -384,7 +398,7 @@ export function evaluateCameraAt(options: {
   // so the framed vertical stage height remains constant instead of zooming into the floor.
   const usesPresetFraming =
     entryA.kf.framing.kind === "preset" || (alpha > 0 && entryB.kf.framing.kind === "preset");
-  if (usesPresetFraming && autoPullIn) {
+  if (usesPresetFraming && autoPullIn && !fitted) {
     const origDist = position.distanceTo(target);
     position = pullInCameraAgainstWalls(target, position, wallBoxes, true);
     const pulledDist = position.distanceTo(target);
