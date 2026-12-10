@@ -90,6 +90,13 @@ export interface PropCutawayConfig {
   offset: number;
 }
 
+export interface PropXrayConfig {
+  enabled: boolean;
+  colorHex?: number;
+  opacity?: number;
+  highlightParts?: readonly string[];
+}
+
 export interface ArticulatedGlbInstance {
   id: string;
   assetId: string;
@@ -103,6 +110,7 @@ export interface ArticulatedGlbInstance {
   setPartOverride(partId: string, override: PartTransformOverride): void;
   setExplode01(explode01: number): void;
   setCutaway(cutaway: PropCutawayConfig | undefined, centerHeightY: number): void;
+  setXrayMode?(xray: PropXrayConfig | undefined): void;
   getNodeWorldTransform(
     nodeName: string,
   ): { position: THREE.Vector3; quaternion: THREE.Quaternion } | null;
@@ -496,7 +504,8 @@ function inferMaterialSpec(
   if (metallic >= 0.45) {
     return { role: "metal", tintHex, ...pbrCommon };
   }
-  return { role: "wood", tintHex, ...pbrCommon };
+  // Smooth painted/ceramic/CAD fallback (never stamp coarse wood grain onto generic PBR .glb meshes)
+  return { role: "paper", tintHex, ...pbrCommon };
 }
 
 function parseJointSpec(raw: unknown): ArticulatedJointSpec | undefined {
@@ -1141,7 +1150,9 @@ export function instantiateArticulatedGlb(options: {
     if (existing) return existing;
 
     if (useAuthenticCinemaPbr) {
-      const surf = getProceduralSurfaceMaps(spec.role, "realistic");
+      const wantsSurfaceBump =
+        spec.role === "wood" || spec.role === "stone" || spec.role === "fabric";
+      const surf = wantsSurfaceBump ? getProceduralSurfaceMaps(spec.role, "realistic") : null;
       const baseColor = spec.pbrBaseColorLinear
         ? new THREE.Color().setRGB(
             spec.pbrBaseColorLinear[0],
@@ -1185,8 +1196,7 @@ export function instantiateArticulatedGlb(options: {
                     transmission: spec.role === "glass" ? Math.max(0.35, 1 - opacity * 0.72) : 0,
                   }
                 : {}),
-              bumpMap: surf.bumpMap,
-              bumpScale: surf.bumpScale * 0.35,
+              ...(surf ? { bumpMap: surf.bumpMap, bumpScale: surf.bumpScale * 0.25 } : {}),
               ...(emissiveColor
                 ? {
                     emissive: emissiveColor,
@@ -1200,8 +1210,7 @@ export function instantiateArticulatedGlb(options: {
               vertexColors: hasVertexColors,
               roughness,
               metalness,
-              bumpMap: surf.bumpMap,
-              bumpScale: surf.bumpScale * 0.38,
+              ...(surf ? { bumpMap: surf.bumpMap, bumpScale: surf.bumpScale * 0.28 } : {}),
               ...(emissiveColor
                 ? {
                     emissive: emissiveColor,
@@ -1360,9 +1369,11 @@ export function instantiateArticulatedGlb(options: {
     const ov = b.partOverride;
     if (!ov) {
       b.group.visible = true;
-      for (const m of b.meshes) {
-        if (m.mesh.material !== m.baseMaterial) {
-          m.mesh.material = m.baseMaterial;
+      if (lastXrayKey === "off") {
+        for (const m of b.meshes) {
+          if (m.mesh.material !== m.baseMaterial) {
+            m.mesh.material = m.baseMaterial;
+          }
         }
       }
       return;
@@ -1569,6 +1580,98 @@ export function instantiateArticulatedGlb(options: {
     applyObjectCutawayPlane(root, cutaway, centerHeightY, clipPlane, originalMaterialSides);
   };
 
+  let xrayShellMat: THREE.ShaderMaterial | null = null;
+  let xrayGoldMat: THREE.MeshStandardMaterial | null = null;
+  let lastXrayKey = "off";
+
+  const ensureXrayMaterials = (colorHex: number, opacity: number): void => {
+    if (!xrayShellMat) {
+      xrayShellMat = pool.track(
+        new THREE.ShaderMaterial({
+          transparent: true,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          uniforms: {
+            uColor: { value: new THREE.Color(colorHex) },
+            uOpacity: { value: opacity },
+          },
+          vertexShader: /* glsl */ `
+            varying vec3 vNormalView;
+            varying vec3 vViewDir;
+            void main() {
+              vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+              vNormalView = normalize(normalMatrix * normal);
+              vViewDir = normalize(-mvPos.xyz);
+              gl_Position = projectionMatrix * mvPos;
+            }
+          `,
+          fragmentShader: /* glsl */ `
+            precision highp float;
+            uniform vec3 uColor;
+            uniform float uOpacity;
+            varying vec3 vNormalView;
+            varying vec3 vViewDir;
+            void main() {
+              float ndotv = abs(dot(normalize(vNormalView), normalize(vViewDir)));
+              float fresnel = pow(1.0 - clamp(ndotv, 0.0, 1.0), 1.85);
+              vec3 col = mix(uColor * 0.45, uColor * 1.55 + vec3(0.28), fresnel);
+              float alpha = clamp(uOpacity * 0.42 + fresnel * 0.72, 0.10, 0.86);
+              gl_FragColor = vec4(col, alpha);
+            }
+          `,
+        }),
+      );
+    } else {
+      (xrayShellMat.uniforms.uColor!.value as THREE.Color).setHex(colorHex);
+      xrayShellMat.uniforms.uOpacity!.value = opacity;
+    }
+    if (!xrayGoldMat) {
+      xrayGoldMat = pool.track(
+        new THREE.MeshStandardMaterial({
+          color: new THREE.Color(0xfcd34d),
+          emissive: new THREE.Color(0xf59e0b),
+          emissiveIntensity: 1.75,
+          roughness: 0.22,
+          metalness: 0.16,
+        }),
+      );
+    }
+  };
+
+  const setXrayMode = (xray: PropXrayConfig | undefined): void => {
+    if (!xray || !xray.enabled) {
+      if (lastXrayKey === "off") return;
+      lastXrayKey = "off";
+      for (const b of bindings) {
+        for (const m of b.meshes) {
+          m.mesh.material = m.baseMaterial;
+          m.mesh.renderOrder = 0;
+        }
+      }
+      return;
+    }
+    const colorHex = xray.colorHex ?? 0x22d3ee;
+    const opacity = xray.opacity ?? 0.24;
+    const highlights = (xray.highlightParts ?? []).map((p) => p.trim().toLowerCase()).filter(Boolean);
+    const key = `on:${colorHex}:${opacity.toFixed(2)}:${highlights.join(",")}`;
+    lastXrayKey = key;
+    ensureXrayMaterials(colorHex, opacity);
+
+    for (const b of bindings) {
+      const gName = b.group.name.toLowerCase();
+      const isHighlighted = highlights.some((h) => gName === h || gName.includes(h));
+      for (const m of b.meshes) {
+        if (isHighlighted && xrayGoldMat) {
+          if (m.mesh.material !== xrayGoldMat) m.mesh.material = xrayGoldMat;
+          m.mesh.renderOrder = 3;
+        } else if (xrayShellMat) {
+          if (m.mesh.material !== xrayShellMat) m.mesh.material = xrayShellMat;
+          m.mesh.renderOrder = 1;
+        }
+      }
+    }
+  };
+
   const submergedMedalBody = namedGroups.get("submerged_medal_body");
   const oakCanopyPivot = namedGroups.get("oak_canopy_pivot");
 
@@ -1636,6 +1739,7 @@ export function instantiateArticulatedGlb(options: {
     setPartOverride,
     setExplode01,
     setCutaway,
+    setXrayMode,
     getNodeWorldTransform,
     updateAmbientAt,
   };

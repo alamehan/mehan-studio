@@ -420,6 +420,14 @@ export async function resolveSand3dGlbBase64ForRender(
       if (bankGlb && !out[actor.assetId]) {
         out[actor.assetId] = Buffer.from(bankGlb).toString("base64");
       }
+    } else if (actor.rigStyle === "alamehan") {
+      const targetId = actor.assetId ?? "bank-alamehan-character";
+      const bankGlb =
+        localBank.glbBytesById.get(targetId) ??
+        extractSand3dPackAssetGlbSync(workspaceDir, targetId);
+      if (bankGlb && !out[targetId]) {
+        out[targetId] = Buffer.from(bankGlb).toString("base64");
+      }
     }
   }
 
@@ -656,12 +664,38 @@ export async function renderEpisodeToPublishPack(
           }
         }
 
+        const wavResp = await fetch("/master-mix.wav");
+        const wavAb = await wavResp.arrayBuffer();
+        const totalFrames = Math.max(1, Math.round(wordMapData.totalDurationSec * fpsVal));
+        const expectedAudioSamples = Math.round((totalFrames / fpsVal) * 48000);
+        const offlineCtx = new OfflineAudioContext(2, expectedAudioSamples, 48000);
+        const decodedAudioBuf = await offlineCtx.decodeAudioData(wavAb);
+
+        // Compute real 40ms-window vocal amplitude envelope for accurate 2.5D face lip-sync
+        const lipSyncChannel = decodedAudioBuf.getChannelData(0);
+        const lipSyncSampleRate = decodedAudioBuf.sampleRate || 48000;
+        const speechRmsAt = (timeSec: number): number => {
+          const center = Math.floor(timeSec * lipSyncSampleRate);
+          const halfWin = Math.floor(lipSyncSampleRate * 0.02);
+          const lo = Math.max(0, center - halfWin);
+          const hi = Math.min(lipSyncChannel.length, center + halfWin);
+          if (hi <= lo) return 0;
+          let sumSq = 0;
+          for (let i = lo; i < hi; i += 2) {
+            const v = lipSyncChannel[i] ?? 0;
+            sumSq += v * v;
+          }
+          const count = Math.max(1, Math.ceil((hi - lo) / 2));
+          return Math.min(1, Math.sqrt(sumSq / count) * 4.5);
+        };
+
         stage.loadEpisode({
           scene: sceneData,
           wordMap: wordMapData,
           customProps,
           customBeats,
           bakedTracks,
+          speechRmsAt,
         });
 
         const videoCodec = (await MB.canEncodeVideo("avc", {
@@ -714,13 +748,6 @@ export async function renderEpisodeToPublishPack(
         output.addVideoTrack(canvasSource, { frameRate: fpsVal });
         output.addAudioTrack(audioSource);
         await output.start();
-
-        const wavResp = await fetch("/master-mix.wav");
-        const wavAb = await wavResp.arrayBuffer();
-        const totalFrames = Math.max(1, Math.round(wordMapData.totalDurationSec * fpsVal));
-        const expectedAudioSamples = Math.round((totalFrames / fpsVal) * 48000);
-        const offlineCtx = new OfflineAudioContext(2, expectedAudioSamples, 48000);
-        const decodedAudioBuf = await offlineCtx.decodeAudioData(wavAb);
 
         // 16x16 full-frame downsample canvas measures mean luma & motion hash across the ENTIRE
         // 1080x1920 viewport (never mistaking a dark costume region for a full-screen black flash!)

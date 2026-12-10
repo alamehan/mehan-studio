@@ -9,11 +9,15 @@ import {
   getOrParseCatalogGlbTemplate,
 } from "../world/ArticulatedGlb.js";
 import { type BuiltCatalogProp, buildCatalogPropObject } from "../world/KitbashCore.js";
+import { ExpressiveFaceOverlay, inferExpressionFromClip } from "./ExpressiveFaceOverlay.js";
 import {
   applyRetargetedCharacterPresetToGlb,
   applySpeechAndLookAtToGlb,
+  computeAxisAlignmentSign,
+  resolveActualHumanoidJointId,
+  retargetMehanRigPoseToHumanoidJoints,
 } from "./HumanoidRigRetargeter.js";
-import type { PoseEvalInput } from "./MehanRig.js";
+import { evaluateMehanRigPoseStatic, type PoseEvalInput } from "./MehanRig.js";
 
 /**
  * Shared runtime contract satisfied by both built-in procedural rigs (`MehanRig`)
@@ -41,15 +45,24 @@ export interface BuildCustomGlbActorOptions {
   pool: DisposablePool;
 }
 
+interface EvaluatedPoseBundle {
+  posOffset: [number, number, number];
+  rotRadOffset: [number, number, number];
+  scaleMul: [number, number, number];
+  jointValues: Map<string, number>;
+}
+
+const STATIC_FACE_PART_REGEX =
+  /^(eye|eyebrow|brow|pupil|iris|mouth|smile|lip)[_-]?(in|out|l|r|left|right|smile|line|dot)?$/i;
+
 /**
  * First-class film actor wrapper around any custom `mehan-rig/v1` `.glb` humanoid character
- * (e.g. `bank-alamehan-character`), granting 100% feature parity with `MehanRig`:
- * - 64 `AnimationDirector` acting presets with `0.22s` crossfading
- * - Custom `mehan.motion-library/v1` clips (`gangnam-horse-ride-loop`, `gangnam-style-combo`, etc.)
- * - Real-audio waveform `jaw_open` viseme lip-sync (`speaker: "actor:<id>"`)
- * - Smooth `lookAtId` head/neck eye-line tracking
- * - Live `socket_hand_l` / `socket_hand_r` hand-held prop attachment (`mode: "hold"`)
- * - Flush seated cushion contact on chair `seat` sockets
+ * (e.g. `bank-alamehan-character`), granting full SegmentZero-grade acting continuity:
+ * - Curved 2.5D Expressive Face Overlay mounted on `head_pitch_pivot` (10 vivid emotion states + real audio viseme mouth)
+ * - Universal `0.25s` joint-space crossfading across ALL clips (`64 presets <-> motion-bank clips <-> walkTo`)
+ * - Automatic `0.28s` return to alive `idle` / `sit` after non-looping clips finish (`0%` frozen statue!)
+ * - Distance-locked zero-foot-slide walking (`walkDistanceM`)
+ * - Smooth `lookAtId` eye-line glance & live `socket_hand_l` / `socket_hand_r` transforms
  */
 export class CustomGlbActorRig implements StageCastActor {
   readonly actorId: string;
@@ -62,6 +75,8 @@ export class CustomGlbActorRig implements StageCastActor {
   private readonly rig?: FoundryRigContract;
   private readonly restHeightM: number;
   private readonly seed: number;
+  private readonly faceOverlay: ExpressiveFaceOverlay | null = null;
+  private readonly hiddenStaticFaceNodes: THREE.Object3D[] = [];
 
   constructor(options: BuildCustomGlbActorOptions) {
     this.actorId = options.actorId;
@@ -88,13 +103,142 @@ export class CustomGlbActorRig implements StageCastActor {
     const templateH = template ? Math.max(0.25, template.boundsMax[1] - template.boundsMin[1]) : 0;
     this.restHeightM = catalogEntry?.dimensions[1] ?? (templateH > 0.25 ? templateH : 1.48);
 
+    // Mount curved 2.5D Expressive Face Overlay directly inside the GLB head hierarchy
+    let headPivotObj: THREE.Object3D | null = null;
+    this.built.root.traverse((obj) => {
+      if (obj.name === "head_pitch_pivot" || obj.name === "head_pitch") {
+        headPivotObj = obj;
+      }
+      if (STATIC_FACE_PART_REGEX.test(obj.name)) {
+        this.hiddenStaticFaceNodes.push(obj);
+      }
+    });
+
+    if (headPivotObj && this.hiddenStaticFaceNodes.length > 0) {
+      for (const n of this.hiddenStaticFaceNodes) {
+        n.visible = false;
+      }
+      const scaleK = this.restHeightM / 1.4792;
+      this.faceOverlay = new ExpressiveFaceOverlay({
+        rx: 0.175 * scaleK,
+        ry: 0.194 * scaleK,
+        rz: 0.188 * scaleK,
+        centerOffset: [0, 0.184 * scaleK, 0.008 * scaleK],
+        pool: options.pool,
+      });
+      (headPivotObj as THREE.Object3D).add(this.faceOverlay.mesh);
+    }
+
     this.innerMount.add(this.built.root);
     this.root.add(this.innerMount);
   }
 
+  private evaluateSingleClipBundle(
+    rawClipId: string,
+    clipLocalSec: number,
+    input: PoseEvalInput,
+  ): EvaluatedPoseBundle {
+    const isSeated = Boolean(input.isSeated);
+    const cleanClipId = rawClipId.replace(/^humanoid:/i, "").trim();
+    const libraryClip = findMotionClipById(cleanClipId);
+
+    const buildPresetBundle = (presetName: string, pLocalSec: number): EvaluatedPoseBundle => {
+      const pose = evaluateMehanRigPoseStatic({
+        actorId: this.actorId,
+        seed: this.seed,
+        timeSec: input.timeSec,
+        activeClip: presetName,
+        clipLocalSec: pLocalSec,
+        isSeated,
+        walkDistanceM: input.walkDistanceM,
+      });
+      const canonical = retargetMehanRigPoseToHumanoidJoints({
+        pose,
+        restHeightM: this.restHeightM,
+        isSeated,
+        isSpeaking: false,
+        timeSec: input.timeSec,
+      });
+      const map = new Map<string, number>();
+      for (const [slot, val] of Object.entries(canonical)) {
+        const actualId = resolveActualHumanoidJointId(slot, this.joints, this.rig?.roles);
+        if (!actualId) continue;
+        const spec = this.joints.get(actualId);
+        const sign = computeAxisAlignmentSign(slot, spec);
+        const signed = val * sign;
+        map.set(actualId, spec ? Math.max(spec.min, Math.min(spec.max, signed)) : signed);
+      }
+      return {
+        posOffset: [0, 0, 0],
+        rotRadOffset: [0, 0, 0],
+        scaleMul: [1, 1, 1],
+        jointValues: map,
+      };
+    };
+
+    if (libraryClip) {
+      const evaluated = evaluateMotionClipsAt({
+        timeSec: Math.max(0, clipLocalSec),
+        restHeightM: this.restHeightM,
+        joints: this.joints,
+        rig: this.rig,
+        idleClip: libraryClip,
+        sceneStartSec: 0,
+      });
+      const baseBundle: EvaluatedPoseBundle = {
+        posOffset: evaluated.posOffset,
+        rotRadOffset: evaluated.rotRadOffset,
+        scaleMul: evaluated.scaleMul,
+        jointValues: new Map(evaluated.jointValues),
+      };
+
+      // Anti-Statue-Freeze Guardrail: when a non-looping library clip finishes,
+      // smoothly crossfade over 0.28s into an alive breathing idle/seated stance!
+      if (!libraryClip.loop && clipLocalSec > libraryClip.durationSec) {
+        const overSec = clipLocalSec - libraryClip.durationSec;
+        const rawU = Math.min(1, overSec / 0.28);
+        const easeU = rawU * rawU * (3 - 2 * rawU);
+        const aliveIdle = buildPresetBundle(isSeated ? "sit" : "idle", overSec);
+        return this.blendPoseBundles(baseBundle, aliveIdle, easeU);
+      }
+
+      return baseBundle;
+    }
+
+    return buildPresetBundle(cleanClipId, clipLocalSec);
+  }
+
+  private blendPoseBundles(
+    a: EvaluatedPoseBundle,
+    b: EvaluatedPoseBundle,
+    w: number,
+  ): EvaluatedPoseBundle {
+    const u = Math.max(0, Math.min(1, w));
+    const lerp3 = (
+      x: [number, number, number],
+      y: [number, number, number],
+    ): [number, number, number] => [
+      x[0] + (y[0] - x[0]) * u,
+      x[1] + (y[1] - x[1]) * u,
+      x[2] + (y[2] - x[2]) * u,
+    ];
+    const jointValues = new Map<string, number>();
+    const allKeys = new Set<string>([...a.jointValues.keys(), ...b.jointValues.keys()]);
+    for (const k of allKeys) {
+      const va = a.jointValues.get(k) ?? this.built.getJointInitialValue?.(k) ?? 0;
+      const vb = b.jointValues.get(k) ?? this.built.getJointInitialValue?.(k) ?? 0;
+      jointValues.set(k, va + (vb - va) * u);
+    }
+    return {
+      posOffset: lerp3(a.posOffset, b.posOffset),
+      rotRadOffset: lerp3(a.rotRadOffset, b.rotRadOffset),
+      scaleMul: lerp3(a.scaleMul, b.scaleMul),
+      jointValues,
+    };
+  }
+
   evaluateAt(input: PoseEvalInput): void {
     const isSeated = Boolean(input.isSeated);
-    // Align pelvis bottom cleanly with the chair `seat` socket when seated (~28.5% of stylized character height)
     const seatedRootYOffset = isSeated ? -this.restHeightM * 0.285 : 0;
     this.innerMount.position.set(0, seatedRootYOffset, 0);
     this.innerMount.rotation.set(0, 0, 0);
@@ -103,80 +247,87 @@ export class CustomGlbActorRig implements StageCastActor {
     this.built.resetJoints?.();
     this.built.resetParts?.();
 
-    const cleanClipId = input.activeClip.replace(/^humanoid:/i, "").trim();
-    const libraryClip = findMotionClipById(cleanClipId);
+    const activeBundle = this.evaluateSingleClipBundle(
+      input.activeClip,
+      input.clipLocalSec,
+      input,
+    );
+    const rawBlend = input.blendWeight01 ?? 1;
+    const blendW = Math.max(0, Math.min(1, rawBlend));
+    const finalBundle =
+      input.prevClip && input.prevClip !== input.activeClip && blendW < 0.9999
+        ? this.blendPoseBundles(
+            this.evaluateSingleClipBundle(
+              input.prevClip,
+              input.prevClipLocalSec ?? 0,
+              input,
+            ),
+            activeBundle,
+            blendW,
+          )
+        : activeBundle;
 
-    if (libraryClip) {
-      const evaluated = evaluateMotionClipsAt({
-        timeSec: Math.max(0, input.clipLocalSec),
-        restHeightM: this.restHeightM,
-        joints: this.joints,
-        rig: this.rig,
-        idleClip: libraryClip,
-        sceneStartSec: 0,
-      });
+    this.innerMount.position.set(
+      finalBundle.posOffset[0],
+      seatedRootYOffset + finalBundle.posOffset[1],
+      finalBundle.posOffset[2],
+    );
+    this.innerMount.rotation.set(
+      finalBundle.rotRadOffset[0],
+      finalBundle.rotRadOffset[1],
+      finalBundle.rotRadOffset[2],
+    );
+    this.innerMount.scale.set(
+      finalBundle.scaleMul[0],
+      finalBundle.scaleMul[1],
+      finalBundle.scaleMul[2],
+    );
 
-      this.innerMount.position.set(
-        evaluated.posOffset[0],
-        seatedRootYOffset + evaluated.posOffset[1],
-        evaluated.posOffset[2],
-      );
-      this.innerMount.rotation.set(
-        evaluated.rotRadOffset[0],
-        evaluated.rotRadOffset[1],
-        evaluated.rotRadOffset[2],
-      );
-      this.innerMount.scale.set(
-        evaluated.scaleMul[0],
-        evaluated.scaleMul[1],
-        evaluated.scaleMul[2],
-      );
-
-      if (this.built.setJointValue) {
-        for (const [jointId, val] of evaluated.jointValues) {
-          this.built.setJointValue(jointId, val);
-        }
-        applySpeechAndLookAtToGlb({
-          instance: { setJointValue: (id, v) => this.built.setJointValue?.(id, v) },
-          joints: this.joints,
-          rig: this.rig,
-          restHeightM: this.restHeightM,
-          timeSec: input.timeSec,
-          isSeated,
-          isSpeaking: input.isSpeakingThisActor,
-          speechRms01: input.speechRms01,
-          activeWordText: input.activeWordText,
-          lookAtWorldPos: input.lookAtWorldPos,
-          rootObject: this.root,
-          baseJointValues: evaluated.jointValues,
-        });
+    if (this.built.setJointValue) {
+      for (const [jointId, val] of finalBundle.jointValues) {
+        this.built.setJointValue(jointId, val);
       }
-
-      if (this.built.setPartOverride && evaluated.partOverrides.size > 0) {
-        for (const [partId, ov] of evaluated.partOverrides) {
-          this.built.setPartOverride(partId, ov);
-        }
-      }
-    } else if (this.built.setJointValue) {
-      applyRetargetedCharacterPresetToGlb({
+      applySpeechAndLookAtToGlb({
         instance: { setJointValue: (id, v) => this.built.setJointValue?.(id, v) },
         joints: this.joints,
         rig: this.rig,
         restHeightM: this.restHeightM,
-        activeClip: cleanClipId,
-        clipLocalSec: input.clipLocalSec,
         timeSec: input.timeSec,
-        prevClip: input.prevClip,
-        prevClipLocalSec: input.prevClipLocalSec,
-        blendWeight01: input.blendWeight01,
         isSeated,
         isSpeaking: input.isSpeakingThisActor,
         speechRms01: input.speechRms01,
         activeWordText: input.activeWordText,
         lookAtWorldPos: input.lookAtWorldPos,
         rootObject: this.root,
-        actorId: this.actorId,
+        baseJointValues: finalBundle.jointValues,
+      });
+    } else {
+      // Fallback when custom GLB exposes no joints
+      applyRetargetedCharacterPresetToGlb({
+        instance: { setJointValue: () => {} },
+        joints: this.joints,
+        rig: this.rig,
+        restHeightM: this.restHeightM,
+        activeClip: input.activeClip,
+        clipLocalSec: input.clipLocalSec,
+        timeSec: input.timeSec,
+        isSeated,
+        walkDistanceM: input.walkDistanceM,
+      });
+    }
+
+    // Keep legacy static face meshes hidden and update 2.5D SegmentZero-grade Expressive Face Overlay
+    if (this.faceOverlay) {
+      for (const n of this.hiddenStaticFaceNodes) {
+        n.visible = false;
+      }
+      this.faceOverlay.update({
+        expression: input.expression ?? inferExpressionFromClip(input.activeClip),
+        timeSec: input.timeSec,
         seed: this.seed,
+        isSpeaking: input.isSpeakingThisActor,
+        speechRms01: input.speechRms01,
+        activeWordText: input.activeWordText,
       });
     }
 
@@ -196,8 +347,6 @@ export class CustomGlbActorRig implements StageCastActor {
     for (const nodeName of candidates) {
       const hit = this.built.getNodeWorldTransform?.(nodeName);
       if (hit) {
-        // Follow the exact live 3D hand socket position while keeping held props (mugs, lanterns)
-        // cleanly upright in character-facing orientation so drinks never spill or tilt sideways.
         const uprightQuat = new THREE.Quaternion();
         this.root.getWorldQuaternion(uprightQuat);
         return { position: hit.position, quaternion: uprightQuat };

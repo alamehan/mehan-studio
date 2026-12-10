@@ -20,6 +20,7 @@
     "lightMood": "golden_hour",
     "timeOfDay01": 0.78
   },
+  "splines": [],
   "cast": [
     {
       "id": "milo",
@@ -64,6 +65,7 @@
         "lightMood": "golden_hour",
         "timeOfDay01": 0.78
       },
+      "splines": [],
       "castPlacements": [
         {
           "actorId": "milo",
@@ -230,6 +232,7 @@
         "lightMood": "daylight",
         "timeOfDay01": 0.34
       },
+      "splines": [],
       "castPlacements": [
         {
           "actorId": "milo",
@@ -352,19 +355,20 @@
         "lightMood": "daylight",
         "timeOfDay01": 0.44
       },
+      "splines": [],
       "castPlacements": [
         {
           "actorId": "milo",
           "placement": {
             "mode": "ground",
-            "x": -1.26,
-            "z": -0.22,
-            "yawDeg": 58
+            "x": -6.15,
+            "z": -1.1,
+            "yawDeg": 18
           },
           "walkTo": {
-            "x": 0.48,
-            "z": -0.16,
-            "yawDeg": 18,
+            "x": -5.85,
+            "z": 0.45,
+            "yawDeg": 24,
             "durationSec": 2.4,
             "delaySec": 0
           },
@@ -374,7 +378,7 @@
           "actorId": "nora",
           "placement": {
             "mode": "ground",
-            "x": 2.2,
+            "x": 6.2,
             "z": -0.6,
             "yawDeg": -20
           },
@@ -390,9 +394,9 @@
           },
           "placement": {
             "mode": "ground",
-            "x": -1.35,
+            "x": -7.55,
             "z": -2.45,
-            "yawDeg": 8
+            "yawDeg": 86
           },
           "scale": 1,
           "explode01": 0
@@ -405,9 +409,9 @@
           },
           "placement": {
             "mode": "ground",
-            "x": 1.55,
-            "z": -1.45,
-            "yawDeg": -38
+            "x": -5.35,
+            "z": -2.15,
+            "yawDeg": -22
           },
           "scale": 1,
           "explode01": 0
@@ -420,8 +424,8 @@
           },
           "placement": {
             "mode": "ground",
-            "x": -3.22,
-            "z": -1.95,
+            "x": -7.45,
+            "z": 0.95,
             "yawDeg": 0
           },
           "scale": 1,
@@ -435,9 +439,9 @@
           },
           "placement": {
             "mode": "ground",
-            "x": 2.35,
-            "z": -2.65,
-            "yawDeg": -18
+            "x": -7.35,
+            "z": -0.75,
+            "yawDeg": 78
           },
           "scale": 1,
           "explode01": 0
@@ -454,6 +458,7 @@
         "lightMood": "daylight",
         "timeOfDay01": 0.52
       },
+      "splines": [],
       "castPlacements": [
         {
           "actorId": "milo",
@@ -556,6 +561,7 @@
         "lightMood": "golden_hour",
         "timeOfDay01": 0.74
       },
+      "splines": [],
       "castPlacements": [
         {
           "actorId": "milo",
@@ -640,6 +646,7 @@
         "lightMood": "golden_hour",
         "timeOfDay01": 0.84
       },
+      "splines": [],
       "castPlacements": [
         {
           "actorId": "milo",

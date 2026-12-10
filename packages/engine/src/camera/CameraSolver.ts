@@ -27,6 +27,7 @@ function solveRawKeyframePose(
   layout: SolvedSceneLayout,
   canvasFormat: SceneDocumentV1["canvasFormat"],
   dynamicEntityPositions?: ReadonlyMap<string, THREE.Vector3>,
+  shotProgress01 = 0,
 ): { position: THREE.Vector3; target: THREE.Vector3; fovDeg: number } {
   if (kf.framing.kind === "manual") {
     return {
@@ -73,11 +74,40 @@ function solveRawKeyframePose(
       camYOffset = 1.5;
       targetYOffset = height * 0.73;
       break;
-    case "over_shoulder":
-      dist = 1.98 * portraitPullback;
-      camYOffset = 1.62;
-      targetYOffset = height * 0.85;
+    case "over_shoulder": {
+      // True Actor -> Target Over-The-Shoulder geometry when framing a prop (never slices actor's head off-corner!)
+      if (solved?.kind === "prop") {
+        let nearestActor: { pos: THREE.Vector3; height: number } | null = null;
+        let bestDist = Infinity;
+        for (const ent of layout.entities.values()) {
+          if (ent.kind !== "actor" || ent.visible === false) continue;
+          const aPos = new THREE.Vector3(...ent.position);
+          const d = aPos.distanceTo(basePos);
+          if (d < bestDist && d > 0.15) {
+            bestDist = d;
+            nearestActor = { pos: aPos, height: ent.dimensions[1] * ent.scale };
+          }
+        }
+        if (nearestActor) {
+          const toTarget = basePos.clone().sub(nearestActor.pos);
+          const dirXZ = new THREE.Vector3(toTarget.x, 0, toTarget.z).normalize();
+          const rightXZ = new THREE.Vector3(-dirXZ.z, 0, dirXZ.x);
+          const sideSign = kf.framing.orbitDeg >= 0 ? 1 : -1;
+          const shoulderPos = nearestActor.pos
+            .clone()
+            .addScaledVector(dirXZ, -0.85 * portraitPullback)
+            .addScaledVector(rightXZ, sideSign * 0.44);
+          shoulderPos.y = nearestActor.pos.y + nearestActor.height * 0.88;
+          const lookTarget = basePos.clone();
+          lookTarget.y += Math.max(0.18, height * 0.55);
+          return { position: shoulderPos, target: lookTarget, fovDeg: resolvedFovDeg };
+        }
+      }
+      dist = 2.08 * portraitPullback;
+      camYOffset = 1.56;
+      targetYOffset = height * 0.82;
       break;
+    }
     case "low_angle_close_up":
       dist = 1.72 * portraitPullback;
       camYOffset = height * 0.71;
@@ -89,9 +119,37 @@ function solveRawKeyframePose(
       targetYOffset = height * 0.5;
       break;
     case "top_down":
-      dist = 0.65;
-      camYOffset = Math.max(3.8, height + 2.65);
-      targetYOffset = height * 0.4;
+      // Cinematic 3/4 High Crane angle (replaces legacy 90-deg straight-down scalp view!)
+      dist = 3.25 * portraitPullback;
+      camYOffset = Math.max(3.15, height + 2.05);
+      targetYOffset = height * 0.56;
+      break;
+    case "follow_spline": {
+      // SegmentZero Long-Take tracking camera riding smoothly alongside a spline vehicle/actor
+      const tang = solved?.travelTangent;
+      const travelYaw = tang ? Math.atan2(tang[0], tang[2]) : baseYawRad;
+      resolvedOrbitRad = travelYaw + ((kf.framing.orbitDeg || 64) * Math.PI) / 180;
+      dist = Math.max(2.9, Math.min(6.4, height * 2.35)) * portraitPullback;
+      camYOffset = Math.max(1.25, height * 0.85);
+      targetYOffset = height * 0.52;
+      break;
+    }
+    case "crane_reveal": {
+      // Continuous ascending crane boom: sweeps from intimate detail up to full valley/corridor overview!
+      const u = Math.max(0, Math.min(1, shotProgress01));
+      dist = (3.4 + u * 8.2) * portraitPullback;
+      camYOffset = 1.55 + u * 5.2;
+      targetYOffset = height * (0.62 - u * 0.14);
+      resolvedOrbitRad = orbitRad + u * 0.28;
+      break;
+    }
+    case "valley_aerial":
+      dist = 14.2 * portraitPullback;
+      camYOffset = 8.4 * portraitPullback;
+      targetYOffset = height * 0.45;
+      if (kf.framing.orbitDeg === 0) {
+        resolvedOrbitRad = baseYawRad + 0.34;
+      }
       break;
     case "isometric_telephoto":
       resolvedFovDeg = isDefaultFov ? 14 : Math.min(18, kf.framing.fovDeg);
@@ -223,27 +281,46 @@ export function evaluateCameraAt(options: {
   const entryA = timed[idxA] ?? first;
   const entryB = timed[idxB] ?? entryA;
 
-  const poseA = solveRawKeyframePose(entryA.kf, layout, scene.canvasFormat, dynamicEntityPositions);
-  const poseB = solveRawKeyframePose(entryB.kf, layout, scene.canvasFormat, dynamicEntityPositions);
-
-  // Continuous one-way eased shot push-in (`5.5%` `inOutSine` drift across active shot span,
-  // `animation_director` rule: camera never freezes dead mid-shot and never reverses direction!)
   const totalSec = Math.max(1.5, wordMap.totalDurationSec);
   const shotEndSec = idxB !== idxA ? entryB.sec : totalSec;
   const shotSpan = Math.max(0.4, shotEndSec - entryA.sec);
-  if (entryA.kf.framing.kind === "preset") {
-    const shotProgress = easeDirector((timeSec - entryA.sec) / shotSpan, "inOutSine");
-    poseA.position.lerp(poseA.target, shotProgress * 0.055);
+  const shotProgressA = easeDirector((timeSec - entryA.sec) / shotSpan, "inOutSine");
+
+  const poseA = solveRawKeyframePose(
+    entryA.kf,
+    layout,
+    scene.canvasFormat,
+    dynamicEntityPositions,
+    shotProgressA,
+  );
+  const poseB = solveRawKeyframePose(
+    entryB.kf,
+    layout,
+    scene.canvasFormat,
+    dynamicEntityPositions,
+    0,
+  );
+
+  // Continuous one-way eased shot push-in (`5.5%` `inOutSine` drift across active shot span,
+  // `animation_director` rule: camera never freezes dead mid-shot and never reverses direction!)
+  if (
+    entryA.kf.framing.kind === "preset" &&
+    entryA.kf.framing.shot !== "crane_reveal" &&
+    entryA.kf.framing.shot !== "follow_spline"
+  ) {
+    poseA.position.lerp(poseA.target, shotProgressA * 0.055);
     // Subtle one-way lateral parallax drift on widescreen shots so 3-depth foreground/midground/background breathe
     if (scene.canvasFormat === "16:9" && entryA.kf.framing.shot !== "top_down") {
       const driftSign = entryA.kf.framing.orbitDeg >= 0 ? 1 : -1;
-      poseA.position.x += (shotProgress - 0.5) * 0.14 * driftSign;
+      poseA.position.x += (shotProgressA - 0.5) * 0.14 * driftSign;
     }
   }
   // Match `entryB` initial `shotProgress = 0` lateral offset so `alpha -> 1` blends seamlessly with 0cm pop at cut!
   if (
     idxB !== idxA &&
     entryB.kf.framing.kind === "preset" &&
+    entryB.kf.framing.shot !== "crane_reveal" &&
+    entryB.kf.framing.shot !== "follow_spline" &&
     scene.canvasFormat === "16:9" &&
     entryB.kf.framing.shot !== "top_down"
   ) {

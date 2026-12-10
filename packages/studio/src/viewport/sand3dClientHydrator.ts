@@ -121,8 +121,8 @@ export async function ensureSceneSand3dAssetsHydrated(
           });
 
   const castBankIds = scene.cast
-    .filter((c) => c.rigStyle === "custom_glb" && Boolean(c.assetId))
-    .map((c) => c.assetId!);
+    .filter((c) => (c.rigStyle === "custom_glb" && Boolean(c.assetId)) || c.rigStyle === "alamehan")
+    .map((c) => c.assetId ?? "bank-alamehan-character");
 
   const pendingBankIds = Array.from(
     new Set([

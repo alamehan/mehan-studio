@@ -267,13 +267,13 @@ export function buildFlagshipShowcaseTemplates(options?: {
         castPlacements: [
           {
             actorId: "milo",
-            placement: { mode: "ground", x: -1.26, z: -0.22, yawDeg: 58 },
-            walkTo: { x: 0.48, z: -0.16, yawDeg: 18 },
+            placement: { mode: "ground", x: -6.15, z: -1.1, yawDeg: 18 },
+            walkTo: { x: -5.85, z: 0.45, yawDeg: 24 },
             visible: true,
           },
           {
             actorId: "nora",
-            placement: { mode: "ground", x: 2.2, z: -0.6, yawDeg: -20 },
+            placement: { mode: "ground", x: 6.2, z: -0.6, yawDeg: -20 },
             visible: false,
           },
         ],
@@ -281,22 +281,22 @@ export function buildFlagshipShowcaseTemplates(options?: {
           {
             id: "s03-shelter",
             source: { type: "catalog", assetId: "bus-stop-shelter" },
-            placement: { mode: "ground", x: -1.35, z: -2.45, yawDeg: 8 },
+            placement: { mode: "ground", x: -7.55, z: -2.45, yawDeg: 86 },
           },
           {
             id: "s03-bike",
             source: { type: "catalog", assetId: "vintage-bicycle" },
-            placement: { mode: "ground", x: 1.55, z: -1.45, yawDeg: -38 },
+            placement: { mode: "ground", x: -5.35, z: -2.15, yawDeg: -22 },
           },
           {
             id: "s03-streetlamp",
             source: { type: "catalog", assetId: "street-lamp" },
-            placement: { mode: "ground", x: -3.22, z: -1.95, yawDeg: 0 },
+            placement: { mode: "ground", x: -7.45, z: 0.95, yawDeg: 0 },
           },
           {
             id: "s03-sign",
             source: { type: "catalog", assetId: "wooden-signpost" },
-            placement: { mode: "ground", x: 2.35, z: -2.65, yawDeg: -18 },
+            placement: { mode: "ground", x: -7.35, z: -0.75, yawDeg: 78 },
           },
         ],
       },

@@ -1,5 +1,5 @@
 import { findCatalogCostume, resolveCharacterMotionClipId } from "@mehan-studio/assets-core";
-import type { CastAccessory, CastRigStyle } from "@mehan-studio/schema";
+import type { CastAccessory, CastRigStyle, FaceExpression } from "@mehan-studio/schema";
 import type { StylePackDefinition } from "@mehan-studio/styles";
 import * as THREE from "three";
 import {
@@ -9,6 +9,7 @@ import {
   settleDirector,
 } from "../math/AnimationDirectorKinematics.js";
 import { deterministicWave, type DisposablePool } from "../math/DeterministicRng.js";
+import { ExpressiveFaceOverlay, inferExpressionFromClip } from "./ExpressiveFaceOverlay.js";
 
 export interface BuildRigOptions {
   actorId: string;
@@ -42,6 +43,14 @@ export interface PoseEvalInput {
   activeWordText?: string;
   lookAtWorldPos?: THREE.Vector3;
   isSeated?: boolean;
+  /**
+   * Optional SegmentZero-style 2.5D facial expression override (auto-inferred from `activeClip` if omitted).
+   */
+  expression?: FaceExpression;
+  /**
+   * Optional exact integrated walking distance in meters for zero-foot-slide locomotion phase locking.
+   */
+  walkDistanceM?: number;
 }
 
 export interface RigJointPose {
@@ -195,6 +204,7 @@ export function evaluateMehanRigPoseStatic(options: {
   prevClipLocalSec?: number;
   blendWeight01?: number;
   isSeated?: boolean;
+  walkDistanceM?: number;
 }): RigJointPose {
   const actorHash = hashActorId(options.actorId ?? "retarget-actor", options.seed ?? 42);
   const baseHipsY = options.baseHipsY ?? 0.88;
@@ -206,6 +216,8 @@ export function evaluateMehanRigPoseStatic(options: {
     options.clipLocalSec,
     options.timeSec,
     isSeated,
+    0,
+    options.walkDistanceM,
   );
   const rawBlend = options.blendWeight01 ?? 1;
   const blendW = rawBlend < 0 ? 0 : rawBlend > 1 ? 1 : rawBlend;
@@ -217,6 +229,8 @@ export function evaluateMehanRigPoseStatic(options: {
       options.prevClipLocalSec ?? 0,
       options.timeSec,
       isSeated,
+      0,
+      options.walkDistanceM,
     );
     return lerpRigJointPose(prev, active, blendW);
   }
@@ -257,6 +271,7 @@ export class MehanRig {
   private readonly hairSweepPivot: THREE.Group | null;
   private readonly coatSkirtPivot: THREE.Group | null;
   private readonly contactShadow: THREE.Mesh;
+  private readonly faceOverlay: ExpressiveFaceOverlay | null = null;
 
   constructor(options: BuildRigOptions) {
     this.actorId = options.actorId;
@@ -287,27 +302,32 @@ export class MehanRig {
     this.contactShadow.position.set(0, 0.005, 0.01);
     this.root.add(this.contactShadow);
 
-    if (this.rigStyle === "stickman") {
+    if (this.rigStyle === "stickman" || this.rigStyle === "alamehan") {
       // =========================================================================
-      // EDITORIAL 3D STICKMAN MODERN (`~3.75 Head-Heights`, Seamless Tunic, Surface-Wrapped Face)
-      // - Seamless LatheGeometry tapered sweater/tunic + porcelain crew-neck collar (zero plumbing T-bar, zero hanging pelvis ball!)
-      // - Surface-normal-wrapped lively eyes (directional catchlight), rounded brows, curved 3D smile arc + dynamic viseme mouth
-      // - Tapered rubber-hose limbs, sculpted 3D cartoon hands with thumb silhouette, and flat-soled pill sneakers
+      // EDITORIAL 3D STICKMAN / ALAMEHAN PROTAGONIST (`~3.75 Head-Heights`)
+      // - `alamehan`: Signature Cobalt Blue (#2563eb) clean creator jacket, sculpted dark hair quiff,
+      //   dark inner tee lapel, and SegmentZero-grade 2.5D Expressive Face Overlay!
       // =========================================================================
+      const isAlamehanStyle = this.rigStyle === "alamehan";
       this.baseHipsY = 0.88;
       const buildFactor =
         options.bodyBuild === "slim" ? 0.92 : options.bodyBuild === "stocky" ? 1.12 : 1.0;
 
       const costume = findCatalogCostume(options.costumeId);
-      const defaultAccent =
-        DEFAULT_STICKMAN_ACCENTS[this.actorHash % DEFAULT_STICKMAN_ACCENTS.length]!;
+      const defaultAccent = isAlamehanStyle
+        ? 0x2563eb
+        : DEFAULT_STICKMAN_ACCENTS[this.actorHash % DEFAULT_STICKMAN_ACCENTS.length]!;
       const accentHex = parseHexAccent(
         options.accentColor,
-        costume ? costume.torsoTintHex : defaultAccent,
+        isAlamehanStyle ? 0x2563eb : costume ? costume.torsoTintHex : defaultAccent,
       );
 
       const headMat = pool.track(
-        options.stylePack.createMaterial("paper", { tintHex: 0xfcf9f4 }, options.styleParams),
+        options.stylePack.createMaterial(
+          "paper",
+          { tintHex: isAlamehanStyle ? 0xf6d5b8 : 0xfcf9f4 },
+          options.styleParams,
+        ),
       );
       const limbInkMat = pool.track(
         options.stylePack.createMaterial("fabric", { tintHex: 0x201a28 }, options.styleParams),
@@ -441,6 +461,44 @@ export class MehanRig {
       beanHead.castShadow = true;
       beanHead.receiveShadow = true;
       this.head.add(beanHead);
+
+      // Signature Alamehan sculpted neat hair quiff + dark inner tee strip + curved 2.5D Expressive Face Overlay
+      if (isAlamehanStyle) {
+        const innerTeePanel = new THREE.Mesh(
+          pool.track(new THREE.BoxGeometry(0.068 * buildFactor, 0.31, 0.045)),
+          limbInkMat,
+        );
+        innerTeePanel.position.set(0, 0.21, 0.064 * buildFactor);
+        this.chest.add(innerTeePanel);
+
+        const hairCap = new THREE.Mesh(
+          pool.track(new THREE.SphereGeometry(0.169, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.56)),
+          limbInkMat,
+        );
+        hairCap.scale.set(1.08, 0.96, 1.02);
+        hairCap.position.set(0, 0.168, -0.012);
+        hairCap.rotation.x = -0.22;
+        hairCap.castShadow = true;
+        const hairQuiff = new THREE.Mesh(
+          pool.track(new THREE.SphereGeometry(0.088, 18, 14)),
+          limbInkMat,
+        );
+        hairQuiff.scale.set(1.42, 0.72, 1.02);
+        hairQuiff.position.set(0.025, 0.295, 0.048);
+        hairQuiff.rotation.z = -0.18;
+        hairQuiff.castShadow = true;
+        this.head.add(hairCap, hairQuiff);
+      }
+
+      // Mount SegmentZero-grade 2.5D Expressive Face Overlay cleanly on front cranium
+      this.faceOverlay = new ExpressiveFaceOverlay({
+        rx: 0.174,
+        ry: 0.159,
+        rz: 0.164,
+        centerOffset: [0, 0.148, 0.002],
+        pool,
+      });
+      this.head.add(this.faceOverlay.mesh);
 
       // Surface-Wrapped Expressive Eyes (consistent directional catchlight, zero stacked lidLine clutter!)
       const eyeOvalGeo = pool.track(new THREE.SphereGeometry(0.02, 16, 14));
@@ -1142,6 +1200,7 @@ export class MehanRig {
     clipLocalSec: number,
     timeSec: number,
     isSeated: boolean,
+    walkDistanceM?: number,
   ): RigJointPose {
     return MehanRig.computePoseForHash(
       this.actorHash,
@@ -1151,6 +1210,7 @@ export class MehanRig {
       timeSec,
       isSeated,
       this.root.position.y,
+      walkDistanceM,
     );
   }
 
@@ -1162,6 +1222,7 @@ export class MehanRig {
     timeSec: number,
     isSeated: boolean,
     rootWorldY = 0,
+    walkDistanceM?: number,
   ): RigJointPose {
     const t = timeSec;
     const clipId = resolveCharacterMotionClipId(rawClip, { isSeated });
@@ -1299,8 +1360,12 @@ export class MehanRig {
               : clipId === "walk_confident"
                 ? 0.62
                 : 0.56;
-        const stride = Math.sin(t * freq);
-        const strideLag = Math.sin(t * freq - 0.32);
+        const walkPhase =
+          walkDistanceM !== undefined && Number.isFinite(walkDistanceM)
+            ? walkDistanceM * 5.2
+            : t * freq;
+        const stride = Math.sin(walkPhase);
+        const strideLag = Math.sin(walkPhase - 0.32);
         p.hipLRotX = stride * amp;
         p.kneeLRotX = Math.max(0.06, -stride * (amp * 1.14));
         p.hipRRotX = -stride * amp;
@@ -1309,7 +1374,7 @@ export class MehanRig {
         p.elbowLRotX = -0.36 - Math.max(0, -strideLag) * 0.36;
         p.shoulderRRotX = strideLag * (amp * 0.86);
         p.elbowRRotX = -0.36 - Math.max(0, strideLag) * 0.36;
-        p.hipsPosY = baseHipsY + Math.abs(Math.cos(t * freq)) * 0.036;
+        p.hipsPosY = baseHipsY + Math.abs(Math.cos(walkPhase)) * 0.036;
         p.chestRotX = clipId === "walk_hurry" ? 0.18 : clipId === "walk_confident" ? -0.02 : 0.085;
         p.chestRotY = strideLag * 0.11;
         p.headRotX = clipId === "walk_confident" ? -0.06 : -0.04;
@@ -2071,6 +2136,7 @@ export class MehanRig {
       input.clipLocalSec,
       t,
       isSeated,
+      input.walkDistanceM,
     );
 
     const rawBlend = input.blendWeight01 ?? 1;
@@ -2083,6 +2149,7 @@ export class MehanRig {
               input.prevClipLocalSec ?? 0,
               t,
               isSeated,
+              input.walkDistanceM,
             ),
             activePose,
             blendW,
@@ -2201,6 +2268,26 @@ export class MehanRig {
       } else {
         this.mouthMark.scale.set(1, 0.44, 0.5);
       }
+    }
+
+    // Hide legacy static 3D stickman face dots when 2.5D ExpressiveFaceOverlay is active
+    if (this.faceOverlay) {
+      this.pupilPivotL.visible = false;
+      this.pupilPivotR.visible = false;
+      this.eyelidL.visible = false;
+      this.eyelidR.visible = false;
+      this.browL.visible = false;
+      this.browR.visible = false;
+      this.mouthMark.visible = false;
+      if (this.stickSmileArc) this.stickSmileArc.visible = false;
+      this.faceOverlay.update({
+        expression: input.expression ?? inferExpressionFromClip(input.activeClip),
+        timeSec: t,
+        seed: this.actorHash,
+        isSpeaking: input.isSpeakingThisActor,
+        speechRms01: input.speechRms01,
+        activeWordText: input.activeWordText,
+      });
     }
 
     // Keep contact shadow anchored flat on floor (`worldY = 0.005m`) even during `clay_drop` hops or seated sockets

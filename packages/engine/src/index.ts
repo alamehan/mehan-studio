@@ -10,6 +10,11 @@ export {
   type StageMemoryStats,
   StageRuntime,
 } from "./core/StageRuntime.js";
+export {
+  type ActivePropVfxCue,
+  evaluateMechanicalVibrationOffset,
+  PropMicroVfxSystem,
+} from "./fx/PropMicroVfx.js";
 export { StageAtmosphereFx } from "./fx/StageAtmosphereFx.js";
 export {
   type CanvasSafeZoneSpec,
@@ -69,6 +74,11 @@ export {
   type StageCastActor,
 } from "./rig/CustomGlbActorRig.js";
 export {
+  ExpressiveFaceOverlay,
+  type ExpressiveFaceUpdateInput,
+  inferExpressionFromClip,
+} from "./rig/ExpressiveFaceOverlay.js";
+export {
   applyRetargetedCharacterPresetToGlb,
   applySpeechAndLookAtToGlb,
   computeAxisAlignmentSign,
@@ -101,6 +111,7 @@ export {
   type ParsedPracticalLightSpec,
   type PartTransformOverride,
   type PropCutawayConfig,
+  type PropXrayConfig,
   parseGlbToTemplateSync,
   registerExternalGlbBytes,
   registerExternalGlbProxyBytes,
@@ -111,5 +122,13 @@ export {
   type BuiltEnvironment,
   buildCatalogPropObject,
   buildEnvironmentWorld,
+  type EnvironmentStageBounds,
+  type EnvironmentStageZone,
+  type EnvironmentZoneKind,
+  getEnvironmentStageZones,
   getEnvironmentWallBoxes,
 } from "./world/KitbashCore.js";
+export {
+  type EvaluatedSplineSample,
+  evaluateWorldSplineAt,
+} from "./world/WorldSplineEvaluator.js";

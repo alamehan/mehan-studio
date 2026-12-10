@@ -43,6 +43,8 @@ export const EnvironmentSpecSchema = z.object({
     "planet_surface",
     "forest_clearing",
     "editorial_cyclorama",
+    "valley_corridor",
+    "railway_pass",
   ]),
   params: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).default({}),
   lightMood: z.enum([
@@ -121,6 +123,48 @@ export const PropSourceSchema = z.discriminatedUnion("type", [
 
 export type PropSource = z.infer<typeof PropSourceSchema>;
 
+export const WorldSplineSchema = z.object({
+  id: z.string().regex(/^[a-z0-9-]+$/),
+  kind: z.enum(["road", "rail", "river", "path", "camera"]).default("path"),
+  points: z.array(z.tuple([z.number(), z.number(), z.number()])).min(2),
+  closed: z.boolean().default(false),
+});
+
+export type WorldSpline = z.infer<typeof WorldSplineSchema>;
+
+export const PropPathTravelSchema = z.object({
+  splineId: z.string().regex(/^[a-z0-9-]+$/),
+  startSec: z.number().min(0).default(0),
+  durationSec: z.number().positive().max(180).default(8),
+  t0: z.number().min(0).max(1).default(0),
+  t1: z.number().min(0).max(1).default(1),
+  ease: z.enum(["linear", "easeInOut", "easeOut", "easeIn"]).default("easeInOut"),
+  alignYaw: z.boolean().default(true),
+  wheelJointPattern: z.string().min(1).optional(),
+  wheelRadiusM: z.number().positive().default(0.45),
+});
+
+export type PropPathTravel = z.infer<typeof PropPathTravelSchema>;
+
+export const PropXraySpecSchema = z.object({
+  enabled: z.boolean().default(false),
+  colorHex: z.number().int().min(0).max(0xffffff).default(0x22d3ee),
+  opacity: z.number().min(0.05).max(0.95).default(0.26),
+  highlightParts: z.array(z.string().min(1)).default([]),
+});
+
+export type PropXraySpec = z.infer<typeof PropXraySpecSchema>;
+
+export const PropVfxKindSchema = z.enum([
+  "none",
+  "wheel_sparks",
+  "impact_dust",
+  "chimney_steam",
+  "mechanical_vibrate",
+]);
+
+export type PropVfxKind = z.infer<typeof PropVfxKindSchema>;
+
 export const PropSpecSchema = z.object({
   id: z.string().regex(/^[a-z0-9-]+$/),
   source: PropSourceSchema,
@@ -128,6 +172,8 @@ export const PropSpecSchema = z.object({
   scale: z.number().positive().default(1),
   idleMotion: ObjectIdleMotionSchema.optional(),
   idleClip: z.string().min(1).optional(),
+  pathTravel: PropPathTravelSchema.optional(),
+  xray: PropXraySpecSchema.optional(),
   cutaway: z
     .object({
       enabled: z.boolean().default(false),
@@ -140,7 +186,22 @@ export const PropSpecSchema = z.object({
 
 export type PropSpec = z.infer<typeof PropSpecSchema>;
 
-export const CastRigStyleSchema = z.enum(["stickman", "mannequin", "custom_glb"]);
+export const FaceExpressionSchema = z.enum([
+  "neutral",
+  "happy",
+  "laugh",
+  "shock",
+  "panic_sweat",
+  "angry",
+  "smug",
+  "focused",
+  "idea",
+  "tired",
+]);
+
+export type FaceExpression = z.infer<typeof FaceExpressionSchema>;
+
+export const CastRigStyleSchema = z.enum(["alamehan", "stickman", "mannequin", "custom_glb"]);
 export type CastRigStyle = z.infer<typeof CastRigStyleSchema>;
 
 export const CastAccessorySchema = z.enum([
@@ -186,6 +247,9 @@ export const ActorWalkTargetSchema = z.object({
   yawDeg: z.number().optional(),
   durationSec: z.number().positive().max(30).default(2.4),
   delaySec: z.number().min(0).max(30).default(0),
+  splineId: z.string().regex(/^[a-z0-9-]+$/).optional(),
+  t0: z.number().min(0).max(1).optional(),
+  t1: z.number().min(0).max(1).optional(),
 });
 
 export type ActorWalkTarget = z.infer<typeof ActorWalkTargetSchema>;
@@ -204,6 +268,7 @@ export const StorySceneActSchema = z.object({
   title: z.string().min(1).max(120),
   transition: z.enum(["cut", "crossfade", "whip_pan", "flash_cut"]).default("cut"),
   environment: EnvironmentSpecSchema,
+  splines: z.array(WorldSplineSchema).default([]),
   castPlacements: z.array(ActorStageBlockSchema).default([]),
   props: z.array(PropSpecSchema).default([]),
 });
@@ -224,6 +289,9 @@ export const CameraKeyframeSchema = z.object({
         "macro_prop",
         "top_down",
         "isometric_telephoto",
+        "follow_spline",
+        "crane_reveal",
+        "valley_aerial",
       ]),
       subjectId: z.string().min(1),
       orbitDeg: z.number().min(-180).max(180).default(0),
@@ -267,12 +335,17 @@ export const PropActionSchema = z
     motion: ObjectActionMotionSchema.optional(),
     clip: z.string().min(1).optional(),
     clipSpeed: z.number().positive().max(4).optional(),
+    xray: z.boolean().optional(),
+    highlightParts: z.array(z.string().min(1)).optional(),
+    vfx: PropVfxKindSchema.optional(),
     durationSec: z.number().positive().default(0.6),
   })
   .refine(
     (val) =>
       Boolean(val.clip) ||
       Boolean(val.motion) ||
+      val.xray !== undefined ||
+      (val.vfx !== undefined && val.vfx !== "none") ||
       (Boolean(val.joint) && typeof val.target === "number") ||
       (Boolean(val.part) &&
         (val.rotateDeg !== undefined ||
@@ -282,7 +355,7 @@ export const PropActionSchema = z
           val.tintHex !== undefined)),
     {
       message:
-        "propActions entry requires 'clip', 'motion', both 'joint' and numeric 'target', or 'part' with a transform/visibility/tint property.",
+        "propActions entry requires 'clip', 'motion', 'xray', 'vfx', both 'joint' and numeric 'target', or 'part' with a transform/visibility/tint property.",
     },
   );
 
@@ -302,6 +375,7 @@ export const BeatSchema = z.object({
         actorId: z.string().min(1),
         clip: z.string().min(1),
         lookAtId: z.string().optional(),
+        expression: FaceExpressionSchema.optional(),
       }),
     )
     .default([]),
@@ -367,6 +441,7 @@ export const SceneDocumentBaseSchema = z.object({
     )
     .default([]),
   environment: EnvironmentSpecSchema,
+  splines: z.array(WorldSplineSchema).default([]),
   cast: z.array(CastMemberSchema).default([]),
   props: z.array(PropSpecSchema).default([]),
   scenes: z.array(StorySceneActSchema).default([]),
@@ -599,6 +674,7 @@ export interface ResolvedStorySceneAct {
   isMultiScene: boolean;
   transition: StorySceneAct["transition"];
   environment: EnvironmentSpec;
+  splines: readonly WorldSpline[];
   castBlocks: ReadonlyMap<string, ActorStageBlock>;
   props: readonly PropSpec[];
   beatIds: readonly string[];
@@ -633,6 +709,7 @@ export function resolveEffectiveSceneActs(
         isMultiScene: false,
         transition: "cut",
         environment: doc.environment,
+        splines: doc.splines ?? [],
         castBlocks,
         props: doc.props,
         beatIds: doc.beats.map((b) => b.id),
@@ -721,6 +798,7 @@ export function resolveEffectiveSceneActs(
       isMultiScene: true,
       transition: act.transition,
       environment: act.environment,
+      splines: act.splines && act.splines.length > 0 ? act.splines : (doc.splines ?? []),
       castBlocks,
       props: act.props,
       beatIds: beatIdsByAct.get(act.id) ?? [],

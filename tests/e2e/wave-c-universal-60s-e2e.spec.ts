@@ -208,7 +208,7 @@ test("Wave C Gate 2: Universal 4-Workflow Studio UI Proof (5-Scene Strip, Zero-B
       ) as SceneDocumentV1;
 
       expect(customScene.scenes.length).toBeGreaterThanOrEqual(4);
-      expect(customScene.cast[0]?.rigStyle).toBe("stickman");
+      expect(customScene.cast[0]?.rigStyle).toBe("alamehan");
       // Zero Nobel lab bias
       const customAssetIds = customScene.scenes.flatMap((s) =>
         s.props.flatMap((p) => (p.source.type === "catalog" ? [p.source.assetId] : [])),

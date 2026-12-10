@@ -51,6 +51,18 @@ export function StageCanvas() {
   const [webglMountCount, setWebglMountCount] = useState(0);
   const [firstFrameMs, setFirstFrameMs] = useState<number | null>(null);
   const [isDraggingGizmo, setIsDraggingGizmo] = useState(false);
+  const [cameraMode, setCameraMode] = useState<"director" | "world_orbit">("director");
+  const worldOrbitRef = useRef<{
+    yaw: number;
+    pitch: number;
+    distance: number;
+    target: [number, number, number];
+  }>({
+    yaw: 0.42,
+    pitch: 0.44,
+    distance: 14.5,
+    target: [0, 1.0, -2.5],
+  });
   const [wellBounds, setWellBounds] = useState<{ width: number; height: number }>({
     width: 520,
     height: 440,
@@ -293,6 +305,89 @@ export function StageCanvas() {
     window.addEventListener("pointerup", onUp);
   };
 
+  // Sync `Director Cam | World Orbit` camera override with StageRuntime
+  const applyWorldOrbitToStage = () => {
+    const runtime = stageRef.current;
+    if (!runtime) return;
+    if (cameraMode !== "world_orbit") {
+      runtime.setWorldOrbitOverride(null);
+      runtime.renderAt(useStudioStore.getState().playheadSec);
+      return;
+    }
+    const { yaw, pitch, distance, target } = worldOrbitRef.current;
+    const horiz = Math.cos(pitch) * distance;
+    const pos: [number, number, number] = [
+      target[0] + Math.sin(yaw) * horiz,
+      Math.max(0.65, target[1] + Math.sin(pitch) * distance),
+      target[2] + Math.cos(yaw) * horiz,
+    ];
+    runtime.setWorldOrbitOverride({
+      position: pos,
+      target: [...target],
+      fovDeg: 42,
+    });
+    runtime.renderAt(useStudioStore.getState().playheadSec);
+  };
+
+  useEffect(() => {
+    applyWorldOrbitToStage();
+  }, [cameraMode]);
+
+  const handleWorldCanvasPointerDown = (ev: React.PointerEvent<HTMLCanvasElement>) => {
+    if (cameraMode !== "world_orbit" || annotationMode) return;
+    ev.preventDefault();
+    const startX = ev.clientX;
+    const startY = ev.clientY;
+    const startOrbit = {
+      yaw: worldOrbitRef.current.yaw,
+      pitch: worldOrbitRef.current.pitch,
+      distance: worldOrbitRef.current.distance,
+      target: [...worldOrbitRef.current.target] as [number, number, number],
+    };
+    const isPan = ev.button === 2 || ev.shiftKey;
+
+    const onMove = (moveEv: PointerEvent) => {
+      const dx = moveEv.clientX - startX;
+      const dy = moveEv.clientY - startY;
+      if (isPan) {
+        const panScale = startOrbit.distance * 0.0024;
+        const rightX = Math.cos(startOrbit.yaw);
+        const rightZ = -Math.sin(startOrbit.yaw);
+        const fwdX = -Math.sin(startOrbit.yaw);
+        const fwdZ = -Math.cos(startOrbit.yaw);
+        worldOrbitRef.current.target = [
+          startOrbit.target[0] - rightX * dx * panScale + fwdX * dy * panScale,
+          startOrbit.target[1],
+          startOrbit.target[2] - rightZ * dx * panScale + fwdZ * dy * panScale,
+        ];
+      } else {
+        worldOrbitRef.current.yaw = startOrbit.yaw - dx * 0.007;
+        worldOrbitRef.current.pitch = Math.max(
+          0.12,
+          Math.min(1.38, startOrbit.pitch + dy * 0.006),
+        );
+      }
+      applyWorldOrbitToStage();
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
+  const handleWorldCanvasWheel = (ev: React.WheelEvent<HTMLCanvasElement>) => {
+    if (cameraMode !== "world_orbit") return;
+    ev.preventDefault();
+    const factor = ev.deltaY > 0 ? 1.12 : 0.89;
+    worldOrbitRef.current.distance = Math.max(
+      2.2,
+      Math.min(68, worldOrbitRef.current.distance * factor),
+    );
+    applyWorldOrbitToStage();
+  };
+
   const handleCaptureHdSnapshot = () => {
     const runtime = stageRef.current;
     if (!runtime || !scene || !wordMap) return;
@@ -383,6 +478,16 @@ export function StageCanvas() {
               { value: "ultra", label: tTop.qualityUltra },
             ]}
           />
+          <Segmented<"director" | "world_orbit">
+            ariaLabel={locale === "id" ? "Mode Kamera Viewport" : "Viewport Camera Mode"}
+            value={cameraMode}
+            onChange={setCameraMode}
+            testIdPrefix="camera-mode"
+            options={[
+              { value: "director", label: locale === "id" ? "Kamera Film" : "Director Cam" },
+              { value: "world_orbit", label: locale === "id" ? "Orbit Dunia" : "World Orbit" },
+            ]}
+          />
           <Button
             variant="ghost"
             size="sm"
@@ -464,10 +569,16 @@ export function StageCanvas() {
             width={1080}
             height={1920}
             data-testid="stage-webgl-canvas"
+            onPointerDown={handleWorldCanvasPointerDown}
+            onWheel={handleWorldCanvasWheel}
+            onContextMenu={(e) => {
+              if (cameraMode === "world_orbit") e.preventDefault();
+            }}
             style={{
               width: "100%",
               height: "100%",
               display: "block",
+              cursor: cameraMode === "world_orbit" ? "grab" : "default",
             }}
           />
 

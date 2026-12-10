@@ -280,6 +280,7 @@ export function applyRetargetedCharacterPresetToGlb(options: {
   rootObject?: THREE.Object3D;
   actorId?: string;
   seed?: number;
+  walkDistanceM?: number;
 }): Record<string, number> {
   const cleanClip = options.activeClip.replace(/^humanoid:/i, "");
   const cleanPrev = options.prevClip?.replace(/^humanoid:/i, "");
@@ -294,6 +295,7 @@ export function applyRetargetedCharacterPresetToGlb(options: {
     prevClipLocalSec: options.prevClipLocalSec,
     blendWeight01: options.blendWeight01,
     isSeated: options.isSeated,
+    walkDistanceM: options.walkDistanceM,
   });
 
   const canonicalValues = retargetMehanRigPoseToHumanoidJoints({

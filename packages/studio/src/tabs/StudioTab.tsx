@@ -15,6 +15,7 @@ import {
   type CaptionStyle,
   type CastAccessory,
   type CastRigStyle,
+  type FaceExpression,
   type ObjectIdleMotion,
   resolveActiveSceneActAtTime,
   resolveEffectiveSceneActs,
@@ -65,6 +66,12 @@ export const FRIENDLY_EPISODE_LABELS: Record<
   string,
   { en: string; id: string; tag: string; styleId: string }
 > = {
+  "alamehan-sand-locomotive": {
+    en: "Why Mountain Trains Carry Sand (World-First Cinema)",
+    id: "Kenapa Kereta Gunung Membawa Pasir (World-First)",
+    tag: "140m World · 55s",
+    styleId: "cinema-3d",
+  },
   "alamehan-midnight-spark": {
     en: "Alamehan: The Midnight Spark (Golden Sample)",
     id: "Alamehan: Percikan Tengah Malam (Golden Sample)",
@@ -102,7 +109,27 @@ type CameraPresetShot =
   | "low_angle_close_up"
   | "over_shoulder"
   | "macro_prop"
-  | "isometric_telephoto";
+  | "isometric_telephoto"
+  | "follow_spline"
+  | "crane_reveal"
+  | "valley_aerial";
+
+const FACE_EXPRESSION_OPTIONS: ReadonlyArray<{
+  value: FaceExpression;
+  en: string;
+  id: string;
+}> = [
+  { value: "neutral", en: "Neutral", id: "Netral" },
+  { value: "happy", en: "Happy", id: "Senyum" },
+  { value: "laugh", en: "Laugh", id: "Tawa" },
+  { value: "focused", en: "Focused", id: "Fokus" },
+  { value: "idea", en: "Idea Spark", id: "Ide Cemerlang" },
+  { value: "smug", en: "Confident", id: "Percaya Diri" },
+  { value: "shock", en: "Shocked", id: "Terkejut" },
+  { value: "panic_sweat", en: "Panic Sweat", id: "Panik" },
+  { value: "angry", en: "Angry", id: "Marah" },
+  { value: "tired", en: "Tired", id: "Lelah" },
+];
 
 const LIGHT_MOOD_OPTIONS = [
   { value: "daylight", en: "Daylight", id: "Siang Cerah" },
@@ -117,6 +144,8 @@ const LIGHT_MOOD_OPTIONS = [
 ] as const;
 
 const ENVIRONMENT_BUILDER_OPTIONS = [
+  { value: "railway_pass", en: "Alpine Railway (140m)", id: "Jalur Rel Gunung (140m)" },
+  { value: "valley_corridor", en: "Valley Corridor (120m)", id: "Koridor Lembah (120m)" },
   { value: "coastal_water", en: "Lakeside & Pier", id: "Danau & Dermaga" },
   { value: "forest_clearing", en: "Park & Forest", id: "Taman & Hutan" },
   { value: "interior_room", en: "Indoor Room / Studio", id: "Ruangan / Studio" },
@@ -521,6 +550,7 @@ export function StudioTab() {
                 visible: true,
               })),
               props: scene.props,
+              splines: scene.splines ?? [],
             },
           ];
 
@@ -567,6 +597,7 @@ export function StudioTab() {
           scale: 1,
           explode01: 0,
         })),
+        splines: [],
       };
 
       const normalizedExistingBeats = scene.beats.map((b) =>
@@ -822,15 +853,21 @@ export function StudioTab() {
       nextId = `actor-${n}`;
       n += 1;
     }
-    const defaultNames = isId ? ["Raka", "Naya", "Bima", "Sari"] : ["Milo", "Nora", "Aria", "Leo"];
+    const defaultNames = isId
+      ? ["Alamehan", "Naya", "Bima", "Sari"]
+      : ["Alamehan", "Nora", "Aria", "Leo"];
     const slot = scene.cast.length;
     const xPos = slot % 2 === 0 ? -0.72 : 0.72;
     const yaw = slot % 2 === 0 ? 18 : -18;
     const newActor = {
       id: nextId,
       displayName: defaultNames[slot % defaultNames.length]!,
-      rigStyle: "stickman" as const,
-      costumeId: UPSTREAM_COSTUMES[slot % UPSTREAM_COSTUMES.length]?.id ?? "casual-hoodie",
+      rigStyle: slot === 0 ? ("alamehan" as const) : ("stickman" as const),
+      costumeId:
+        slot === 0
+          ? "casual-hoodie"
+          : (UPSTREAM_COSTUMES[slot % UPSTREAM_COSTUMES.length]?.id ?? "casual-hoodie"),
+      accentColor: slot === 0 ? "#2563eb" : undefined,
       voiceProfileId: slot % 2 === 0 ? "bm_george" : "af_heart",
       bodyBuild: "regular" as const,
       accessory: "none" as const,
@@ -1313,38 +1350,79 @@ export function StudioTab() {
 
                           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                             {primaryActorId ? (
-                              <div style={{ flex: "1 1 0", minWidth: 0 }}>
-                                <Select
-                                  compact
-                                  ariaLabel={`${t.actorActionLabel} ${beat.id}`}
-                                  value={
-                                    findMotionClipById(currentClip)
-                                      ? currentClip
-                                      : resolveCharacterMotionClipId(currentClip)
-                                  }
-                                  onChange={(nextClip) => {
-                                    const nextActions =
-                                      nextClip === "idle"
-                                        ? []
-                                        : [
-                                            {
-                                              at: {
-                                                kind: "word" as const,
-                                                beatId: beat.id,
-                                                wordIndex: 0,
-                                                offsetSec: 0,
+                              <>
+                                <div style={{ flex: "1 1 0", minWidth: 0 }}>
+                                  <Select
+                                    compact
+                                    ariaLabel={`${t.actorActionLabel} ${beat.id}`}
+                                    value={
+                                      findMotionClipById(currentClip)
+                                        ? currentClip
+                                        : resolveCharacterMotionClipId(currentClip)
+                                    }
+                                    onChange={(nextClip) => {
+                                      const prevExpr = beat.actions[0]?.expression;
+                                      const nextActions =
+                                        nextClip === "idle" && !prevExpr
+                                          ? []
+                                          : [
+                                              {
+                                                at: {
+                                                  kind: "word" as const,
+                                                  beatId: beat.id,
+                                                  wordIndex: 0,
+                                                  offsetSec: 0,
+                                                },
+                                                actorId: primaryActorId,
+                                                clip: nextClip,
+                                                ...(prevExpr ? { expression: prevExpr } : {}),
                                               },
-                                              actorId: primaryActorId,
-                                              clip: nextClip,
+                                            ];
+                                      void patchScene([
+                                        { path: `beats.${bIdx}.actions`, value: nextActions },
+                                      ]);
+                                    }}
+                                    options={actorMotionOptions}
+                                  />
+                                </div>
+                                <div style={{ width: 96, flexShrink: 0 }}>
+                                  <Select
+                                    compact
+                                    ariaLabel={
+                                      isId
+                                        ? `Ekspresi wajah ${beat.id}`
+                                        : `Face expression ${beat.id}`
+                                    }
+                                    value={beat.actions[0]?.expression ?? "neutral"}
+                                    onChange={(nextExpr) => {
+                                      const expr = nextExpr as FaceExpression;
+                                      const existing = beat.actions[0];
+                                      const updatedFirst = existing
+                                        ? { ...existing, expression: expr }
+                                        : {
+                                            at: {
+                                              kind: "word" as const,
+                                              beatId: beat.id,
+                                              wordIndex: 0,
+                                              offsetSec: 0,
                                             },
-                                          ];
-                                    void patchScene([
-                                      { path: `beats.${bIdx}.actions`, value: nextActions },
-                                    ]);
-                                  }}
-                                  options={actorMotionOptions}
-                                />
-                              </div>
+                                            actorId: primaryActorId,
+                                            clip: "idle" as const,
+                                            expression: expr,
+                                          };
+                                      const nextActions = [updatedFirst, ...beat.actions.slice(1)];
+                                      void patchScene([
+                                        { path: `beats.${bIdx}.actions`, value: nextActions },
+                                      ]);
+                                    }}
+                                    options={FACE_EXPRESSION_OPTIONS.map((opt) => ({
+                                      value: opt.value,
+                                      label: isId ? opt.id : opt.en,
+                                    }))}
+                                    testId={`beat-expression-select-${beat.id}`}
+                                  />
+                                </div>
+                              </>
                             ) : null}
 
                             <IconButton
@@ -1613,11 +1691,15 @@ export function StudioTab() {
                             <User size={13} />
                             <span>{actor.displayName || actor.id}</span>
                             <span className="ms-badge" style={{ marginLeft: "auto" }}>
-                              {actor.rigStyle === "mannequin"
-                                ? isId
-                                  ? "Manekin"
-                                  : "Mannequin"
-                                : "Stickman"}
+                              {actor.rigStyle === "alamehan"
+                                ? "Alamehan"
+                                : actor.rigStyle === "mannequin"
+                                  ? isId
+                                    ? "Manekin"
+                                    : "Mannequin"
+                                  : actor.rigStyle === "custom_glb"
+                                    ? "3D Custom"
+                                    : "Stickman"}
                             </span>
                           </button>
                         );
@@ -1706,7 +1788,7 @@ export function StudioTab() {
                       <PropertyRow label={isId ? "Wujud" : "Rig"}>
                         <Segmented<CastRigStyle>
                           ariaLabel="Actor Rig Style"
-                          value={selectedActor.rigStyle ?? "stickman"}
+                          value={selectedActor.rigStyle ?? "alamehan"}
                           onChange={(nextStyle) => {
                             const ops: ScenePatchOperation[] = [
                               { path: `cast.${selectedActorIdx}.rigStyle`, value: nextStyle },
@@ -1724,6 +1806,7 @@ export function StudioTab() {
                             void patchScene(ops);
                           }}
                           options={[
+                            { value: "alamehan", label: "Alamehan" },
                             { value: "stickman", label: "Stickman" },
                             { value: "mannequin", label: isId ? "Manekin" : "Mannequin" },
                             ...(savedCustomCharacters.length > 0 ||
@@ -2165,6 +2248,21 @@ export function StudioTab() {
                           value: "isometric_telephoto",
                           label: t.cameraShots.isometric,
                           glyph: <CameraShotGlyph shot="isometric_telephoto" />,
+                        },
+                        {
+                          value: "follow_spline",
+                          label: isId ? "Ikuti Jalur" : "Follow Track",
+                          glyph: <CameraShotGlyph shot="follow_spline" />,
+                        },
+                        {
+                          value: "crane_reveal",
+                          label: isId ? "Derek Naik" : "Crane Reveal",
+                          glyph: <CameraShotGlyph shot="crane_reveal" />,
+                        },
+                        {
+                          value: "valley_aerial",
+                          label: isId ? "Udara Lembah" : "Valley Aerial",
+                          glyph: <CameraShotGlyph shot="valley_aerial" />,
                         },
                       ]}
                     />

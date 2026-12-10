@@ -155,7 +155,9 @@
             "coastal_water",
             "planet_surface",
             "forest_clearing",
-            "editorial_cyclorama"
+            "editorial_cyclorama",
+            "valley_corridor",
+            "railway_pass"
           ]
         },
         "params": {
@@ -201,6 +203,62 @@
       ],
       "additionalProperties": false
     },
+    "splines": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "kind": {
+            "default": "path",
+            "type": "string",
+            "enum": [
+              "road",
+              "rail",
+              "river",
+              "path",
+              "camera"
+            ]
+          },
+          "points": {
+            "minItems": 2,
+            "type": "array",
+            "items": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "items": false,
+              "minItems": 3,
+              "maxItems": 3
+            }
+          },
+          "closed": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "points",
+          "closed"
+        ],
+        "additionalProperties": false
+      }
+    },
     "cast": {
       "default": [],
       "type": "array",
@@ -220,6 +278,7 @@
             "default": "stickman",
             "type": "string",
             "enum": [
+              "alamehan",
               "stickman",
               "mannequin",
               "custom_glb"
@@ -708,6 +767,108 @@
             "type": "string",
             "minLength": 1
           },
+          "pathTravel": {
+            "type": "object",
+            "properties": {
+              "splineId": {
+                "type": "string",
+                "pattern": "^[a-z0-9-]+$"
+              },
+              "startSec": {
+                "default": 0,
+                "type": "number",
+                "minimum": 0
+              },
+              "durationSec": {
+                "default": 8,
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 180
+              },
+              "t0": {
+                "default": 0,
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "t1": {
+                "default": 1,
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "ease": {
+                "default": "easeInOut",
+                "type": "string",
+                "enum": [
+                  "linear",
+                  "easeInOut",
+                  "easeOut",
+                  "easeIn"
+                ]
+              },
+              "alignYaw": {
+                "default": true,
+                "type": "boolean"
+              },
+              "wheelJointPattern": {
+                "type": "string",
+                "minLength": 1
+              },
+              "wheelRadiusM": {
+                "default": 0.45,
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            },
+            "required": [
+              "splineId",
+              "startSec",
+              "durationSec",
+              "t0",
+              "t1",
+              "ease",
+              "alignYaw",
+              "wheelRadiusM"
+            ],
+            "additionalProperties": false
+          },
+          "xray": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "default": false,
+                "type": "boolean"
+              },
+              "colorHex": {
+                "default": 2282478,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 16777215
+              },
+              "opacity": {
+                "default": 0.26,
+                "type": "number",
+                "minimum": 0.05,
+                "maximum": 0.95
+              },
+              "highlightParts": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "required": [
+              "enabled",
+              "colorHex",
+              "opacity",
+              "highlightParts"
+            ],
+            "additionalProperties": false
+          },
           "cutaway": {
             "type": "object",
             "properties": {
@@ -795,7 +956,9 @@
                   "coastal_water",
                   "planet_surface",
                   "forest_clearing",
-                  "editorial_cyclorama"
+                  "editorial_cyclorama",
+                  "valley_corridor",
+                  "railway_pass"
                 ]
               },
               "params": {
@@ -840,6 +1003,62 @@
               "timeOfDay01"
             ],
             "additionalProperties": false
+          },
+          "splines": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9-]+$"
+                },
+                "kind": {
+                  "default": "path",
+                  "type": "string",
+                  "enum": [
+                    "road",
+                    "rail",
+                    "river",
+                    "path",
+                    "camera"
+                  ]
+                },
+                "points": {
+                  "minItems": 2,
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "prefixItems": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ],
+                    "items": false,
+                    "minItems": 3,
+                    "maxItems": 3
+                  }
+                },
+                "closed": {
+                  "default": false,
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "kind",
+                "points",
+                "closed"
+              ],
+              "additionalProperties": false
+            }
           },
           "castPlacements": {
             "default": [],
@@ -1038,6 +1257,20 @@
                       "type": "number",
                       "minimum": 0,
                       "maximum": 30
+                    },
+                    "splineId": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9-]+$"
+                    },
+                    "t0": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "t1": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
                     }
                   },
                   "required": [
@@ -1325,6 +1558,108 @@
                   "type": "string",
                   "minLength": 1
                 },
+                "pathTravel": {
+                  "type": "object",
+                  "properties": {
+                    "splineId": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9-]+$"
+                    },
+                    "startSec": {
+                      "default": 0,
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "durationSec": {
+                      "default": 8,
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "maximum": 180
+                    },
+                    "t0": {
+                      "default": 0,
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "t1": {
+                      "default": 1,
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "ease": {
+                      "default": "easeInOut",
+                      "type": "string",
+                      "enum": [
+                        "linear",
+                        "easeInOut",
+                        "easeOut",
+                        "easeIn"
+                      ]
+                    },
+                    "alignYaw": {
+                      "default": true,
+                      "type": "boolean"
+                    },
+                    "wheelJointPattern": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "wheelRadiusM": {
+                      "default": 0.45,
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    }
+                  },
+                  "required": [
+                    "splineId",
+                    "startSec",
+                    "durationSec",
+                    "t0",
+                    "t1",
+                    "ease",
+                    "alignYaw",
+                    "wheelRadiusM"
+                  ],
+                  "additionalProperties": false
+                },
+                "xray": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "default": false,
+                      "type": "boolean"
+                    },
+                    "colorHex": {
+                      "default": 2282478,
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 16777215
+                    },
+                    "opacity": {
+                      "default": 0.26,
+                      "type": "number",
+                      "minimum": 0.05,
+                      "maximum": 0.95
+                    },
+                    "highlightParts": {
+                      "default": [],
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  },
+                  "required": [
+                    "enabled",
+                    "colorHex",
+                    "opacity",
+                    "highlightParts"
+                  ],
+                  "additionalProperties": false
+                },
                 "cutaway": {
                   "type": "object",
                   "properties": {
@@ -1378,6 +1713,7 @@
           "title",
           "transition",
           "environment",
+          "splines",
           "castPlacements",
           "props"
         ],
@@ -1569,6 +1905,21 @@
                 },
                 "lookAtId": {
                   "type": "string"
+                },
+                "expression": {
+                  "type": "string",
+                  "enum": [
+                    "neutral",
+                    "happy",
+                    "laugh",
+                    "shock",
+                    "panic_sweat",
+                    "angry",
+                    "smug",
+                    "focused",
+                    "idea",
+                    "tired"
+                  ]
                 }
               },
               "required": [
@@ -1825,6 +2176,26 @@
                   "exclusiveMinimum": 0,
                   "maximum": 4
                 },
+                "xray": {
+                  "type": "boolean"
+                },
+                "highlightParts": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "vfx": {
+                  "type": "string",
+                  "enum": [
+                    "none",
+                    "wheel_sparks",
+                    "impact_dust",
+                    "chimney_steam",
+                    "mechanical_vibrate"
+                  ]
+                },
                 "durationSec": {
                   "default": 0.6,
                   "type": "number",
@@ -2042,7 +2413,10 @@
                       "low_angle_close_up",
                       "macro_prop",
                       "top_down",
-                      "isometric_telephoto"
+                      "isometric_telephoto",
+                      "follow_spline",
+                      "crane_reveal",
+                      "valley_aerial"
                     ]
                   },
                   "subjectId": {
@@ -2259,6 +2633,7 @@
     "loopBridge",
     "sources",
     "environment",
+    "splines",
     "cast",
     "props",
     "scenes",

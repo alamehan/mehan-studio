@@ -176,7 +176,7 @@ describe("Wave A — Multi-Scene Engine, Proper 3D Stickman & 75-Prop Sand3D Ass
     });
 
     expect(fullStory.scenes).toHaveLength(5);
-    expect(fullStory.cast[0]?.rigStyle).toBe("stickman");
+    expect(fullStory.cast[0]?.rigStyle).toBe("alamehan");
     expect(fullStory.beats.length).toBeGreaterThanOrEqual(10);
 
     const distinctBuilders = new Set(fullStory.scenes.map((s) => s.environment.builder));
@@ -229,7 +229,8 @@ describe("Wave A — Multi-Scene Engine, Proper 3D Stickman & 75-Prop Sand3D Ass
 
     expect(multiScript.beats).toHaveLength(6);
     expect(multiScript.cast).toHaveLength(2);
-    expect(multiScript.cast.every((c) => c.rigStyle === "stickman")).toBe(true);
+    expect(multiScript.cast[0]?.rigStyle).toBe("alamehan");
+    expect(multiScript.cast[1]?.rigStyle).toBe("stickman");
     expect(multiScript.scenes.length).toBeGreaterThanOrEqual(3);
 
     const lintMulti = runMathSafeZoneLinter(multiScript);

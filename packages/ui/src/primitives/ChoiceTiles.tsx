@@ -68,7 +68,10 @@ export function CameraShotGlyph({
     | "over_shoulder"
     | "macro_prop"
     | "isometric_telephoto"
-    | "top_down";
+    | "top_down"
+    | "follow_spline"
+    | "crane_reveal"
+    | "valley_aerial";
 }) {
   return (
     <svg width="28" height="20" viewBox="0 0 28 20" fill="none" aria-hidden="true">
@@ -111,6 +114,22 @@ export function CameraShotGlyph({
         <>
           <circle cx="14" cy="10" r="5.2" fill="currentColor" fillOpacity="0.2" stroke="currentColor" strokeWidth="1.5" />
           <path d="M14 3.2V5.2M14 14.8V16.8M7.2 10H9.2M18.8 10H20.8" stroke="currentColor" strokeWidth="1.3" />
+        </>
+      ) : shot === "follow_spline" ? (
+        <>
+          <path d="M4 15.5C9 15.5 11 6.5 17 6.5C20 6.5 22 9.5 24 9.5" stroke="currentColor" strokeWidth="1.5" strokeDasharray="2.5 1.8" />
+          <circle cx="17" cy="6.5" r="2.2" fill="currentColor" />
+        </>
+      ) : shot === "crane_reveal" ? (
+        <>
+          <path d="M6 15.5L13 8.5L21 5.5" stroke="currentColor" strokeWidth="1.5" />
+          <path d="M17.5 5.2H21.4V9.1" stroke="currentColor" strokeWidth="1.4" />
+          <rect x="4.5" y="13.5" width="4" height="3" rx="0.8" fill="currentColor" fillOpacity="0.4" />
+        </>
+      ) : shot === "valley_aerial" ? (
+        <>
+          <path d="M3 15L9.5 7.5L15 12L20 6.5L25 15H3Z" fill="currentColor" fillOpacity="0.22" stroke="currentColor" strokeWidth="1.3" />
+          <path d="M12.5 15C13 12 15 11 15.5 9" stroke="currentColor" strokeWidth="1.2" />
         </>
       ) : (
         <>

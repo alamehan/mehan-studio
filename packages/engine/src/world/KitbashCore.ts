@@ -9,7 +9,39 @@ import {
   instantiateArticulatedGlb,
   type PartTransformOverride,
   type PropCutawayConfig,
+  type PropXrayConfig,
 } from "./ArticulatedGlb.js";
+
+export type EnvironmentZoneKind =
+  | "indoor_floor"
+  | "road_lane"
+  | "sidewalk"
+  | "rail_track"
+  | "pier_deck"
+  | "open_water"
+  | "shore_bank"
+  | "island_turf"
+  | "meadow_ground";
+
+export interface EnvironmentStageZone {
+  id: string;
+  kind: EnvironmentZoneKind;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  elevationY: number;
+}
+
+export interface EnvironmentStageBounds {
+  builder: SceneDocumentV1["environment"]["builder"];
+  isIndoor: boolean;
+  safeStageMinX: number;
+  safeStageMaxX: number;
+  safeStageMinZ: number;
+  safeStageMaxZ: number;
+  zones: readonly EnvironmentStageZone[];
+}
 
 export interface BuiltEnvironment {
   root: THREE.Group;
@@ -30,6 +62,7 @@ export interface BuiltCatalogProp {
   setPartOverride?(partId: string, override: PartTransformOverride): void;
   setExplode01?(explode01: number): void;
   setCutaway?(cutaway: PropCutawayConfig | undefined, centerHeightY: number): void;
+  setXrayMode?(xray: PropXrayConfig | undefined): void;
   getNodeWorldTransform?(
     nodeName: string,
   ): { position: THREE.Vector3; quaternion: THREE.Quaternion } | null;
@@ -54,6 +87,113 @@ export function getEnvironmentWallBoxes(
     ];
   }
   return [];
+}
+
+/**
+ * Machine-readable semantic ground/water/road/platform zones for every environment builder,
+ * consumed by `SocketSolver`, `UniversalPromptDirector`, and `MathSafeZoneLinter` so props
+ * never land on asphalt lanes, wooden piers, or off platform ledges.
+ */
+export function getEnvironmentStageZones(
+  builder: SceneDocumentV1["environment"]["builder"],
+): EnvironmentStageBounds {
+  switch (builder) {
+    case "interior_room":
+      return {
+        builder,
+        isIndoor: true,
+        safeStageMinX: -4.1,
+        safeStageMaxX: 4.1,
+        safeStageMinZ: -3.2,
+        safeStageMaxZ: 3.6,
+        zones: [
+          { id: "room-floor", kind: "indoor_floor", minX: -4.2, maxX: 4.2, minZ: -3.4, maxZ: 3.8, elevationY: 0 },
+        ],
+      };
+    case "exterior_road":
+      return {
+        builder,
+        isIndoor: false,
+        safeStageMinX: -8.6,
+        safeStageMaxX: 8.6,
+        safeStageMinZ: -16,
+        safeStageMaxZ: 16,
+        zones: [
+          { id: "asphalt-road", kind: "road_lane", minX: -4.8, maxX: 4.8, minZ: -18, maxZ: 18, elevationY: 0 },
+          { id: "sidewalk-left", kind: "sidewalk", minX: -9.0, maxX: -5.0, minZ: -18, maxZ: 18, elevationY: 0.1 },
+          { id: "sidewalk-right", kind: "sidewalk", minX: 5.0, maxX: 9.0, minZ: -18, maxZ: 18, elevationY: 0.1 },
+        ],
+      };
+    case "coastal_water":
+      return {
+        builder,
+        isIndoor: false,
+        safeStageMinX: -4.5,
+        safeStageMaxX: 7.5,
+        safeStageMinZ: -14,
+        safeStageMaxZ: 3.0,
+        zones: [
+          { id: "left-headland", kind: "shore_bank", minX: -4.8, maxX: 0.1, minZ: -2.4, maxZ: 2.8, elevationY: 0 },
+          { id: "wooden-pier", kind: "pier_deck", minX: 0.12, maxX: 2.86, minZ: -1.35, maxZ: -0.02, elevationY: 0.05 },
+          { id: "bay-water", kind: "open_water", minX: -12, maxX: 18, minZ: -36, maxZ: 4, elevationY: -0.22 },
+        ],
+      };
+    case "diorama_island":
+      return {
+        builder,
+        isIndoor: false,
+        safeStageMinX: -4.8,
+        safeStageMaxX: 3.1,
+        safeStageMinZ: -4.2,
+        safeStageMaxZ: 4.2,
+        zones: [
+          { id: "island-turf", kind: "island_turf", minX: -5.1, maxX: 3.2, minZ: -4.4, maxZ: 4.4, elevationY: 0 },
+          { id: "island-stream", kind: "open_water", minX: 3.25, maxX: 4.6, minZ: -4.6, maxZ: 4.6, elevationY: -0.05 },
+        ],
+      };
+    case "valley_corridor":
+      return {
+        builder,
+        isIndoor: false,
+        safeStageMinX: -18,
+        safeStageMaxX: 18,
+        safeStageMinZ: -64,
+        safeStageMaxZ: 32,
+        zones: [
+          { id: "valley-road", kind: "road_lane", minX: -2.4, maxX: 2.4, minZ: -68, maxZ: 36, elevationY: 0 },
+          { id: "valley-west-bank", kind: "meadow_ground", minX: -22, maxX: -2.6, minZ: -68, maxZ: 36, elevationY: 0 },
+          { id: "valley-east-bank", kind: "meadow_ground", minX: 2.6, maxX: 22, minZ: -68, maxZ: 36, elevationY: 0 },
+          { id: "valley-stream", kind: "open_water", minX: -24, maxX: 24, minZ: -17.2, maxZ: -11.4, elevationY: -0.36 },
+        ],
+      };
+    case "railway_pass":
+      return {
+        builder,
+        isIndoor: false,
+        safeStageMinX: -16,
+        safeStageMaxX: 16,
+        safeStageMinZ: -80,
+        safeStageMaxZ: 40,
+        zones: [
+          { id: "rail-west", kind: "rail_track", minX: -2.5, maxX: -0.8, minZ: -86, maxZ: 46, elevationY: 0.14 },
+          { id: "rail-east", kind: "rail_track", minX: 0.8, maxX: 2.5, minZ: -86, maxZ: 46, elevationY: 0.14 },
+          { id: "station-west", kind: "sidewalk", minX: -8.5, maxX: -2.7, minZ: -80, maxZ: 40, elevationY: 0 },
+          { id: "station-east", kind: "sidewalk", minX: 2.7, maxX: 8.5, minZ: -80, maxZ: 40, elevationY: 0 },
+        ],
+      };
+    default:
+      return {
+        builder,
+        isIndoor: builder === "editorial_cyclorama" || builder === "whitebox_arena",
+        safeStageMinX: -12,
+        safeStageMaxX: 12,
+        safeStageMinZ: -14,
+        safeStageMaxZ: 10,
+        zones: [
+          { id: "stage-ground", kind: "meadow_ground", minX: -16, maxX: 16, minZ: -18, maxZ: 14, elevationY: 0 },
+        ],
+      };
+  }
 }
 
 /**
@@ -500,12 +640,41 @@ export function buildEnvironmentWorld(options: {
           styleParams,
         ),
       );
+      // Soft Fresnel-feathered volumetric window sunbeam (eliminates hard polygon cone edges!)
       const beamMat = pool.track(
-        new THREE.MeshBasicMaterial({
-          color: 0xe0f2fe,
+        new THREE.ShaderMaterial({
           transparent: true,
-          opacity: 0.09,
           depthWrite: false,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          uniforms: {
+            uColor: { value: new THREE.Color(0xfff4d6) },
+          },
+          vertexShader: /* glsl */ `
+            varying vec2 vUv;
+            varying vec3 vNormalV;
+            varying vec3 vViewV;
+            void main() {
+              vUv = uv;
+              vec4 mv = modelViewMatrix * vec4(position, 1.0);
+              vNormalV = normalize(normalMatrix * normal);
+              vViewV = normalize(-mv.xyz);
+              gl_Position = projectionMatrix * mv;
+            }
+          `,
+          fragmentShader: /* glsl */ `
+            precision highp float;
+            uniform vec3 uColor;
+            varying vec2 vUv;
+            varying vec3 vNormalV;
+            varying vec3 vViewV;
+            void main() {
+              float edgeSoft = pow(abs(dot(normalize(vNormalV), normalize(vViewV))), 2.2);
+              float vFade = smoothstep(0.0, 0.35, vUv.y) * (1.0 - smoothstep(0.65, 1.0, vUv.y));
+              float alpha = edgeSoft * vFade * 0.065;
+              gl_FragColor = vec4(uColor, alpha);
+            }
+          `,
         }),
       );
 
@@ -778,6 +947,36 @@ export function buildEnvironmentWorld(options: {
           root.add(pole);
         }
       }
+
+      // Stylized urban town facades behind sidewalks (prevents empty ocean void along city avenue!)
+      const facadeColors = [0xd8c3a5, 0xc29b7d, 0x94a3b8, 0xb5836b, 0x8fa3ad] as const;
+      const roofMat = pool.track(stylePack.createMaterial("stone", { tintHex: 0x475569 }, styleParams));
+      const winLitMat = pool.track(
+        stylePack.createMaterial("emissive", { tintHex: 0xfef3c7, emissiveIntensity: 0.75 }, styleParams),
+      );
+      for (let bi = 0; bi < 6; bi += 1) {
+        const bz = -14 + bi * 5.6;
+        const bh = 5.4 + (bi % 3) * 1.45;
+        const fMat = pool.track(
+          stylePack.createMaterial("paper", { tintHex: facadeColors[bi % facadeColors.length]! }, styleParams),
+        );
+        for (const side of [-1, 1] as const) {
+          const bldg = new THREE.Mesh(pool.track(new THREE.BoxGeometry(4.4, bh, 4.8)), fMat);
+          bldg.position.set(side * 11.4, bh * 0.5, bz);
+          bldg.receiveShadow = true;
+          const cornice = new THREE.Mesh(pool.track(new THREE.BoxGeometry(4.7, 0.24, 5.0)), roofMat);
+          cornice.position.set(side * 11.4, bh + 0.12, bz);
+          root.add(bldg, cornice);
+          for (const wy of [2.2, 4.1]) {
+            if (wy > bh - 0.8) continue;
+            for (const wzOff of [-1.2, 0, 1.2]) {
+              const win = new THREE.Mesh(pool.track(new THREE.BoxGeometry(0.12, 0.92, 0.68)), winLitMat);
+              win.position.set(side * 9.18, wy, bz + wzOff);
+              root.add(win);
+            }
+          }
+        }
+      }
       break;
     }
 
@@ -804,42 +1003,42 @@ export function buildEnvironmentWorld(options: {
         stylePack.createMaterial("metal", { tintHex: 0xf59e0b }, styleParams),
       );
 
-      // Cutaway tabletop turf + river stream + stepped strata + museum plinth
-      const grass = new THREE.Mesh(pool.track(new THREE.BoxGeometry(7.6, 0.18, 7.6)), topMat);
+      // Wide stable tabletop island turf (11m x 9.8m) so staged furniture never overhangs platform edges
+      const grass = new THREE.Mesh(pool.track(new THREE.BoxGeometry(11.0, 0.18, 9.8)), topMat);
       grass.position.set(0, -0.09, 0);
       grass.receiveShadow = true;
 
       const hillLedge = new THREE.Mesh(
-        pool.track(new THREE.BoxGeometry(3.2, 0.34, 2.6)),
+        pool.track(new THREE.BoxGeometry(3.4, 0.3, 2.5)),
         ridgeMat,
       );
-      hillLedge.position.set(-1.9, 0.15, -2.1);
+      hillLedge.position.set(-3.4, 0.14, -3.2);
       hillLedge.castShadow = true;
       hillLedge.receiveShadow = true;
 
-      const stream = new THREE.Mesh(pool.track(new THREE.BoxGeometry(1.35, 0.14, 7.64)), waterMat);
-      stream.position.set(2.15, -0.05, 0);
+      const stream = new THREE.Mesh(pool.track(new THREE.BoxGeometry(1.35, 0.14, 9.84)), waterMat);
+      stream.position.set(3.85, -0.05, 0);
 
-      const soil = new THREE.Mesh(pool.track(new THREE.BoxGeometry(7.36, 0.48, 7.36)), crustMat);
+      const soil = new THREE.Mesh(pool.track(new THREE.BoxGeometry(10.76, 0.48, 9.56)), crustMat);
       soil.position.set(0, -0.42, 0);
 
       const bedrock = new THREE.Mesh(
-        pool.track(new THREE.BoxGeometry(7.16, 0.46, 7.16)),
+        pool.track(new THREE.BoxGeometry(10.56, 0.46, 9.36)),
         stoneStrataMat,
       );
       bedrock.position.set(0, -0.89, 0);
 
       const basePlinth = new THREE.Mesh(
-        pool.track(new THREE.BoxGeometry(7.9, 0.2, 7.9)),
+        pool.track(new THREE.BoxGeometry(11.3, 0.2, 10.1)),
         rimMat,
       );
       basePlinth.position.set(0, -1.22, 0);
 
       const nameplate = new THREE.Mesh(
-        pool.track(new THREE.BoxGeometry(1.3, 0.1, 0.06)),
+        pool.track(new THREE.BoxGeometry(1.5, 0.1, 0.06)),
         brassMat,
       );
-      nameplate.position.set(0, -1.22, 3.96);
+      nameplate.position.set(0, -1.22, 5.06);
 
       // Smooth organic river boulders & glowing camp lantern post
       const rockGeo = pool.track(new THREE.IcosahedronGeometry(0.32, 2));
@@ -1172,6 +1371,327 @@ export function buildEnvironmentWorld(options: {
         topTuft.position.set(tx + (i % 2 === 0 ? 0.35 : -0.35), 4.45, tz + 0.2);
         root.add(trunk, crown, topTuft);
       }
+
+      // Layered distant forest mountain backdrop preventing pitch-black horizon void
+      const distantRidgeMat = pool.track(
+        stylePack.createMaterial("stone", { tintHex: 0x1e293b }, styleParams),
+      );
+      const ridgeGeo = pool.track(new THREE.ConeGeometry(16, 11, 7));
+      for (let mi = -2; mi <= 2; mi += 1) {
+        const m = new THREE.Mesh(ridgeGeo, distantRidgeMat);
+        m.position.set(mi * 15, 4.2, -34 - Math.abs(mi) * 4);
+        m.scale.set(1.4, 0.85 + (Math.abs(mi) % 2) * 0.3, 0.55);
+        root.add(m);
+      }
+      break;
+    }
+
+    case "valley_corridor": {
+      // SegmentZero-grade 120m Persistent Country Valley Corridor:
+      // Gravel road down X=0, timber bridge across shimmering stream at Z=-14, lush meadow banks,
+      // instanced grass + wildflowers, layered pines & golden autumn birches, distant hillside village & mountains!
+      const isAutumn = environment.lightMood === "golden_hour" || environment.lightMood === "dusk";
+      const meadowMat = pool.track(
+        stylePack.createMaterial("paper", { tintHex: isAutumn ? 0x6f9c42 : 0x5ca143 }, styleParams),
+      );
+      const hillMat = pool.track(
+        stylePack.createMaterial("paper", { tintHex: isAutumn ? 0x588234 : 0x4b8a39 }, styleParams),
+      );
+      const roadMat = pool.track(
+        stylePack.createMaterial("stone", { tintHex: 0xb89f7d }, styleParams),
+      );
+      const vergeMat = pool.track(
+        stylePack.createMaterial("stone", { tintHex: 0x9c8464 }, styleParams),
+      );
+      const timberMat = pool.track(
+        stylePack.createMaterial("wood", { tintHex: 0x7c5334 }, styleParams),
+      );
+      const streamWaterMat = pool.track(
+        stylePack.createMaterial("liquid", { tintHex: 0x2a7ea8, opacity: 0.86 }, styleParams),
+      );
+      const trunkMat = pool.track(
+        stylePack.createMaterial("wood", { tintHex: 0x573b26 }, styleParams),
+      );
+      const pineDarkMat = pool.track(
+        stylePack.createMaterial("paper", { tintHex: 0x265934 }, styleParams),
+      );
+      const pineMidMat = pool.track(
+        stylePack.createMaterial("paper", { tintHex: isAutumn ? 0xd98a2b : 0x3a7a42 }, styleParams),
+      );
+      const ridgeFarMat = pool.track(
+        stylePack.createMaterial("paper", { tintHex: 0x5d728a }, styleParams),
+      );
+
+      // Sweeping 140m valley meadow ground
+      const ground = new THREE.Mesh(pool.track(new THREE.PlaneGeometry(140, 140)), meadowMat);
+      ground.rotation.x = -Math.PI * 0.5;
+      ground.position.set(0, -0.02, -16);
+      ground.receiveShadow = true;
+      root.add(ground);
+
+      // Central gravel country road along Z = -70..+40
+      const road = new THREE.Mesh(pool.track(new THREE.BoxGeometry(4.6, 0.04, 114)), roadMat);
+      road.position.set(0, 0.0, -15);
+      road.receiveShadow = true;
+      root.add(road);
+
+      // Subtle tire ruts / verge strips framing the road
+      const rutGeo = pool.track(new THREE.BoxGeometry(0.48, 0.015, 114));
+      for (const rx of [-1.05, 1.05]) {
+        const rut = new THREE.Mesh(rutGeo, vergeMat);
+        rut.position.set(rx, 0.02, -15);
+        rut.receiveShadow = true;
+        root.add(rut);
+      }
+
+      // Cross-valley stream at Z = -14.3 with timber deck bridge + stone abutments
+      const streamPlane = new THREE.Mesh(pool.track(new THREE.PlaneGeometry(120, 4.6)), streamWaterMat);
+      streamPlane.rotation.x = -Math.PI * 0.5;
+      streamPlane.position.set(0, -0.005, -14.3);
+      root.add(streamPlane);
+
+      const bridgeDeck = new THREE.Mesh(pool.track(new THREE.BoxGeometry(5.2, 0.14, 5.8)), timberMat);
+      bridgeDeck.position.set(0, 0.06, -14.3);
+      bridgeDeck.castShadow = true;
+      bridgeDeck.receiveShadow = true;
+      root.add(bridgeDeck);
+
+      const railGeo = pool.track(new THREE.BoxGeometry(0.16, 0.62, 5.8));
+      for (const side of [-2.45, 2.45]) {
+        const rail = new THREE.Mesh(railGeo, timberMat);
+        rail.position.set(side, 0.42, -14.3);
+        rail.castShadow = true;
+        root.add(rail);
+      }
+
+      // Instanced meadow grass tufts flanking both sides of the corridor
+      const westGrass = buildInstancedMeadowGrass({
+        count: quality === "draft" ? 220 : 560,
+        centerX: -7.2,
+        centerZ: -12,
+        radiusX: 5.5,
+        radiusZ: 28,
+        seed: 101,
+        tintHex: 0x4b8736,
+        stylePack,
+        styleParams,
+        pool,
+      });
+      const eastGrass = buildInstancedMeadowGrass({
+        count: quality === "draft" ? 220 : 560,
+        centerX: 7.2,
+        centerZ: -12,
+        radiusX: 5.5,
+        radiusZ: 28,
+        seed: 202,
+        tintHex: 0x4b8736,
+        stylePack,
+        styleParams,
+        pool,
+      });
+      root.add(westGrass, eastGrass);
+
+      // Layered stylized tiered pines & autumn trees framing the valley corridor
+      const trunkGeo = pool.track(new THREE.CylinderGeometry(0.16, 0.24, 2.2, 8));
+      const tier1Geo = pool.track(new THREE.ConeGeometry(1.45, 2.6, 8));
+      const tier2Geo = pool.track(new THREE.ConeGeometry(1.08, 2.1, 8));
+      const tier3Geo = pool.track(new THREE.ConeGeometry(0.72, 1.5, 8));
+      for (let ti = 0; ti < 28; ti += 1) {
+        const side = ti % 2 === 0 ? -1 : 1;
+        const row = Math.floor(ti / 2);
+        const tz = 18 - row * 5.8;
+        if (Math.abs(tz + 14.3) < 3.6) continue;
+        const tx = side * (6.2 + ((ti * 7) % 9) * 1.35);
+        const sc = 0.85 + ((ti * 5) % 7) * 0.11;
+        const treeGroup = new THREE.Group();
+        treeGroup.position.set(tx, 0, tz);
+        treeGroup.scale.setScalar(sc);
+        const tr = new THREE.Mesh(trunkGeo, trunkMat);
+        tr.position.y = 1.1;
+        tr.castShadow = true;
+        const cMat = ti % 3 === 0 ? pineMidMat : pineDarkMat;
+        const t1 = new THREE.Mesh(tier1Geo, cMat);
+        t1.position.y = 2.6;
+        t1.castShadow = true;
+        const t2 = new THREE.Mesh(tier2Geo, cMat);
+        t2.position.y = 3.9;
+        t2.castShadow = true;
+        const t3 = new THREE.Mesh(tier3Geo, cMat);
+        t3.position.y = 5.0;
+        treeGroup.add(tr, t1, t2, t3);
+        root.add(treeGroup);
+      }
+
+      // Rolling side hillsides & distant alpine mountain silhouettes (wide 30m+ clear valley floor!)
+      const hillGeo = pool.track(new THREE.SphereGeometry(18, 20, 12));
+      for (const [hx, hz, sx, sy] of [
+        [-38, -10, 1.15, 0.35],
+        [39, -14, 1.2, 0.38],
+        [-40, -42, 1.35, 0.55],
+        [41, -46, 1.3, 0.52],
+      ] as const) {
+        const h = new THREE.Mesh(hillGeo, hillMat);
+        h.scale.set(sx, sy, 1.2);
+        h.position.set(hx, -2.2, hz);
+        h.receiveShadow = true;
+        root.add(h);
+      }
+
+      // Distant village houses & church steeple along the far ridge (z = -58)
+      const houseMat = pool.track(stylePack.createMaterial("paper", { tintHex: 0xf5efe6 }, styleParams));
+      const tileRoofMat = pool.track(stylePack.createMaterial("paper", { tintHex: 0xc2410c }, styleParams));
+      for (const [vx, vz] of [
+        [-8.5, -56],
+        [-4.2, -59],
+        [6.8, -57],
+      ] as const) {
+        const body = new THREE.Mesh(pool.track(new THREE.BoxGeometry(2.6, 2.0, 2.2)), houseMat);
+        body.position.set(vx, 1.0, vz);
+        const roof = new THREE.Mesh(pool.track(new THREE.ConeGeometry(2.1, 1.35, 4)), tileRoofMat);
+        roof.rotation.y = Math.PI * 0.25;
+        roof.position.set(vx, 2.65, vz);
+        root.add(body, roof);
+      }
+
+      const mtnGeo = pool.track(new THREE.ConeGeometry(26, 22, 6));
+      for (const [mx, mz, sc] of [
+        [-34, -84, 1.2],
+        [-4, -92, 1.45],
+        [30, -86, 1.15],
+      ] as const) {
+        const mtn = new THREE.Mesh(mtnGeo, ridgeFarMat);
+        mtn.position.set(mx, 8.5 * sc, mz);
+        mtn.scale.set(sc * 1.4, sc, sc * 0.55);
+        root.add(mtn);
+      }
+      break;
+    }
+
+    case "railway_pass": {
+      // SegmentZero-grade 140m Alpine Double-Track Railway Corridor:
+      // Twin parallel ballast beds & steel rails (`x = -1.65` & `x = +1.65`), wooden ties,
+      // hillside timber station platform, autumn/pine valley slopes, telegraph poles & distant peaks!
+      const isWinter = environment.lightMood === "foggy_blue" || environment.lightMood === "overcast_storm";
+      const terrainMat = pool.track(
+        stylePack.createMaterial("paper", { tintHex: isWinter ? 0xe2e8f0 : 0x5c9640 }, styleParams),
+      );
+      const ballastMat = pool.track(
+        stylePack.createMaterial("stone", { tintHex: 0x78716c }, styleParams),
+      );
+      const tieMat = pool.track(
+        stylePack.createMaterial("wood", { tintHex: 0x5c3d28 }, styleParams),
+      );
+      const steelMat = pool.track(
+        stylePack.createMaterial("metal", { tintHex: 0xcbd5e1 }, styleParams),
+      );
+      const platformMat = pool.track(
+        stylePack.createMaterial("wood", { tintHex: 0x8f6440 }, styleParams),
+      );
+      const poleMat = pool.track(
+        stylePack.createMaterial("wood", { tintHex: 0x4a3525 }, styleParams),
+      );
+      const foliageA = pool.track(
+        stylePack.createMaterial("paper", { tintHex: isWinter ? 0x335c49 : 0xd97706 }, styleParams),
+      );
+      const foliageB = pool.track(
+        stylePack.createMaterial("paper", { tintHex: isWinter ? 0xdbeafe : 0x2f6e3a }, styleParams),
+      );
+      const ridgeMat = pool.track(
+        stylePack.createMaterial("paper", { tintHex: 0x64748b }, styleParams),
+      );
+
+      const valleyFloor = new THREE.Mesh(pool.track(new THREE.PlaneGeometry(160, 160)), terrainMat);
+      valleyFloor.rotation.x = -Math.PI * 0.5;
+      valleyFloor.position.set(0, -0.02, -20);
+      valleyFloor.receiveShadow = true;
+      root.add(valleyFloor);
+
+      // Twin gravel ballast beds & steel rails along Z = -85..+45
+      const ballastGeo = pool.track(new THREE.BoxGeometry(2.35, 0.14, 130));
+      const railBarGeo = pool.track(new THREE.BoxGeometry(0.08, 0.08, 130));
+      const tieGeo = pool.track(new THREE.BoxGeometry(1.85, 0.06, 0.22));
+      for (const trackX of [-1.65, 1.65]) {
+        const bed = new THREE.Mesh(ballastGeo, ballastMat);
+        bed.position.set(trackX, 0.05, -20);
+        bed.receiveShadow = true;
+        root.add(bed);
+        for (const rOff of [-0.58, 0.58]) {
+          const rail = new THREE.Mesh(railBarGeo, steelMat);
+          rail.position.set(trackX + rOff, 0.16, -20);
+          rail.castShadow = true;
+          root.add(rail);
+        }
+        // Single InstancedMesh for all 160 wooden railroad ties per track!
+        const tieCount = 160;
+        const tiesInst = new THREE.InstancedMesh(tieGeo, tieMat, tieCount);
+        tiesInst.receiveShadow = true;
+        pool.track({ dispose: () => tiesInst.dispose() });
+        const dm = new THREE.Object3D();
+        for (let k = 0; k < tieCount; k += 1) {
+          dm.position.set(trackX, 0.125, -84 + k * 0.8);
+          dm.updateMatrix();
+          tiesInst.setMatrixAt(k, dm.matrix);
+        }
+        tiesInst.instanceMatrix.needsUpdate = true;
+        root.add(tiesInst);
+      }
+
+      // Raised timber station depot platform on the west flank (`x = -4.9, z = -4..+6`)
+      const depotDeck = new THREE.Mesh(pool.track(new THREE.BoxGeometry(3.4, 0.42, 11.5)), platformMat);
+      depotDeck.position.set(-4.9, 0.21, 1.0);
+      depotDeck.castShadow = true;
+      depotDeck.receiveShadow = true;
+      root.add(depotDeck);
+
+      // Telegraph poles along east embankment
+      const tpGeo = pool.track(new THREE.CylinderGeometry(0.07, 0.09, 4.4, 8));
+      const crossGeo = pool.track(new THREE.BoxGeometry(1.1, 0.08, 0.08));
+      for (let pz = -60; pz <= 28; pz += 11) {
+        const tp = new THREE.Mesh(tpGeo, poleMat);
+        tp.position.set(4.5, 2.2, pz);
+        tp.castShadow = true;
+        const cr = new THREE.Mesh(crossGeo, poleMat);
+        cr.position.set(4.5, 4.0, pz);
+        root.add(tp, cr);
+      }
+
+      // Forested flanking mountain slopes (pushed cleanly outside ±20m so 34 alpine trees, depot & cameras stay 100% unobstructed!)
+      const slopeGeo = pool.track(new THREE.SphereGeometry(20, 20, 12));
+      for (let si = 0; si < 5; si += 1) {
+        const sz = 20 - si * 24;
+        for (const side of [-1, 1] as const) {
+          const sl = new THREE.Mesh(slopeGeo, terrainMat);
+          sl.scale.set(1.08, 0.44 + (si % 2) * 0.12, 1.15);
+          sl.position.set(side * 42, -2.4, sz);
+          root.add(sl);
+        }
+      }
+
+      const coneGeo = pool.track(new THREE.ConeGeometry(1.4, 3.8, 7));
+      const trGeo = pool.track(new THREE.CylinderGeometry(0.16, 0.22, 1.6, 6));
+      for (let i = 0; i < 34; i += 1) {
+        const side = i % 2 === 0 ? -1 : 1;
+        const tz = 24 - Math.floor(i / 2) * 6.2;
+        const tx = side * (7.8 + ((i * 5) % 8) * 1.45);
+        const tr = new THREE.Mesh(trGeo, poleMat);
+        tr.position.set(tx, 0.8, tz);
+        const crown = new THREE.Mesh(coneGeo, i % 3 === 0 ? foliageA : foliageB);
+        crown.position.set(tx, 3.1, tz);
+        crown.castShadow = true;
+        root.add(tr, crown);
+      }
+
+      const farPeakGeo = pool.track(new THREE.ConeGeometry(28, 26, 6));
+      for (const [px, pz, sc] of [
+        [-32, -96, 1.3],
+        [0, -104, 1.55],
+        [34, -98, 1.25],
+      ] as const) {
+        const pk = new THREE.Mesh(farPeakGeo, ridgeMat);
+        pk.position.set(px, 10 * sc, pz);
+        pk.scale.set(sc * 1.45, sc, sc * 0.55);
+        root.add(pk);
+      }
       break;
     }
 
@@ -1319,7 +1839,12 @@ export function buildEnvironmentWorld(options: {
   }
 
   // Near-camera outer-corner foreground framing rocks / posts (`cueDepth` plane 3)
-  if (environment.builder !== "whitebox_arena" && environment.builder !== "editorial_cyclorama") {
+  if (
+    environment.builder !== "whitebox_arena" &&
+    environment.builder !== "editorial_cyclorama" &&
+    environment.builder !== "railway_pass" &&
+    environment.builder !== "valley_corridor"
+  ) {
     const fgTint =
       environment.builder === "forest_clearing" || environment.builder === "open_horizon"
         ? 0x1e3a29
@@ -1399,6 +1924,7 @@ export function buildCatalogPropObject(options: {
       setPartOverride: (partId, override) => inst.setPartOverride(partId, override),
       setExplode01: (explode01) => inst.setExplode01(explode01),
       setCutaway: (cutaway, centerHeightY) => inst.setCutaway(cutaway, centerHeightY),
+      setXrayMode: (xray) => inst.setXrayMode?.(xray),
       getNodeWorldTransform: (nodeName) => inst.getNodeWorldTransform(nodeName),
       updateAt: (timeSec) => inst.updateAmbientAt(timeSec, seed),
     };

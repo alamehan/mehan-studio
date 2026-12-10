@@ -7,8 +7,9 @@ import {
   decodeWavToStereo,
   loadWorkspaceAssetBankSync,
   loadWorkspaceMotionBankSync,
-  resolveSceneReferencedSand3dPackEntriesSync,
   measureEbuR128,
+  resolveSceneReferencedSand3dPackEntriesSync,
+  runMathSafeZoneLinter,
 } from "@mehan-studio/pipeline";
 import {
   type EpisodeWordMap,
@@ -590,7 +591,16 @@ export async function scoreEpisodeQuality(options: {
     server.close();
   }
 
-  // 3. Analyze Blank, Flash, Frozen, Low-Motion & Cuts (`check_animation.py:150-204`)
+  // 3. Analyze Blank, Flash, Frozen, Low-Motion, Semantic Stage Lint & Cuts (`check_animation.py:150-204`)
+  const semanticLint = runMathSafeZoneLinter(scene, wordMap);
+  for (const diag of semanticLint.diagnostics) {
+    if (
+      diag.severity === "error" &&
+      (diag.code === "ENVIRONMENT_ZONE_VIOLATION" || diag.code === "BIOME_REALM_MISMATCH")
+    ) {
+      hardFailures.push(`${diag.code}: ${diag.message}`);
+    }
+  }
   const blankFlags = visualProbe.grayStds.map((s) => s < 1.5);
   const blankFrames = blankFlags.flatMap((isBlank, idx) => (isBlank ? [idx] : []));
   const blankRuns = findBooleanRuns(blankFlags, 1);

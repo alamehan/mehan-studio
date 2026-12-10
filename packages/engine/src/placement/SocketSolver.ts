@@ -11,6 +11,7 @@ import {
   getOrParseCatalogGlbTemplate,
   resolveSand3dRuntimeAssetId,
 } from "../world/ArticulatedGlb.js";
+import { evaluateWorldSplineAt } from "../world/WorldSplineEvaluator.js";
 
 export interface NamedSocketSpec {
   position: [number, number, number];
@@ -33,6 +34,20 @@ export interface SolvedEntityPlacement {
   isWalking?: boolean;
   isSeated?: boolean;
   frontYawOffsetDeg?: number;
+  /**
+   * Exact integrated arc-length traveled along `walkTo` or `pathTravel` spline in meters,
+   * driving zero-foot-slide locomotion and exact wheel-spin (`arcDistanceM / wheelRadiusM`).
+   */
+  travelDistanceM?: number;
+  /**
+   * Local `grip_point` socket offset in meters for `mode: "hold"` props so the handle/grip
+   * seats inside the character's palm instead of piercing the wrist from `[0, 0, 0]`.
+   */
+  gripPointOffset?: [number, number, number];
+  /**
+   * Optional normalized travel tangent `[x, y, z]` for moving spline props / follow cameras.
+   */
+  travelTangent?: [number, number, number];
 }
 
 export interface SolvedSceneLayout {
@@ -249,7 +264,26 @@ export function solveActPlacements(
     dims: [number, number, number];
     sockets: Record<string, NamedSocketSpec> | undefined;
     frontYawOffsetDeg?: number;
+    gripPointOffset?: [number, number, number];
   } => {
+    const computeGripOffset = (
+      dims: [number, number, number],
+      sockets: Record<string, NamedSocketSpec> | undefined,
+      assetHint: string,
+    ): [number, number, number] => {
+      if (sockets?.grip_point?.position) {
+        return [...sockets.grip_point.position] as [number, number, number];
+      }
+      const low = assetHint.toLowerCase();
+      // Lanterns hang from their top bail handle; mugs/cups grip near mid-height side; tools/books grip at mid-body
+      if (/(lantern|bucket|pail|bag|briefcase|suitcase)/.test(low)) {
+        return [0, dims[1] * 0.88, 0];
+      }
+      if (/(mug|cup|glass|bottle|flask|thermos)/.test(low)) {
+        return [dims[0] * 0.34, dims[1] * 0.54, 0];
+      }
+      return [0, dims[1] * 0.45, 0];
+    };
     if (prop.source.type === "catalog") {
       const cat = findCatalogProp(prop.source.assetId);
       const hydrated = getOrParseCatalogGlbTemplate(prop.source.assetId);
@@ -258,6 +292,7 @@ export function solveActPlacements(
           dims: cat.dimensions,
           sockets: cat.sockets,
           frontYawOffsetDeg: cat.frontYawOffsetDeg ?? hydrated?.frontYawOffsetDeg,
+          gripPointOffset: computeGripOffset(cat.dimensions, cat.sockets, prop.source.assetId),
         };
       }
       if (hydrated) {
@@ -265,9 +300,11 @@ export function solveActPlacements(
         const h = Math.max(0.05, hydrated.boundsMax[1] - hydrated.boundsMin[1]);
         const d = Math.max(0.05, hydrated.boundsMax[2] - hydrated.boundsMin[2]);
         const topY = Math.max(0.05, hydrated.boundsMax[1]);
+        const dims: [number, number, number] = [w, h, d];
         return {
-          dims: [w, h, d] as [number, number, number],
+          dims,
           frontYawOffsetDeg: hydrated.frontYawOffsetDeg,
+          gripPointOffset: computeGripOffset(dims, undefined, prop.source.assetId),
           sockets: {
             top_surface: { position: [0, topY, 0], rotationDeg: [0, 0, 0] },
             center: { position: [0, topY, 0], rotationDeg: [0, 0, 0] },
@@ -277,9 +314,12 @@ export function solveActPlacements(
           },
         };
       }
+      const fallbackDims = customPropDimensions.get(prop.id) ?? ([0.35, 0.35, 0.35] as [number, number, number]);
+      const fallbackSockets = customPropSockets.get(prop.id);
       return {
-        dims: customPropDimensions.get(prop.id) ?? ([0.35, 0.35, 0.35] as [number, number, number]),
-        sockets: customPropSockets.get(prop.id),
+        dims: fallbackDims,
+        sockets: fallbackSockets,
+        gripPointOffset: computeGripOffset(fallbackDims, fallbackSockets, prop.id),
       };
     }
     if (prop.source.type === "sand3d") {
@@ -315,6 +355,28 @@ export function solveActPlacements(
       dims: customPropDimensions.get(prop.id) ?? [0.35, 0.35, 0.35],
       sockets: customPropSockets.get(prop.id),
     };
+  };
+
+  const splineById = new Map((act.splines ?? []).map((sp) => [sp.id, sp]));
+  const applyPropSplineTravel = (prop: PropSpec, solved: SolvedEntityPlacement): void => {
+    if (!prop.pathTravel) return;
+    const spline = splineById.get(prop.pathTravel.splineId);
+    if (!spline) return;
+    const dur = Math.max(0.1, prop.pathTravel.durationSec);
+    const localU = Math.max(0, Math.min(1, (actLocalSec - prop.pathTravel.startSec) / dur));
+    const u01 = prop.pathTravel.t0 + (prop.pathTravel.t1 - prop.pathTravel.t0) * localU;
+    const sample = evaluateWorldSplineAt(spline, u01, prop.pathTravel.ease);
+    const sampleStart = evaluateWorldSplineAt(spline, prop.pathTravel.t0, "linear");
+    const travelDist = Math.abs(sample.arcDistanceM - sampleStart.arcDistanceM);
+    const yawDeg = prop.pathTravel.alignYaw
+      ? (sample.yawRad * 180) / Math.PI - (solved.frontYawOffsetDeg ?? 0)
+      : solved.rotationDeg[1];
+    solved.position = sample.position;
+    solved.rotationDeg = [solved.rotationDeg[0], yawDeg, solved.rotationDeg[2]];
+    solved.worldBox = makeAabbFromBottomOrigin(solved.position, solved.dimensions, solved.scale);
+    solved.expectedSupportY = sample.position[1];
+    solved.travelDistanceM = travelDist;
+    solved.travelTangent = sample.tangent;
   };
 
   // 1. Pre-register prop sockets for this scene act
@@ -355,6 +417,7 @@ export function solveActPlacements(
         watercraftOnCoast,
       );
       if (frontYawOffsetDeg !== undefined) solved.frontYawOffsetDeg = frontYawOffsetDeg;
+      applyPropSplineTravel(prop, solved);
       entities.set(prop.id, solved);
       progressed = true;
     }
@@ -409,19 +472,53 @@ export function solveActPlacements(
       const dur = Math.max(0.2, block.walkTo.durationSec ?? 2.4);
       const rawU = (actLocalSec - delay) / dur;
       if (rawU > 0) {
-        const u = easeInOutSine(rawU);
-        const startX = baseSolved.position[0];
-        const startZ = baseSolved.position[2];
-        const nx = startX + (block.walkTo.x - startX) * u;
-        const nz = startZ + (block.walkTo.z - startZ) * u;
-        const dx = block.walkTo.x - startX;
-        const dz = block.walkTo.z - startZ;
-        const travelYawDeg =
-          Math.hypot(dx, dz) > 0.04 ? (Math.atan2(dx, dz) * 180) / Math.PI : baseSolved.rotationDeg[1];
-        const endYawDeg = block.walkTo.yawDeg ?? travelYawDeg;
-        const activeYaw = rawU < 1 ? travelYawDeg : endYawDeg;
+        const spline = block.walkTo.splineId ? splineById.get(block.walkTo.splineId) : undefined;
+        let nx: number;
+        let ny = baseSolved.position[1];
+        let nz: number;
+        let travelYawDeg: number;
+        let walkDistM: number;
 
-        baseSolved.position = [nx, baseSolved.position[1], nz];
+        if (spline) {
+          const t0 = block.walkTo.t0 ?? 0;
+          const t1 = block.walkTo.t1 ?? 1;
+          const eased = easeInOutSine(rawU);
+          const curU = t0 + (t1 - t0) * eased;
+          const sample = evaluateWorldSplineAt(spline, curU, "linear");
+          const s0 = evaluateWorldSplineAt(spline, t0, "linear");
+          nx = sample.position[0];
+          ny = sample.position[1];
+          nz = sample.position[2];
+          travelYawDeg = (sample.yawRad * 180) / Math.PI;
+          walkDistM = Math.abs(sample.arcDistanceM - s0.arcDistanceM);
+          baseSolved.travelTangent = sample.tangent;
+        } else {
+          const u = easeInOutSine(rawU);
+          const startX = baseSolved.position[0];
+          const startZ = baseSolved.position[2];
+          nx = startX + (block.walkTo.x - startX) * u;
+          nz = startZ + (block.walkTo.z - startZ) * u;
+          const dx = block.walkTo.x - startX;
+          const dz = block.walkTo.z - startZ;
+          const totalDist = Math.hypot(dx, dz);
+          walkDistM = totalDist * u;
+          travelYawDeg =
+            totalDist > 0.04 ? (Math.atan2(dx, dz) * 180) / Math.PI : baseSolved.rotationDeg[1];
+        }
+
+        const endYawDeg = block.walkTo.yawDeg ?? travelYawDeg;
+        // Smooth yaw turn across final 15% of walk so actor never snaps orientation in 1 frame
+        let activeYaw = travelYawDeg;
+        if (rawU >= 1) {
+          activeYaw = endYawDeg;
+        } else if (rawU > 0.85) {
+          const turnU = (rawU - 0.85) / 0.15;
+          const smoothTurn = turnU * turnU * (3 - 2 * turnU);
+          let diff = ((endYawDeg - travelYawDeg + 540) % 360) - 180;
+          activeYaw = travelYawDeg + diff * smoothTurn;
+        }
+
+        baseSolved.position = [nx, ny, nz];
         baseSolved.rotationDeg = [0, activeYaw, 0];
         baseSolved.worldBox = makeAabbFromBottomOrigin(
           baseSolved.position,
@@ -429,20 +526,22 @@ export function solveActPlacements(
           baseSolved.scale,
         );
         baseSolved.isWalking = rawU > 0.01 && rawU < 0.99;
+        baseSolved.travelDistanceM = walkDistM;
       }
     }
 
     entities.set(actor.id, baseSolved);
   }
 
-  // 4. Solve hand-held props after actors
+  // 4. Solve hand-held props after actors (with calibrated `gripPointOffset`!)
   for (const prop of act.props) {
     if (prop.placement.mode !== "hold") continue;
-    const { dims } = resolvePropMeta(prop);
-    entities.set(
-      prop.id,
-      resolvePlacement(prop.id, "prop", prop.placement, dims, prop.scale ?? 1),
-    );
+    const { dims, gripPointOffset } = resolvePropMeta(prop);
+    const solved = resolvePlacement(prop.id, "prop", prop.placement, dims, prop.scale ?? 1);
+    if (gripPointOffset) {
+      solved.gripPointOffset = gripPointOffset;
+    }
+    entities.set(prop.id, solved);
   }
 
   return { entities };

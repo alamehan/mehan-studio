@@ -49,7 +49,30 @@ export async function exportEpisodeMp4InBrowser(
   const stage = new StageRuntime({ canvas: exportCanvas, quality });
   try {
     await ensureSceneSand3dAssetsHydrated(scene);
-    stage.loadEpisode({ scene, wordMap });
+
+    const totalFrames = Math.max(1, Math.round(wordMap.totalDurationSec * fps));
+    const expectedSamples = Math.round((totalFrames / fps) * 48000);
+    // Compute stereo PCM audio BEFORE loading stage so lip-sync reads real vocal RMS amplitude per frame!
+    const pcm = await buildEpisodeStereoPcmAsync(scene.episodeSlug, scene, wordMap, "", {
+      skipColdBrowserModelDownload: quality === "draft",
+    });
+
+    const speechRmsAt = (timeSec: number): number => {
+      const center = Math.floor(timeSec * pcm.sampleRate);
+      const halfWin = Math.floor(pcm.sampleRate * 0.02); // 40ms vocal envelope window
+      const s0 = Math.max(0, center - halfWin);
+      const s1 = Math.min(pcm.left.length, center + halfWin);
+      if (s1 <= s0) return 0;
+      let sumSq = 0;
+      for (let i = s0; i < s1; i += 2) {
+        const v = ((pcm.left[i] ?? 0) + (pcm.right[i] ?? 0)) * 0.5;
+        sumSq += v * v;
+      }
+      const rms = Math.sqrt(sumSq / Math.max(1, (s1 - s0) * 0.5));
+      return Math.max(0, Math.min(1, (rms - 0.015) * 4.2));
+    };
+
+    stage.loadEpisode({ scene, wordMap, speechRmsAt });
     stage.resize(width, height);
 
     const canAvc = await MB.canEncodeVideo("avc", { width, height });
@@ -108,11 +131,6 @@ export async function exportEpisodeMp4InBrowser(
     output.addAudioTrack(audioSource);
     await output.start();
 
-    const totalFrames = Math.max(1, Math.round(wordMap.totalDurationSec * fps));
-    const expectedSamples = Math.round((totalFrames / fps) * 48000);
-    const pcm = await buildEpisodeStereoPcmAsync(scene.episodeSlug, scene, wordMap, "", {
-      skipColdBrowserModelDownload: quality === "draft",
-    });
     const offlineCtx = new OfflineAudioContext(2, expectedSamples, 48000);
 
     const feedAudio = async () => {

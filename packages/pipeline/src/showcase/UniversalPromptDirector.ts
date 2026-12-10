@@ -39,7 +39,7 @@ export interface BuildUniversalSceneOptions {
    * - `"test8s"` (ultra-compact test clip)
    */
   durationTarget?: "test8s" | "short15s" | "standard" | "full60s";
-  castMode?: "stickman" | "mannequin" | "object_only";
+  castMode?: "alamehan" | "stickman" | "mannequin" | "object_only";
   episodeLang?: "en" | "id";
   canvasFormat?: "9:16" | "16:9" | "1:1";
   lightMood?: SceneDocumentV1["environment"]["lightMood"];
@@ -755,8 +755,25 @@ function extractPropsFromText(
     }
 
     // Tier 1 (Asset-First): Local offline 75 cleanroom/Sand3D `.glb`s + pinned `LocalAssetBank` + Sovereign Sand3D Vault
+    const INDOOR_ONLY_OUTDOOR_BLOCK = new Set([
+      "washing-machine",
+      "kitchen-stove",
+      "cozy-bed",
+      "wooden-door",
+      "tall-bookshelf",
+      "desktop-monitor",
+    ]);
+    const isOutdoorWorld =
+      Boolean(environmentBuilder) &&
+      environmentBuilder !== "interior_room" &&
+      environmentBuilder !== "editorial_cyclorama" &&
+      environmentBuilder !== "whitebox_arena";
     const directProp = findDirectCatalogProp(tok, nextTok);
-    if (directProp && !usedCatalogIds.has(directProp.id)) {
+    if (
+      directProp &&
+      !usedCatalogIds.has(directProp.id) &&
+      !(isOutdoorWorld && INDOOR_ONLY_OUTDOOR_BLOCK.has(directProp.id))
+    ) {
       usedCatalogIds.add(directProp.id);
       chosen.push(makeCatalogCandidate(directProp, chosen.length));
       if (
@@ -850,6 +867,7 @@ function stageExtractedPropsForAct(
   extracted: readonly ExtractedPropCandidate[],
   hasCompanion: boolean,
   isObjectOnly = false,
+  envBuilder: SceneDocumentV1["environment"]["builder"] = "interior_room",
 ): {
   stagedProps: SceneDocumentV1["props"];
   focalProp: ExtractedPropCandidate | undefined;
@@ -878,33 +896,44 @@ function stageExtractedPropsForAct(
   const allocateSafeGroundXZ = (
     dims: [number, number, number],
     preferCenter: boolean,
+    isVehicle = false,
   ): [number, number] => {
     const hw = dims[0] * 0.5 + 0.24;
     const hd = dims[2] * 0.5 + 0.24;
-    // 3-Depth Biome Set-Dressing slots: Hero Midground -> Background Frame -> Outer Foreground Flanks (clear camera sightline)
-    const candidates: Array<[number, number]> = isObjectOnly
-      ? [
-          [-0.62, -0.68],
-          [0.92, -1.92],
-          [-1.88, -1.58],
-          [1.72, -0.92],
-          [-2.08, 0.22],
-          [1.98, 0.24],
-        ]
-      : preferCenter
+    // Zone-aware slots: on `exterior_road`, non-vehicles snap cleanly onto sidewalks (`|x| >= 5.6`)!
+    const candidates: Array<[number, number]> =
+      envBuilder === "exterior_road" && !isVehicle
         ? [
-            [0.05, -1.42],
-            [0.82, -1.35],
-            [-1.45, -1.68],
+            [-5.85, -1.85],
+            [5.85, -1.95],
+            [-5.95, -4.4],
+            [5.95, -4.6],
+            [-6.1, 0.8],
+            [6.1, 0.9],
           ]
-        : [
-            [0.88, -1.58],
-            [-1.52, -1.92],
-            [0.0, -2.25],
-            [2.15, -2.35],
-            [-2.25, -2.65],
-            [1.45, -3.15],
-          ];
+        : isObjectOnly
+          ? [
+              [-0.62, -0.68],
+              [0.92, -1.92],
+              [-1.88, -1.58],
+              [1.72, -0.92],
+              [-2.08, 0.22],
+              [1.98, 0.24],
+            ]
+          : preferCenter
+            ? [
+                [0.05, -1.42],
+                [0.82, -1.35],
+                [-1.45, -1.68],
+              ]
+            : [
+                [0.88, -1.58],
+                [-1.52, -1.92],
+                [0.0, -2.25],
+                [2.15, -2.35],
+                [-2.25, -2.65],
+                [1.45, -3.15],
+              ];
     for (const [cx, cz] of candidates) {
       const overlaps = placedGroundBoxes.some(
         (b) => cx - hw < b.maxX && cx + hw > b.minX && cz - hd < b.maxZ && cz + hd > b.minZ,
@@ -949,9 +978,13 @@ function stageExtractedPropsForAct(
       };
     }
 
+    const isVehicle =
+      cand.catalogFallback.category === "vehicle" ||
+      /(sedan|car|bicycle|bike|boat|sailboat|train|locomotive|tank)/i.test(cand.catalogFallback.id);
     const [gx, gz] = allocateSafeGroundXZ(
       cand.catalogFallback.dimensions,
       cand.isSurfaceCarrier || cand.isSeatCarrier,
+      isVehicle,
     );
     const desiredWorldFacingDeg = cand.isSeatCarrier
       ? 8
@@ -1606,7 +1639,7 @@ export function buildUniversalSceneFromPrompt(
       cleanPrompt,
     );
   const baseCastRig = options.baseScene?.cast[0]?.rigStyle;
-  const effectiveCastMode: "stickman" | "mannequin" | "object_only" =
+  const effectiveCastMode: "alamehan" | "stickman" | "mannequin" | "object_only" =
     options.castMode ??
     (inferredObjectOnly
       ? "object_only"
@@ -1614,9 +1647,16 @@ export function buildUniversalSceneFromPrompt(
         ? "object_only"
         : baseCastRig === "mannequin"
           ? "mannequin"
-          : "stickman");
+          : baseCastRig === "stickman"
+            ? "stickman"
+            : "alamehan");
   const isObjectOnly = effectiveCastMode === "object_only";
-  const resolvedRigStyle = effectiveCastMode === "mannequin" ? "mannequin" : "stickman";
+  const resolvedRigStyle =
+    effectiveCastMode === "mannequin"
+      ? "mannequin"
+      : effectiveCastMode === "stickman"
+        ? "stickman"
+        : "alamehan";
 
   const hasTwoActors =
     !isObjectOnly &&
@@ -1640,11 +1680,12 @@ export function buildUniversalSceneFromPrompt(
     : [
         {
           id: "lead",
-          displayName: lang === "id" ? "Raka" : "Milo",
+          displayName: resolvedRigStyle === "alamehan" ? "Alamehan" : lang === "id" ? "Raka" : "Milo",
           rigStyle: resolvedRigStyle,
+          ...(resolvedRigStyle === "alamehan" ? { assetId: "bank-alamehan-character" } : {}),
           accentColor: "#2563eb",
-          accessory: primaryWorld.accessory,
-          costumeId: primaryWorld.costumeId,
+          accessory: resolvedRigStyle === "alamehan" ? "none" : primaryWorld.accessory,
+          costumeId: resolvedRigStyle === "alamehan" ? "casual-hoodie" : primaryWorld.costumeId,
           bodyBuild: "regular",
           initialPlacement: { mode: "ground", x: -0.78, z: -0.24, yawDeg: 22 },
         },
@@ -1653,7 +1694,7 @@ export function buildUniversalSceneFromPrompt(
     cast.push({
       id: "companion",
       displayName: lang === "id" ? "Sora" : "Nora",
-      rigStyle: resolvedRigStyle,
+      rigStyle: resolvedRigStyle === "mannequin" ? "mannequin" : "stickman",
       accentColor: "#ea580c",
       accessory: primaryWorld.accessory === "glasses" ? "none" : "glasses",
       costumeId: "casual-hoodie",
@@ -1684,6 +1725,7 @@ export function buildUniversalSceneFromPrompt(
       extracted,
       hasTwoActors,
       isObjectOnly,
+      chap.world.builder,
     );
 
     const shouldSitLead =
@@ -1756,6 +1798,7 @@ export function buildUniversalSceneFromPrompt(
       },
       castPlacements,
       props: stagedProps,
+      splines: [],
     });
 
     const firstBeatIdOfChapter = `b${String(globalBeatCounter + 1).padStart(2, "0")}`;
@@ -2005,8 +2048,7 @@ export function buildUniversalSceneFromPrompt(
     styleId,
     styleParams: options.baseScene?.styleId === styleId ? options.baseScene.styleParams : {},
     seed: hashPromptSeed(cleanPrompt || options.episodeSlug),
-    introTransition:
-      styleId === "cinema-3d" || styleId === "pixel-diorama" ? "clay_drop" : "none",
+    introTransition: styleId === "pixel-diorama" ? "clay_drop" : "none",
     loopBridge: "whip_pan",
     environment: scenes[0]!.environment,
     cast,

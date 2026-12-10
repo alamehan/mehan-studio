@@ -26,6 +26,7 @@ uniform float uCameraNear;
 uniform float uCameraFar;
 uniform float uFocusDist;
 uniform int uEnableDepthFx;
+uniform float uWhipBlur;
 
 varying vec2 vUv;
 
@@ -192,6 +193,35 @@ void main() {
     // Subtle warm golden highlights & cool twilight shadow balance
     float lum = dot(col, vec3(0.299, 0.587, 0.114));
     col *= mix(vec3(0.98, 0.99, 1.03), vec3(1.025, 1.005, 0.975), smoothstep(0.18, 0.84, lum));
+
+    // SegmentZero-inspired crisp Depth-Discontinuity Stylized Ink Outline on foreground/midground silhouettes
+    if (uOutlineStrength > 0.02) {
+      float cD = readLinearEyeDepth(sampleUv);
+      if (cD < 44.0) {
+        vec2 oStep = texel * 1.25;
+        float dL = readLinearEyeDepth(sampleUv - vec2(oStep.x, 0.0));
+        float dR = readLinearEyeDepth(sampleUv + vec2(oStep.x, 0.0));
+        float dU = readLinearEyeDepth(sampleUv + vec2(0.0, oStep.y));
+        float dDn = readLinearEyeDepth(sampleUv - vec2(0.0, oStep.y));
+        float depthJump =
+          (abs(cD - dL) + abs(cD - dR) + abs(cD - dU) + abs(cD - dDn)) /
+          max(1.1, cD * 0.42);
+        float distFade = 1.0 - smoothstep(18.0, 42.0, cD);
+        float silhouetteMask = smoothstep(0.22, 0.58, depthJump) * distFade;
+        col = mix(col, vec3(0.08, 0.10, 0.14), clamp(silhouetteMask * uOutlineStrength * 0.92, 0.0, 0.82));
+      }
+    }
+
+    // Directional horizontal motion blur during real whip-pan transitions
+    if (uWhipBlur > 0.02) {
+      vec3 blurAcc = col * 0.34;
+      float span = uWhipBlur * 18.0 * texel.x;
+      blurAcc += linearToSrgb(acesFilmic(texture2D(uSceneTex, clamp(sampleUv + vec2(span * 0.45, 0.0), 0.001, 0.999)).rgb * 0.76)) * 0.22;
+      blurAcc += linearToSrgb(acesFilmic(texture2D(uSceneTex, clamp(sampleUv - vec2(span * 0.45, 0.0), 0.001, 0.999)).rgb * 0.76)) * 0.22;
+      blurAcc += linearToSrgb(acesFilmic(texture2D(uSceneTex, clamp(sampleUv + vec2(span, 0.0), 0.001, 0.999)).rgb * 0.76)) * 0.11;
+      blurAcc += linearToSrgb(acesFilmic(texture2D(uSceneTex, clamp(sampleUv - vec2(span, 0.0), 0.001, 0.999)).rgb * 0.76)) * 0.11;
+      col = mix(col, blurAcc, clamp(uWhipBlur, 0.0, 0.92));
+    }
   }
 
   // Style 1: Ink & Painted Storybook — Multi-channel Sobel sepia ink lines + warm gouache paper stipple
@@ -352,6 +382,7 @@ export class StylePostProcessor {
         uCameraFar: { value: 140.0 },
         uFocusDist: { value: 4.5 },
         uEnableDepthFx: { value: samples > 0 ? 1 : 0 },
+        uWhipBlur: { value: 0 },
       },
     });
 
@@ -425,10 +456,19 @@ export class StylePostProcessor {
     postConfig: PostPassConfig;
     timeSec: number;
     focusDistanceM?: number;
+    whipBlur01?: number;
     hudDirty?: boolean;
   }): void {
-    const { renderer, scene, camera, postConfig, timeSec, focusDistanceM, hudDirty = true } =
-      options;
+    const {
+      renderer,
+      scene,
+      camera,
+      postConfig,
+      timeSec,
+      focusDistanceM,
+      whipBlur01 = 0,
+      hudDirty = true,
+    } = options;
 
     const modeInt =
       postConfig.kind === "ink-outline-paint"
@@ -450,6 +490,7 @@ export class StylePostProcessor {
     this.material.uniforms.uCameraFar!.value = camera.far;
     this.material.uniforms.uFocusDist!.value = Math.max(0.8, focusDistanceM ?? 4.5);
     this.material.uniforms.uEnableDepthFx!.value = this.renderTarget.samples > 0 ? 1 : 0;
+    this.material.uniforms.uWhipBlur!.value = Math.max(0, Math.min(1, whipBlur01));
     // Quantize timeSec to 1/120s grid so floating representation jitter never shifts grain hash
     this.material.uniforms.uFramePhase!.value = Math.round(timeSec * 120) / 120;
 

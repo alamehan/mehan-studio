@@ -2,10 +2,12 @@ import {
   computeCaptionChunks,
   evaluateCameraAt,
   getCanvasSafeZoneSpec,
+  getEnvironmentStageZones,
   getEnvironmentWallBoxes,
   rectsIntersectPx,
   solveActPlacements,
 } from "@mehan-studio/engine";
+import { findCatalogProp, findMotionClipById } from "@mehan-studio/assets-core";
 import {
   type EpisodeWordMap,
   resolveActiveSceneActAtTime,
@@ -23,7 +25,12 @@ export interface MathSafeZoneDiagnostic {
     | "CAMERA_FACE_OCCLUDED"
     | "SUBJECT_OUT_OF_FRUSTUM"
     | "CAPTION_SAFE_ZONE_OVERFLOW"
-    | "ANCHOR_SYNC";
+    | "ANCHOR_SYNC"
+    | "ENVIRONMENT_ZONE_VIOLATION"
+    | "BIOME_REALM_MISMATCH"
+    | "BROKEN_SEATING_RELATION"
+    | "NON_LOOP_CLIP_STARVATION"
+    | "CAMERA_SCALP_OVERHEAD";
   message: string;
   targetId?: string;
 }
@@ -179,6 +186,147 @@ export function runMathSafeZoneLinter(
         }
       }
     }
+
+    // 2b. Semantic Environment Zone & Biome Realm Validation (blocks cafes on asphalt, boats on wooden piers, washing machines on grass islands!)
+    const envBounds = getEnvironmentStageZones(act.environment.builder);
+    const INDOOR_ONLY_ASSETS = new Set([
+      "washing-machine",
+      "kitchen-stove",
+      "cozy-bed",
+      "wooden-door",
+      "tall-bookshelf",
+      "desktop-monitor",
+    ]);
+    const isVehicleLike = (assetId: string): boolean =>
+      /(sedan|car|truck|bus|tank|train|locomotive|bicycle|bike|scooter|motorcycle|cart)/i.test(assetId);
+    const isWatercraftLike = (assetId: string): boolean =>
+      /(sailboat|rowboat|boat|ship|canoe|kayak|yacht|ferry|raft)/i.test(assetId);
+
+    for (const propSpec of act.props) {
+      const solved = layout.entities.get(propSpec.id);
+      if (!solved || solved.mode !== "ground" || solved.visible === false) continue;
+      const assetKey =
+        propSpec.source.type === "catalog"
+          ? propSpec.source.assetId
+          : propSpec.source.type === "sand3d"
+            ? `${propSpec.source.query} ${propSpec.source.entryId ?? ""}`
+            : propSpec.id;
+      const [px, , pz] = solved.position;
+
+      // Biome realm mismatch: indoor appliances/doors cannot sit outdoors on open terrain
+      if (!envBounds.isIndoor && INDOOR_ONLY_ASSETS.has(assetKey)) {
+        diagnostics.push({
+          severity: "error",
+          code: "BIOME_REALM_MISMATCH",
+          targetId: propSpec.id,
+          message: `${actPrefix}Indoor-only asset '${assetKey}' ('${propSpec.id}') cannot be placed outdoors in '${act.environment.builder}'.`,
+        });
+      }
+
+      // Coastal pier vs watercraft check: boats must stay in open_water clear of wooden pier deck!
+      if (act.environment.builder === "coastal_water" && isWatercraftLike(assetKey)) {
+        const pier = envBounds.zones.find((z) => z.kind === "pier_deck");
+        if (
+          pier &&
+          px >= pier.minX - 0.25 &&
+          px <= pier.maxX + 0.25 &&
+          pz >= pier.minZ - 0.35 &&
+          pz <= pier.maxZ + 0.35
+        ) {
+          diagnostics.push({
+            severity: "error",
+            code: "ENVIRONMENT_ZONE_VIOLATION",
+            targetId: propSpec.id,
+            message: `${actPrefix}Watercraft '${propSpec.id}' overlaps the wooden pier deck (${px.toFixed(2)}, ${pz.toFixed(2)}). Move it into open water (z < -1.8 or x > 3.2).`,
+          });
+        }
+      }
+
+      // Diorama island platform overhang check
+      if (act.environment.builder === "diorama_island") {
+        if (
+          px < envBounds.safeStageMinX ||
+          px > envBounds.safeStageMaxX ||
+          pz < envBounds.safeStageMinZ ||
+          pz > envBounds.safeStageMaxZ
+        ) {
+          diagnostics.push({
+            severity: "error",
+            code: "ENVIRONMENT_ZONE_VIOLATION",
+            targetId: propSpec.id,
+            message: `${actPrefix}Prop '${propSpec.id}' at (${px.toFixed(2)}, ${pz.toFixed(2)}) overhangs the safe diorama_island turf bounds.`,
+          });
+        }
+      }
+
+      // Road lane obstruction check (warn on static furniture like cafe tables placed squarely in the middle of asphalt traffic)
+      if (
+        act.environment.builder === "exterior_road" &&
+        !isVehicleLike(assetKey) &&
+        /(table|desk|chair|bench|espresso|mug|sofa|lamp|bookshelf|pot)/i.test(assetKey) &&
+        Math.abs(px) < 4.2
+      ) {
+        diagnostics.push({
+          severity: "error",
+          code: "ENVIRONMENT_ZONE_VIOLATION",
+          targetId: propSpec.id,
+          message: `${actPrefix}Non-vehicle furniture '${propSpec.id}' (${assetKey}) sits inside the asphalt traffic lane (x=${px.toFixed(2)}). Move it onto the sidewalk (|x| >= 5.2).`,
+        });
+      }
+    }
+
+    // 2c. Broken Seating / Held-Prop Choreography Check (e.g. typing on air 1.5m away from desk or holding mug while two-hand typing)
+    const actBeatSet = new Set(act.beatIds);
+    for (const beat of scene.beats) {
+      if (isMultiScene && !actBeatSet.has(beat.id)) continue;
+      const wb = wordMap.beats.find((b) => b.beatId === beat.id);
+      const beatDur = wb ? Math.max(0.5, wb.endSec - wb.startSec) : 3.2;
+      for (const action of beat.actions) {
+        const actorEnt = layout.entities.get(action.actorId);
+        if (action.clip === "sit_work" && actorEnt) {
+          const nearbyDesk = [...layout.entities.values()].some(
+            (e) =>
+              e.kind === "prop" &&
+              /(desk|table|workbench)/i.test(
+                act.props.find((p) => p.id === e.id)?.source.type === "catalog"
+                  ? (act.props.find((p) => p.id === e.id)?.source as { assetId: string }).assetId
+                  : e.id,
+              ) &&
+              Math.hypot(e.position[0] - actorEnt.position[0], e.position[2] - actorEnt.position[2]) <=
+                1.25,
+          );
+          if (!nearbyDesk) {
+            diagnostics.push({
+              severity: "warn",
+              code: "BROKEN_SEATING_RELATION",
+              targetId: action.actorId,
+              message: `${actPrefix}Actor '${action.actorId}' performs 'sit_work' without a desk/table within 1.25m.`,
+            });
+          }
+          const holdsProp = act.props.some(
+            (p) => p.placement.mode === "hold" && p.placement.actorId === action.actorId,
+          );
+          if (holdsProp) {
+            diagnostics.push({
+              severity: "warn",
+              code: "BROKEN_SEATING_RELATION",
+              targetId: action.actorId,
+              message: `${actPrefix}Actor '${action.actorId}' holds a prop while performing two-handed 'sit_work'. Place the mug on the desk instead.`,
+            });
+          }
+        }
+        const libClip = findMotionClipById(action.clip);
+        if (libClip && !libClip.loop && libClip.durationSec + 0.5 < beatDur) {
+          diagnostics.push({
+            severity: "warn",
+            code: "NON_LOOP_CLIP_STARVATION",
+            targetId: action.actorId,
+            message: `${actPrefix}Non-looping clip '${libClip.id}' (${libClip.durationSec}s) ends before beat '${beat.id}' (${beatDur.toFixed(1)}s); actor will auto-blend back to idle.`,
+          });
+        }
+      }
+    }
+    void findCatalogProp;
   }
 
   // 3. Camera frustum & wall/prop face-occlusion raycast check across all cameraTrack keyframes

@@ -8,7 +8,9 @@ import {
 import {
   type DecodedTakeBuffer,
   type EpisodeWordMap,
+  type FaceExpression,
   type PropSpec,
+  type PropVfxKind,
   type ResolvedStorySceneAct,
   resolveActiveSceneActAtTime,
   resolveEffectiveSceneActs,
@@ -27,6 +29,11 @@ import {
 import * as THREE from "three";
 import { Sky } from "three/examples/jsm/objects/Sky.js";
 import { evaluateCameraAt } from "../camera/CameraSolver.js";
+import {
+  type ActivePropVfxCue,
+  evaluateMechanicalVibrationOffset,
+  PropMicroVfxSystem,
+} from "../fx/PropMicroVfx.js";
 import { StageAtmosphereFx } from "../fx/StageAtmosphereFx.js";
 import {
   type CaptionPillChunk,
@@ -112,6 +119,7 @@ interface MountedActStage {
   baseLayoutAtZero: SolvedSceneLayout;
   hasWalkTo: boolean;
   atmosphereFx: StageAtmosphereFx;
+  microVfx: PropMicroVfxSystem;
 }
 
 function createSharedContactShadowTexture(): THREE.DataTexture {
@@ -233,6 +241,11 @@ export class StageRuntime {
   private readonly customBeats: MountedCustomBeat[] = [];
   private currentTimeSec = 0;
   private lastHudStateKey = "";
+  private worldOrbitOverride: {
+    position: [number, number, number];
+    target: [number, number, number];
+    fovDeg?: number;
+  } | null = null;
 
   constructor(options: StageInitOptions) {
     this.canvas = options.canvas;
@@ -363,6 +376,22 @@ export class StageRuntime {
   }
 
   /**
+   * Enables or clears a free-orbit World-Inspect camera override (for Studio's `World Orbit` toggle).
+   */
+  setWorldOrbitOverride(
+    override: {
+      position: [number, number, number];
+      target: [number, number, number];
+      fovDeg?: number;
+    } | null,
+  ): void {
+    this.worldOrbitOverride = override;
+    if (this.activeLoad) {
+      this.renderAt(this.currentTimeSec);
+    }
+  }
+
+  /**
    * Pure deterministic frame renderer: `renderAt(4.5) -> renderAt(16.8) -> renderAt(4.5)`
    * produces 100% byte-identical canvas pixels across all StylePacks and custom beats.
    */
@@ -447,6 +476,7 @@ export class StageRuntime {
 
     // 2. Evaluate O(1) MSTK binary simulation tracks first so dynamic entities are ready for lookAt, camera & HUD
     const dynamicPositions = this.takePlayer.evaluateAt(this.currentTimeSec);
+    const activeMicroVfxCues: ActivePropVfxCue[] = [];
 
     const evaluateSinglePropAt = (propSpec: PropSpec, propOrderIdx: number): void => {
       const solved = this.activeLayout?.entities.get(propSpec.id);
@@ -480,6 +510,17 @@ export class StageRuntime {
       const objectMotionsForProp: ScheduledObjectActionMotion[] = [];
       const scheduledLibraryClips: ScheduledMotionClipAction[] = [];
       const scheduledHumanoidPresets: Array<{ startSec: number; presetId: string }> = [];
+      const xrayToggles: Array<{
+        startSec: number;
+        endSec: number;
+        enabled: boolean;
+        highlightParts?: readonly string[];
+      }> = [];
+      const vfxActions: Array<{
+        startSec: number;
+        durationSec: number;
+        kind: PropVfxKind;
+      }> = [];
 
       const catEntry = builtCat ? findCatalogProp(builtCat.assetId) : undefined;
       const glbTpl = builtCat ? getOrParseCatalogGlbTemplate(builtCat.assetId) : undefined;
@@ -551,6 +592,21 @@ export class StageRuntime {
               durationSec,
             });
           }
+          if (pa.xray !== undefined) {
+            xrayToggles.push({
+              startSec,
+              endSec: startSec + durationSec,
+              enabled: pa.xray,
+              ...(pa.highlightParts ? { highlightParts: pa.highlightParts } : {}),
+            });
+          }
+          if (pa.vfx && pa.vfx !== "none") {
+            vfxActions.push({
+              startSec,
+              durationSec,
+              kind: pa.vfx,
+            });
+          }
         }
       }
 
@@ -577,9 +633,42 @@ export class StageRuntime {
         sceneStartSec: activeStage.act.startSec,
       });
 
-      const posOffX = objMotion.posOffset[0] + (clipEval?.posOffset[0] ?? 0);
-      const posOffY = objMotion.posOffset[1] + (clipEval?.posOffset[1] ?? 0);
-      const posOffZ = objMotion.posOffset[2] + (clipEval?.posOffset[2] ?? 0);
+      let vibX = 0;
+      let vibY = 0;
+      let vibZ = 0;
+      for (const va of vfxActions) {
+        if (this.currentTimeSec >= va.startSec && this.currentTimeSec <= va.startSec + va.durationSec) {
+          const localVfxSec = this.currentTimeSec - va.startSec;
+          if (va.kind === "mechanical_vibrate") {
+            const [dx, dy, dz] = evaluateMechanicalVibrationOffset(
+              localVfxSec,
+              va.durationSec,
+              scene.seed + propOrderIdx * 31,
+            );
+            vibX += dx;
+            vibY += dy;
+            vibZ += dz;
+          } else {
+            activeMicroVfxCues.push({
+              kind: va.kind,
+              origin: new THREE.Vector3(
+                solved.position[0],
+                solved.position[1] + clay.yOffset,
+                solved.position[2],
+              ),
+              localSec: localVfxSec,
+              durationSec: va.durationSec,
+              seed: scene.seed + propOrderIdx * 53,
+              dims: solved.dimensions,
+              ...(solved.travelTangent ? { tangent: solved.travelTangent } : {}),
+            });
+          }
+        }
+      }
+
+      const posOffX = objMotion.posOffset[0] + (clipEval?.posOffset[0] ?? 0) + vibX;
+      const posOffY = objMotion.posOffset[1] + (clipEval?.posOffset[1] ?? 0) + vibY;
+      const posOffZ = objMotion.posOffset[2] + (clipEval?.posOffset[2] ?? 0) + vibZ;
       const rotOffX = objMotion.rotRadOffset[0] + (clipEval?.rotRadOffset[0] ?? 0);
       const rotOffY = objMotion.rotRadOffset[1] + (clipEval?.rotRadOffset[1] ?? 0);
       const rotOffZ = objMotion.rotRadOffset[2] + (clipEval?.rotRadOffset[2] ?? 0);
@@ -592,17 +681,24 @@ export class StageRuntime {
         if (holderRig && holderRig.root.visible) {
           targetGroup.visible = true;
           const handWorld = holderRig.getHandWorldTransform(propSpec.placement.hand);
+          // True `grip_point` palm attachment: subtract rotated grip offset so handles seat cleanly in hand!
+          const sx = solved.scale * clay.scaleXZ * scaleMulX;
+          const sy = solved.scale * clay.scaleY * scaleMulY;
+          const sz = solved.scale * clay.scaleXZ * scaleMulZ;
+          const gripLocal = solved.gripPointOffset
+            ? new THREE.Vector3(
+                solved.gripPointOffset[0] * sx,
+                solved.gripPointOffset[1] * sy,
+                solved.gripPointOffset[2] * sz,
+              ).applyQuaternion(handWorld.quaternion)
+            : new THREE.Vector3(0, 0, 0);
           targetGroup.position.set(
-            handWorld.position.x + posOffX,
-            handWorld.position.y + posOffY,
-            handWorld.position.z + posOffZ,
+            handWorld.position.x - gripLocal.x + posOffX,
+            handWorld.position.y - gripLocal.y + posOffY,
+            handWorld.position.z - gripLocal.z + posOffZ,
           );
           targetGroup.quaternion.copy(handWorld.quaternion);
-          targetGroup.scale.set(
-            solved.scale * clay.scaleXZ * scaleMulX,
-            solved.scale * clay.scaleY * scaleMulY,
-            solved.scale * clay.scaleXZ * scaleMulZ,
-          );
+          targetGroup.scale.set(sx, sy, sz);
         } else {
           targetGroup.visible = false;
         }
@@ -692,6 +788,23 @@ export class StageRuntime {
               builtCat.setJointValue(jointId, val);
             }
           }
+
+          // 4. Exact distance-coupled wheel-spin on spline vehicles (`pathTravel.wheelJointPattern`)
+          if (
+            propSpec.pathTravel?.wheelJointPattern &&
+            solved.travelDistanceM !== undefined &&
+            builtCat.jointIds &&
+            builtCat.jointIds.length > 0
+          ) {
+            const rx = new RegExp(propSpec.pathTravel.wheelJointPattern, "i");
+            const wheelRad = Math.max(0.05, propSpec.pathTravel.wheelRadiusM ?? 0.45);
+            const spinAngle = solved.travelDistanceM / wheelRad;
+            for (const jId of builtCat.jointIds) {
+              if (rx.test(jId)) {
+                builtCat.setJointValue(jId, spinAngle);
+              }
+            }
+          }
         }
       }
 
@@ -762,6 +875,24 @@ export class StageRuntime {
       builtCat?.setExplode01?.(propSpec.explode01 ?? 0);
       builtCat?.updateAt?.(this.currentTimeSec);
       customMounted?.definition.update?.(this.currentTimeSec, customMounted.ctx, customMounted.root);
+
+      // SegmentZero-style Translucent Cyan X-Ray Blueprint Reveal (`propSpec.xray` + dynamic `propActions[].xray`)
+      if (builtCat?.setXrayMode) {
+        let activeXray = propSpec.xray?.enabled ? propSpec.xray : undefined;
+        for (const xt of xrayToggles) {
+          if (this.currentTimeSec >= xt.startSec && this.currentTimeSec <= xt.endSec) {
+            activeXray = xt.enabled
+              ? {
+                  enabled: true,
+                  colorHex: propSpec.xray?.colorHex ?? 0x22d3ee,
+                  opacity: propSpec.xray?.opacity ?? 0.26,
+                  highlightParts: [...(xt.highlightParts ?? propSpec.xray?.highlightParts ?? [])],
+                }
+              : undefined;
+          }
+        }
+        builtCat.setXrayMode(activeXray);
+      }
 
       const centerHeightY = solved.dimensions[1] * 0.5;
       if (builtCat?.setCutaway) {
@@ -834,11 +965,13 @@ export class StageRuntime {
       let prevClip: string | undefined;
       let prevStartSec = activeStage.act.startSec;
       let lookAtWorldPos: THREE.Vector3 | undefined;
+      let activeExpression: FaceExpression | undefined;
 
       const resolvedActorActions: Array<{
         sec: number;
         clip: string;
         lookAtId?: string;
+        expression?: FaceExpression;
       }> = [];
       for (const beat of scene.beats) {
         for (const act of beat.actions) {
@@ -849,6 +982,7 @@ export class StageRuntime {
               sec: actSec,
               clip: act.clip,
               ...(act.lookAtId ? { lookAtId: act.lookAtId } : {}),
+              ...(act.expression ? { expression: act.expression } : {}),
             });
           }
         }
@@ -863,6 +997,9 @@ export class StageRuntime {
         activeClip = item.clip;
         activeStartSec = item.sec;
         clipLocalSec = Math.max(0, this.currentTimeSec - item.sec);
+        if (item.expression) {
+          activeExpression = item.expression;
+        }
 
         if (item.lookAtId) {
           const dynPos = dynamicPositions.get(item.lookAtId);
@@ -935,14 +1072,26 @@ export class StageRuntime {
         }
       }
 
-      // Automatic locomotion stride while `walkTo` moves the actor across the stage
+      // Automatic distance-locked locomotion stride while `walkTo` moves the actor across the stage
+      // (preserves smooth crossfade when stopping!)
       if (solved.isWalking && activeClip !== "carry") {
         activeClip = "walk";
         clipLocalSec = actLocalSec;
         prevClip = undefined;
+      } else {
+        const block = activeStage.act.castBlocks.get(actorSpec.id);
+        if (block?.walkTo) {
+          const walkEndSec = (block.walkTo.delaySec ?? 0) + Math.max(0.2, block.walkTo.durationSec ?? 2.4);
+          const sinceWalkEnded = actLocalSec - walkEndSec;
+          if (sinceWalkEnded >= 0 && sinceWalkEnded < 0.25 && activeClip !== "walk") {
+            prevClip = "walk";
+            prevStartSec = activeStage.act.startSec;
+            clipLocalSec = sinceWalkEnded;
+          }
+        }
       }
 
-      const crossfadeWindowSec = 0.22;
+      const crossfadeWindowSec = 0.25;
       const shouldCrossfade =
         prevClip !== undefined && prevClip !== activeClip && clipLocalSec < crossfadeWindowSec;
       const rawFadeU = shouldCrossfade ? clipLocalSec / crossfadeWindowSec : 1;
@@ -962,6 +1111,8 @@ export class StageRuntime {
         activeWordText: isSpeakingThisActor ? activeWord?.display : undefined,
         lookAtWorldPos,
         isSeated: Boolean(solved.isSeated),
+        ...(activeExpression ? { expression: activeExpression } : {}),
+        ...(solved.travelDistanceM !== undefined ? { walkDistanceM: solved.travelDistanceM } : {}),
       });
     }
 
@@ -987,18 +1138,26 @@ export class StageRuntime {
       }
     }
 
-    // 5. Evaluate stateless atmosphere VFX (`cueEffects`) for active scene act
+    // 5. Evaluate stateless atmosphere VFX & contextual physical micro-VFX (`sparks`, `dust`, `steam`)
     activeStage.atmosphereFx.evaluateAt(this.currentTimeSec);
+    activeStage.microVfx.evaluateCues(activeMicroVfxCues);
 
-    // 6. Solve deterministic camera pose & frustum
-    const camPose = evaluateCameraAt({
-      scene,
-      wordMap,
-      layout: this.activeLayout,
-      timeSec: this.currentTimeSec,
-      wallBoxes: this.activeWallBoxes,
-      dynamicEntityPositions: dynamicPositions,
-    });
+    // 6. Solve deterministic camera pose & frustum (or active Studio World-Orbit inspection view!)
+    const camPose = this.worldOrbitOverride
+      ? {
+          position: new THREE.Vector3(...this.worldOrbitOverride.position),
+          target: new THREE.Vector3(...this.worldOrbitOverride.target),
+          fovDeg: this.worldOrbitOverride.fovDeg ?? 40,
+          activeKeyframeId: "world-orbit",
+        }
+      : evaluateCameraAt({
+          scene,
+          wordMap,
+          layout: this.activeLayout,
+          timeSec: this.currentTimeSec,
+          wallBoxes: this.activeWallBoxes,
+          dynamicEntityPositions: dynamicPositions,
+        });
     this.camera.position.copy(camPose.position);
     this.camera.fov = camPose.fovDeg;
     this.camera.updateProjectionMatrix();
@@ -1023,8 +1182,15 @@ export class StageRuntime {
     }
 
     // 7. Project any targeted `hudOverlays` into normalized 2D screen coordinates & draw HUD canvas
+    // Clean Cinema Fiction discipline: suppress ugly CCTV debug `highlight_box`/`pointer_arrow` overlays in narrative fiction cinema!
+    const visibleHudSource =
+      scene.storyGenre === "fiction" && scene.styleId === "cinema-3d"
+        ? this.activeHudOverlays.filter(
+            (ov) => ov.kind !== "highlight_box" && ov.kind !== "pointer_arrow",
+          )
+        : this.activeHudOverlays;
     const projVec = new THREE.Vector3();
-    const resolvedOverlays: ResolvedHudOverlayItem[] = this.activeHudOverlays.map((ov) => {
+    const resolvedOverlays: ResolvedHudOverlayItem[] = visibleHudSource.map((ov) => {
       if (!ov.targetId || !this.activeLayout) return ov;
       const dynPos = dynamicPositions.get(ov.targetId);
       const targetEnt = this.activeLayout.entities.get(ov.targetId);
@@ -1127,6 +1293,14 @@ export class StageRuntime {
             ? defaultFocusDist + (focusDistB - defaultFocusDist) * focusAlpha
             : defaultFocusDist;
 
+    const isWhipPanTransition =
+      activeStage.act.index >= 1 &&
+      activeStage.act.transition === "whip_pan" &&
+      transitionProgress01 < 0.99;
+    const whipBlur01 = isWhipPanTransition
+      ? Math.sin(Math.max(0, Math.min(1, transitionProgress01)) * Math.PI) * 0.85
+      : 0;
+
     this.postProcessor.render({
       renderer: this.renderer,
       scene: this.scene3d,
@@ -1134,6 +1308,7 @@ export class StageRuntime {
       postConfig,
       timeSec: this.currentTimeSec,
       focusDistanceM,
+      whipBlur01,
       hudDirty: hudUpdate.didRedraw,
     });
   }
@@ -1326,14 +1501,17 @@ export class StageRuntime {
 
     // 1. Build Persistent Cast Rigs (shared across all StorySceneActs in the film!)
     for (const actorSpec of scene.cast) {
-      const useCustomGlb =
-        actorSpec.rigStyle === "custom_glb" &&
-        Boolean(actorSpec.assetId) &&
-        hasRegisteredGlbAsset(actorSpec.assetId!);
+      const requestedGlbId =
+        actorSpec.rigStyle === "custom_glb"
+          ? actorSpec.assetId
+          : actorSpec.rigStyle === "alamehan"
+            ? (actorSpec.assetId ?? "bank-alamehan-character")
+            : undefined;
+      const useCustomGlb = Boolean(requestedGlbId && hasRegisteredGlbAsset(requestedGlbId));
       const rig: StageCastActor = useCustomGlb
         ? new CustomGlbActorRig({
             actorId: actorSpec.id,
-            assetId: actorSpec.assetId!,
+            assetId: requestedGlbId!,
             seed: scene.seed,
             stylePack,
             styleParams: scene.styleParams,
@@ -1343,8 +1521,8 @@ export class StageRuntime {
           })
         : new MehanRig({
             actorId: actorSpec.id,
-            rigStyle: actorSpec.rigStyle === "custom_glb" ? "mannequin" : actorSpec.rigStyle,
-            accentColor: actorSpec.accentColor,
+            rigStyle: actorSpec.rigStyle === "custom_glb" ? "alamehan" : actorSpec.rigStyle,
+            accentColor: actorSpec.accentColor ?? (actorSpec.rigStyle === "alamehan" ? "#2563eb" : undefined),
             accessory: actorSpec.accessory,
             costumeId: actorSpec.costumeId,
             bodyBuild: actorSpec.bodyBuild,
@@ -1414,7 +1592,7 @@ export class StageRuntime {
       }
 
       const baseLayoutAtZero = solveActPlacements(scene, act, 0, new Map(), customSocketsMap);
-      let hasWalkTo = false;
+      let hasWalkTo = act.props.some((p) => Boolean(p.pathTravel));
       for (const block of act.castBlocks.values()) {
         if (block.walkTo) {
           hasWalkTo = true;
@@ -1511,6 +1689,8 @@ export class StageRuntime {
         seedSalt: act.index,
       });
       actGroup.add(atmosphereFx.root);
+      const microVfx = new PropMicroVfxSystem(this.scenePool);
+      actGroup.add(microVfx.root);
 
       if (
         scene.styleId === "cinema-3d" &&
@@ -1549,6 +1729,7 @@ export class StageRuntime {
         baseLayoutAtZero,
         hasWalkTo,
         atmosphereFx,
+        microVfx,
       });
     }
 

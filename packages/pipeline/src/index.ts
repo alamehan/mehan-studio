@@ -51,6 +51,12 @@ export {
   type PromptKitCardId,
 } from "./foundry/PromptKitRegistry.js";
 export {
+  buildHeroAssetWithScultaSync,
+  resolveExternalScultaCli,
+  type ScultaBuildOptions,
+  type ScultaBuildResult,
+} from "./foundry/ScultaCliBridge.js";
+export {
   classifyExternalAiJsonPayload,
   type MotionBankManifest,
   type MotionBankManifestEntry,

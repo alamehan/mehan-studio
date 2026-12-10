@@ -27,7 +27,8 @@ function attachCinemaMicroRoughness(
   mat: THREE.MeshPhysicalMaterial | THREE.MeshStandardMaterial,
   scale = 18.0,
 ): void {
-  mat.customProgramCacheKey = () => `ms-cinema-micro-v2-${scale}`;
+  // Smooth continuous multi-axis micro-roughness (replaces legacy quantized `floor()` voxel blocks)
+  mat.customProgramCacheKey = () => `ms-cinema-micro-v3-smooth-${scale}`;
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -43,17 +44,17 @@ function attachCinemaMicroRoughness(
         "#include <common>",
         `#include <common>
 varying vec3 vMsWorldPos;
-float msHash3(vec3 p) {
-  p = fract(p * vec3(443.897, 441.423, 437.195));
-  p += dot(p, p.yzx + 19.19);
-  return fract((p.x + p.y) * p.z);
+float msSmoothMicro(vec3 p) {
+  float a = sin(p.x * 1.7 + sin(p.z * 1.3)) * cos(p.y * 1.9 + cos(p.x * 1.1));
+  float b = sin(p.z * 3.1 - p.x * 2.3) * cos(p.y * 2.7 + p.z * 1.7);
+  return (a * 0.65 + b * 0.35) * 0.5;
 }`,
       )
       .replace(
         "#include <roughnessmap_fragment>",
         `#include <roughnessmap_fragment>
-float msMicro = (msHash3(floor(vMsWorldPos * ${scale.toFixed(1)})) - 0.5) * 0.07;
-roughnessFactor = clamp(roughnessFactor + msMicro, 0.05, 0.96);`,
+float msMicro = msSmoothMicro(vMsWorldPos * ${(scale * 0.45).toFixed(2)}) * 0.032;
+roughnessFactor = clamp(roughnessFactor + msMicro, 0.08, 0.94);`,
       );
   };
 }
@@ -86,6 +87,15 @@ export const cinema3dStylePack = defineStylePack({
         defaultValue: 1.15,
         min: 0.3,
         max: 2.0,
+      },
+      {
+        key: "outlineStrength",
+        labelEn: "Stylized Ink Outline",
+        labelId: "Garis Tepi Tinta",
+        type: "number",
+        defaultValue: 0.46,
+        min: 0.0,
+        max: 1.2,
       },
     ],
   },
@@ -268,14 +278,16 @@ export const cinema3dStylePack = defineStylePack({
     }
   },
   resolvePostConfig(quality, params = {}) {
-    const grain = typeof params.grainAmount === "number" ? params.grainAmount : 0.022;
+    const grain = typeof params.grainAmount === "number" ? params.grainAmount : 0.014;
+    const outline =
+      typeof params.outlineStrength === "number" ? params.outlineStrength : 0.46;
     return {
       kind: "cinema-dof-grain",
       intensity: quality === "ultra" ? 1.0 : 0.72,
       pixelSize: 1,
-      outlineStrength: 0,
+      outlineStrength: outline,
       grainAmount: grain,
-      vignetteAmount: 0.26,
+      vignetteAmount: 0.22,
     };
   },
   captionTheme: {
