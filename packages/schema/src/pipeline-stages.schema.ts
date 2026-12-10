@@ -59,7 +59,7 @@ export type WorldTerrainSpec = z.infer<typeof WorldTerrainSpecSchema>;
 
 export const WorldGradeSplineSpecSchema = z.object({
   id: z.string().regex(/^[a-z0-9-]+$/),
-  kind: z.enum(["rail", "road", "river", "path"]).default("rail"),
+  kind: z.enum(["rail", "road", "river", "path"]).default("path"),
   points: z.array(z.tuple([z.number(), z.number(), z.number()])).min(2),
   widthM: z.number().positive().max(24).default(1.72),
   ballastHex: z.number().int().min(0).max(0xffffff).default(0x6c655c),
@@ -126,7 +126,7 @@ export const WorldKitV1Schema = z.object({
       "valley_corridor",
       "railway_pass",
     ])
-    .default("railway_pass"),
+    .default("open_horizon"),
   lightMood: z
     .enum([
       "daylight",
@@ -139,7 +139,7 @@ export const WorldKitV1Schema = z.object({
       "ember",
       "studio_bright",
     ])
-    .default("golden_hour"),
+    .default("daylight"),
   timeOfDay01: z.number().min(0).max(1).default(0.42),
   keyFillRatio: z.number().min(1).max(8).default(4.5),
   weather: WorldWeatherKindSchema.default("none"),
@@ -220,7 +220,7 @@ export const InfographicRaceTrackPinSchema = z.object({
   colorHex: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   progressStart01: z.number().min(0).max(1),
   progressEnd01: z.number().min(0).max(1),
-  icon: z.enum(["train", "pin", "dot"]).default("train"),
+  icon: z.enum(["train", "pin", "dot"]).default("pin"),
 });
 
 export const InfographicHudWidgetSchema = z.object({

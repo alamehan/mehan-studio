@@ -19,7 +19,7 @@
       "maxLength": 120
     },
     "baseBuilder": {
-      "default": "railway_pass",
+      "default": "open_horizon",
       "type": "string",
       "enum": [
         "interior_room",
@@ -37,7 +37,7 @@
       ]
     },
     "lightMood": {
-      "default": "golden_hour",
+      "default": "daylight",
       "type": "string",
       "enum": [
         "daylight",
@@ -157,7 +157,7 @@
             "pattern": "^[a-z0-9-]+$"
           },
           "kind": {
-            "default": "rail",
+            "default": "path",
             "type": "string",
             "enum": [
               "rail",

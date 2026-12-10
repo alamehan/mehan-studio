@@ -39,6 +39,8 @@ import {
   Workflow,
 } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useEffect, useState } from "react";
+import { getDeviceProfile } from "./device/deviceProfiler.js";
+import { isStaticWebStudioMode } from "./security/studioRpcClient.js";
 import { STUDIO_COPY } from "./i18n/copy.js";
 import {
   type CastModeChoice,
@@ -64,6 +66,8 @@ export function App() {
   const activeTab = useStudioStore((s) => s.activeTab);
   const setActiveTab = useStudioStore((s) => s.setActiveTab);
   const loadState = useStudioStore((s) => s.loadState);
+  const deviceProfile = useStudioStore((s) => s.deviceProfile);
+  const applyDeviceProfile = useStudioStore((s) => s.applyDeviceProfile);
   const episodes = useStudioStore((s) => s.episodes);
   const activeSlug = useStudioStore((s) => s.activeSlug);
   const scene = useStudioStore((s) => s.scene);
@@ -120,6 +124,16 @@ export function App() {
         : undefined;
     void loadState(initialSlug);
   }, [loadState]);
+
+  useEffect(() => {
+    // Profile after first paint so the short GPU benchmark never delays the UI.
+    const timer = window.setTimeout(() => {
+      void getDeviceProfile({ onPreviewReady: applyDeviceProfile })
+        .then(applyDeviceProfile)
+        .catch(() => undefined);
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [applyDeviceProfile]);
 
   useEffect(() => {
     if (channelBrand) {
@@ -207,6 +221,61 @@ export function App() {
       .replace(/[^a-z0-9-]+/g, "-")}.mehan-brand.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const handleExportProjectFile = async () => {
+    if (!activeSlug) return;
+    if (!isStaticWebStudioMode) {
+      showToast(
+        isId
+          ? "Mode lokal: film sudah tersimpan sebagai folder di workspace."
+          : "Local mode: the film already lives as a folder in your workspace.",
+      );
+      return;
+    }
+    try {
+      const { exportStaticProjectFile } = await import("./security/browserStaticBackend.js");
+      const { fileName, bytes } = await exportStaticProjectFile(activeSlug);
+      const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/octet-stream" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleImportProjectFile = () => {
+    if (!isStaticWebStudioMode) {
+      showToast(
+        isId
+          ? "Mode lokal: salin folder film ke workspace untuk mengimpor."
+          : "Local mode: copy the film folder into your workspace to import it.",
+      );
+      return;
+    }
+    const picker = document.createElement("input");
+    picker.type = "file";
+    picker.accept = ".mehan,.json";
+    picker.onchange = async () => {
+      const file = picker.files?.[0];
+      if (!file) return;
+      try {
+        const { importStaticProjectFile } = await import("./security/browserStaticBackend.js");
+        const res = await importStaticProjectFile(new Uint8Array(await file.arrayBuffer()));
+        await loadState(res.slug);
+        showToast(
+          isId
+            ? `Film "${res.slug}" diimpor (${res.importedAssets} aset baru).`
+            : `Imported film "${res.slug}" (${res.importedAssets} new assets).`,
+        );
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : String(err));
+      }
+    };
+    picker.click();
   };
 
   const handleImportBrandJson = () => {
@@ -738,6 +807,26 @@ export function App() {
 
           <div className="ms-section-divider" />
 
+          <span className="ms-eyebrow">{isId ? "File Proyek (.mehan)" : "Project File (.mehan)"}</span>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void handleExportProjectFile()}
+              disabled={!activeSlug}
+              data-testid="info-export-project"
+            >
+              <Download size={13} />
+              <span>{isId ? "Ekspor Film" : "Export Film"}</span>
+            </Button>
+            <Button variant="secondary" size="sm" onClick={handleImportProjectFile} data-testid="info-import-project">
+              <Upload size={13} />
+              <span>{isId ? "Impor Film" : "Import Film"}</span>
+            </Button>
+          </div>
+
+          <div className="ms-section-divider" />
+
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
             <span className="ms-badge is-success">
               <Lock size={11} />
@@ -757,6 +846,29 @@ export function App() {
                     : "Standalone Local Engine"}
               </span>
             </span>
+            {deviceProfile ? (
+              <span
+                className="ms-badge is-primary"
+                data-testid="info-device-profile"
+                title={deviceProfile.reasons.join("\n")}
+              >
+                <span>
+                  {isId ? "Perangkat" : "Device"}:{" "}
+                  {deviceProfile.tier === "high"
+                    ? isId
+                      ? "Tinggi"
+                      : "High"
+                    : deviceProfile.tier === "medium"
+                      ? isId
+                        ? "Sedang"
+                        : "Medium"
+                      : isId
+                        ? "Ringan"
+                        : "Light"}{" "}
+                  · {deviceProfile.encodersProbed ? (deviceProfile.finalExport.videoCodec?.toUpperCase() ?? "PNG") : "…"}
+                </span>
+              </span>
+            ) : null}
             {sand3dPackStats && sand3dPackStats.totalAssets > 0 ? (
               <span className="ms-badge is-primary">
                 <span>

@@ -680,14 +680,14 @@ export class StageRuntime {
         }
       }
 
-      // SegmentZero rhythmic locomotive/vehicle chug-bounce automatically applied to spline vehicles
+      // Opt-in engine rumble for spline vehicles (`pathTravel.chugBounce: true`); never on by default.
       let chugY = 0;
       let chugPitch = 0;
       let chugRoll = 0;
       let chugSx = 1;
       let chugSy = 1;
       let chugSz = 1;
-      if (propSpec.pathTravel && propSpec.pathTravel.chugBounce !== false) {
+      if (propSpec.pathTravel?.chugBounce === true) {
         const pt = propSpec.pathTravel;
         const moving =
           actLocalSec >= pt.startSec && actLocalSec <= pt.startSec + pt.durationSec;

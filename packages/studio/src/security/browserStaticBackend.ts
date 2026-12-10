@@ -29,6 +29,7 @@ import {
   formatJointTableForPrompt5,
   type KokoroVoiceId,
   type LocalAssetBankEntry,
+  LocalAssetBankEntrySchema,
   parseMotionLibraryPayload,
   promoteAssetPartToJoint,
   resolveAndCompileSand3dAsset,
@@ -64,6 +65,19 @@ import {
 } from "@mehan-studio/schema";
 import { BUILTIN_STYLE_PACKS } from "@mehan-studio/styles";
 import { fetchAndDecodeBeatWav, setCustomBeatAudio } from "../audio/BeatVoiceStore.js";
+import {
+  collectReferencedAssetIds,
+  decodeMehanProject,
+  encodeMehanProject,
+  MEHAN_PROJECT_EXTENSION,
+  MEHAN_PROJECT_FORMAT,
+  MEHAN_PROJECT_VERSION,
+  MehanProjectFileError,
+  type MehanProjectEpisode,
+  type MehanProjectFileV1,
+  uniqueSlug,
+} from "../storage/mehanProjectFile.js";
+import { kvGet, kvSet, migrateFromLocalStorage } from "../storage/projectStore.js";
 
 interface StoredEpisodeRecord {
   slug: string;
@@ -139,51 +153,46 @@ function createInitialStaticDb(): StaticWorkspaceDb {
   };
 }
 
-function loadDb(): StaticWorkspaceDb {
-  if (typeof localStorage === "undefined") return createInitialStaticDb();
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      const seeded = createInitialStaticDb();
-      // Preserve any custom user-created episodes from earlier static-web schema revisions
-      for (const legacyKey of LEGACY_STORAGE_KEYS) {
-        const legacyRaw = localStorage.getItem(legacyKey);
-        if (!legacyRaw) continue;
-        try {
-          const legacyParsed = JSON.parse(legacyRaw) as Partial<StaticWorkspaceDb>;
-          if (legacyParsed.episodes && typeof legacyParsed.episodes === "object") {
-            for (const [epSlug, epRec] of Object.entries(legacyParsed.episodes)) {
-              if (!(epSlug in seeded.episodes) && epRec) {
-                seeded.episodes[epSlug] = epRec;
-              }
-            }
-          }
-        } catch {
-          // Ignore malformed legacy cache
-        }
-      }
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(seeded));
-      return seeded;
+/**
+ * Rebuild the workspace from `localStorage` snapshots. The current-revision snapshot is
+ * used as-is (it already holds the user's edits to showcase templates); older revisions
+ * only contribute user-created episodes that the fresh seed does not already provide.
+ */
+function mergeLegacyWorkspaces(
+  legacyValues: ReadonlyArray<{ key: string; value: unknown }>,
+): StaticWorkspaceDb | undefined {
+  const current = legacyValues.find((v) => v.key === STORAGE_KEY)?.value as StaticWorkspaceDb | undefined;
+  const base =
+    current?.episodes && Object.keys(current.episodes).length > 0 ? current : createInitialStaticDb();
+  for (const { key, value } of legacyValues) {
+    if (key === STORAGE_KEY) continue;
+    const legacy = value as Partial<StaticWorkspaceDb> | null;
+    if (!legacy?.episodes || typeof legacy.episodes !== "object") continue;
+    for (const [epSlug, epRec] of Object.entries(legacy.episodes)) {
+      if (epRec && !(epSlug in base.episodes)) base.episodes[epSlug] = epRec;
     }
-    const parsed = JSON.parse(raw) as StaticWorkspaceDb;
-    if (!parsed.episodes || Object.keys(parsed.episodes).length === 0) {
-      const seeded = createInitialStaticDb();
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(seeded));
-      return seeded;
-    }
-    return parsed;
-  } catch {
-    return createInitialStaticDb();
   }
+  return base;
 }
 
-function saveDb(db: StaticWorkspaceDb): void {
-  if (typeof localStorage === "undefined") return;
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
-  } catch {
-    // Ignore storage quota errors
-  }
+async function loadDb(): Promise<StaticWorkspaceDb> {
+  const stored = await kvGet<StaticWorkspaceDb>(STORAGE_KEY);
+  if (stored?.episodes && Object.keys(stored.episodes).length > 0) return stored;
+  // First run on this device (or after an upgrade): pull data out of localStorage.
+  const migrated = await migrateFromLocalStorage(
+    STORAGE_KEY,
+    [STORAGE_KEY, ...LEGACY_STORAGE_KEYS],
+    (values) => mergeLegacyWorkspaces(values),
+  );
+  if (migrated) return migrated;
+  const seeded = createInitialStaticDb();
+  await kvSet(STORAGE_KEY, seeded);
+  return seeded;
+}
+
+/** Persist the workspace. Rejects with a clear error when the device is out of space. */
+async function saveDb(db: StaticWorkspaceDb): Promise<void> {
+  await kvSet(STORAGE_KEY, db);
 }
 
 function pushHistory(rec: StoredEpisodeRecord, nextDoc: SceneDocumentV1): void {
@@ -242,40 +251,23 @@ const IDB_BANK_DB_NAME = "ms-static-asset-bank-v1";
 const IDB_BANK_STORE = "entries";
 const STATIC_MOTION_STORAGE_KEY = "ms-static-motion-bank-v1";
 const memoryFallbackBank = new Map<string, StaticIdbBankRecord>();
-const memoryFallbackMotions = new Map<string, MotionLibraryV1>();
-
-function loadStaticMotionLibraries(): MotionLibraryV1[] {
-  if (typeof localStorage === "undefined") return [...memoryFallbackMotions.values()];
-  try {
-    const raw = localStorage.getItem(STATIC_MOTION_STORAGE_KEY);
-    if (!raw) return [...memoryFallbackMotions.values()];
-    const arr = JSON.parse(raw) as unknown[];
-    if (!Array.isArray(arr)) return [];
-    const libs: MotionLibraryV1[] = [];
-    for (const item of arr) {
-      const parsed = MotionLibraryV1Schema.safeParse(item);
-      if (parsed.success) {
-        libs.push(parsed.data);
-        memoryFallbackMotions.set(parsed.data.id, parsed.data);
-      }
-    }
-    return libs;
-  } catch {
-    return [...memoryFallbackMotions.values()];
+async function loadStaticMotionLibraries(): Promise<MotionLibraryV1[]> {
+  const stored =
+    (await kvGet<unknown[]>(STATIC_MOTION_STORAGE_KEY)) ??
+    (await migrateFromLocalStorage<unknown[]>(STATIC_MOTION_STORAGE_KEY, [STATIC_MOTION_STORAGE_KEY], (values) =>
+      Array.isArray(values[0]?.value) ? (values[0]!.value as unknown[]) : undefined,
+    )) ??
+    [];
+  const libs: MotionLibraryV1[] = [];
+  for (const item of stored) {
+    const parsed = MotionLibraryV1Schema.safeParse(item);
+    if (parsed.success) libs.push(parsed.data);
   }
+  return libs;
 }
 
-function saveStaticMotionLibraries(libs: MotionLibraryV1[]): void {
-  memoryFallbackMotions.clear();
-  for (const l of libs) {
-    memoryFallbackMotions.set(l.id, l);
-  }
-  if (typeof localStorage === "undefined") return;
-  try {
-    localStorage.setItem(STATIC_MOTION_STORAGE_KEY, JSON.stringify(libs));
-  } catch {
-    // Ignore quota errors
-  }
+async function saveStaticMotionLibraries(libs: MotionLibraryV1[]): Promise<void> {
+  await kvSet(STATIC_MOTION_STORAGE_KEY, libs);
 }
 
 function openStaticBankIdb(): Promise<IDBDatabase | null> {
@@ -367,7 +359,7 @@ async function deleteStaticBankRecord(id: string): Promise<void> {
 }
 
 export async function handleStaticStudioGet<T>(pathUrl: string): Promise<T> {
-  const db = loadDb();
+  const db = await loadDb();
   const parsed = new URL(pathUrl, "https://static.mehan.local");
 
   if (parsed.pathname === "/__studio/api/asset-bank") {
@@ -513,7 +505,7 @@ export async function handleStaticStudioGet<T>(pathUrl: string): Promise<T> {
     for (const r of bankRecs) {
       registerExternalGlbBytes(r.id, base64ToUint8(r.glbBase64));
     }
-    const motionLibs = loadStaticMotionLibraries();
+    const motionLibs = await loadStaticMotionLibraries();
     clearCustomMotionClips();
     registerCustomMotionLibraries(motionLibs);
 
@@ -554,7 +546,7 @@ export async function handleStaticStudioPost<T>(
   rawBody: unknown,
   HttpErrorCtor: new (status: number, payload: Record<string, unknown>) => Error,
 ): Promise<T> {
-  const db = loadDb();
+  const db = await loadDb();
   const body = (rawBody ?? {}) as Record<string, unknown>;
 
   if (pathUrl === "/__studio/api/scene/patch") {
@@ -572,7 +564,7 @@ export async function handleStaticStudioPost<T>(
         },
       );
       pushHistory(rec, patched.document);
-      saveDb(db);
+      await saveDb(db);
       const wm = await alignSceneInBrowserAsync(slug, patched.document);
       return {
         scene: patched.document,
@@ -610,7 +602,7 @@ export async function handleStaticStudioPost<T>(
       }
     }
     pushHistory(rec, nextDoc);
-    saveDb(db);
+    await saveDb(db);
     const wm = await alignSceneInBrowserAsync(slug, nextDoc);
     return {
       scene: nextDoc,
@@ -632,7 +624,7 @@ export async function handleStaticStudioPost<T>(
     if (!rec) throw new HttpErrorCtor(404, { error: "Episode not found." });
     if (pathUrl.endsWith("/undo") && rec.cursor > 1) rec.cursor -= 1;
     if (pathUrl.endsWith("/redo") && rec.cursor < rec.history.length) rec.cursor += 1;
-    saveDb(db);
+    await saveDb(db);
     const doc = SceneDocumentV1Schema.parse(rec.history[rec.cursor - 1]);
     const wm = await alignSceneInBrowserAsync(slug, doc);
     return {
@@ -722,7 +714,7 @@ export async function handleStaticStudioPost<T>(
     });
     const newScene = requestedFormat ? { ...baseBuilt, canvasFormat: requestedFormat } : baseBuilt;
     db.episodes[slug] = { slug, history: [newScene], cursor: 1 };
-    saveDb(db);
+    await saveDb(db);
     const wm = await alignSceneInBrowserAsync(slug, newScene);
     return {
       ok: true,
@@ -817,7 +809,7 @@ export async function handleStaticStudioPost<T>(
       }
     }
     pushHistory(rec, nextDoc);
-    saveDb(db);
+    await saveDb(db);
     const wm = await alignSceneInBrowserAsync(slug, nextDoc);
     return {
       mode: "job_queue_fallback",
@@ -848,7 +840,7 @@ export async function handleStaticStudioPost<T>(
       ),
     });
     pushHistory(rec, nextDoc);
-    saveDb(db);
+    await saveDb(db);
     const wm = await alignSceneInBrowserAsync(slug, nextDoc);
     return {
       ok: true,
@@ -891,7 +883,7 @@ export async function handleStaticStudioPost<T>(
 
     const nextDoc = SceneDocumentV1Schema.parse({ ...current, beats: nextBeats });
     pushHistory(rec, nextDoc);
-    saveDb(db);
+    await saveDb(db);
     const wm = await alignSceneInBrowserAsync(slug, nextDoc);
     return {
       ok: true,
@@ -914,7 +906,7 @@ export async function handleStaticStudioPost<T>(
     if (classified.kind === "story_brief") {
       const storyBrief = StoryBriefV1Schema.parse(classified.parsedJson);
       rec.storyBrief = storyBrief;
-      saveDb(db);
+      await saveDb(db);
       return { ok: true, kind: "story_brief", summary: classified.summary, storyBrief } as unknown as T;
     }
     if (classified.kind === "world_kit") {
@@ -934,7 +926,7 @@ export async function handleStaticStudioPost<T>(
         },
       });
       pushHistory(rec, nextDoc);
-      saveDb(db);
+      await saveDb(db);
       const wm = await alignSceneInBrowserAsync(slug, nextDoc);
       return {
         ok: true,
@@ -982,7 +974,7 @@ export async function handleStaticStudioPost<T>(
         episodeSlug: slug,
       });
       pushHistory(rec, nextDoc);
-      saveDb(db);
+      await saveDb(db);
       const wm = await alignSceneInBrowserAsync(slug, nextDoc);
       return {
         ok: true,
@@ -1001,7 +993,7 @@ export async function handleStaticStudioPost<T>(
   if (pathUrl === "/__studio/api/channel-brand") {
     const validated = ChannelBrandSchema.parse(body);
     db.channelBrand = validated;
-    saveDb(db);
+    await saveDb(db);
     return { ok: true, channelBrand: validated } as unknown as T;
   }
 
@@ -1234,8 +1226,8 @@ export async function handleStaticStudioPost<T>(
 
   if (pathUrl === "/__studio/api/motion-bank/remove") {
     const id = String(body.id ?? "").trim();
-    const next = loadStaticMotionLibraries().filter((l) => l.id !== id);
-    saveStaticMotionLibraries(next);
+    const next = (await loadStaticMotionLibraries()).filter((l) => l.id !== id);
+    await saveStaticMotionLibraries(next);
     clearCustomMotionClips();
     registerCustomMotionLibraries(next);
     return { ok: true, customMotionLibraries: next } as unknown as T;
@@ -1271,13 +1263,13 @@ export async function handleStaticStudioPost<T>(
 
         if (detected === "motion_library") {
           const libs = parseMotionLibraryPayload(rawPayload);
-          const existing = loadStaticMotionLibraries();
+          const existing = await loadStaticMotionLibraries();
           const byId = new Map(existing.map((l) => [l.id, l]));
           for (const l of libs) {
             byId.set(l.id, l);
           }
           const mergedLibs = [...libs, ...existing.filter((e) => !libs.some((l) => l.id === e.id))];
-          saveStaticMotionLibraries(mergedLibs);
+          await saveStaticMotionLibraries(mergedLibs);
           clearCustomMotionClips();
           registerCustomMotionLibraries(mergedLibs);
           return {
@@ -1450,4 +1442,105 @@ export async function handleStaticStudioPost<T>(
   }
 
   throw new HttpErrorCtor(404, { error: `Unknown static endpoint: ${pathUrl}` });
+}
+
+/**
+ * Export one film as a portable `.mehan` file (current scene + undo history, brief,
+ * world kit, the custom assets it references and the custom motion libraries).
+ */
+export async function exportStaticProjectFile(slug: string): Promise<{ fileName: string; bytes: Uint8Array }> {
+  const db = await loadDb();
+  const rec = db.episodes[slug];
+  if (!rec) throw new Error(`Film "${slug}" not found.`);
+  const episode: MehanProjectEpisode = {
+    slug,
+    history: rec.history,
+    cursor: rec.cursor,
+    storyBrief: rec.storyBrief ?? undefined,
+    worldKit: rec.worldKit ?? undefined,
+  };
+  const bankRecs = await loadStaticBankRecords();
+  const used = new Set(collectReferencedAssetIds(episode, bankRecs.map((r) => r.id)));
+  const project: MehanProjectFileV1 = {
+    format: MEHAN_PROJECT_FORMAT,
+    version: MEHAN_PROJECT_VERSION,
+    exportedAt: new Date().toISOString(),
+    episode,
+    assets: bankRecs.filter((r) => used.has(r.id)),
+    motionLibraries: await loadStaticMotionLibraries(),
+  };
+  return { fileName: `${slug}${MEHAN_PROJECT_EXTENSION}`, bytes: await encodeMehanProject(project) };
+}
+
+/**
+ * Import a `.mehan` file as a new film. Every document is re-validated against its schema;
+ * a slug that already exists is renamed (`name-2`) so nothing is ever overwritten.
+ */
+export async function importStaticProjectFile(
+  bytes: Uint8Array,
+): Promise<{ slug: string; importedAssets: number; skippedScenes: number }> {
+  const project = await decodeMehanProject(bytes);
+  let history: SceneDocumentV1[] = [];
+  let skippedScenes = 0;
+  let cursor = 0;
+  project.episode.history.forEach((doc, i) => {
+    const parsed = SceneDocumentV1Schema.safeParse(doc);
+    if (!parsed.success) {
+      skippedScenes += 1;
+      return;
+    }
+    history.push(parsed.data);
+    if (i < project.episode.cursor) cursor = history.length;
+  });
+  if (history.length === 0) {
+    throw new MehanProjectFileError("The film inside this project file does not match the current scene format.");
+  }
+  if (cursor === 0) cursor = history.length;
+  if (history.length > 20) {
+    const dropped = history.length - 20;
+    history = history.slice(dropped);
+    cursor = Math.max(1, cursor - dropped);
+  }
+  const storyBrief = StoryBriefV1Schema.safeParse(project.episode.storyBrief);
+  const worldKit = WorldKitV1Schema.safeParse(project.episode.worldKit);
+
+  const existingAssets = new Set((await loadStaticBankRecords()).map((r) => r.id));
+  let importedAssets = 0;
+  for (const asset of project.assets) {
+    if (existingAssets.has(asset.id)) continue;
+    const entry = LocalAssetBankEntrySchema.safeParse(asset.entry);
+    if (!entry.success) continue;
+    await putStaticBankRecord({
+      id: asset.id,
+      entry: entry.data as LocalAssetBankEntry,
+      glbBase64: asset.glbBase64,
+      ...(asset.authoringSpec ? { authoringSpec: asset.authoringSpec } : {}),
+    });
+    importedAssets += 1;
+  }
+
+  const motionLibs = await loadStaticMotionLibraries();
+  const knownMotion = new Set(motionLibs.map((l) => l.id));
+  let motionChanged = false;
+  for (const lib of project.motionLibraries) {
+    const parsed = MotionLibraryV1Schema.safeParse(lib);
+    if (parsed.success && !knownMotion.has(parsed.data.id)) {
+      motionLibs.push(parsed.data);
+      knownMotion.add(parsed.data.id);
+      motionChanged = true;
+    }
+  }
+  if (motionChanged) await saveStaticMotionLibraries(motionLibs);
+
+  const db = await loadDb();
+  const slug = uniqueSlug(project.episode.slug, (s) => s in db.episodes);
+  db.episodes[slug] = {
+    slug,
+    history,
+    cursor,
+    storyBrief: storyBrief.success ? storyBrief.data : null,
+    worldKit: worldKit.success ? worldKit.data : null,
+  };
+  await saveDb(db);
+  return { slug, importedAssets, skippedScenes };
 }

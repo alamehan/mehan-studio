@@ -156,9 +156,31 @@ async function main(): Promise<void> {
       startMcpStdioServer(workspaceDir);
       return;
     }
+    case "film-qa": {
+      const files = positionals.slice(1);
+      if (files.length === 0) throw new Error("Usage: mstudio film-qa <file.mp4> [more.mp4 ...] [--json]");
+      const { analyzeFilmQualityFiles } = await import("./qa/FilmQualityGate.js");
+      const asJson = argv.includes("--json");
+      const results = await analyzeFilmQualityFiles(files, {
+        onResult: (r) => {
+          if (asJson) return;
+          const m = r.report.metrics;
+          console.log(
+            `${r.report.ok ? "PASS" : "FAIL"}  ${r.file}  (${r.source.width}x${r.source.height}@${r.source.fps}, ${r.analyzeSec.toFixed(0)}s)`,
+          );
+          console.log(
+            `      blur=${m.medianBlur.toFixed(3)} crushP95=${m.crushP95Pct.toFixed(1)}% clipP95=${m.clipP95Pct.toFixed(1)}% motion=${m.medianMotion.toFixed(1)}%/s flat=${m.medianFlatFraction.toFixed(2)} shots=${m.shotCount} transitions=${m.transitionCount} medianShot=${m.medianShotSec.toFixed(2)}s glitches=${m.glitches} flatSec=${m.flatSec.toFixed(1)} shake=${(m.jitterRuntimeFraction * 100).toFixed(0)}%`,
+          );
+          for (const issue of r.report.issues) console.log(`      ${issue.severity.toUpperCase()} ${issue.code}: ${issue.message}`);
+        },
+      });
+      if (asJson) console.log(JSON.stringify(results, null, 2));
+      if (results.some((r) => !r.report.ok)) process.exit(1);
+      return;
+    }
     default: {
       console.log(
-        "Mehan Studio CLI (`mstudio` / `short`)\nCommands: init, dev, doctor, catalog, align, bake, patch-scene, lint, score, contact-sheet, preview-styles, render, upgrade, mcp",
+        "Mehan Studio CLI (`mstudio` / `short`)\nCommands: init, dev, doctor, catalog, align, bake, patch-scene, lint, score, film-qa, contact-sheet, preview-styles, render, upgrade, mcp",
       );
     }
   }

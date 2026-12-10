@@ -13,6 +13,10 @@
     "./browser": {
       "types": "./dist/browser.d.ts",
       "default": "./dist/browser.js"
+    },
+    "./film-qa": {
+      "types": "./dist/qa/FilmPixelMetrics.d.ts",
+      "default": "./dist/qa/FilmPixelMetrics.js"
     }
   },
   "files": [

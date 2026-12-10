@@ -1,0 +1,118 @@
+{
+  "$comment": "Benchmark corpus for the Director Brain. Every phase gate renders all briefs and scores them with the pixel film QA gate. Briefs are deliberately unlike each other (place, light, weather, scale, aspect) so improvements cannot overfit one sample film. Never add a train or railway brief here: the showcase film already covers that.",
+  "version": 1,
+  "briefs": [
+    {
+      "id": "lab-night",
+      "ideaEn": "Why does a glow stick only light up after you bend it?",
+      "ideaId": "Kenapa glow stick baru menyala setelah ditekuk?",
+      "aspect": "16:9",
+      "expect": {
+        "setting": "indoor",
+        "scale": "room",
+        "builder": "interior_room",
+        "lightMood": "tense_lab",
+        "weather": "none",
+        "keyChallenge": "low-key lighting without crushed blacks; emissive light as the main source"
+      }
+    },
+    {
+      "id": "kitchen-day",
+      "ideaEn": "Why does bread rise in a warm kitchen?",
+      "ideaId": "Kenapa roti bisa mengembang di dapur yang hangat?",
+      "aspect": "16:9",
+      "expect": {
+        "setting": "indoor",
+        "scale": "room",
+        "builder": "interior_room",
+        "lightMood": "daylight",
+        "weather": "none",
+        "keyChallenge": "dense believable set dressing; window light; macro inserts on dough"
+      }
+    },
+    {
+      "id": "snow-storm",
+      "ideaEn": "How do mountain rescue dogs find people buried under snow?",
+      "ideaId": "Bagaimana anjing SAR gunung menemukan orang yang tertimbun salju?",
+      "aspect": "9:16",
+      "expect": {
+        "setting": "outdoor",
+        "scale": "landscape",
+        "builder": "open_horizon",
+        "lightMood": "overcast_storm",
+        "weather": "snow",
+        "keyChallenge": "flat overcast light that still reads depth; particles that do not hide the subject"
+      }
+    },
+    {
+      "id": "rainy-street",
+      "ideaEn": "Why do city streets look shinier at night after rain?",
+      "ideaId": "Kenapa jalanan kota terlihat lebih mengkilap di malam hari setelah hujan?",
+      "aspect": "16:9",
+      "expect": {
+        "setting": "outdoor",
+        "scale": "street",
+        "builder": "exterior_road",
+        "lightMood": "practical_night",
+        "weather": "drizzle_rain",
+        "keyChallenge": "wet reflections, practical light pools, rain that reads without strobing"
+      }
+    },
+    {
+      "id": "macro-abstract",
+      "ideaEn": "What actually happens inside a battery when it charges?",
+      "ideaId": "Apa yang sebenarnya terjadi di dalam baterai saat diisi daya?",
+      "aspect": "1:1",
+      "expect": {
+        "setting": "abstract",
+        "scale": "macro",
+        "builder": "editorial_cyclorama",
+        "lightMood": "studio_bright",
+        "weather": "none",
+        "keyChallenge": "cutaway explanation with no real-world set; clean depth and readable labels"
+      }
+    },
+    {
+      "id": "autumn-field",
+      "ideaEn": "Why do leaves change colour before they fall?",
+      "ideaId": "Kenapa daun berubah warna sebelum gugur?",
+      "aspect": "16:9",
+      "expect": {
+        "setting": "outdoor",
+        "scale": "landscape",
+        "builder": "forest_clearing",
+        "lightMood": "golden_hour",
+        "weather": "autumn_leaves",
+        "keyChallenge": "rich foliage without noisy shimmer; long shadows; parallax depth"
+      }
+    },
+    {
+      "id": "coast-dusk",
+      "ideaEn": "How do lighthouses warn ships before GPS existed?",
+      "ideaId": "Bagaimana mercusuar memperingatkan kapal sebelum ada GPS?",
+      "aspect": "9:16",
+      "expect": {
+        "setting": "outdoor",
+        "scale": "landscape",
+        "builder": "coastal_water",
+        "lightMood": "dusk",
+        "weather": "none",
+        "keyChallenge": "water surface, rotating beam, vertical framing of a tall subject"
+      }
+    },
+    {
+      "id": "candle-interior",
+      "ideaEn": "How did people read at night before electricity?",
+      "ideaId": "Bagaimana orang membaca di malam hari sebelum ada listrik?",
+      "aspect": "16:9",
+      "expect": {
+        "setting": "indoor",
+        "scale": "room",
+        "builder": "interior_room",
+        "lightMood": "ember",
+        "weather": "none",
+        "keyChallenge": "single warm practical light, deep but detailed shadows, flicker without strobing"
+      }
+    }
+  ]
+}

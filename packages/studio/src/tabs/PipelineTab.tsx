@@ -562,8 +562,8 @@ export function PipelineTab() {
                 onChange={(e) => setIdeaDraft(e.target.value)}
                 placeholder={
                   isId
-                    ? "Mis. Kenapa kereta membawa pasir saat menanjak bukit hujan?"
-                    : "e.g. Why every locomotive carries sand on wet mountain grades"
+                    ? "Mis. Kenapa roti bisa mengembang di dapur yang hangat?"
+                    : "e.g. Why does bread rise in a warm kitchen?"
                 }
               />
             ) : null}

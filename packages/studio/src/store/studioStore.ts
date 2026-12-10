@@ -25,6 +25,7 @@ import type { StyleQualityTier } from "@mehan-studio/styles";
 import { create } from "zustand";
 import { invalidateEpisodeVoiceCache } from "../audio/BeatVoiceStore.js";
 import { stageAudioPlayer, warmEpisodeMasterAudio } from "../audio/StageAudioPlayer.js";
+import type { DeviceProfile } from "../device/deviceProfiler.js";
 import { STUDIO_COPY, type StudioLocale } from "../i18n/copy.js";
 import {
   isStaticWebStudioMode,
@@ -120,6 +121,10 @@ export interface StudioStoreState {
 
   quality: StyleQualityTier;
   userChoseDraftExport: boolean;
+  /** Measured capabilities of this device (null until the profiler finishes). */
+  deviceProfile: DeviceProfile | null;
+  /** True once the user picked a preview quality by hand; the profiler then stops overriding it. */
+  userChosePreviewQuality: boolean;
   safeZoneVisible: boolean;
   annotationMode: boolean;
   selectedEntityId: string | null;
@@ -147,6 +152,7 @@ export interface StudioStoreState {
   setAudioMuted: (muted: boolean) => void;
   setBrowserSpeechVoice: (enabled: boolean) => void;
   setQuality: (quality: StyleQualityTier) => void;
+  applyDeviceProfile: (profile: DeviceProfile) => void;
   setSafeZoneVisible: (visible: boolean) => void;
   setAnnotationMode: (active: boolean) => void;
   setAutopilot: (on: boolean) => void;
@@ -295,6 +301,8 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
 
   quality: "draft",
   userChoseDraftExport: false,
+  deviceProfile: null,
+  userChosePreviewQuality: false,
   safeZoneVisible: false,
   annotationMode: false,
   selectedEntityId: null,
@@ -405,7 +413,14 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
     set({
       quality,
       userChoseDraftExport: quality === "draft",
+      userChosePreviewQuality: true,
     }),
+  // Adapts only the live preview; export quality stays the user's choice.
+  applyDeviceProfile: (profile) =>
+    set((s) => ({
+      deviceProfile: profile,
+      quality: s.userChosePreviewQuality ? s.quality : profile.preview.quality,
+    })),
   setSafeZoneVisible: (safeZoneVisible) => set({ safeZoneVisible }),
   setAnnotationMode: (annotationMode) => set({ annotationMode }),
   setAutopilot: (autopilot) => set({ autopilot }),

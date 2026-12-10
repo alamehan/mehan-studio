@@ -54,31 +54,31 @@ export function evaluateActorSpringImpulse(
 }
 
 /**
- * Evaluates rhythmic locomotive/vehicle engine chug squash-and-stretch (`~4.8 Hz` piston rhythm),
- * giving moving or idling vehicles unmistakable SegmentZero tactile life instead of sliding like blocks on ice.
+ * Subtle rigid-body engine rumble for heavy vehicles: a millimetre-scale vertical hum plus a
+ * barely visible pitch, read by the eye as weight rather than wobble.
+ *
+ * Rigid vehicles never squash, stretch or roll (that reads as jelly on camera, especially under
+ * telephoto lenses), and the rhythm stays low (≈1.6–2.6 Hz, rail-joint clatter) so it never
+ * aliases with 24–60 fps sampling.
  */
 export function evaluateVehicleChugBounce(
   timeSec: number,
   speed01: number,
   seed: number,
 ): SpringScaleOffset {
-  const intensity = 0.35 + Math.max(0, Math.min(1, speed01)) * 0.65;
-  const freq = 14.5 + speed01 * 16.0; // ~2.3 Hz idle -> ~4.8 Hz full steam chug
-  const phase = timeSec * freq + seed * 1.13;
-  const chug = Math.sin(phase);
-  const pulse = Math.pow(Math.max(0, chug), 2);
-  const secondary = Math.sin(phase * 0.5 + 0.7);
-
-  const scaleY = 1 + (pulse * 0.026 - 0.008) * intensity;
-  const invSqrt = 1 / Math.sqrt(scaleY);
+  const s = Math.max(0, Math.min(1, speed01));
+  const intensity = 0.3 + s * 0.7;
+  const hz = 1.6 + s * 1.0;
+  const phase = timeSec * hz * Math.PI * 2 + seed * 1.13;
+  const hum = Math.sin(phase) * 0.6 + Math.sin(phase * 1.7 + 0.4) * 0.4;
 
   return {
-    scaleX: invSqrt,
-    scaleY,
-    scaleZ: 1 + (1 - invSqrt) * 0.55,
-    yOffsetM: pulse * 0.024 * intensity,
-    pitchRad: chug * 0.012 * intensity,
-    rollRad: secondary * 0.014 * intensity,
+    scaleX: 1,
+    scaleY: 1,
+    scaleZ: 1,
+    yOffsetM: hum * 0.0025 * intensity,
+    pitchRad: Math.sin(phase * 0.5 + 1.1) * 0.0012 * intensity,
+    rollRad: 0,
   };
 }
 

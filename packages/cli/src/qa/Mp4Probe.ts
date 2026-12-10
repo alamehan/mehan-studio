@@ -7,6 +7,7 @@ import { getCanvasSafeZoneSpec } from "@mehan-studio/engine";
 import type { EbuR128Report } from "@mehan-studio/pipeline";
 import type { SceneDocumentV1 } from "@mehan-studio/schema";
 import { FilePathSource, Input, MP4 } from "mediabunny";
+import { launchBestWebCodecsBrowser } from "../render/WebCodecsRunner.js";
 
 export interface FrameProbeSample {
   frameIndex: number;
@@ -49,7 +50,6 @@ const cliPkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".
 
 async function decodeFrameSamplesViaChromium(mp4Path: string): Promise<FrameProbeSample[]> {
   const esbuild = await import("esbuild");
-  const { chromium } = await import("playwright");
   const bundle = await esbuild.build({
     stdin: {
       contents: `import * as MB from "mediabunny"; window.MB = MB;`,
@@ -132,7 +132,7 @@ async function decodeFrameSamplesViaChromium(mp4Path: string): Promise<FrameProb
 
   let browser;
   try {
-    browser = await chromium.launch({ headless: true });
+    browser = (await launchBestWebCodecsBrowser()).browser;
     const page = await browser.newPage();
     await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: "load" });
     return await page.evaluate(() =>

@@ -1,8 +1,10 @@
 # Mehan Studio & Mehan Design System — Comprehensive Zero-Memory Handoff Dossier
 
+> **Superseded (2026-12-10):** This analysis was incomplete. The verified diagnosis and the approved roadmap live in [MASTER-PLAN.md](MASTER-PLAN.md).
+
 > **Last Updated:** 2026-12-10 (`UTC+7`)
-> **Target Audience:** Incoming frontier AI coding agent (Claude Opus / Claude Code, OpenAI Codex / GPT, Cursor, or fresh session) taking over **`d:\mehan-studio`** and its **`d:\mehan-design-system`** UI/UX compliance completion.
-> **Rule #1 for the Incoming Agent:** Read this entire file, `d:\mehan-studio\AGENTS.md`, and `d:\mehan-design-system\AGENTS.md` **before** proposing or writing any code. Never claim visual parity from 2–3 static screenshots alone — always audit consecutive 60fps motion frames and real MP4 playback against `d:\mehan-studio\extras\gold-example-from-segmentzero\`.
+> **Target Audience:** Incoming frontier AI coding agent (Claude Opus / Claude Code, OpenAI Codex / GPT, Cursor, or fresh session) taking over **`the mehan-studio repo root`** and its **`../mehan-design-system`** UI/UX compliance completion.
+> **Rule #1 for the Incoming Agent:** Read this entire file, `AGENTS.md`, and `../mehan-design-system\AGENTS.md` **before** proposing or writing any code. Never claim visual parity from 2–3 static screenshots alone — always audit consecutive 60fps motion frames and real MP4 playback against `extras\gold-example-from-segmentzero\`.
 
 ---
 
@@ -10,12 +12,12 @@
 
 | Repository / Folder | Path | Current Git `HEAD` | Working Tree | Current Role & Status |
 |---|---|---|---|---|
-| **Mehan Studio** *(Primary Target)* | `d:\mehan-studio` | `064badf` *(+ this `docs/HANDOFF.md` commit)* | Clean | Local-first Declarative 3D Short-Film Engine, Unified 6-Stage `BYOAI <-> AI Agent` Studio, Static Web Exporter (`dist-web/`), CLI (`mstudio`) & MCP Server. **All automated CLI gates pass (`103/103` Vitest, `10/10` TS packages, `0` license violations, Playwright E2E green), BUT 3D render motion/blur/lighting quality & Mehan DS v1.2.0 UI polish still fail the Owner's quality bar.** |
-| **Mehan Design System** *(Upstream UI Authority)* | `d:\mehan-design-system` | `4e15253` (`v1.2.0`) | Clean | Upstream design system (`@mehan/dna`, `@mehan/astryx`, `@mehan/portable`, `STUDIO.html`, `bin/mehan.mjs doctor`). `v1.2.0` is shipped & green (`47/47` unit, `95/95` Astryx checks, `14/14` Playwright + `axe` WCAG 2.2 AA). Read `d:\mehan-design-system\AGENTS.md` (**Mode A: 10 Non-Negotiable Product Laws** & **Mode B: 5 Binding Invariants**). |
-| **Portfolio V5** *(Umbrella Ecosystem)* | `d:\portfolio-v5` | `D-59` release | Clean | 12 `ready` single-HTML studios + `@tf/sdk` `0.22.1` + `Console` `1.30.2`. Reference only; do not modify unless syncing ecosystem milestones. |
-| **SegmentZero Gold Reference** *(Visual Benchmark)* | `d:\mehan-studio\extras\gold-example-from-segmentzero\` | Git-ignored local reference | Present on disk | 6 reference MP4 shorts (`why-every-train-carries-sand-1280-ytshorts.savetube.me.mp4`, `why-do-trains-climb-a-hill-just-to-stop-...mp4`, `the-jar-that-hid-two-nobel-prizes-...mp4`, etc.). **Inspect actual frames/clips from this folder before designing any visual fix.** |
-| **Current Flawed Render Output** *(To Beat)* | `d:\mehan-studio\extras\alamehan-sand-locomotive-cinema-3d.mp4` | Git-ignored local output | Present on disk (`122.6 MB`) | Latest `1920×1080` `60fps` (`34.2s`) render of starter episode `alamehan-sand-locomotive`. Exhibited **nauseating ghost-blur, uncoordinated 5 Hz jitter + camera wall-clipping swoops, overexposed/weird lighting, and sparse low-detail terrain/trees**. |
-| **Sculta Procedural 3D CLI** *(Local Sculpt Helper)* | `d:\mehan-studio\extras\sculta-main\bin\sculta.mjs` | Git-ignored local tool | Present on disk | Sculta 0.4.6 procedural 3D sculpting DSL (`Sculta-Pipe` -> watertight `.glb`). Invoked strictly out-of-bundle via `child_process` (`packages/pipeline/src/foundry/ScultaCliBridge.ts`) so `pnpm check:licenses` stays `100%` GPL-free (`0` violations). |
+| **Mehan Studio** *(Primary Target)* | `the mehan-studio repo root` | `064badf` *(+ this `docs/HANDOFF.md` commit)* | Clean | Local-first Declarative 3D Short-Film Engine, Unified 6-Stage `BYOAI <-> AI Agent` Studio, Static Web Exporter (`dist-web/`), CLI (`mstudio`) & MCP Server. **All automated CLI gates pass (`103/103` Vitest, `10/10` TS packages, `0` license violations, Playwright E2E green), BUT 3D render motion/blur/lighting quality & Mehan DS v1.2.0 UI polish still fail the Owner's quality bar.** |
+| **Mehan Design System** *(Upstream UI Authority)* | `../mehan-design-system` | `4e15253` (`v1.2.0`) | Clean | Upstream design system (`@mehan/dna`, `@mehan/astryx`, `@mehan/portable`, `STUDIO.html`, `bin/mehan.mjs doctor`). `v1.2.0` is shipped & green (`47/47` unit, `95/95` Astryx checks, `14/14` Playwright + `axe` WCAG 2.2 AA). Read `../mehan-design-system\AGENTS.md` (**Mode A: 10 Non-Negotiable Product Laws** & **Mode B: 5 Binding Invariants**). |
+| **Portfolio V5** *(Umbrella Ecosystem)* | `../portfolio-v5` | `D-59` release | Clean | 12 `ready` single-HTML studios + `@tf/sdk` `0.22.1` + `Console` `1.30.2`. Reference only; do not modify unless syncing ecosystem milestones. |
+| **SegmentZero Gold Reference** *(Visual Benchmark)* | `extras\gold-example-from-segmentzero\` | Git-ignored local reference | Present on disk | 6 reference MP4 shorts (`why-every-train-carries-sand-1280-ytshorts.savetube.me.mp4`, `why-do-trains-climb-a-hill-just-to-stop-...mp4`, `the-jar-that-hid-two-nobel-prizes-...mp4`, etc.). **Inspect actual frames/clips from this folder before designing any visual fix.** |
+| **Current Flawed Render Output** *(To Beat)* | `extras\alamehan-sand-locomotive-cinema-3d.mp4` | Git-ignored local output | Present on disk (`122.6 MB`) | Latest `1920×1080` `60fps` (`34.2s`) render of starter episode `alamehan-sand-locomotive`. Exhibited **nauseating ghost-blur, uncoordinated 5 Hz jitter + camera wall-clipping swoops, overexposed/weird lighting, and sparse low-detail terrain/trees**. |
+| **Sculta Procedural 3D CLI** *(Local Sculpt Helper)* | `extras\sculta-main\bin\sculta.mjs` | Git-ignored local tool | Present on disk | Sculta 0.4.6 procedural 3D sculpting DSL (`Sculta-Pipe` -> watertight `.glb`). Invoked strictly out-of-bundle via `child_process` (`packages/pipeline/src/foundry/ScultaCliBridge.ts`) so `pnpm check:licenses` stays `100%` GPL-free (`0` violations). |
 
 ### Owner Communication Protocol (Mandatory)
 - Speak to the Owner in **concise, natural Bahasa Indonesia** (never use `"Mas"` or `"Anda"`).
@@ -27,7 +29,7 @@
 
 ## 2. Architecture Map — What Is Already Built & Working (Preserve These)
 
-`d:\mehan-studio` is a 10-package `pnpm` monorepo:
+`the mehan-studio repo root` is a 10-package `pnpm` monorepo:
 
 1. **`packages/schema`**: Zod schemas & JSON Schema generator (`SceneDocumentV1Schema`, `StoryBriefV1Schema` / `01-story-brief.json`, `WorldKitV1Schema` / `02-world-kit.json`, `DeclarativeFoundryV1Schema`, `MotionLibraryV1Schema`, `EpisodeWordMapSchema`).
 2. **`packages/ui`**: Shared React UI primitives (`Button`, `SplitButton`, `Segmented`, `Select`, `ChoiceTiles`, `VisualTile`, `ColorSwatch`, `Slider`, `Switch`, `Tabs`, `Collapsible`, `Dialog`, `Drawer`, `Popover`, `EmptyState`, `PropertyRow`, `TextField`, `Textarea`, `PanelToggleButton`) + vendored offline fonts (`Bricolage Grotesque`, `Figtree`, `Fraunces`, `Geist Mono`).
@@ -143,7 +145,7 @@ Every single symptom traces directly to the following **9 verified code defects*
 The Owner explicitly inspected the `Pipeline` page and flagged it directly:
 > *"isi halaman pipeline itu jelek banget, kek ga sesuai design system yang kita pake, dan ga niat gitu, dan ux nya pusing."*
 
-**CRITICAL INSTRUCTION FOR INCOMING AGENT:** Do **NOT** merely patch CSS variable names on the existing `PipelineTab.tsx` layout. **`PipelineTab.tsx` needs a ground-up UX & visual redesign** so it feels like an authentic, effortless, tactile `@alamehan` studio room built strictly on **`Mehan Design System` (`d:\mehan-design-system` `v1.2.0`)**.
+**CRITICAL INSTRUCTION FOR INCOMING AGENT:** Do **NOT** merely patch CSS variable names on the existing `PipelineTab.tsx` layout. **`PipelineTab.tsx` needs a ground-up UX & visual redesign** so it feels like an authentic, effortless, tactile `@alamehan` studio room built strictly on **`Mehan Design System` (`../mehan-design-system` `v1.2.0`)**.
 
 ### Bug 2.0 — Why the Current `Pipeline` Page UX Is Confusing & Ugly (Must Redesign, Not Just Restyle!)
 - **Exact File:** `packages/studio/src/tabs/PipelineTab.tsx` (+ redundant overlap with `+ New Film` dialog in `App.tsx` and `Rebuild from Story Prompt` in `StudioTab.tsx`).
@@ -162,22 +164,22 @@ The Owner explicitly inspected the `Pipeline` page and flagged it directly:
 
 ### Bug 2.2 — Raw HTML Elements & Inline `style={{ ... }}` Bypassing `@mehan-studio/ui` & Mehan Laws
 - **Exact Files:** `packages/studio/src/tabs/PipelineTab.tsx`, `packages/studio/src/tabs/AssetsTab.tsx`, `packages/studio/src/tabs/StudioTab.tsx`.
-- **Violations against `d:\mehan-design-system\AGENTS.md` Mode A:**
+- **Violations against `../mehan-design-system\AGENTS.md` Mode A:**
   - **Law #2 (Zero Raw Unstyled HTML Controls):** `PipelineTab.tsx:677` uses raw `<details><summary>` instead of `<Collapsible>`; `PipelineTab.tsx:433` uses raw `<button role="tab" aria-selected>` stepper cards; `AssetsTab.tsx:3612` uses raw `<button>` round color pills instead of `<ColorSwatch>`.
   - **Law #4 (7-Role Tactile Surface Hierarchy — Borderless Trays, Zero Card-Inside-Card Outlines):** `PipelineTab.tsx` wraps cards in `1px solid` outlines instead of grouping panels inside borderless `tray` (`--mds-tray` / `--mehan-tray`) over `paper` (`--mds-paper`) with elevated `surface` cards.
   - **Law #6 (Calm Monochrome-to-Primary Visual Forms):** Stage selection, format/preset tiles, and character expression/rig pickers should use calm monochrome-to-primary `<ChoiceTiles>` / `<VisualTile>` / `<Segmented>` (`role="radio"` + `aria-checked`, never `aria-selected` on choice buttons).
   - **Law #8 (Two-Tier Floating `2.5D` Empty States with `<= 2` Controls):** Shot Stills empty state (`PipelineTab.tsx:930`) currently renders a `1px dashed` box with a plain Lucide `<Camera>` icon instead of Mehan's floating `2.5D` `<EmptyState>` (`0` dashed borders outside file dropzones, `<= 2` controls, `<SplitButton variant="secondary">`).
 
-### Bug 2.3 — Upstream Sync Gap Between `d:\mehan-studio\packages\ui` and `d:\mehan-design-system` `v1.2.0`
-- **Exact Files:** `d:\mehan-studio\scripts\sync-ds.ts`, `d:\mehan-studio\packages\ui\vendor\ds-sync.lock.json`, `d:\mehan-studio\packages\ui\src\styles\studioCraftCss.ts`.
-- **What Goes Wrong:** Sibling `d:\mehan-design-system` is now at **`v1.2.0` (`4e15253`)** with official `@mehan/dna`, `@mehan/astryx`, `@mehan/portable`, and `node d:\mehan-design-system\bin\mehan.mjs doctor`. Meanwhile, `d:\mehan-studio\packages\ui` still vendors an older `portfolio-v5` `design-system.css` snapshot (`--mds-*`) plus `2,130` lines of handwritten `studioCraftCss.ts`.
-- **Required Fix:** Audit and align `d:\mehan-studio` UI tokens, components, `100dvh` `<StudioShell>` flex-chain ergonomics (`Law #5`), `<= 240px` mobile `375px` sticky ceiling (`Law #7`), role-based dialog dismissal (`Law #9`), and `Lock 3` 3-Bucket Evergreen Copywriting (bind live `{items.length}` counts; strip hardcoded micro-tallies from static prose) — and verify across Desktop (`1366×900` Light/Dark, EN/ID) & Mobile (`375×812`, `0px` horizontal overflow). Also check if any upstream polish or consumer feedback from `mehan-studio` needs to be reflected back in `d:\mehan-design-system` (`pnpm -C d:\mehan-design-system verify`).
+### Bug 2.3 — Upstream Sync Gap Between `packages\ui` and `../mehan-design-system` `v1.2.0`
+- **Exact Files:** `scripts\sync-ds.ts`, `packages\ui\vendor\ds-sync.lock.json`, `packages\ui\src\styles\studioCraftCss.ts`.
+- **What Goes Wrong:** Sibling `../mehan-design-system` is now at **`v1.2.0` (`4e15253`)** with official `@mehan/dna`, `@mehan/astryx`, `@mehan/portable`, and `node ../mehan-design-system\bin\mehan.mjs doctor`. Meanwhile, `packages\ui` still vendors an older `portfolio-v5` `design-system.css` snapshot (`--mds-*`) plus `2,130` lines of handwritten `studioCraftCss.ts`.
+- **Required Fix:** Audit and align `the mehan-studio repo root` UI tokens, components, `100dvh` `<StudioShell>` flex-chain ergonomics (`Law #5`), `<= 240px` mobile `375px` sticky ceiling (`Law #7`), role-based dialog dismissal (`Law #9`), and `Lock 3` 3-Bucket Evergreen Copywriting (bind live `{items.length}` counts; strip hardcoded micro-tallies from static prose) — and verify across Desktop (`1366×900` Light/Dark, EN/ID) & Mobile (`375×812`, `0px` horizontal overflow). Also check if any upstream polish or consumer feedback from `mehan-studio` needs to be reflected back in `../mehan-design-system` (`pnpm -C ../mehan-design-system verify`).
 
 ---
 
 ## 5. Strategic Decision to Confirm with the Owner First (Before Heavy Coding)
 
-Before writing code, confirm with the Owner which rendering strategy they want for **`d:\mehan-studio`**:
+Before writing code, confirm with the Owner which rendering strategy they want for **`the mehan-studio repo root`**:
 
 - **Option A — Pure WebGL Three.js Engine Overhaul (Fast, 100% Browser + GitHub Pages `dist-web/` Compatible):**
   - Fix all 9 engine bugs in `packages/engine` & `packages/styles` (`0` ghost DoF, clean mip/emissive bloom, `0` 5 Hz jello `chugBounce`, `0` relative cab shake, instant hard-cut camera transitions instead of `0.85s` wall-phasing swoops, camera-following shadow frustum + sky PMREM outdoor lighting + satin-matte materials, `InstancedMesh` 600-tree multi-hue autumn forest + gravel ballast + trackside grass + distant mountain ridges + arched-cab Sculta locomotives).
@@ -195,7 +197,7 @@ Before writing code, confirm with the Owner which rendering strategy they want f
 Never hand-edit generated files (`GEMINI.md`, `federation.manifest.json`, `templates/starter-workspace/**`, `packages/schema/schemas/*.json`, `packages/assets-core/catalog-index.json`, `packages/engine/src/world/generatedGlbBundle.ts`, `dist-web/`). Always use the canonical scripts:
 
 ```powershell
-# Inside d:\mehan-studio (Windows PowerShell — do NOT use bash `&&` in PS 5.1)
+# Inside the mehan-studio repo root (Windows PowerShell — do NOT use bash `&&` in PS 5.1)
 pnpm build                 # Builds all 10 packages + catalog-index.json + generatedGlbBundle.ts + starter-workspace skills
 pnpm build:web             # Builds 100% static serverless bundle into dist-web/
 pnpm sync:ds --check       # Verifies Design System vendor lock
@@ -211,12 +213,12 @@ node packages/cli/dist/bin.js --workspace .ops/studio-dev-workspace contact-shee
 node packages/cli/dist/bin.js --workspace .ops/studio-dev-workspace score alamehan-sand-locomotive
 node packages/cli/dist/bin.js --workspace .ops/studio-dev-workspace render alamehan-sand-locomotive
 
-# Inside sibling d:\mehan-design-system (when polishing/verifying Design System v1.2.0):
-pnpm -C d:\mehan-design-system verify
+# Inside sibling ../mehan-design-system (when polishing/verifying Design System v1.2.0):
+pnpm -C ../mehan-design-system verify
 ```
 
 ### Strict Visual & Motion QA Rule (Never Repeat Previous Session's Mistake!)
-1. **Never approve a 3D video from 3 static frames.** Always extract a **dense consecutive frame sequence across shot cuts and vehicle motion** (e.g. `10–15 fps` burst across `t = 3.8s..5.0s` cut and `t = 17.0s..23.0s` cab-to-X-ray sequence) and inspect every frame side-by-side against `d:\mehan-studio\extras\gold-example-from-segmentzero\why-every-train-carries-sand-1280-ytshorts.savetube.me.mp4`.
+1. **Never approve a 3D video from 3 static frames.** Always extract a **dense consecutive frame sequence across shot cuts and vehicle motion** (e.g. `10–15 fps` burst across `t = 3.8s..5.0s` cut and `t = 17.0s..23.0s` cab-to-X-ray sequence) and inspect every frame side-by-side against `extras\gold-example-from-segmentzero\why-every-train-carries-sand-1280-ytshorts.savetube.me.mp4`.
 2. **Never approve Studio UI without real-browser Playwright screenshots** across **Desktop (`1440×900`) & Mobile (`375×812`, `0px` overflow), Light & Dark, EN & ID**, inspecting every tab (`Pipeline`, `Studio`, `Asset Library`) with zero console/page errors.
 
 ---
@@ -226,11 +228,11 @@ pnpm -C d:\mehan-design-system verify
 Copy and paste the block below into your new AI session:
 
 ```text
-Kita lanjutkan project di `d:\mehan-studio` dan sinkronisasi penuntasannya dengan `d:\mehan-design-system`.
+Kita lanjutkan project di `the mehan-studio repo root` dan sinkronisasi penuntasannya dengan `../mehan-design-system`.
 
 Langkah pertama WAJIB sebelum kamu berasumsi atau menulis kode apa pun:
-1. Baca penuh `d:\mehan-studio\docs\HANDOFF.md`, `d:\mehan-studio\AGENTS.md`, dan `d:\mehan-design-system\AGENTS.md`.
-2. Cek langsung video referensi target kualitas kita di `d:\mehan-studio\extras\gold-example-from-segmentzero\` (khususnya `why-every-train-carries-sand-1280-ytshorts.savetube.me.mp4`) dan bandingkan secara jujur dengan hasil render terakhir yang masih gagal/bikin pusing di `d:\mehan-studio\extras\alamehan-sand-locomotive-cinema-3d.mp4`.
-3. Verifikasi apakah ada temuan tambahan di luar 9 bug engine/3D + perombakan total UX/UI halaman `Pipeline` & kepatuhan penuh ke `Mehan Design System v1.2.0` yang sudah tercatat di `docs\HANDOFF.md` (halaman `Pipeline` saat ini jelek, tidak mengikuti design system, terasa asal jadi, dan UX-nya bikin pusing — harus di-redesign total mengikuti standar flagship Mehan Design System, bukan sekadar tambal warna CSS; sekalian cek jika ada penyempurnaan di repo `d:\mehan-design-system` sendiri).
+1. Baca penuh `docs\HANDOFF.md`, `AGENTS.md`, dan `../mehan-design-system\AGENTS.md`.
+2. Cek langsung video referensi target kualitas kita di `extras\gold-example-from-segmentzero\` (khususnya `why-every-train-carries-sand-1280-ytshorts.savetube.me.mp4`) dan bandingkan secara jujur dengan hasil render terakhir yang masih gagal/bikin pusing di `extras\alamehan-sand-locomotive-cinema-3d.mp4`.
+3. Verifikasi apakah ada temuan tambahan di luar 9 bug engine/3D + perombakan total UX/UI halaman `Pipeline` & kepatuhan penuh ke `Mehan Design System v1.2.0` yang sudah tercatat di `docs\HANDOFF.md` (halaman `Pipeline` saat ini jelek, tidak mengikuti design system, terasa asal jadi, dan UX-nya bikin pusing — harus di-redesign total mengikuti standar flagship Mehan Design System, bukan sekadar tambal warna CSS; sekalian cek jika ada penyempurnaan di repo `../mehan-design-system` sendiri).
 4. Jangan eksekusi kode dulu: jelaskan hasil verifikasimu secara ringkas & jujur dalam Bahasa Indonesia, rekomendasikan arsitektur terbaik (Pure WebGL Overhaul vs Hybrid WebGL + Blender Headless, desain ulang total UX halaman `Pipeline`, serta rencana penuntasan Mehan Design System), dan susun master plan final untuk aku review.
 ```
