@@ -175,7 +175,7 @@ export function StageCanvas() {
     return () => cancelAnimationFrame(rafId);
   }, [isPlaying, wordMap, setPlayheadSec, setIsPlaying]);
 
-  const format = scene?.canvasFormat ?? "9:16";
+  const format = scene?.canvasFormat ?? "16:9";
   const safeSpec = getCanvasSafeZoneSpec(format);
 
   const activeCamIdx = (() => {

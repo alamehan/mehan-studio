@@ -1322,9 +1322,151 @@ body.ms-modal-open svg * {
   flex: 1 1 0;
   min-height: 0;
   display: grid;
-  grid-template-columns: 238px minmax(0, 1fr) minmax(350px, 398px);
+  grid-template-columns: 254px minmax(0, 1fr) minmax(364px, 424px);
   gap: 12px;
   align-items: stretch;
+}
+
+.ms-pillar-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  border-radius: var(--mds-r-md);
+  background: var(--mds-well);
+  box-shadow: var(--mds-shadow-well);
+}
+
+.ms-pillar-tab {
+  border: 0;
+  border-radius: calc(var(--mds-r-md) - 2px);
+  background: transparent;
+  color: var(--mds-ink-2);
+  padding: 6px 4px;
+  font: 650 11.25px/1.2 var(--mds-font-ui);
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  cursor: pointer;
+  min-width: 0;
+  transition: background 120ms ease, color 120ms ease, box-shadow 120ms ease;
+}
+.ms-pillar-tab:hover {
+  color: var(--mds-ink);
+  background: var(--mds-hover);
+}
+.ms-pillar-tab.is-active {
+  background: var(--mds-surface);
+  color: var(--mds-primary-text);
+  box-shadow: var(--mds-shadow-tray);
+}
+.ms-pillar-tab span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.ms-stage-viewport {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: var(--mds-shadow-well);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  background: var(--mds-well);
+}
+.ms-stage-viewport.is-dragging {
+  cursor: grabbing;
+}
+.ms-stage-viewport.is-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  width: 100vw;
+  height: 100dvh;
+  aspect-ratio: auto;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.ms-stage-hud-top {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+.ms-stage-hud-top > * {
+  pointer-events: auto;
+}
+
+.ms-stage-hud-bottom {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  right: 8px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  pointer-events: none;
+}
+.ms-stage-hud-pill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--mds-r-pill);
+  background: color-mix(in srgb, var(--mds-surface) 82%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 2px 10px color-mix(in srgb, #000 12%, transparent), 0 0 0 1px var(--mds-line);
+}
+.ms-stage-hud-btn {
+  border: 0;
+  background: transparent;
+  color: var(--mds-ink-2);
+  font: 650 10.5px/1 var(--mds-font-ui);
+  padding: 5px 7px;
+  border-radius: var(--mds-r-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: background 110ms ease, color 110ms ease;
+}
+.ms-stage-hud-btn:hover {
+  background: var(--mds-hover);
+  color: var(--mds-ink);
+}
+.ms-stage-hud-btn.is-active {
+  background: var(--mds-primary-soft);
+  color: var(--mds-primary-text);
+}
+
+.ms-surface-motion-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: var(--mds-r-md);
+  background: var(--mds-surface-subtle);
+  box-shadow: var(--mds-shadow-tray);
 }
 
 .ms-assets-zone {

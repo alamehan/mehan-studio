@@ -88,6 +88,7 @@ test("Wave 4A Gate: De-biased universal prompt staging, automatic Kokoro-82M hum
       await page.getByTestId("inspector-tab-stage").click();
       await page.getByTestId("open-sand3d-library-btn").click();
       await expect(page.getByTestId("panel-assets")).toBeVisible();
+      await page.getByTestId("assets-subview-objects").click();
 
       await page.getByTestId("local-prop-search-input").fill("lamp");
       await expect(page.getByTestId("prop-bank-card-sand3d-lamp")).toBeVisible();

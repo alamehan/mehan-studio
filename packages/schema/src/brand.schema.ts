@@ -9,7 +9,7 @@ export const BrandConfigSchema = z.object({
   cliAlias: z.string().regex(/^[a-z0-9-]+$/).optional(),
   defaultPort: z.number().int().min(1024).max(65535).default(4321),
   defaultStyleId: z.string().regex(/^[a-z0-9-]+$/).default("cinema-3d"),
-  defaultCanvasFormat: z.enum(["9:16", "16:9", "1:1"]).default("9:16"),
+  defaultCanvasFormat: z.enum(["9:16", "16:9", "1:1"]).default("16:9"),
   federation: z.object({
     ecosystem: z.string(),
     pillar: z.number().int().positive(),
@@ -25,7 +25,7 @@ export const ChannelBrandSchema = z.object({
   schemaVersion: z.literal(1),
   channelName: z.string().min(1).max(80),
   defaultStyleId: z.string().regex(/^[a-z0-9-]+$/).default("cinema-3d"),
-  defaultCanvasFormat: z.enum(["9:16", "16:9", "1:1"]).default("9:16"),
+  defaultCanvasFormat: z.enum(["9:16", "16:9", "1:1"]).default("16:9"),
   defaultEpisodeLang: z.string().regex(/^[a-z]{2}(-[A-Z]{2})?$/).default("en"),
   defaultAssetPolicy: AssetAssemblyPolicySchema.optional(),
   narratorVoiceId: z.string().min(1).default("phonon-en-default"),

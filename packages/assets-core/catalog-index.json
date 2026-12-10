@@ -70,7 +70,13 @@
         "workbench",
         "lab",
         "surface"
-      ]
+      ],
+      "joints": [
+        "drawer_left",
+        "drawer_slide",
+        "lamp_arm"
+      ],
+      "nJoints": 3
     },
     {
       "id": "lab-shelf",
@@ -152,7 +158,11 @@
         "bookcase",
         "lab",
         "bottles"
-      ]
+      ],
+      "joints": [
+        "top_flask_tilt"
+      ],
+      "nJoints": 1
     },
     {
       "id": "aqua-regia-jar",
@@ -189,7 +199,12 @@
         "liquid",
         "glass",
         "nobel"
-      ]
+      ],
+      "joints": [
+        "medal_spin",
+        "lid_lift"
+      ],
+      "nJoints": 2
     },
     {
       "id": "gold-medal",
@@ -224,7 +239,12 @@
         "coin",
         "nobel",
         "treasure"
-      ]
+      ],
+      "joints": [
+        "case_lid",
+        "medal_tilt"
+      ],
+      "nJoints": 2
     },
     {
       "id": "microscope",
@@ -259,7 +279,13 @@
         "microscope",
         "optics",
         "lab"
-      ]
+      ],
+      "joints": [
+        "mirror_tilt",
+        "focus_rack",
+        "turret_spin"
+      ],
+      "nJoints": 3
     },
     {
       "id": "glass-display-case",
@@ -305,7 +331,11 @@
         "case",
         "breakable",
         "museum"
-      ]
+      ],
+      "joints": [
+        "hood_lift"
+      ],
+      "nJoints": 1
     },
     {
       "id": "street-barrier",
@@ -376,7 +406,11 @@
         "drum",
         "hazard",
         "physics"
-      ]
+      ],
+      "joints": [
+        "bung_cap"
+      ],
+      "nJoints": 1
     },
     {
       "id": "oak-tree",
@@ -398,7 +432,11 @@
         "nature",
         "exterior",
         "foliage"
-      ]
+      ],
+      "joints": [
+        "canopy_sway"
+      ],
+      "nJoints": 1
     },
     {
       "id": "rage-sedan",
@@ -446,7 +484,15 @@
         "vehicle",
         "rage",
         "stunt"
-      ]
+      ],
+      "joints": [
+        "door_left",
+        "wheel_fl",
+        "wheel_fr",
+        "wheel_rl",
+        "wheel_rr"
+      ],
+      "nJoints": 5
     },
     {
       "id": "coastal-lighthouse",
@@ -486,7 +532,11 @@
         "sea",
         "ocean",
         "navigation"
-      ]
+      ],
+      "joints": [
+        "beacon_spin"
+      ],
+      "nJoints": 1
     },
     {
       "id": "wooden-sailboat",
@@ -526,7 +576,11 @@
         "sea",
         "ocean",
         "sailing"
-      ]
+      ],
+      "joints": [
+        "sail_trim"
+      ],
+      "nJoints": 1
     },
     {
       "id": "space-rocket",
@@ -605,7 +659,11 @@
         "cosmos",
         "observatory",
         "optics"
-      ]
+      ],
+      "joints": [
+        "tube_pitch"
+      ],
+      "nJoints": 1
     },
     {
       "id": "modern-laptop",
@@ -645,7 +703,11 @@
         "ai",
         "tech",
         "screen"
-      ]
+      ],
+      "joints": [
+        "lid_open"
+      ],
+      "nJoints": 1
     },
     {
       "id": "smartphone-stand",
@@ -796,7 +858,11 @@
         "stool",
         "office",
         "furniture"
-      ]
+      ],
+      "joints": [
+        "seat_swivel"
+      ],
+      "nJoints": 1
     },
     {
       "id": "hardcover-books",
@@ -928,7 +994,11 @@
         "secret",
         "gift",
         "storage"
-      ]
+      ],
+      "joints": [
+        "lid_hinge"
+      ],
+      "nJoints": 1
     },
     {
       "id": "world-globe",
@@ -968,7 +1038,11 @@
         "geography",
         "climate",
         "travel"
-      ]
+      ],
+      "joints": [
+        "globe_spin"
+      ],
+      "nJoints": 1
     },
     {
       "id": "pendulum-clock",
@@ -1007,7 +1081,11 @@
         "pendulum",
         "history",
         "countdown"
-      ]
+      ],
+      "joints": [
+        "pendulum_swing"
+      ],
+      "nJoints": 1
     },
     {
       "id": "ceramic-mug",
@@ -1498,7 +1576,11 @@
         "room",
         "house",
         "pintu"
-      ]
+      ],
+      "joints": [
+        "door_hinge"
+      ],
+      "nJoints": 1
     },
     {
       "id": "washing-machine",
@@ -1547,7 +1629,14 @@
         "appliance",
         "home",
         "mesin-cuci"
-      ]
+      ],
+      "joints": [
+        "drawer_slide",
+        "dial_turn",
+        "drum_spin",
+        "door_hinge"
+      ],
+      "nJoints": 4
     },
     {
       "id": "cafe-round-table",
@@ -1704,7 +1793,11 @@
         "playground",
         "swing-set",
         "ayunan"
-      ]
+      ],
+      "joints": [
+        "swing_arc"
+      ],
+      "nJoints": 1
     },
     {
       "id": "street-lamp",
@@ -1766,7 +1859,11 @@
         "river",
         "march",
         "jembatan"
-      ]
+      ],
+      "joints": [
+        "deck_bounce"
+      ],
+      "nJoints": 1
     },
     {
       "id": "vintage-bicycle",
@@ -1801,7 +1898,12 @@
         "bike",
         "cycle",
         "sepeda"
-      ]
+      ],
+      "joints": [
+        "wheel_spin",
+        "handlebar_turn"
+      ],
+      "nJoints": 2
     },
     {
       "id": "wooden-signpost",
@@ -1878,7 +1980,11 @@
         "video",
         "lens",
         "kamera"
-      ]
+      ],
+      "joints": [
+        "pan_head"
+      ],
+      "nJoints": 1
     },
     {
       "id": "acoustic-guitar",
@@ -2184,7 +2290,8 @@
         "burner",
         "kompor",
         "dapur"
-      ]
+      ],
+      "nJoints": 1
     },
     {
       "id": "travel-backpack",
@@ -2277,7 +2384,8 @@
         "tv",
         "layar",
         "komputer"
-      ]
+      ],
+      "nJoints": 1
     },
     {
       "id": "tall-bookshelf",
@@ -2404,7 +2512,8 @@
         "standup",
         "mikrofon",
         "panggung"
-      ]
+      ],
+      "nJoints": 1
     },
     {
       "id": "art-easel",
@@ -2511,7 +2620,8 @@
         "p3k",
         "obat",
         "medis"
-      ]
+      ],
+      "nJoints": 1
     },
     {
       "id": "soccer-ball",
@@ -3120,7 +3230,8 @@
         "courier",
         "paket",
         "kardus"
-      ]
+      ],
+      "nJoints": 1
     },
     {
       "id": "steel-toolbox",
@@ -3180,7 +3291,8 @@
         "fix",
         "kotak-perkakas",
         "bengkel"
-      ]
+      ],
+      "nJoints": 1
     },
     {
       "id": "watering-can",
@@ -3283,7 +3395,8 @@
         "journey",
         "koper",
         "liburan"
-      ]
+      ],
+      "nJoints": 1
     },
     {
       "id": "park-bench-lamp",

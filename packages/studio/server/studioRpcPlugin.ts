@@ -814,6 +814,8 @@ export async function startStudioServer(options: {
                 .filter((d) => d.isDirectory() && existsSync(path.join(episodesDir, d.name, "scene.json")))
                 .map((d) => d.name)
                 .sort((a, b) => {
+                  if (a === "alamehan-midnight-spark") return -1;
+                  if (b === "alamehan-midnight-spark") return 1;
                   if (a === "lakeside-to-horizon") return -1;
                   if (b === "lakeside-to-horizon") return 1;
                   return a.localeCompare(b);

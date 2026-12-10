@@ -387,7 +387,21 @@ export function solveActPlacements(
       placement: actor.initialPlacement,
       visible: true,
     };
-    const baseSolved = resolvePlacement(actor.id, "actor", block.placement, ACTOR_DEFAULT_DIMS, 1);
+    let actorDims: [number, number, number] = ACTOR_DEFAULT_DIMS;
+    if (actor.rigStyle === "custom_glb" && actor.assetId) {
+      const cat = findCatalogProp(actor.assetId);
+      const tpl = getOrParseCatalogGlbTemplate(actor.assetId);
+      if (cat?.dimensions) {
+        actorDims = cat.dimensions;
+      } else if (tpl) {
+        actorDims = [
+          Math.max(0.2, tpl.boundsMax[0] - tpl.boundsMin[0]),
+          Math.max(0.4, tpl.boundsMax[1] - tpl.boundsMin[1]),
+          Math.max(0.2, tpl.boundsMax[2] - tpl.boundsMin[2]),
+        ];
+      }
+    }
+    const baseSolved = resolvePlacement(actor.id, "actor", block.placement, actorDims, 1);
     baseSolved.visible = block.visible;
 
     if (block.walkTo && block.visible) {
@@ -411,7 +425,7 @@ export function solveActPlacements(
         baseSolved.rotationDeg = [0, activeYaw, 0];
         baseSolved.worldBox = makeAabbFromBottomOrigin(
           baseSolved.position,
-          ACTOR_DEFAULT_DIMS,
+          actorDims,
           baseSolved.scale,
         );
         baseSolved.isWalking = rawU > 0.01 && rawU < 0.99;

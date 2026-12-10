@@ -198,14 +198,14 @@ test("Wave E E2E: v5.0 Fenced Authoring Import, Surgical Patch, Motion Library I
     await page.getByTestId("tab-assets").click();
     await expect(page.getByTestId("panel-assets")).toBeVisible();
 
-    // 1. Import full fenced v5 Humanoid Authoring reply
+    // 1. Import full fenced v5 Humanoid Authoring reply -> auto-routes to Characters pillar!
     await page.getByTestId("open-import-ai-asset-btn").click();
     await expect(page.getByTestId("import-ai-asset-dialog")).toBeVisible();
     await page.getByTestId("import-ai-json-textarea").fill(FENCED_V5_HUMANOID_REPLY);
     await expect(page.getByTestId("import-draft-preview-badge")).toContainText("mehan-rig/v1 ✓");
     await page.getByTestId("confirm-import-ai-asset-btn").click();
 
-    const cardTestId = "prop-bank-card-bank-alamehan-v5-e2e";
+    const cardTestId = "character-card-bank-alamehan-v5-e2e";
     await expect(page.getByTestId(cardTestId)).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId("audition-webgl-canvas")).toHaveAttribute(
       "data-audition-prop",
@@ -221,22 +221,14 @@ test("Wave E E2E: v5.0 Fenced Authoring Import, Surgical Patch, Motion Library I
     await page.getByTestId("confirm-import-ai-asset-btn").click();
     await expect(page.getByTestId("import-ai-asset-dialog")).toBeHidden();
 
-    // 3. Import custom `mehan.motion-library/v1` signature clip & play it on stage
-    await page.getByTestId("open-import-ai-asset-btn").click();
-    await page.getByTestId("import-ai-json-textarea").fill(CUSTOM_MOTION_LIBRARY_REPLY);
-    await expect(page.getByTestId("import-draft-preview-badge")).toContainText(
-      "Alamehan Signature Motions",
-    );
-    await page.getByTestId("confirm-import-ai-asset-btn").click();
-    await expect(page.getByTestId("audition-library-clip-alamehan-eureka-pose")).toBeVisible();
-
-    // 4. Trigger Rig Calibration & 64-preset Acting Retargeting
+    // 3. Trigger On-Demand Rig Calibration inside Joints & Calibration drawer
+    await page.getByTestId("audition-joints-collapsible-trigger").click();
     await page.getByTestId("audition-rig-calibration-btn").click();
     await expect(page.getByTestId("rig-calibration-caption")).toBeVisible({ timeout: 5_000 });
     await page.screenshot({ path: path.join(shotsDir, "01-en-light-v5-character-calibration.png") });
     await page.getByTestId("audition-rig-calibration-btn").click();
 
-    // 5. Open Prompt Kit AI dialog & verify auto-prefilled Authoring JSON and Joint Table
+    // 4. Open Prompt Kit AI dialog & verify auto-prefilled Authoring JSON and Joint Table
     await page.getByTestId("open-prompt-kit-btn").click();
     await expect(page.getByTestId("prompt-kit-dialog")).toBeVisible();
     await page.getByTestId("prompt-kit-tab-prompt_2_auditor").click();
@@ -247,16 +239,24 @@ test("Wave E E2E: v5.0 Fenced Authoring Import, Surgical Patch, Motion Library I
     await page.getByTestId("copy-prompt-kit-btn").click();
     await page.keyboard.press("Escape");
 
+    // 5. Import custom `mehan.motion-library/v1` signature clip -> auto-routes to Motions pillar!
+    await page.getByTestId("open-import-ai-asset-btn").click();
+    await page.getByTestId("import-ai-json-textarea").fill(CUSTOM_MOTION_LIBRARY_REPLY);
+    await expect(page.getByTestId("import-draft-preview-badge")).toContainText(
+      "Alamehan Signature Motions",
+    );
+    await page.getByTestId("confirm-import-ai-asset-btn").click();
+    await expect(page.getByTestId("motion-card-alamehan-eureka-pose")).toBeVisible();
+    await expect(page.getByTestId("motion-preview-subject-select")).toBeVisible();
+
     // 6. Switch to ID + Dark mode and verify Motions tab custom character audition + 0px overflow
     await page.getByTestId("locale-id").click();
     await page.getByTestId("theme-dark").click();
-    await page.getByTestId("assets-subview-characters").click();
-    await expect(page.getByTestId("audition-custom-char-select")).toBeVisible();
     await page.screenshot({ path: path.join(shotsDir, "03-id-dark-motions-custom-character.png") });
 
     // 7. Mobile 375x812 responsive check (`0px` horizontal overflow)
     await page.setViewportSize({ width: 375, height: 812 });
-    await page.getByTestId("assets-subview-props").click();
+    await page.getByTestId("assets-subview-objects").click();
     const mobileOverflow = await page.evaluate(() => ({
       sw: document.documentElement.scrollWidth,
       iw: window.innerWidth,

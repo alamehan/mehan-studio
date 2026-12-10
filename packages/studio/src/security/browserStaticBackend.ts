@@ -122,7 +122,7 @@ function createInitialStaticDb(): StaticWorkspaceDb {
       schemaVersion: 1,
       channelName: "Mehan Studio",
       defaultStyleId: "cinema-3d",
-      defaultCanvasFormat: "9:16",
+      defaultCanvasFormat: "16:9",
       defaultEpisodeLang: "en",
       watermarkHandle: "@mehanstudio",
     }),

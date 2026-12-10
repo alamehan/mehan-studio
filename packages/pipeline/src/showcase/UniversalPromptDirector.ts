@@ -1605,13 +1605,16 @@ export function buildUniversalSceneFromPrompt(
     /\b(no\s+characters?|without\s+characters?|object\s+only|scenery\s+only|tanpa\s+karakter|objek\s+saja|pemandangan\s+saja)\b/i.test(
       cleanPrompt,
     );
+  const baseCastRig = options.baseScene?.cast[0]?.rigStyle;
   const effectiveCastMode: "stickman" | "mannequin" | "object_only" =
     options.castMode ??
     (inferredObjectOnly
       ? "object_only"
       : options.baseScene && options.baseScene.cast.length === 0
         ? "object_only"
-        : options.baseScene?.cast[0]?.rigStyle ?? "stickman");
+        : baseCastRig === "mannequin"
+          ? "mannequin"
+          : "stickman");
   const isObjectOnly = effectiveCastMode === "object_only";
   const resolvedRigStyle = effectiveCastMode === "mannequin" ? "mannequin" : "stickman";
 
@@ -1994,7 +1997,7 @@ export function buildUniversalSceneFromPrompt(
     title: sceneTitle,
     episodeLang: lang,
     storyGenre: primaryWorld.storyGenre,
-    canvasFormat: options.canvasFormat ?? options.baseScene?.canvasFormat ?? "9:16",
+    canvasFormat: options.canvasFormat ?? options.baseScene?.canvasFormat ?? "16:9",
     durationMode,
     maxDurationSec,
     assetPolicy: effectiveAssetPolicy,

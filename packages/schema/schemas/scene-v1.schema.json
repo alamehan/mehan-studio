@@ -31,7 +31,7 @@
       ]
     },
     "canvasFormat": {
-      "default": "9:16",
+      "default": "16:9",
       "type": "string",
       "enum": [
         "9:16",
@@ -221,8 +221,13 @@
             "type": "string",
             "enum": [
               "stickman",
-              "mannequin"
+              "mannequin",
+              "custom_glb"
             ]
+          },
+          "assetId": {
+            "type": "string",
+            "minLength": 1
           },
           "accentColor": {
             "type": "string",

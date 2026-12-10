@@ -103,6 +103,9 @@ export interface ArticulatedGlbInstance {
   setPartOverride(partId: string, override: PartTransformOverride): void;
   setExplode01(explode01: number): void;
   setCutaway(cutaway: PropCutawayConfig | undefined, centerHeightY: number): void;
+  getNodeWorldTransform(
+    nodeName: string,
+  ): { position: THREE.Vector3; quaternion: THREE.Quaternion } | null;
   updateAmbientAt(timeSec: number, seed: number): void;
 }
 
@@ -1585,6 +1588,35 @@ export function instantiateArticulatedGlb(options: {
     }
   };
 
+  const getNodeWorldTransform = (
+    nodeName: string,
+  ): { position: THREE.Vector3; quaternion: THREE.Quaternion } | null => {
+    const clean = nodeName.trim();
+    if (!clean) return null;
+    let target: THREE.Group | undefined = namedGroups.get(clean);
+    if (!target) {
+      const lower = clean.toLowerCase();
+      for (const [k, g] of namedGroups) {
+        if (k.toLowerCase() === lower) {
+          target = g;
+          break;
+        }
+      }
+    }
+    if (!target) {
+      const norm = normalizePartLookupKey(clean);
+      const hit = partBindings.get(clean)?.[0] ?? normalizedPartBindings.get(norm)?.[0];
+      target = hit?.group;
+    }
+    if (!target) return null;
+    root.updateMatrixWorld(true);
+    const position = new THREE.Vector3();
+    const quaternion = new THREE.Quaternion();
+    target.getWorldPosition(position);
+    target.getWorldQuaternion(quaternion);
+    return { position, quaternion };
+  };
+
   // Apply initial joint offsets on frame 0
   resetJoints();
 
@@ -1604,6 +1636,7 @@ export function instantiateArticulatedGlb(options: {
     setPartOverride,
     setExplode01,
     setCutaway,
+    getNodeWorldTransform,
     updateAmbientAt,
   };
 }

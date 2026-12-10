@@ -140,7 +140,7 @@ export const PropSpecSchema = z.object({
 
 export type PropSpec = z.infer<typeof PropSpecSchema>;
 
-export const CastRigStyleSchema = z.enum(["stickman", "mannequin"]);
+export const CastRigStyleSchema = z.enum(["stickman", "mannequin", "custom_glb"]);
 export type CastRigStyle = z.infer<typeof CastRigStyleSchema>;
 
 export const CastAccessorySchema = z.enum([
@@ -157,6 +157,11 @@ export const CastMemberSchema = z.object({
   id: z.string().regex(/^[a-z0-9-]+$/),
   displayName: z.string().min(1).max(60).optional(),
   rigStyle: CastRigStyleSchema.default("stickman"),
+  /**
+   * Optional custom catalog / local asset-bank `.glb` id (e.g. `"bank-alamehan-character"`)
+   * used when `rigStyle === "custom_glb"`.
+   */
+  assetId: z.string().min(1).optional(),
   accentColor: z
     .string()
     .regex(/^#[0-9a-fA-F]{6}$/)
@@ -342,7 +347,7 @@ export const SceneDocumentBaseSchema = z.object({
   title: z.string().min(1).max(140).optional(),
   episodeLang: z.string().regex(/^[a-z]{2}(-[A-Z]{2})?$/).default("en"),
   storyGenre: z.enum(["factual", "fiction", "promo", "simulation_take"]).default("factual"),
-  canvasFormat: z.enum(["9:16", "16:9", "1:1"]).default("9:16"),
+  canvasFormat: z.enum(["9:16", "16:9", "1:1"]).default("16:9"),
   durationMode: z.enum(["test8s", "short15s", "standard"]).default("standard"),
   maxDurationSec: z.number().positive().max(180).default(90),
   assetPolicy: AssetAssemblyPolicySchema.optional(),

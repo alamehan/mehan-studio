@@ -35,7 +35,7 @@
       "pattern": "^[a-z0-9-]+$"
     },
     "defaultCanvasFormat": {
-      "default": "9:16",
+      "default": "16:9",
       "type": "string",
       "enum": [
         "9:16",

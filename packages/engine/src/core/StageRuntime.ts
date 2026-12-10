@@ -50,6 +50,7 @@ import {
   solveActPlacements,
 } from "../placement/SocketSolver.js";
 import { StylePostProcessor } from "../post/StylePostProcessor.js";
+import { CustomGlbActorRig, type StageCastActor } from "../rig/CustomGlbActorRig.js";
 import { applyRetargetedCharacterPresetToGlb } from "../rig/HumanoidRigRetargeter.js";
 import { MehanRig } from "../rig/MehanRig.js";
 import {
@@ -224,7 +225,7 @@ export class StageRuntime {
   > = [];
   private readonly actStages = new Map<string, MountedActStage>();
 
-  private readonly actors = new Map<string, MehanRig>();
+  private readonly actors = new Map<string, StageCastActor>();
   private readonly customPropCutaways = new Map<
     string,
     { plane: THREE.Plane; sides: Map<THREE.Material, THREE.Side> }
@@ -1083,7 +1084,49 @@ export class StageRuntime {
     this.lastHudStateKey = hudUpdate.stateKey;
 
     const postConfig = stylePack.resolvePostConfig(this.quality, scene.styleParams);
-    const focusDistanceM = camPose.position.distanceTo(camPose.target);
+    const resolveFocusDistanceForTarget = (targetId: string | undefined): number | null => {
+      if (!targetId) return null;
+      const dynPos = dynamicPositions.get(targetId);
+      if (dynPos) return camPose.position.distanceTo(dynPos);
+      const liveActor = this.actors.get(targetId);
+      if (liveActor && liveActor.root.visible) {
+        return camPose.position.distanceTo(liveActor.getChestWorldPosition(new THREE.Vector3()));
+      }
+      const liveProp =
+        activeStage.catalogProps.get(targetId)?.root ??
+        activeStage.customProps.find((cp) => cp.id === targetId)?.root;
+      const ent = this.activeLayout?.entities.get(targetId);
+      if (liveProp) {
+        const hOff = ent ? ent.dimensions[1] * 0.52 : 0.32;
+        return camPose.position.distanceTo(
+          new THREE.Vector3(liveProp.position.x, liveProp.position.y + hOff, liveProp.position.z),
+        );
+      }
+      if (ent) {
+        return camPose.position.distanceTo(
+          new THREE.Vector3(
+            ent.position[0],
+            ent.position[1] + ent.dimensions[1] * 0.52,
+            ent.position[2],
+          ),
+        );
+      }
+      return null;
+    };
+
+    const defaultFocusDist = camPose.position.distanceTo(camPose.target);
+    const focusDistA = resolveFocusDistanceForTarget(camPose.focusTargetIdA);
+    const focusDistB = resolveFocusDistanceForTarget(camPose.focusTargetIdB);
+    const focusAlpha = camPose.focusBlendAlpha ?? 0;
+    const focusDistanceM =
+      focusDistA !== null && focusDistB !== null
+        ? focusDistA + (focusDistB - focusDistA) * focusAlpha
+        : focusDistA !== null
+          ? focusDistA + (defaultFocusDist - focusDistA) * focusAlpha
+          : focusDistB !== null
+            ? defaultFocusDist + (focusDistB - defaultFocusDist) * focusAlpha
+            : defaultFocusDist;
+
     this.postProcessor.render({
       renderer: this.renderer,
       scene: this.scene3d,
@@ -1283,18 +1326,33 @@ export class StageRuntime {
 
     // 1. Build Persistent Cast Rigs (shared across all StorySceneActs in the film!)
     for (const actorSpec of scene.cast) {
-      const rig = new MehanRig({
-        actorId: actorSpec.id,
-        rigStyle: actorSpec.rigStyle,
-        accentColor: actorSpec.accentColor,
-        accessory: actorSpec.accessory,
-        costumeId: actorSpec.costumeId,
-        bodyBuild: actorSpec.bodyBuild,
-        seed: scene.seed,
-        stylePack,
-        styleParams: scene.styleParams,
-        pool: this.scenePool,
-      });
+      const useCustomGlb =
+        actorSpec.rigStyle === "custom_glb" &&
+        Boolean(actorSpec.assetId) &&
+        hasRegisteredGlbAsset(actorSpec.assetId!);
+      const rig: StageCastActor = useCustomGlb
+        ? new CustomGlbActorRig({
+            actorId: actorSpec.id,
+            assetId: actorSpec.assetId!,
+            seed: scene.seed,
+            stylePack,
+            styleParams: scene.styleParams,
+            preferProxy: this.quality === "draft",
+            quality: this.quality,
+            pool: this.scenePool,
+          })
+        : new MehanRig({
+            actorId: actorSpec.id,
+            rigStyle: actorSpec.rigStyle === "custom_glb" ? "mannequin" : actorSpec.rigStyle,
+            accentColor: actorSpec.accentColor,
+            accessory: actorSpec.accessory,
+            costumeId: actorSpec.costumeId,
+            bodyBuild: actorSpec.bodyBuild,
+            seed: scene.seed,
+            stylePack,
+            styleParams: scene.styleParams,
+            pool: this.scenePool,
+          });
       if (contactPlaneGeo && contactPlaneMat) {
         const actorContact = new THREE.Mesh(contactPlaneGeo, contactPlaneMat);
         actorContact.rotation.x = -Math.PI * 0.5;

@@ -412,6 +412,17 @@ export async function resolveSand3dGlbBase64ForRender(
   const cacheDir = path.join(workspaceDir, "custom-library", "sand3d");
   mkdirSync(cacheDir, { recursive: true });
 
+  for (const actor of scene.cast) {
+    if (actor.rigStyle === "custom_glb" && actor.assetId) {
+      const bankGlb =
+        localBank.glbBytesById.get(actor.assetId) ??
+        extractSand3dPackAssetGlbSync(workspaceDir, actor.assetId);
+      if (bankGlb && !out[actor.assetId]) {
+        out[actor.assetId] = Buffer.from(bankGlb).toString("base64");
+      }
+    }
+  }
+
   const allProps = [...scene.props, ...scene.scenes.flatMap((s) => s.props)];
   for (const prop of allProps) {
     if (prop.source.type === "catalog") {

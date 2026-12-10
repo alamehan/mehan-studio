@@ -64,7 +64,13 @@ export {
 } from "./placement/SocketSolver.js";
 export { StylePostProcessor } from "./post/StylePostProcessor.js";
 export {
+  type BuildCustomGlbActorOptions,
+  CustomGlbActorRig,
+  type StageCastActor,
+} from "./rig/CustomGlbActorRig.js";
+export {
   applyRetargetedCharacterPresetToGlb,
+  applySpeechAndLookAtToGlb,
   computeAxisAlignmentSign,
   resolveActualHumanoidJointId,
   retargetMehanRigPoseToHumanoidJoints,

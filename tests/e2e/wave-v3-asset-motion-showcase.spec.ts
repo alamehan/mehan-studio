@@ -95,24 +95,21 @@ test("Iteration V3 E2E: 75-Prop Local Bank, 64+16 3D Audition Stage, Permanent P
         )
         .toBeGreaterThan(0);
 
-      // 2. Audition Character Motions (`Standing` -> `Seated` + fuzzy bilingual search + `Apply to Beat`)
-      await page.getByTestId("assets-subview-characters").click();
-      await page.getByTestId("audition-posture-seated").click();
+      // 2. Audition Motions Pillar (`Smart Seat` auto-chair + fuzzy bilingual search + On-Demand `Apply to Beat`)
+      await page.getByTestId("assets-subview-motions").click();
+      await page.getByTestId("motion-search-input").fill("ketik");
+      await expect(page.getByTestId("motion-chip-sit_work")).toBeVisible();
+      await page.getByTestId("motion-chip-sit_work").click();
       await expect(page.getByTestId("audition-webgl-canvas")).toHaveAttribute(
         "data-audition-seated",
         "true",
       );
-
-      await page.getByTestId("motion-search-input").fill("ketik");
-      await expect(page.getByTestId("motion-chip-sit_work")).toBeVisible();
-      await page.getByTestId("motion-chip-sit_work").click();
       await expect(page.getByTestId("audition-webgl-canvas")).toHaveAttribute(
         "data-audition-clip",
         "sit_work",
       );
 
       await page.getByTestId("motion-search-input").fill("");
-      await page.getByTestId("audition-posture-standing").click();
       await page.getByTestId("motion-chip-point_up_idea").click();
       await expect(page.getByTestId("audition-webgl-canvas")).toHaveAttribute(
         "data-audition-clip",
@@ -125,19 +122,20 @@ test("Iteration V3 E2E: 75-Prop Local Bank, 64+16 3D Audition Stage, Permanent P
         fullPage: false,
       });
 
+      await page.getByTestId("motion-apply-beat-collapsible-trigger").click();
       await page.getByTestId("apply-motion-to-beat-btn").click();
       await expect(page.getByTestId("studio-toast")).toContainText("point_up_idea");
 
       const sceneAfterClip = JSON.parse(readFileSync(path.join(epDir, "scene.json"), "utf8"));
       expect(sceneAfterClip.beats[0].actions[0].clip).toBe("point_up_idea");
 
-      // 3. Return to `Asset Library` (`3D Objects`) & test 16 Universal Object Motion Formulas + `+ Add to Active Scene`
+      // 3. Return to `Asset Library` (`3D Objects`) & test Calm Surface Motion + `+ Add to Scene`
       await page.getByTestId("tab-assets").click();
       await expect(page.getByTestId("panel-assets")).toBeVisible();
-      await page.getByTestId("assets-subview-props").click();
+      await page.getByTestId("assets-subview-objects").click();
       await expect(page.getByTestId("audition-webgl-canvas")).toHaveAttribute(
         "data-audition-mode",
-        "props",
+        "objects",
       );
       await page.getByTestId("local-prop-search-input").fill("trophy");
       await expect(page.getByTestId("prop-bank-card-trophy-cup")).toBeVisible();
@@ -147,7 +145,6 @@ test("Iteration V3 E2E: 75-Prop Local Bank, 64+16 3D Audition Stage, Permanent P
         "trophy-cup",
       );
 
-      await page.getByTestId("audition-advanced-prop-collapsible-trigger").click();
       await page.getByTestId("audition-object-motion-drop_bounce").click();
       await expect(page.getByTestId("audition-object-motion-drop_bounce")).toHaveClass(
         /is-active/,
@@ -238,9 +235,13 @@ test("Iteration V3 E2E: 75-Prop Local Bank, 64+16 3D Audition Stage, Permanent P
         // Reload page -> verify pinned asset appears under `Built-in & Saved` offline!
         await page.reload();
         await page.getByTestId("tab-assets").click();
-        await page.getByTestId("assets-subview-props").click();
+        await page.getByTestId("assets-subview-objects").click();
         await page.getByTestId("prop-filter-builtin").click();
         await expect(page.getByTestId("prop-bank-card-bank-concert-violin")).toBeVisible();
+
+        // Return to Studio tab (where film creation button lives in the Context-Aware Topbar!)
+        await page.getByTestId("tab-studio").click();
+        await expect(page.getByTestId("panel-studio")).toBeVisible();
 
         // Create a new film under `Local Bank Only` (`local_only`) mentioning violin, sofa & helicopter
         let externalHuggingFaceCalls = 0;

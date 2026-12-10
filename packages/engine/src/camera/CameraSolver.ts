@@ -17,6 +17,9 @@ export interface SolvedCameraPose {
   target: THREE.Vector3;
   fovDeg: number;
   activeKeyframeId: string;
+  focusTargetIdA?: string;
+  focusTargetIdB?: string;
+  focusBlendAlpha?: number;
 }
 
 function solveRawKeyframePose(
@@ -342,5 +345,8 @@ export function evaluateCameraAt(options: {
     target,
     fovDeg,
     activeKeyframeId: entryA.kf.id,
+    focusTargetIdA: entryA.kf.focusTargetId,
+    focusTargetIdB: entryB.kf.focusTargetId,
+    focusBlendAlpha: alpha,
   };
 }

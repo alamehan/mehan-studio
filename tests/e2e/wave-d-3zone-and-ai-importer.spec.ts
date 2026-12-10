@@ -60,6 +60,10 @@ test("Wave D E2E: 3-Zone 100dvh Asset Library, + Import AI Asset Modal, Auto-Swe
 
     await page.getByTestId("tab-assets").click();
     await expect(page.getByTestId("panel-assets")).toBeVisible();
+    // Context-aware Topbar hides film project controls while in Asset Library
+    await expect(page.getByTestId("project-switcher-select")).toHaveCount(0);
+    await expect(page.getByTestId("new-film-btn")).toHaveCount(0);
+    await expect(page.getByTestId("export-mp4-btn")).toHaveCount(0);
 
     const overflow = await page.evaluate(() => ({
       sw: document.documentElement.scrollWidth,
@@ -73,7 +77,7 @@ test("Wave D E2E: 3-Zone 100dvh Asset Library, + Import AI Asset Modal, Auto-Swe
     await page.getByTestId("import-ai-json-textarea").fill(SAMPLE_AI_ASSET_JSON);
     await page.getByTestId("confirm-import-ai-asset-btn").click();
 
-    // 2. Verify imported AI asset appears at the top of the library & mounts on the 60fps 3D stage
+    // 2. Verify imported AI asset appears at the top of 3D Objects & mounts on the 60fps 3D stage
     const cardId = "prop-bank-card-bank-ai-espresso-lever-rig";
     await expect(page.getByTestId(cardId)).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId("audition-webgl-canvas")).toHaveAttribute(
@@ -81,11 +85,34 @@ test("Wave D E2E: 3-Zone 100dvh Asset Library, + Import AI Asset Modal, Auto-Swe
       "bank-ai-espresso-lever-rig",
     );
 
-    // 3. Test Auto-Sweep Joints & Surface Motion Presets without digging into Advanced drawer
-    await expect(page.getByTestId("audition-autosweep-joints-btn")).toBeVisible();
-    await page.getByTestId("audition-autosweep-joints-btn").click();
+    // 3. Test Zoom In/Fit/Fullscreen Theater & Calm Surface Motion + On-Demand Joints drawer
+    await page.getByTestId("audition-zoom-in-btn").click();
+    await expect(page.getByTestId("audition-webgl-canvas")).not.toHaveAttribute(
+      "data-audition-zoom",
+      "1.00",
+    );
+    await page.getByTestId("audition-zoom-fit-btn").click();
+    await expect(page.getByTestId("audition-webgl-canvas")).toHaveAttribute(
+      "data-audition-zoom",
+      "1.00",
+    );
+    await page.getByTestId("audition-fullscreen-btn").click();
+    await expect(page.getByTestId("audition-viewport-box")).toHaveAttribute(
+      "data-fullscreen",
+      "true",
+    );
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("audition-viewport-box")).toHaveAttribute(
+      "data-fullscreen",
+      "false",
+    );
+
     await page.getByTestId("audition-object-motion-drop_bounce").click();
     await expect(page.getByTestId("audition-object-motion-drop_bounce")).toHaveClass(/is-active/);
+
+    await page.getByTestId("audition-joints-collapsible-trigger").click();
+    await expect(page.getByTestId("audition-autosweep-joints-btn")).toBeVisible();
+    await page.getByTestId("audition-autosweep-joints-btn").click();
 
     // 4. Add the imported AI asset directly into the active scene
     await page.getByTestId("audition-add-prop-btn").click();

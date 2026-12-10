@@ -30,6 +30,9 @@ export interface BuiltCatalogProp {
   setPartOverride?(partId: string, override: PartTransformOverride): void;
   setExplode01?(explode01: number): void;
   setCutaway?(cutaway: PropCutawayConfig | undefined, centerHeightY: number): void;
+  getNodeWorldTransform?(
+    nodeName: string,
+  ): { position: THREE.Vector3; quaternion: THREE.Quaternion } | null;
   updateAt?(timeSec: number): void;
 }
 
@@ -1396,6 +1399,7 @@ export function buildCatalogPropObject(options: {
       setPartOverride: (partId, override) => inst.setPartOverride(partId, override),
       setExplode01: (explode01) => inst.setExplode01(explode01),
       setCutaway: (cutaway, centerHeightY) => inst.setCutaway(cutaway, centerHeightY),
+      getNodeWorldTransform: (nodeName) => inst.getNodeWorldTransform(nodeName),
       updateAt: (timeSec) => inst.updateAmbientAt(timeSec, seed),
     };
   }

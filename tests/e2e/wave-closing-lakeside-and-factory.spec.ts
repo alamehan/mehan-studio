@@ -91,6 +91,7 @@ test("Closing Master Gate: 100% offline Sovereign Sand3D Lakeside Sunset (16:9 C
       if (existsSync(repoVaultDir)) {
         await page.getByTestId("tab-assets").click();
         await expect(page.getByTestId("panel-assets")).toBeVisible();
+        await page.getByTestId("assets-subview-objects").click();
         await expect(page.getByTestId("load-more-props-btn")).toBeVisible();
         const beforeBadge = await page.getByTestId("prop-total-count-badge").innerText();
         await page.getByTestId("load-more-props-btn").click();

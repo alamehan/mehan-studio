@@ -120,14 +120,19 @@ export async function ensureSceneSand3dAssetsHydrated(
             return !hasRegisteredGlbAsset(id) && !failedHydrations.has(id);
           });
 
+  const castBankIds = scene.cast
+    .filter((c) => c.rigStyle === "custom_glb" && Boolean(c.assetId))
+    .map((c) => c.assetId!);
+
   const pendingBankIds = Array.from(
-    new Set(
-      allProps
+    new Set([
+      ...castBankIds.filter((id) => !hasRegisteredGlbAsset(id) && !failedHydrations.has(id)),
+      ...allProps
         .map((p) => p.source)
         .filter((s): s is Extract<typeof s, { type: "catalog" }> => s.type === "catalog")
         .map((s) => s.assetId)
         .filter((id) => !hasRegisteredGlbAsset(id) && !failedHydrations.has(id)),
-    ),
+    ]),
   );
 
   if (pendingSources.length === 0 && pendingBankIds.length === 0) return false;

@@ -1,6 +1,9 @@
 import {
   CHARACTER_MOTION_PRESETS,
+  findMotionClipById,
   getAllAvailableCatalogProps,
+  getAllAvailableMotionClips,
+  isHumanoidAssetMetadata,
   OBJECT_IDLE_MOTIONS,
   resolveCharacterMotionClipId,
   UPSTREAM_COSTUMES,
@@ -62,6 +65,12 @@ export const FRIENDLY_EPISODE_LABELS: Record<
   string,
   { en: string; id: string; tag: string; styleId: string }
 > = {
+  "alamehan-midnight-spark": {
+    en: "Alamehan: The Midnight Spark (Golden Sample)",
+    id: "Alamehan: Percikan Tengah Malam (Golden Sample)",
+    tag: "7 Scenes · 75s",
+    styleId: "cinema-3d",
+  },
   "lakeside-to-horizon": {
     en: "Golden Lakeside Odyssey (1m Gold Master)",
     id: "Perjalanan Danau Senja (1m Gold Master)",
@@ -229,6 +238,7 @@ export function StudioTab() {
   const triggerCrewBuild = useStudioStore((s) => s.triggerCrewBuild);
   const lintSummary = useStudioStore((s) => s.lintSummary);
   const showToast = useStudioStore((s) => s.showToast);
+  const customMotionLibraries = useStudioStore((s) => s.customMotionLibraries);
 
   const [rightCollapsed, setRightCollapsed] = useState(false);
   const [inspectorTab, setInspectorTab] = useState<InspectorPaneTab>("story");
@@ -244,6 +254,37 @@ export function StudioTab() {
 
   const isId = locale === "id";
   const t = STUDIO_COPY[locale].inspector;
+
+  const savedCustomCharacters = useMemo(
+    () =>
+      localAssetBank
+        .map((e) => e.catalogEntry)
+        .filter((entry) =>
+          isHumanoidAssetMetadata({
+            rig: entry.rig,
+            jointIds: entry.joints,
+            tags: entry.tags,
+          }),
+        ),
+    [localAssetBank],
+  );
+
+  const actorMotionOptions = useMemo(() => {
+    void customMotionLibraries;
+    const humanoidClips = getAllAvailableMotionClips().filter(
+      (c) => c.scope === "humanoid" || c.requires?.rig === "humanoid",
+    );
+    return [
+      ...humanoidClips.map((clip) => ({
+        value: clip.id,
+        label: `★ ${isId ? clip.titleId : clip.titleEn}`,
+      })),
+      ...CHARACTER_MOTION_PRESETS.map((preset) => ({
+        value: preset.id,
+        label: isId ? preset.titleId : preset.titleEn,
+      })),
+    ];
+  }, [customMotionLibraries, isId]);
 
   // Automatically reveal the contextual `Stage` inspector whenever the user clicks an object/actor on the 3D canvas
   useEffect(() => {
@@ -1276,7 +1317,11 @@ export function StudioTab() {
                                 <Select
                                   compact
                                   ariaLabel={`${t.actorActionLabel} ${beat.id}`}
-                                  value={resolveCharacterMotionClipId(currentClip)}
+                                  value={
+                                    findMotionClipById(currentClip)
+                                      ? currentClip
+                                      : resolveCharacterMotionClipId(currentClip)
+                                  }
                                   onChange={(nextClip) => {
                                     const nextActions =
                                       nextClip === "idle"
@@ -1297,10 +1342,7 @@ export function StudioTab() {
                                       { path: `beats.${bIdx}.actions`, value: nextActions },
                                     ]);
                                   }}
-                                  options={CHARACTER_MOTION_PRESETS.map((preset) => ({
-                                    value: preset.id,
-                                    label: isId ? preset.titleId : preset.titleEn,
-                                  }))}
+                                  options={actorMotionOptions}
                                 />
                               </div>
                             ) : null}
@@ -1665,52 +1707,89 @@ export function StudioTab() {
                         <Segmented<CastRigStyle>
                           ariaLabel="Actor Rig Style"
                           value={selectedActor.rigStyle ?? "stickman"}
-                          onChange={(nextStyle) =>
-                            void patchScene([
+                          onChange={(nextStyle) => {
+                            const ops: ScenePatchOperation[] = [
                               { path: `cast.${selectedActorIdx}.rigStyle`, value: nextStyle },
-                            ])
-                          }
+                            ];
+                            if (
+                              nextStyle === "custom_glb" &&
+                              !selectedActor.assetId &&
+                              savedCustomCharacters[0]
+                            ) {
+                              ops.push({
+                                path: `cast.${selectedActorIdx}.assetId`,
+                                value: savedCustomCharacters[0].id,
+                              });
+                            }
+                            void patchScene(ops);
+                          }}
                           options={[
                             { value: "stickman", label: "Stickman" },
                             { value: "mannequin", label: isId ? "Manekin" : "Mannequin" },
+                            ...(savedCustomCharacters.length > 0 ||
+                            selectedActor.rigStyle === "custom_glb"
+                              ? [{ value: "custom_glb" as const, label: "3D Custom" }]
+                              : []),
                           ]}
                         />
                       </PropertyRow>
 
-                      <PropertyRow label={t.outfitLabel}>
-                        <Select
-                          compact
-                          ariaLabel={t.outfitLabel}
-                          value={selectedActor.costumeId ?? "casual-hoodie"}
-                          onChange={(costumeId) =>
-                            void patchScene([
-                              { path: `cast.${selectedActorIdx}.costumeId`, value: costumeId },
-                            ])
-                          }
-                          options={UPSTREAM_COSTUMES.map((c) => ({
-                            value: c.id,
-                            label: isId ? c.titleId : c.titleEn,
-                          }))}
-                        />
-                      </PropertyRow>
+                      {selectedActor.rigStyle === "custom_glb" ? (
+                        <PropertyRow label={isId ? "Model 3D" : "3D Model"}>
+                          <Select
+                            compact
+                            ariaLabel={isId ? "Model Karakter 3D" : "3D Character Model"}
+                            value={selectedActor.assetId ?? savedCustomCharacters[0]?.id ?? ""}
+                            onChange={(assetId) =>
+                              void patchScene([
+                                { path: `cast.${selectedActorIdx}.assetId`, value: assetId },
+                              ])
+                            }
+                            options={savedCustomCharacters.map((c) => ({
+                              value: c.id,
+                              label: isId ? c.titleId : c.titleEn,
+                            }))}
+                            testId="actor-custom-glb-select"
+                          />
+                        </PropertyRow>
+                      ) : (
+                        <>
+                          <PropertyRow label={t.outfitLabel}>
+                            <Select
+                              compact
+                              ariaLabel={t.outfitLabel}
+                              value={selectedActor.costumeId ?? "casual-hoodie"}
+                              onChange={(costumeId) =>
+                                void patchScene([
+                                  { path: `cast.${selectedActorIdx}.costumeId`, value: costumeId },
+                                ])
+                              }
+                              options={UPSTREAM_COSTUMES.map((c) => ({
+                                value: c.id,
+                                label: isId ? c.titleId : c.titleEn,
+                              }))}
+                            />
+                          </PropertyRow>
 
-                      <PropertyRow label={isId ? "Aksen" : "Accessory"}>
-                        <Select
-                          compact
-                          ariaLabel="Actor Accessory"
-                          value={selectedActor.accessory ?? "none"}
-                          onChange={(acc) =>
-                            void patchScene([
-                              { path: `cast.${selectedActorIdx}.accessory`, value: acc },
-                            ])
-                          }
-                          options={ACCESSORY_OPTIONS.map((a) => ({
-                            value: a.value,
-                            label: isId ? a.id : a.en,
-                          }))}
-                          testId="actor-accessory-select"
-                        />
-                      </PropertyRow>
+                          <PropertyRow label={isId ? "Aksen" : "Accessory"}>
+                            <Select
+                              compact
+                              ariaLabel="Actor Accessory"
+                              value={selectedActor.accessory ?? "none"}
+                              onChange={(acc) =>
+                                void patchScene([
+                                  { path: `cast.${selectedActorIdx}.accessory`, value: acc },
+                                ])
+                              }
+                              options={ACCESSORY_OPTIONS.map((a) => ({
+                                value: a.value,
+                                label: isId ? a.id : a.en,
+                              }))}
+                              testId="actor-accessory-select"
+                            />
+                          </PropertyRow>
+                        </>
+                      )}
 
                       <PropertyRow label={t.voiceActorLabel}>
                         <Select

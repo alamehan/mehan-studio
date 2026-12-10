@@ -1,4 +1,5 @@
 import type { FoundryRigContract } from "@mehan-studio/schema";
+import * as THREE from "three";
 import { evaluateVisemeShape } from "../math/AnimationDirectorKinematics.js";
 import type { ArticulatedGlbInstance, ArticulatedJointSpec } from "../world/ArticulatedGlb.js";
 import { evaluateMehanRigPoseStatic, type RigJointPose } from "./MehanRig.js";
@@ -119,7 +120,10 @@ export function retargetMehanRigPoseToHumanoidJoints(options: {
   } = options;
 
   const heightScale = Math.max(0.25, restHeightM) / 1.58;
-  const rawPelvisDelta = (pose.hipsPosY - baseHipsY) * heightScale;
+  // When seated on a chair `seat` socket, `CustomGlbActorRig` offsets the root onto the cushion,
+  // so `hips_height` only carries breathing/bounce around MehanRig's seated baseline (`0.10`).
+  const seatedBaseline = isSeated ? 0.10 : baseHipsY;
+  const rawPelvisDelta = (pose.hipsPosY - seatedBaseline) * heightScale;
 
   // Map by physical side: MehanRig R (+X) -> character LEFT (_l); MehanRig L (-X) -> character RIGHT (_r)
   const shoulderLPitch = -pose.shoulderRRotX;
@@ -177,6 +181,82 @@ export function retargetMehanRigPoseToHumanoidJoints(options: {
   };
 }
 
+function computeLocalLookAtAngles(
+  lookAtWorldPos: THREE.Vector3 | undefined,
+  rootObject: THREE.Object3D | undefined,
+  restHeightM: number,
+  isSeated: boolean,
+): { yaw: number; pitch: number } {
+  if (!lookAtWorldPos || !rootObject) return { yaw: 0, pitch: 0 };
+  rootObject.updateMatrixWorld(true);
+  const localTarget = rootObject.worldToLocal(lookAtWorldPos.clone());
+  const headY = isSeated ? restHeightM * 0.56 : restHeightM * 0.84;
+  const dx = localTarget.x;
+  const dy = localTarget.y - headY;
+  const dz = localTarget.z;
+  const horizDist = Math.max(0.12, Math.hypot(dx, dz));
+  // Subtle natural head glance (`+/- 38 deg` yaw, `+/- 22 deg` pitch)
+  const rawYaw = Math.atan2(dx, Math.max(0.15, dz));
+  const rawPitch = -Math.atan2(dy, horizDist);
+  return {
+    yaw: Math.max(-0.66, Math.min(0.66, rawYaw * 0.72)),
+    pitch: Math.max(-0.38, Math.min(0.38, rawPitch * 0.62)),
+  };
+}
+
+/**
+ * Layers deterministic speech lip-sync (`jaw_open`) and smooth head glance (`neck_yaw`, `head_pitch`)
+ * onto a custom `mehan-rig/v1` `.glb` actor — works cleanly on top of custom `mehan.motion-library/v1` clips!
+ */
+export function applySpeechAndLookAtToGlb(options: {
+  instance: Pick<ArticulatedGlbInstance, "setJointValue">;
+  joints: ReadonlyMap<string, ArticulatedJointSpec>;
+  rig?: FoundryRigContract;
+  restHeightM: number;
+  timeSec: number;
+  isSeated?: boolean;
+  isSpeaking?: boolean;
+  speechRms01?: number;
+  activeWordText?: string;
+  lookAtWorldPos?: THREE.Vector3;
+  rootObject?: THREE.Object3D;
+  baseJointValues?: ReadonlyMap<string, number>;
+}): void {
+  const applySlot = (slot: string, value: number) => {
+    const actualId = resolveActualHumanoidJointId(slot, options.joints, options.rig?.roles);
+    if (!actualId) return;
+    const spec = options.joints.get(actualId);
+    const sign = computeAxisAlignmentSign(slot, spec);
+    const signedVal = value * sign;
+    const clamped = spec ? Math.max(spec.min, Math.min(spec.max, signedVal)) : signedVal;
+    options.instance.setJointValue(actualId, clamped);
+  };
+
+  if (options.isSpeaking && (options.speechRms01 ?? 0) > 0.02) {
+    const jawRad = evaluateVisemeShape(
+      options.speechRms01 ?? 0,
+      options.timeSec,
+      options.activeWordText,
+    ).jawRad;
+    applySlot("jaw_open", jawRad);
+  }
+
+  if (options.lookAtWorldPos && options.rootObject) {
+    const { yaw, pitch } = computeLocalLookAtAngles(
+      options.lookAtWorldPos,
+      options.rootObject,
+      options.restHeightM,
+      Boolean(options.isSeated),
+    );
+    const yawId = resolveActualHumanoidJointId("neck_yaw", options.joints, options.rig?.roles);
+    const pitchId = resolveActualHumanoidJointId("head_pitch", options.joints, options.rig?.roles);
+    const baseYaw = yawId ? (options.baseJointValues?.get(yawId) ?? 0) : 0;
+    const basePitch = pitchId ? (options.baseJointValues?.get(pitchId) ?? 0) : 0;
+    applySlot("neck_yaw", baseYaw + yaw);
+    applySlot("head_pitch", basePitch + pitch);
+  }
+}
+
 /**
  * Evaluates any of the 64 `MehanRig` character presets (e.g. `"wave"`, `"walk"`, `"explain"`, `"sit_work"`,
  * or `"humanoid:wave"`) and applies the retargeted joint pose directly onto an `ArticulatedGlbInstance`.
@@ -196,6 +276,8 @@ export function applyRetargetedCharacterPresetToGlb(options: {
   isSpeaking?: boolean;
   speechRms01?: number;
   activeWordText?: string;
+  lookAtWorldPos?: THREE.Vector3;
+  rootObject?: THREE.Object3D;
   actorId?: string;
   seed?: number;
 }): Record<string, number> {
@@ -223,6 +305,17 @@ export function applyRetargetedCharacterPresetToGlb(options: {
     timeSec: options.timeSec,
     activeWordText: options.activeWordText,
   });
+
+  if (options.lookAtWorldPos && options.rootObject) {
+    const { yaw, pitch } = computeLocalLookAtAngles(
+      options.lookAtWorldPos,
+      options.rootObject,
+      options.restHeightM,
+      Boolean(options.isSeated),
+    );
+    canonicalValues.neck_yaw = (canonicalValues.neck_yaw ?? 0) + yaw;
+    canonicalValues.head_pitch = (canonicalValues.head_pitch ?? 0) + pitch;
+  }
 
   const applied: Record<string, number> = {};
   for (const [slot, val] of Object.entries(canonicalValues)) {

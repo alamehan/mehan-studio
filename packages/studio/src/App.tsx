@@ -77,6 +77,8 @@ export function App() {
   const channelBrand = useStudioStore((s) => s.channelBrand);
   const saveChannelBrand = useStudioStore((s) => s.saveChannelBrand);
   const sand3dPackStats = useStudioStore((s) => s.sand3dPackStats);
+  const sand3dTargetPropId = useStudioStore((s) => s.sand3dTargetPropId);
+  const closeSand3dLibrary = useStudioStore((s) => s.closeSand3dLibrary);
   const agyStatus = useStudioStore((s) => s.agyStatus);
   const toastMessage = useStudioStore((s) => s.toastMessage);
   const showToast = useStudioStore((s) => s.showToast);
@@ -235,40 +237,60 @@ export function App() {
             <span className="ms-brand-name">Mehan Studio</span>
           </button>
 
-          {episodes.length > 0 ? (
-            <div style={{ width: 204, flexShrink: 0 }} className="ms-hide-mobile">
-              <Select
-                compact
-                ariaLabel={isId ? "Pilih Proyek Film" : "Switch Film Project"}
-                value={activeSlug}
-                onChange={(slug) => {
-                  if (slug !== activeSlug) void loadState(slug);
-                  if (activeTab !== "studio") setActiveTab("studio");
-                }}
-                options={episodes.map((slug) => ({
-                  value: slug,
-                  label: formatHumanEpisodeName(
-                    slug,
-                    locale,
-                    slug === activeSlug ? scene?.title : undefined,
-                  ),
-                }))}
-                testId="project-switcher-select"
-              />
-            </div>
-          ) : null}
+          {activeTab === "studio" ? (
+            <>
+              {episodes.length > 0 ? (
+                <div style={{ width: 204, flexShrink: 0 }} className="ms-hide-mobile">
+                  <Select
+                    compact
+                    ariaLabel={isId ? "Pilih Proyek Film" : "Switch Film Project"}
+                    value={activeSlug}
+                    onChange={(slug) => {
+                      if (slug !== activeSlug) void loadState(slug);
+                      if (activeTab !== "studio") setActiveTab("studio");
+                    }}
+                    options={episodes.map((slug) => ({
+                      value: slug,
+                      label: formatHumanEpisodeName(
+                        slug,
+                        locale,
+                        slug === activeSlug ? scene?.title : undefined,
+                      ),
+                    }))}
+                    testId="project-switcher-select"
+                  />
+                </div>
+              ) : null}
 
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => setNewFilmOpen(true)}
-            aria-label={t.topbar.newFilm}
-            title={t.topbar.newFilm}
-            data-testid="new-film-btn"
-          >
-            <Plus size={14} />
-            <span className="ms-hide-mobile">{t.topbar.newFilm}</span>
-          </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setNewFilmOpen(true)}
+                aria-label={t.topbar.newFilm}
+                title={t.topbar.newFilm}
+                data-testid="new-film-btn"
+              >
+                <Plus size={14} />
+                <span className="ms-hide-mobile">{t.topbar.newFilm}</span>
+              </Button>
+            </>
+          ) : sand3dTargetPropId ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                closeSand3dLibrary();
+                setActiveTab("studio");
+              }}
+              data-testid="topbar-cancel-swap-btn"
+            >
+              <span>
+                {isId
+                  ? `← Kembali ke Studio (Ganti ${sand3dTargetPropId})`
+                  : `← Back to Studio (Replacing ${sand3dTargetPropId})`}
+              </span>
+            </Button>
+          ) : null}
         </div>
 
         <nav className="ms-topbar-nav" aria-label="Primary Workspaces">
@@ -281,7 +303,7 @@ export function App() {
         </nav>
 
         <div className="ms-topbar-right">
-          {scene ? (
+          {activeTab === "studio" && scene ? (
             <Button
               variant="primary"
               size="sm"

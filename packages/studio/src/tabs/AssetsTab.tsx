@@ -3,14 +3,20 @@ import {
   CHARACTER_MOTION_CATEGORIES,
   CHARACTER_MOTION_PRESETS,
   type CharacterMotionCategory,
+  type CharacterMotionPreset,
+  findCatalogProp,
   findMotionClipById,
   getAllAvailableCatalogProps,
+  getAllAvailableMotionClips,
   getCompatibleMotionClipsForAsset,
   isHumanoidAssetMetadata,
   OBJECT_ACTION_MOTIONS,
   OBJECT_IDLE_MOTIONS,
+  type ObjectActionMotionDescriptor,
+  type ObjectIdleMotionDescriptor,
   registerCustomCatalogProps,
   resolveCharacterMotionClipId,
+  STARTER_MOTION_CLIPS,
   UPSTREAM_COSTUMES,
 } from "@mehan-studio/assets-core";
 import {
@@ -23,6 +29,7 @@ import {
   evaluateMotionClipsAt,
   evaluateObjectMotionsAt,
   getOrParseCatalogGlbTemplate,
+  hasRegisteredGlbAsset,
   MehanRig,
 } from "@mehan-studio/engine";
 import {
@@ -33,7 +40,7 @@ import {
 } from "@mehan-studio/pipeline/browser";
 import {
   type CastAccessory,
-  type CastRigStyle,
+  type MotionClipSpec,
   type ObjectActionMotion,
   type ObjectIdleMotion,
   resolveActiveSceneActAtTime,
@@ -47,7 +54,6 @@ import {
   EmptyState,
   IconButton,
   PropertyRow,
-  Segmented,
   Select,
   Slider,
   Switch,
@@ -55,6 +61,7 @@ import {
   TextField,
 } from "@mehan-studio/ui";
 import {
+  Activity,
   Armchair,
   BookOpen,
   Bot,
@@ -70,7 +77,9 @@ import {
   Copy,
   Cpu,
   Layers,
+  Maximize2,
   Microscope,
+  Minimize2,
   Mountain,
   Music,
   Pause,
@@ -83,8 +92,12 @@ import {
   Trees,
   Upload,
   User,
+  Users,
   Wrench,
+  X,
   Zap,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
@@ -100,10 +113,49 @@ import {
 } from "./assetFactoryHelpers.js";
 import { PromptKitDialog } from "./PromptKitDialog.js";
 
-type AssetsSubview = "props" | "characters";
+type AssetsSubview = "characters" | "objects" | "motions";
+type CharacterScope = "all" | "custom" | "builtin";
 type PropSourceScope = "all" | "builtin_and_saved" | Sand3dVaultDomainId;
+type MotionFilterScope =
+  | "all"
+  | "custom"
+  | CharacterMotionCategory
+  | "humanoid_clips"
+  | "objects";
+
+type UnifiedMotionSelection =
+  | { kind: "char_preset"; id: string }
+  | { kind: "library_clip"; id: string; isHumanoid: boolean; libraryId?: string }
+  | { kind: "obj_idle"; id: ObjectIdleMotion }
+  | { kind: "obj_action"; id: ObjectActionMotion };
+
+interface UnifiedMotionCard {
+  key: string;
+  selection: UnifiedMotionSelection;
+  titleEn: string;
+  titleId: string;
+  codeLabel: string;
+  scope: "character" | "object";
+  badgeEn?: string;
+  badgeId?: string;
+  isCustom?: boolean;
+  worksSeated?: boolean;
+  categoryKey: MotionFilterScope;
+  searchBlob: string;
+}
 
 const PAGE_SIZE = 60;
+const BUILTIN_STICKMAN_KEY = "builtin:stickman";
+const BUILTIN_MANNEQUIN_KEY = "builtin:mannequin";
+const DEFAULT_OBJECT_PREVIEW_IDS = [
+  "wooden-workbench",
+  "modern-laptop",
+  "aqua-regia-jar",
+  "rage-sedan",
+  "microscope",
+  "coastal-lighthouse",
+  "ceramic-mug",
+] as const;
 
 function uint8ToBase64Chunked(bytes: Uint8Array): string {
   const chunkSize = 0x8000;
@@ -121,8 +173,7 @@ function humanizeAssetTitle(raw: string): string {
     .replace(/_[0-9a-f]{16,}$/i, "")
     .replace(/_/g, " ")
     .trim();
-  if (!cleaned) return raw;
-  return cleaned;
+  return cleaned || raw;
 }
 
 function humanizeJointLabel(rawId: string): string {
@@ -156,9 +207,15 @@ function renderDomainOrCategoryIcon(key: string, size = 14): ReactNode {
   if (low.includes("furniture") || low.includes("interior")) return <Armchair size={size} />;
   if (low.includes("appliance") || low.includes("electronic")) return <Cpu size={size} />;
   if (low.includes("kitchen") || low.includes("everyday")) return <Coffee size={size} />;
-  if (low.includes("tree") || low.includes("flora") || low.includes("nature")) return <Trees size={size} />;
-  if (low.includes("rock") || low.includes("terrain") || low.includes("shore")) return <Mountain size={size} />;
-  if (low.includes("arch") || low.includes("street") || low.includes("dock")) return <Building2 size={size} />;
+  if (low.includes("tree") || low.includes("flora") || low.includes("nature")) {
+    return <Trees size={size} />;
+  }
+  if (low.includes("rock") || low.includes("terrain") || low.includes("shore")) {
+    return <Mountain size={size} />;
+  }
+  if (low.includes("arch") || low.includes("street") || low.includes("dock")) {
+    return <Building2 size={size} />;
+  }
   if (low.includes("vehicle") || low.includes("transport")) return <Car size={size} />;
   if (low.includes("science") || low.includes("laboratory") || low.includes("tool")) {
     return <Microscope size={size} />;
@@ -171,6 +228,22 @@ function renderDomainOrCategoryIcon(key: string, size = 14): ReactNode {
   }
   if (low.includes("cad")) return <Wrench size={size} />;
   return <Box size={size} />;
+}
+
+function isClipHumanoid(clip: MotionClipSpec): boolean {
+  return clip.scope === "humanoid" || clip.requires?.rig === "humanoid";
+}
+
+function isSeatedOnlyPreset(clipId: string): boolean {
+  return clipId === "sit" || clipId === "sit_relax" || clipId === "sit_work";
+}
+
+function formatClipSelectValue(sel: UnifiedMotionSelection | null): string {
+  if (!sel) return "rest";
+  if (sel.kind === "char_preset") return `preset:${sel.id}`;
+  if (sel.kind === "library_clip") return `clip:${sel.id}`;
+  if (sel.kind === "obj_idle") return `idle:${sel.id}`;
+  return `action:${sel.id}`;
 }
 
 export function AssetsTab() {
@@ -199,20 +272,78 @@ export function AssetsTab() {
 
   const isId = locale === "id";
 
-  const [subview, setSubview] = useState<AssetsSubview>("props");
+  // 3 Pure Human Pillars: Characters · 3D Objects · Motions
+  const [subview, setSubview] = useState<AssetsSubview>(
+    sand3dTargetPropId ? "objects" : "characters",
+  );
 
-  // --- Unified 3D Props Library (`75` Built-in + Saved Bank + `116,151` Sovereign Vault) ---
+  useEffect(() => {
+    if (sand3dTargetPropId) {
+      setSubview("objects");
+    }
+  }, [sand3dTargetPropId]);
+
+  // --- PILLAR 1: Characters (`Saved mehan-rig/v1` + Built-in Stickman 3D & 3D Mannequin) ---
+  const [charScope, setCharScope] = useState<CharacterScope>("all");
+  const [charSearch, setCharSearch] = useState("");
+  const [selectedCharacterKey, setSelectedCharacterKey] = useState<string>(BUILTIN_STICKMAN_KEY);
+  const [charTestMotion, setCharTestMotion] = useState<UnifiedMotionSelection | null>({
+    kind: "char_preset",
+    id: "idle",
+  });
+  const [charTestMotionStartSec, setCharTestMotionStartSec] = useState(0);
+  const [auditionSeated, setAuditionSeated] = useState(false);
+  const [auditionAccessory, setAuditionAccessory] = useState<CastAccessory>("glasses");
+  const [auditionCostumeId, setAuditionCostumeId] = useState("casual-hoodie");
+
+  // --- PILLAR 2: 3D Objects (Strictly Non-Character Props, Mechanisms & Sand3D Vault) ---
   const [propSearch, setPropSearch] = useState("");
   const [propScope, setPropScope] = useState<PropSourceScope>("all");
   const [articulatedOnly, setArticulatedOnly] = useState(false);
-  const [selectedPropAssetId, setSelectedPropAssetId] = useState("living-sofa");
+  const [selectedPropAssetId, setSelectedPropAssetId] = useState("wooden-workbench");
   const [hydratingPropId, setHydratingPropId] = useState<string | null>(null);
-
   const [vaultItems, setVaultItems] = useState<CatalogPropEntry[]>([]);
   const [vaultTotalMatches, setVaultTotalMatches] = useState(0);
   const [vaultLoading, setVaultLoading] = useState(false);
 
-  // --- 1-Click External AI Asset Import Modal & Prompt Kit Dialog ---
+  const [auditionIdleMotion, setAuditionIdleMotion] = useState<ObjectIdleMotion>("none");
+  const [auditionActionMotion, setAuditionActionMotion] = useState<ObjectActionMotion | null>(null);
+  const [actionTriggerClockSec, setActionTriggerClockSec] = useState(0);
+  const [auditionLibraryClipId, setAuditionLibraryClipId] = useState<string | null>(null);
+  const [libraryClipStartClockSec, setLibraryClipStartClockSec] = useState(0);
+
+  // --- PILLAR 3: Unified Motions (Custom Clips + 64 Character Acting + Starter Clips + Object Formulas) ---
+  const [motionSearch, setMotionSearch] = useState("");
+  const [motionScope, setMotionScope] = useState<MotionFilterScope>("all");
+  const [activeMotionCardKey, setActiveMotionCardKey] = useState<string>("preset:explain");
+  const [prevClipState, setPrevClipState] = useState<{ id: string; switchedAtSec: number } | null>(
+    null,
+  );
+  const [motionPreviewCharKey, setMotionPreviewCharKey] = useState<string>(BUILTIN_STICKMAN_KEY);
+  const [motionPreviewPropId, setMotionPreviewPropId] = useState<string>("wooden-workbench");
+  const [targetBeatId, setTargetBeatId] = useState<string>("");
+
+  // --- Shared Advanced Rigging & On-Demand Inspection ---
+  const [jointOverrides, setJointOverrides] = useState<Record<string, number>>({});
+  const [autoSweepJoints, setAutoSweepJoints] = useState(false);
+  const [rigCalibrationActive, setRigCalibrationActive] = useState(false);
+  const [rigCalibrationStartClockSec, setRigCalibrationStartClockSec] = useState(0);
+  const [rigCalibrationCaption, setRigCalibrationCaption] = useState<string | null>(null);
+
+  // --- Interactive HiDPI 3D Stage & Fullscreen Theater Controls ---
+  const [auditionPlaying, setAuditionPlaying] = useState(true);
+  const [auditionStyleId, setAuditionStyleId] = useState<string>(scene?.styleId ?? "cinema-3d");
+  const [orbitYawRad, setOrbitYawRad] = useState(0.38);
+  const [orbitPitchRad, setOrbitPitchRad] = useState(0.18);
+  const [zoomFactor, setZoomFactor] = useState(1.0);
+  const [panOffset, setPanOffset] = useState<[number, number]>([0, 0]);
+  const [activeCameraPreset, setActiveCameraPreset] = useState<
+    "3/4" | "front" | "side" | "back" | "close" | null
+  >("3/4");
+  const [isDraggingStage, setIsDraggingStage] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  // --- 1-Click External AI Import Modal & Prompt Kit Dialog ---
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [promptKitOpen, setPromptKitOpen] = useState(false);
   const [importJsonDraft, setImportJsonDraft] = useState("");
@@ -234,44 +365,30 @@ export function AssetsTab() {
     migrationTable?: Record<string, unknown>;
   } | null>(null);
 
-  // --- Character Motions ---
-  const [motionSearch, setMotionSearch] = useState("");
-  const [motionCat, setMotionCat] = useState<"all" | CharacterMotionCategory>("all");
-  const [selectedClipId, setSelectedClipId] = useState("explain");
-  const [prevClipState, setPrevClipState] = useState<{ id: string; switchedAtSec: number } | null>(
-    null,
-  );
-  const [auditionRigStyle, setAuditionRigStyle] = useState<CastRigStyle>("stickman");
-  const [auditionCustomCharAssetId, setAuditionCustomCharAssetId] = useState<string>("");
-  const [auditionSeated, setAuditionSeated] = useState(false);
-  const [auditionAccessory, setAuditionAccessory] = useState<CastAccessory>("glasses");
-  const [auditionCostumeId, setAuditionCostumeId] = useState("casual-hoodie");
-  const [targetBeatId, setTargetBeatId] = useState<string>("");
-
-  // --- Shared 60fps 3D Preview Stage ---
-  const [auditionIdleMotion, setAuditionIdleMotion] = useState<ObjectIdleMotion>("none");
-  const [auditionActionMotion, setAuditionActionMotion] = useState<ObjectActionMotion | null>(null);
-  const [actionTriggerClockSec, setActionTriggerClockSec] = useState(0);
-  const [auditionLibraryClipId, setAuditionLibraryClipId] = useState<string | null>(null);
-  const [libraryClipStartClockSec, setLibraryClipStartClockSec] = useState(0);
-  const [auditionHumanoidPresetOnProp, setAuditionHumanoidPresetOnProp] = useState<string>("");
-  const [jointOverrides, setJointOverrides] = useState<Record<string, number>>({});
-  const [autoSweepJoints, setAutoSweepJoints] = useState(false);
-  const [rigCalibrationActive, setRigCalibrationActive] = useState(false);
-  const [rigCalibrationStartClockSec, setRigCalibrationStartClockSec] = useState(0);
-  const [rigCalibrationCaption, setRigCalibrationCaption] = useState<string | null>(null);
-  const [auditionPlaying, setAuditionPlaying] = useState(true);
-  const [auditionStyleId, setAuditionStyleId] = useState<string>(scene?.styleId ?? "cinema-3d");
-  const [orbitYawRad, setOrbitYawRad] = useState(0.38);
-  const [orbitPitchRad, setOrbitPitchRad] = useState(0.22);
-
+  const viewportBoxRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const clockSecRef = useRef(0);
   const clipStartClockRef = useRef(0);
-  const dragRef = useRef<{ active: boolean; lastX: number; lastY: number }>({
+  const lastCalibrationCaptionRef = useRef<string | null>(null);
+  const dragRef = useRef<{
+    active: boolean;
+    mode: "orbit" | "pan";
+    lastX: number;
+    lastY: number;
+  }>({
     active: false,
+    mode: "orbit",
     lastX: 0,
     lastY: 0,
+  });
+
+  // Smooth camera refs for buttery zoom/pan/orbit damping inside RAF
+  const smoothCamRef = useRef({
+    yaw: 0.38,
+    pitch: 0.18,
+    zoom: 1.0,
+    panX: 0,
+    panY: 0,
   });
 
   useEffect(() => {
@@ -284,37 +401,83 @@ export function AssetsTab() {
   }, [scene, wordMap, playheadSec, targetBeatId]);
 
   useEffect(() => {
-    if (!importModalOpen) return undefined;
     const onKeyDown = (ev: KeyboardEvent) => {
       if (ev.key === "Escape") {
-        setImportModalOpen(false);
+        if (isFullscreen) {
+          setIsFullscreen(false);
+        } else if (importModalOpen) {
+          setImportModalOpen(false);
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [importModalOpen]);
+  }, [isFullscreen, importModalOpen]);
 
-  const didAutoSelectSavedRef = useRef(false);
+  // --- Saved Custom 3D Humanoid Characters vs Non-Character 3D Objects ---
+  const savedHumanoidCharacters = useMemo(
+    () =>
+      localAssetBank
+        .map((e) => e.catalogEntry)
+        .filter((entry) =>
+          isHumanoidAssetMetadata({
+            rig: entry.rig,
+            jointIds: entry.joints,
+            tags: entry.tags,
+          }),
+        ),
+    [localAssetBank],
+  );
+
+  // Auto-select flagship custom character in Characters & Motions tabs on initial load
+  const didAutoSelectCharRef = useRef(false);
   useEffect(() => {
-    if (!didAutoSelectSavedRef.current && localAssetBank.length > 0) {
-      didAutoSelectSavedRef.current = true;
-      setSelectedPropAssetId(localAssetBank[0]!.catalogEntry.id);
+    if (!didAutoSelectCharRef.current && savedHumanoidCharacters.length > 0) {
+      didAutoSelectCharRef.current = true;
+      const topCharId = savedHumanoidCharacters[0]!.id;
+      setSelectedCharacterKey(topCharId);
+      setMotionPreviewCharKey(topCharId);
     }
-  }, [localAssetBank]);
+  }, [savedHumanoidCharacters]);
 
-  const builtInAndSavedProps = useMemo(() => {
+  // Keep selectedCharacterKey & motionPreviewCharKey valid if a custom character is removed
+  useEffect(() => {
+    const validIds = new Set([
+      BUILTIN_STICKMAN_KEY,
+      BUILTIN_MANNEQUIN_KEY,
+      ...savedHumanoidCharacters.map((c) => c.id),
+    ]);
+    if (!validIds.has(selectedCharacterKey)) {
+      setSelectedCharacterKey(savedHumanoidCharacters[0]?.id ?? BUILTIN_STICKMAN_KEY);
+    }
+    if (!validIds.has(motionPreviewCharKey)) {
+      setMotionPreviewCharKey(savedHumanoidCharacters[0]?.id ?? BUILTIN_STICKMAN_KEY);
+    }
+  }, [savedHumanoidCharacters, selectedCharacterKey, motionPreviewCharKey]);
+
+  const builtInAndSavedObjects = useMemo(() => {
     void localAssetBank;
     void sand3dHydrationTick;
-    const all = getAllAvailableCatalogProps().filter((p) => p.sourceOrigin !== "sand3d_shard");
+    const all = getAllAvailableCatalogProps().filter((p) => {
+      if (p.sourceOrigin === "sand3d_shard") return false;
+      // Keep humanoid characters strictly in the `Characters` tab!
+      if (
+        p.sourceOrigin === "local_bank" &&
+        isHumanoidAssetMetadata({ rig: p.rig, jointIds: p.joints, tags: p.tags })
+      ) {
+        return false;
+      }
+      return true;
+    });
     const saved = all.filter((p) => p.sourceOrigin === "local_bank");
     const builtIn = all.filter((p) => p.sourceOrigin !== "local_bank");
     return [...saved, ...builtIn];
   }, [localAssetBank, sand3dHydrationTick]);
 
-  const filteredBuiltInProps = useMemo(() => {
+  const filteredBuiltInObjects = useMemo(() => {
     if (propScope !== "all" && propScope !== "builtin_and_saved") return [];
     const q = propSearch.trim().toLowerCase();
-    return builtInAndSavedProps.filter((p) => {
+    return builtInAndSavedObjects.filter((p) => {
       if (articulatedOnly && (p.nJoints ?? p.joints?.length ?? 0) <= 0) return false;
       if (!q) return true;
       return (
@@ -324,12 +487,12 @@ export function AssetsTab() {
         p.tags.some((tag) => tag.toLowerCase().includes(q))
       );
     });
-  }, [builtInAndSavedProps, propScope, propSearch, articulatedOnly]);
+  }, [builtInAndSavedObjects, propScope, propSearch, articulatedOnly]);
 
   // Paginated sovereign Vault query (`offset = 0` on filter change; progressive `+60` on Load More)
   useEffect(() => {
     const totalVault = sand3dPackStats?.totalAssets ?? 0;
-    if (subview !== "props" || totalVault === 0 || propScope === "builtin_and_saved") {
+    if (subview !== "objects" || totalVault === 0 || propScope === "builtin_and_saved") {
       setVaultItems([]);
       setVaultTotalMatches(0);
       return;
@@ -405,66 +568,240 @@ export function AssetsTab() {
     }
   };
 
-  const displayedProps = useMemo(() => {
-    if (propScope === "builtin_and_saved") return filteredBuiltInProps;
+  const displayedObjects = useMemo(() => {
+    if (propScope === "builtin_and_saved") return filteredBuiltInObjects;
     if (propScope !== "all") return vaultItems;
-    const seen = new Set(filteredBuiltInProps.map((p) => p.id));
-    return [...filteredBuiltInProps, ...vaultItems.filter((p) => !seen.has(p.id))];
-  }, [propScope, filteredBuiltInProps, vaultItems]);
+    const seen = new Set(filteredBuiltInObjects.map((p) => p.id));
+    return [...filteredBuiltInObjects, ...vaultItems.filter((p) => !seen.has(p.id))];
+  }, [propScope, filteredBuiltInObjects, vaultItems]);
 
   const overlapVaultCount = useMemo(() => {
     if (propScope !== "all") return 0;
-    const seen = new Set(filteredBuiltInProps.map((p) => p.id));
+    const seen = new Set(filteredBuiltInObjects.map((p) => p.id));
     return vaultItems.reduce((acc, p) => (seen.has(p.id) ? acc + 1 : acc), 0);
-  }, [propScope, filteredBuiltInProps, vaultItems]);
+  }, [propScope, filteredBuiltInObjects, vaultItems]);
 
   const totalMatchingPropsCount =
     propScope === "builtin_and_saved"
-      ? filteredBuiltInProps.length
+      ? filteredBuiltInObjects.length
       : propScope === "all"
         ? Math.max(
-            displayedProps.length,
-            filteredBuiltInProps.length + vaultTotalMatches - overlapVaultCount,
+            displayedObjects.length,
+            filteredBuiltInObjects.length + vaultTotalMatches - overlapVaultCount,
           )
         : vaultTotalMatches;
 
-  const remainingToLoad = Math.max(0, totalMatchingPropsCount - displayedProps.length);
+  const remainingToLoad = Math.max(0, totalMatchingPropsCount - displayedObjects.length);
 
-  const filteredCharacterMotions = useMemo(() => {
+  // --- Filtered Characters List ---
+  const displayedCharacterCards = useMemo(() => {
+    const q = charSearch.trim().toLowerCase();
+    const customCards = savedHumanoidCharacters.map((entry) => ({
+      key: entry.id,
+      isCustom: true as const,
+      titleEn: humanizeAssetTitle(entry.titleEn),
+      titleId: humanizeAssetTitle(entry.titleId),
+      subtitleEn: `${entry.nJoints ?? entry.joints?.length ?? 0} joints · ${formatDimensionsCompact(entry.dimensions) ?? "mehan-rig/v1"}`,
+      subtitleId: `${entry.nJoints ?? entry.joints?.length ?? 0} sendi · ${formatDimensionsCompact(entry.dimensions) ?? "mehan-rig/v1"}`,
+      entry,
+      searchBlob: `${entry.id} ${entry.titleEn} ${entry.titleId} ${entry.tags.join(" ")}`.toLowerCase(),
+    }));
+    const builtinCards = [
+      {
+        key: BUILTIN_STICKMAN_KEY,
+        isCustom: false as const,
+        titleEn: "Stickman 3D",
+        titleId: "Stickman 3D",
+        subtitleEn: "Built-in Expressive Rig · 64+ Motions",
+        subtitleId: "Rig Bawaan Ekspresif · 64+ Gerak",
+        entry: undefined,
+        searchBlob: "stickman 3d built-in actor rig karakter bawaan",
+      },
+      {
+        key: BUILTIN_MANNEQUIN_KEY,
+        isCustom: false as const,
+        titleEn: "3D Mannequin",
+        titleId: "Manekin 3D",
+        subtitleEn: "Built-in Studio Rig · 64+ Motions",
+        subtitleId: "Rig Studio Bawaan · 64+ Gerak",
+        entry: undefined,
+        searchBlob: "mannequin manekin 3d built-in actor rig karakter bawaan",
+      },
+    ];
+
+    const pool =
+      charScope === "custom"
+        ? customCards
+        : charScope === "builtin"
+          ? builtinCards
+          : [...customCards, ...builtinCards];
+
+    if (!q) return pool;
+    return pool.filter((c) => c.searchBlob.includes(q));
+  }, [savedHumanoidCharacters, charScope, charSearch]);
+
+  // --- Unified Motions Catalog (Custom Packs + 64 Character Acting + Starter Clips + Object Formulas) ---
+  const allUnifiedMotionCards = useMemo<UnifiedMotionCard[]>(() => {
+    const out: UnifiedMotionCard[] = [];
+
+    // 1. User-imported custom motion libraries (`alamehan-gangnam-style-motions`, etc.)
+    for (const lib of customMotionLibraries) {
+      for (const clip of lib.clips) {
+        const hum = isClipHumanoid(clip);
+        out.push({
+          key: `clip:${clip.id}`,
+          selection: { kind: "library_clip", id: clip.id, isHumanoid: hum, libraryId: lib.id },
+          titleEn: clip.titleEn,
+          titleId: clip.titleId,
+          codeLabel: `${clip.durationSec}s${clip.loop ? " · loop" : ""}`,
+          scope: hum ? "character" : "object",
+          badgeEn: "Custom",
+          badgeId: "Kustom",
+          isCustom: true,
+          categoryKey: "custom",
+          searchBlob: `${clip.id} ${clip.titleEn} ${clip.titleId} ${lib.titleEn} ${lib.titleId} ${(clip.tags ?? []).join(" ")}`.toLowerCase(),
+        });
+      }
+    }
+
+    // 2. Built-in 64 Character Acting Presets
+    for (const preset of CHARACTER_MOTION_PRESETS) {
+      out.push({
+        key: `preset:${preset.id}`,
+        selection: { kind: "char_preset", id: preset.id },
+        titleEn: preset.titleEn,
+        titleId: preset.titleId,
+        codeLabel: preset.id,
+        scope: "character",
+        worksSeated: preset.worksSeated,
+        categoryKey: preset.category,
+        searchBlob: `${preset.id} ${preset.titleEn} ${preset.titleId} ${preset.aliases.join(" ")}`.toLowerCase(),
+      });
+    }
+
+    // 3. Built-in Starter JSON Clips (9 Humanoid + 24 Object/Mechanism)
+    for (const clip of STARTER_MOTION_CLIPS) {
+      const hum = isClipHumanoid(clip);
+      out.push({
+        key: `clip:${clip.id}`,
+        selection: { kind: "library_clip", id: clip.id, isHumanoid: hum },
+        titleEn: clip.titleEn,
+        titleId: clip.titleId,
+        codeLabel: `${clip.durationSec}s${clip.loop ? " · loop" : ""}`,
+        scope: hum ? "character" : "object",
+        badgeEn: hum ? "Clip" : "Mechanism",
+        badgeId: hum ? "Klip" : "Mekanisme",
+        categoryKey: hum ? "humanoid_clips" : "objects",
+        searchBlob: `${clip.id} ${clip.titleEn} ${clip.titleId} ${(clip.tags ?? []).join(" ")}`.toLowerCase(),
+      });
+    }
+
+    // 4. Built-in Object Idle Loops (5 non-none) & Entrance/Action Formulas (10)
+    for (const desc of OBJECT_IDLE_MOTIONS) {
+      if (desc.id === "none") continue;
+      out.push({
+        key: `idle:${desc.id}`,
+        selection: { kind: "obj_idle", id: desc.id },
+        titleEn: desc.titleEn,
+        titleId: desc.titleId,
+        codeLabel: `${desc.id} · loop`,
+        scope: "object",
+        badgeEn: "Object Loop",
+        badgeId: "Loop Objek",
+        categoryKey: "objects",
+        searchBlob: `${desc.id} ${desc.titleEn} ${desc.titleId} idle object loop`.toLowerCase(),
+      });
+    }
+
+    for (const desc of OBJECT_ACTION_MOTIONS) {
+      out.push({
+        key: `action:${desc.id}`,
+        selection: { kind: "obj_action", id: desc.id },
+        titleEn: desc.titleEn,
+        titleId: desc.titleId,
+        codeLabel: desc.id,
+        scope: "object",
+        badgeEn: "Reaction",
+        badgeId: "Reaksi",
+        categoryKey: "objects",
+        searchBlob: `${desc.id} ${desc.titleEn} ${desc.titleId} object action entrance reaction`.toLowerCase(),
+      });
+    }
+
+    return out;
+  }, [customMotionLibraries]);
+
+  const filteredUnifiedMotions = useMemo(() => {
     const q = motionSearch.trim().toLowerCase();
-    const fuzzyResolved = q.length >= 2 ? resolveCharacterMotionClipId(q) : null;
-    return CHARACTER_MOTION_PRESETS.filter((preset) => {
-      if (motionCat !== "all" && preset.category !== motionCat) return false;
+    const fuzzyPreset = q.length >= 2 ? resolveCharacterMotionClipId(q) : null;
+    return allUnifiedMotionCards.filter((card) => {
+      if (motionScope !== "all" && card.categoryKey !== motionScope) return false;
       if (!q) return true;
       return (
-        preset.id.includes(q) ||
-        preset.titleEn.toLowerCase().includes(q) ||
-        preset.titleId.toLowerCase().includes(q) ||
-        preset.aliases.some((a) => a.includes(q)) ||
-        preset.id === fuzzyResolved
+        card.searchBlob.includes(q) ||
+        (card.selection.kind === "char_preset" && card.selection.id === fuzzyPreset)
       );
     });
-  }, [motionSearch, motionCat]);
+  }, [allUnifiedMotionCards, motionScope, motionSearch]);
 
-  const activeSelectedCatalogProp: CatalogPropEntry | undefined = useMemo(
+  const activeMotionCard = useMemo(
     () =>
-      displayedProps.find((p) => p.id === selectedPropAssetId) ??
-      builtInAndSavedProps.find((p) => p.id === selectedPropAssetId) ??
-      displayedProps[0] ??
-      builtInAndSavedProps[0],
-    [displayedProps, builtInAndSavedProps, selectedPropAssetId],
+      allUnifiedMotionCards.find((m) => m.key === activeMotionCardKey) ??
+      allUnifiedMotionCards[0]!,
+    [allUnifiedMotionCards, activeMotionCardKey],
   );
 
-  // Hydrate / warm-bake selected prop offline when clicked
+  // Active custom catalog prop (either selected Character GLB or selected Object GLB)
+  const activeSelectedCharacterEntry = useMemo(
+    () => savedHumanoidCharacters.find((c) => c.id === selectedCharacterKey),
+    [savedHumanoidCharacters, selectedCharacterKey],
+  );
+
+  const activeSelectedObjectProp: CatalogPropEntry | undefined = useMemo(
+    () =>
+      displayedObjects.find((p) => p.id === selectedPropAssetId) ??
+      builtInAndSavedObjects.find((p) => p.id === selectedPropAssetId) ??
+      displayedObjects[0] ??
+      builtInAndSavedObjects[0],
+    [displayedObjects, builtInAndSavedObjects, selectedPropAssetId],
+  );
+
+  // The active GLB asset being inspected in the right-hand panel (if any)
+  const activeInspectedGlbEntry: CatalogPropEntry | undefined = useMemo(() => {
+    if (subview === "characters") return activeSelectedCharacterEntry;
+    if (subview === "objects") return activeSelectedObjectProp;
+    return undefined;
+  }, [subview, activeSelectedCharacterEntry, activeSelectedObjectProp]);
+
+  const activeStageGlbId: string | null = useMemo(() => {
+    if (subview === "characters") {
+      return selectedCharacterKey.startsWith("builtin:") ? null : selectedCharacterKey;
+    }
+    if (subview === "objects") {
+      return activeSelectedObjectProp?.id ?? null;
+    }
+    // subview === "motions"
+    if (activeMotionCard.scope === "character") {
+      return motionPreviewCharKey.startsWith("builtin:") ? null : motionPreviewCharKey;
+    }
+    return motionPreviewPropId;
+  }, [
+    subview,
+    selectedCharacterKey,
+    activeSelectedObjectProp,
+    activeMotionCard,
+    motionPreviewCharKey,
+    motionPreviewPropId,
+  ]);
+
+  // Hydrate offline GLB whenever an unregistered custom/vault asset becomes active on stage
   useEffect(() => {
-    if (!activeSelectedCatalogProp) return;
-    if (
-      activeSelectedCatalogProp.sourceOrigin === "local_bank" ||
-      activeSelectedCatalogProp.sourceOrigin === "sand3d_shard"
-    ) {
+    if (!activeStageGlbId || hasRegisteredGlbAsset(activeStageGlbId)) return undefined;
+    const cat = findCatalogProp(activeStageGlbId);
+    if (cat && (cat.sourceOrigin === "local_bank" || cat.sourceOrigin === "sand3d_shard")) {
       let cancelled = false;
-      setHydratingPropId(activeSelectedCatalogProp.id);
-      void hydrateSingleLocalBankAsset(activeSelectedCatalogProp.id)
+      setHydratingPropId(activeStageGlbId);
+      void hydrateSingleLocalBankAsset(activeStageGlbId)
         .then((loaded) => {
           if (!cancelled && loaded) bumpSand3dHydrationTick();
         })
@@ -476,28 +813,16 @@ export function AssetsTab() {
       };
     }
     return undefined;
-  }, [activeSelectedCatalogProp, bumpSand3dHydrationTick]);
+  }, [activeStageGlbId, bumpSand3dHydrationTick]);
 
-  // Also hydrate custom humanoid character when selected in Motions tab
+  // Load stored Authoring JSON + validation + joint tables for saved Local Bank assets
   useEffect(() => {
-    if (subview !== "characters" || !auditionCustomCharAssetId) return;
-    let cancelled = false;
-    void hydrateSingleLocalBankAsset(auditionCustomCharAssetId).then((loaded) => {
-      if (!cancelled && loaded) bumpSand3dHydrationTick();
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [subview, auditionCustomCharAssetId, bumpSand3dHydrationTick]);
-
-  // Load stored Authoring JSON + validation + migration/joint tables for saved Local Bank assets
-  useEffect(() => {
-    if (!activeSelectedCatalogProp || activeSelectedCatalogProp.sourceOrigin !== "local_bank") {
+    if (!activeInspectedGlbEntry || activeInspectedGlbEntry.sourceOrigin !== "local_bank") {
       setActiveAuthoringBundle(null);
       return undefined;
     }
     let cancelled = false;
-    const targetId = activeSelectedCatalogProp.id;
+    const targetId = activeInspectedGlbEntry.id;
     void fetchAssetAuthoringBundle(targetId).then((bundle) => {
       if (!cancelled) {
         setActiveAuthoringBundle({
@@ -509,96 +834,152 @@ export function AssetsTab() {
     return () => {
       cancelled = true;
     };
-  }, [activeSelectedCatalogProp, sand3dHydrationTick, fetchAssetAuthoringBundle]);
+  }, [activeInspectedGlbEntry, sand3dHydrationTick, fetchAssetAuthoringBundle]);
 
-  const activePropTemplateJoints = useMemo<ArticulatedJointSpec[]>(() => {
+  const activeInspectedJoints = useMemo<ArticulatedJointSpec[]>(() => {
     void sand3dHydrationTick;
-    const tpl = getOrParseCatalogGlbTemplate(selectedPropAssetId);
+    if (!activeInspectedGlbEntry) return [];
+    const tpl = getOrParseCatalogGlbTemplate(activeInspectedGlbEntry.id);
     return tpl ? [...tpl.joints.values()] : [];
-  }, [selectedPropAssetId, sand3dHydrationTick]);
+  }, [activeInspectedGlbEntry, sand3dHydrationTick]);
 
-  const activePropTemplateParts = useMemo<readonly string[]>(() => {
+  const activeInspectedParts = useMemo<readonly string[]>(() => {
     void sand3dHydrationTick;
-    const tpl = getOrParseCatalogGlbTemplate(selectedPropAssetId);
+    if (!activeInspectedGlbEntry) return [];
+    const tpl = getOrParseCatalogGlbTemplate(activeInspectedGlbEntry.id);
     return tpl ? tpl.parts : [];
-  }, [selectedPropAssetId, sand3dHydrationTick]);
+  }, [activeInspectedGlbEntry, sand3dHydrationTick]);
 
-  const isSelectedPropHumanoid = useMemo(() => {
-    if (!activeSelectedCatalogProp) return false;
+  const isInspectedHumanoid = useMemo(() => {
+    if (!activeInspectedGlbEntry) return false;
     return isHumanoidAssetMetadata({
-      rig: activeSelectedCatalogProp.rig,
+      rig: activeInspectedGlbEntry.rig,
       jointIds:
-        activePropTemplateJoints.length > 0
-          ? activePropTemplateJoints.map((j) => j.id)
-          : activeSelectedCatalogProp.joints,
-      tags: activeSelectedCatalogProp.tags,
+        activeInspectedJoints.length > 0
+          ? activeInspectedJoints.map((j) => j.id)
+          : activeInspectedGlbEntry.joints,
+      tags: activeInspectedGlbEntry.tags,
     });
-  }, [activeSelectedCatalogProp, activePropTemplateJoints]);
+  }, [activeInspectedGlbEntry, activeInspectedJoints]);
 
-  const savedHumanoidCharacters = useMemo(
-    () =>
-      localAssetBank
-        .map((e) => e.catalogEntry)
-        .filter((entry) =>
-          isHumanoidAssetMetadata({
-            rig: entry.rig,
-            jointIds: entry.joints,
-            tags: entry.tags,
-          }),
-        ),
-    [localAssetBank],
+  const rigCalibrationSteps = useMemo(
+    () => (isInspectedHumanoid ? buildRigCalibrationSteps(activeInspectedJoints) : []),
+    [isInspectedHumanoid, activeInspectedJoints],
   );
 
-  const compatibleMotionClips = useMemo(() => {
+  const compatibleObjectClips = useMemo(() => {
     void customMotionLibraries;
     void sand3dHydrationTick;
-    if (!activeSelectedCatalogProp) return [];
+    if (!activeSelectedObjectProp) return [];
     const jointIds =
-      activePropTemplateJoints.length > 0
-        ? activePropTemplateJoints.map((j) => j.id)
-        : (activeSelectedCatalogProp.joints ?? []);
-    const list = getCompatibleMotionClipsForAsset(activeSelectedCatalogProp, jointIds);
-    const rank = (scope: string) =>
-      scope === "asset" ? 0 : scope === "humanoid" ? 1 : scope === "role" ? 2 : 3;
+      activeInspectedJoints.length > 0 && subview === "objects"
+        ? activeInspectedJoints.map((j) => j.id)
+        : (activeSelectedObjectProp.joints ?? []);
+    const list = getCompatibleMotionClipsForAsset(activeSelectedObjectProp, jointIds);
+    const rank = (scope: string) => (scope === "asset" ? 0 : scope === "role" ? 1 : 2);
     return [...list].sort((a, b) => rank(a.scope) - rank(b.scope));
   }, [
-    activeSelectedCatalogProp,
-    activePropTemplateJoints,
+    activeSelectedObjectProp,
+    activeInspectedJoints,
+    subview,
     customMotionLibraries,
     sand3dHydrationTick,
   ]);
 
-  const rigCalibrationSteps = useMemo(
-    () => (isSelectedPropHumanoid ? buildRigCalibrationSteps(activePropTemplateJoints) : []),
-    [isSelectedPropHumanoid, activePropTemplateJoints],
+  const humanoidCustomClips = useMemo(
+    () =>
+      customMotionLibraries.flatMap((lib) =>
+        lib.clips.filter((c) => isClipHumanoid(c)),
+      ),
+    [customMotionLibraries],
+  );
+
+  const humanoidStarterClips = useMemo(
+    () => STARTER_MOTION_CLIPS.filter((c) => isClipHumanoid(c)),
+    [],
   );
 
   const effectiveJointTableText = useMemo(() => {
     if (
       activeAuthoringBundle?.jointTableText &&
-      activeAuthoringBundle.assetId === activeSelectedCatalogProp?.id
+      activeAuthoringBundle.assetId === activeInspectedGlbEntry?.id
     ) {
       return activeAuthoringBundle.jointTableText;
     }
-    if (!activeSelectedCatalogProp) return null;
+    if (!activeInspectedGlbEntry) return null;
     return formatFallbackJointTableFromTemplate({
-      assetId: activeSelectedCatalogProp.id,
-      rig: activeSelectedCatalogProp.rig,
-      restHeightM: activeSelectedCatalogProp.dimensions?.[1] ?? 0.6,
-      joints: activePropTemplateJoints,
-      parts: activePropTemplateParts,
+      assetId: activeInspectedGlbEntry.id,
+      rig: activeInspectedGlbEntry.rig,
+      restHeightM: activeInspectedGlbEntry.dimensions?.[1] ?? 0.6,
+      joints: activeInspectedJoints,
+      parts: activeInspectedParts,
     });
   }, [
     activeAuthoringBundle,
-    activeSelectedCatalogProp,
-    activePropTemplateJoints,
-    activePropTemplateParts,
+    activeInspectedGlbEntry,
+    activeInspectedJoints,
+    activeInspectedParts,
   ]);
 
-  const activePresetMeta =
-    CHARACTER_MOTION_PRESETS.find((p) => p.id === selectedClipId) ?? CHARACTER_MOTION_PRESETS[0]!;
+  // Resolve what is currently mounted and animated on the 3D Stage
+  const stageMode = useMemo(() => {
+    if (subview === "characters") {
+      return {
+        isCharacterStage: true as const,
+        charKey: selectedCharacterKey,
+        motion: charTestMotion,
+        motionStartSec: charTestMotionStartSec,
+        propId: "",
+      };
+    }
+    if (subview === "objects") {
+      return {
+        isCharacterStage: false as const,
+        charKey: "",
+        motion: null,
+        motionStartSec: 0,
+        propId: activeSelectedObjectProp?.id ?? "wooden-workbench",
+      };
+    }
+    // subview === "motions"
+    if (activeMotionCard.scope === "character") {
+      return {
+        isCharacterStage: true as const,
+        charKey: motionPreviewCharKey,
+        motion: activeMotionCard.selection,
+        motionStartSec: clipStartClockRef.current,
+        propId: "",
+      };
+    }
+    return {
+      isCharacterStage: false as const,
+      charKey: "",
+      motion: activeMotionCard.selection,
+      motionStartSec: clipStartClockRef.current,
+      propId: motionPreviewPropId,
+    };
+  }, [
+    subview,
+    selectedCharacterKey,
+    charTestMotion,
+    charTestMotionStartSec,
+    activeSelectedObjectProp,
+    activeMotionCard,
+    motionPreviewCharKey,
+    motionPreviewPropId,
+  ]);
 
-  const lastCalibrationCaptionRef = useRef<string | null>(null);
+  const showSeatToggleOnHud = useMemo(() => {
+    if (!stageMode.isCharacterStage) return false;
+    if (subview === "characters") return true;
+    if (activeMotionCard.selection.kind === "char_preset") {
+      const meta = CHARACTER_MOTION_PRESETS.find(
+        (p) => p.id === activeMotionCard.selection.id,
+      );
+      return Boolean(meta?.worksSeated);
+    }
+    return false;
+  }, [stageMode.isCharacterStage, subview, activeMotionCard]);
 
   const liveParamsRef = useRef({
     subview,
@@ -606,31 +987,28 @@ export function AssetsTab() {
     theme,
     auditionPlaying,
     auditionStyleId,
-    selectedClipId,
+    stageMode,
     prevClipState,
-    auditionRigStyle,
-    auditionCustomCharAssetId,
-    auditionCustomCharRig: savedHumanoidCharacters.find((c) => c.id === auditionCustomCharAssetId)
-      ?.rig,
     auditionSeated,
     auditionAccessory,
     auditionCostumeId,
-    activeAuditionPropId: selectedPropAssetId,
-    activeSelectedPropRig: activeSelectedCatalogProp?.rig,
+    activeCharRig: savedHumanoidCharacters.find((c) => c.id === stageMode.charKey)?.rig,
+    activePropRig: activeSelectedObjectProp?.rig,
     auditionIdleMotion,
     auditionActionMotion,
     actionTriggerClockSec,
     auditionLibraryClipId,
     libraryClipStartClockSec,
-    auditionHumanoidPresetOnProp,
     jointOverrides,
     autoSweepJoints,
     rigCalibrationActive,
     rigCalibrationStartClockSec,
     rigCalibrationSteps,
-    activeJointSpecs: activePropTemplateJoints,
+    activeJointSpecs: activeInspectedJoints,
     orbitYawRad,
     orbitPitchRad,
+    zoomFactor,
+    panOffset,
     sand3dHydrationTick,
   });
   liveParamsRef.current = {
@@ -639,37 +1017,36 @@ export function AssetsTab() {
     theme,
     auditionPlaying,
     auditionStyleId,
-    selectedClipId,
+    stageMode,
     prevClipState,
-    auditionRigStyle,
-    auditionCustomCharAssetId,
-    auditionCustomCharRig: savedHumanoidCharacters.find((c) => c.id === auditionCustomCharAssetId)
-      ?.rig,
     auditionSeated,
     auditionAccessory,
     auditionCostumeId,
-    activeAuditionPropId: selectedPropAssetId,
-    activeSelectedPropRig: activeSelectedCatalogProp?.rig,
+    activeCharRig: savedHumanoidCharacters.find((c) => c.id === stageMode.charKey)?.rig,
+    activePropRig: activeSelectedObjectProp?.rig,
     auditionIdleMotion,
     auditionActionMotion,
     actionTriggerClockSec,
     auditionLibraryClipId,
     libraryClipStartClockSec,
-    auditionHumanoidPresetOnProp,
     jointOverrides,
     autoSweepJoints,
     rigCalibrationActive,
     rigCalibrationStartClockSec,
     rigCalibrationSteps,
-    activeJointSpecs: activePropTemplateJoints,
+    activeJointSpecs: activeInspectedJoints,
     orbitYawRad,
     orbitPitchRad,
+    zoomFactor,
+    panOffset,
     sand3dHydrationTick,
   };
 
+  // --- HiDPI ResizeObserver + 60fps Single-Context WebGL Turntable Stage ---
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return undefined;
+    const container = viewportBoxRef.current;
+    if (!canvas || !container) return undefined;
 
     let renderer: THREE.WebGLRenderer;
     try {
@@ -685,7 +1062,6 @@ export function AssetsTab() {
 
     let disposed = false;
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-    renderer.setSize(520, 390, false);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -693,9 +1069,25 @@ export function AssetsTab() {
     renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     const scene3d = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(34, 520 / 390, 0.1, 45);
+    const camera = new THREE.PerspectiveCamera(34, 4 / 3, 0.08, 55);
 
-    const hemi = new THREE.HemisphereLight(0xf8fafc, 0xcbd5e1, 0.92);
+    const syncCanvasSize = () => {
+      if (disposed || !container) return;
+      const rect = container.getBoundingClientRect();
+      const w = Math.max(240, Math.round(rect.width || 520));
+      const h = Math.max(180, Math.round(rect.height || 390));
+      renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    };
+    syncCanvasSize();
+
+    const resizeObserver =
+      typeof ResizeObserver !== "undefined" ? new ResizeObserver(syncCanvasSize) : null;
+    resizeObserver?.observe(container);
+
+    const hemi = new THREE.HemisphereLight(0xf8fafc, 0xcbd5e1, 0.94);
     const keyLight = new THREE.DirectionalLight(0xfffbeb, 1.85);
     keyLight.position.set(2.8, 4.4, 3.4);
     keyLight.castShadow = true;
@@ -745,12 +1137,12 @@ export function AssetsTab() {
 
     const rebuildMountedSubject = () => {
       const p = liveParamsRef.current;
-      const desiredKey =
-        p.subview === "characters"
-          ? p.auditionCustomCharAssetId
-            ? `char-custom:${p.auditionStyleId}:${p.auditionCustomCharAssetId}:${p.auditionSeated ? "seat" : "stand"}:${p.sand3dHydrationTick}`
-            : `char:${p.auditionStyleId}:${p.auditionRigStyle}:${p.auditionAccessory}:${p.auditionCostumeId}:${p.auditionSeated ? "seat" : "stand"}`
-          : `prop:${p.auditionStyleId}:${p.activeAuditionPropId}:${p.sand3dHydrationTick}`;
+      const sm = p.stageMode;
+      const desiredKey = sm.isCharacterStage
+        ? sm.charKey.startsWith("builtin:")
+          ? `char-builtin:${p.auditionStyleId}:${sm.charKey}:${p.auditionAccessory}:${p.auditionCostumeId}:${p.auditionSeated ? "seat" : "stand"}`
+          : `char-glb:${p.auditionStyleId}:${sm.charKey}:${p.auditionSeated ? "seat" : "stand"}:${p.sand3dHydrationTick}`
+        : `prop:${p.auditionStyleId}:${sm.propId}:${p.sand3dHydrationTick}`;
       if (desiredKey === mountedKey) return;
       mountedKey = desiredKey;
 
@@ -765,7 +1157,7 @@ export function AssetsTab() {
 
       const stylePack = defaultStyleRegistry.get(p.auditionStyleId);
 
-      if (p.subview === "characters") {
+      if (sm.isCharacterStage) {
         if (p.auditionSeated) {
           const seatProp = buildCatalogPropObject({
             propId: "audition-chair",
@@ -776,31 +1168,11 @@ export function AssetsTab() {
           });
           mountGroup.add(seatProp.root);
         }
-        if (p.auditionCustomCharAssetId) {
-          const tpl = getOrParseCatalogGlbTemplate(p.auditionCustomCharAssetId);
-          propDims = tpl
-            ? [
-                Math.max(0.12, tpl.boundsMax[0] - tpl.boundsMin[0]),
-                Math.max(0.12, tpl.boundsMax[1] - tpl.boundsMin[1]),
-                Math.max(0.12, tpl.boundsMax[2] - tpl.boundsMin[2]),
-              ]
-            : [0.6, 1.2, 0.4];
-          propFrontYawRad = tpl ? -((tpl.frontYawOffsetDeg ?? 0) * Math.PI) / 180 : 0;
-          activeProp = buildCatalogPropObject({
-            propId: "audition-custom-char",
-            assetId: p.auditionCustomCharAssetId,
-            seed: 42,
-            stylePack,
-            pool: activePool,
-          });
-          if (p.auditionSeated) {
-            activeProp.root.position.set(0, 0.45, 0.02);
-          }
-          mountGroup.add(activeProp.root);
-        } else {
+        if (sm.charKey.startsWith("builtin:")) {
+          const rigStyle = sm.charKey === BUILTIN_MANNEQUIN_KEY ? "mannequin" : "stickman";
           activeRig = new MehanRig({
             actorId: "audition-actor",
-            rigStyle: p.auditionRigStyle,
+            rigStyle,
             accessory: p.auditionAccessory,
             costumeId: p.auditionCostumeId,
             bodyBuild: "regular",
@@ -812,9 +1184,27 @@ export function AssetsTab() {
             activeRig.root.position.set(0, 0.45, 0.02);
           }
           mountGroup.add(activeRig.root);
+        } else {
+          const tpl = getOrParseCatalogGlbTemplate(sm.charKey);
+          propDims = tpl
+            ? [
+                Math.max(0.12, tpl.boundsMax[0] - tpl.boundsMin[0]),
+                Math.max(0.12, tpl.boundsMax[1] - tpl.boundsMin[1]),
+                Math.max(0.12, tpl.boundsMax[2] - tpl.boundsMin[2]),
+              ]
+            : [0.56, 1.48, 0.44];
+          propFrontYawRad = tpl ? -((tpl.frontYawOffsetDeg ?? 0) * Math.PI) / 180 : 0;
+          activeProp = buildCatalogPropObject({
+            propId: "audition-custom-char",
+            assetId: sm.charKey,
+            seed: 42,
+            stylePack,
+            pool: activePool,
+          });
+          mountGroup.add(activeProp.root);
         }
       } else {
-        const tpl = getOrParseCatalogGlbTemplate(p.activeAuditionPropId);
+        const tpl = getOrParseCatalogGlbTemplate(sm.propId);
         if (tpl) {
           propDims = [
             Math.max(0.12, tpl.boundsMax[0] - tpl.boundsMin[0]),
@@ -827,7 +1217,7 @@ export function AssetsTab() {
         }
         activeProp = buildCatalogPropObject({
           propId: "audition-prop",
-          assetId: p.activeAuditionPropId,
+          assetId: sm.propId,
           seed: 42,
           stylePack,
           pool: activePool,
@@ -856,21 +1246,28 @@ export function AssetsTab() {
 
       rebuildMountedSubject();
 
-      let targetY = 0.82;
-      let camDist = 3.15;
+      const sm = p.stageMode;
+      let baseTargetY = 0.82;
+      let baseCamDist = 3.1;
 
-      if (p.subview === "characters" && activeRig) {
+      if (sm.isCharacterStage && activeRig) {
+        const presetId =
+          sm.motion?.kind === "char_preset"
+            ? sm.motion.id
+            : p.auditionSeated
+              ? "sit"
+              : "idle";
         const clipLocalSec = Math.max(0, t - clipStartClockRef.current);
         const fadeDur = 0.22;
         const prev = p.prevClipState;
         const sinceSwitch = prev ? Math.max(0, t - prev.switchedAtSec) : 99;
-        const useBlend = Boolean(prev && prev.id !== p.selectedClipId && sinceSwitch < fadeDur);
+        const useBlend = Boolean(prev && prev.id !== presetId && sinceSwitch < fadeDur);
         const rawU = useBlend ? sinceSwitch / fadeDur : 1;
         const blendW = rawU * rawU * (3 - 2 * rawU);
 
         activeRig.evaluateAt({
           timeSec: t,
-          activeClip: p.selectedClipId,
+          activeClip: presetId,
           clipLocalSec,
           ...(useBlend && prev
             ? {
@@ -880,92 +1277,184 @@ export function AssetsTab() {
               }
             : {}),
           isSpeakingThisActor:
-            p.selectedClipId.startsWith("explain") ||
-            p.selectedClipId === "present_board" ||
-            p.selectedClipId === "welcome_open",
+            presetId.startsWith("explain") ||
+            presetId === "present_board" ||
+            presetId === "welcome_open",
           speechRms01: 0.45 + 0.35 * Math.abs(Math.sin(t * 12.0)),
           activeWordText: "Story",
           isSeated: p.auditionSeated,
         });
-        targetY = p.auditionSeated ? 0.72 : 0.88;
-        camDist = p.auditionSeated ? 2.75 : 3.15;
-      } else if (p.subview === "characters" && activeProp && p.auditionCustomCharAssetId) {
-        const clipLocalSec = Math.max(0, t - clipStartClockRef.current);
-        const fadeDur = 0.22;
-        const prev = p.prevClipState;
-        const sinceSwitch = prev ? Math.max(0, t - prev.switchedAtSec) : 99;
-        const useBlend = Boolean(prev && prev.id !== p.selectedClipId && sinceSwitch < fadeDur);
-        const rawU = useBlend ? sinceSwitch / fadeDur : 1;
-        const blendW = rawU * rawU * (3 - 2 * rawU);
-        const tpl = getOrParseCatalogGlbTemplate(p.auditionCustomCharAssetId);
+        baseTargetY = p.auditionSeated ? 0.72 : 0.88;
+        baseCamDist = p.auditionSeated ? 2.75 : 3.15;
+      } else if (sm.isCharacterStage && activeProp) {
+        const tpl = getOrParseCatalogGlbTemplate(sm.charKey);
+        const seatedY = p.auditionSeated ? 0.45 - propDims[1] * 0.285 : 0;
+        const seatedZ = p.auditionSeated ? 0.04 : 0;
 
+        activeProp.root.position.set(0, seatedY, seatedZ);
+        activeProp.root.rotation.set(0, propFrontYawRad, 0);
+        activeProp.root.scale.set(1, 1, 1);
+
+        if (activeProp.resetParts) activeProp.resetParts();
         if (activeProp.resetJoints && activeProp.setJointValue) {
           activeProp.resetJoints();
-          applyRetargetedCharacterPresetToGlb({
-            instance: activeProp as ArticulatedGlbInstance,
-            joints: tpl?.joints ?? new Map(),
-            rig: p.auditionCustomCharRig,
-            restHeightM: propDims[1],
-            activeClip: p.selectedClipId,
-            clipLocalSec,
-            timeSec: t,
-            ...(useBlend && prev
-              ? {
-                  prevClip: prev.id,
-                  prevClipLocalSec: sinceSwitch + 0.6,
-                  blendWeight01: blendW,
+
+          if (p.subview === "characters" && p.rigCalibrationActive && p.rigCalibrationSteps.length > 0) {
+            const cal = evaluateRigCalibrationAt(
+              p.rigCalibrationSteps,
+              Math.max(0, t - p.rigCalibrationStartClockSec),
+            );
+            if (cal) {
+              activeProp.setJointValue(cal.jointId, cal.currentValue);
+              const nextCap = `[${cal.stepIndex}/${cal.totalSteps}] ${p.isId ? cal.captionId : cal.captionEn}`;
+              if (lastCalibrationCaptionRef.current !== nextCap) {
+                lastCalibrationCaptionRef.current = nextCap;
+                setRigCalibrationCaption(nextCap);
+              }
+            }
+          } else {
+            if (lastCalibrationCaptionRef.current !== null) {
+              lastCalibrationCaptionRef.current = null;
+              setRigCalibrationCaption(null);
+            }
+
+            if (p.subview === "characters" && p.autoSweepJoints && p.activeJointSpecs.length > 0) {
+              for (let idx = 0; idx < p.activeJointSpecs.length; idx += 1) {
+                const j = p.activeJointSpecs[idx]!;
+                const mid = (j.min + j.max) * 0.5;
+                const half = (j.max - j.min) * 0.42;
+                activeProp.setJointValue(j.id, mid + Math.sin(t * 2.15 + idx * 0.82) * half);
+              }
+            } else if (sm.motion?.kind === "library_clip") {
+              const libClip = findMotionClipById(sm.motion.id);
+              if (libClip) {
+                const startBase =
+                  p.subview === "characters" ? sm.motionStartSec : clipStartClockRef.current;
+                const libEval = evaluateMotionClipsAt({
+                  timeSec: t,
+                  restHeightM: propDims[1],
+                  joints: tpl?.joints ?? new Map(),
+                  rig: p.activeCharRig,
+                  ...(libClip.loop
+                    ? { idleClip: libClip, sceneStartSec: startBase }
+                    : { scheduledClips: [{ clip: libClip, startSec: startBase }] }),
+                });
+                activeProp.root.position.set(
+                  libEval.posOffset[0],
+                  seatedY + libEval.posOffset[1],
+                  seatedZ + libEval.posOffset[2],
+                );
+                activeProp.root.rotation.set(
+                  libEval.rotRadOffset[0],
+                  propFrontYawRad + libEval.rotRadOffset[1],
+                  libEval.rotRadOffset[2],
+                );
+                activeProp.root.scale.set(
+                  libEval.scaleMul[0],
+                  libEval.scaleMul[1],
+                  libEval.scaleMul[2],
+                );
+                for (const [jId, jVal] of libEval.jointValues) {
+                  activeProp.setJointValue(jId, jVal);
                 }
-              : {}),
-            isSeated: p.auditionSeated,
-            isSpeaking:
-              p.selectedClipId.startsWith("explain") ||
-              p.selectedClipId === "present_board" ||
-              p.selectedClipId === "welcome_open",
-            speechRms01: 0.45 + 0.35 * Math.abs(Math.sin(t * 12.0)),
-            activeWordText: "Story",
-          });
+                if (activeProp.setPartOverride && libEval.partOverrides.size > 0) {
+                  for (const [pId, ov] of libEval.partOverrides) {
+                    activeProp.setPartOverride(pId, ov);
+                  }
+                }
+              }
+            } else if (sm.motion?.kind === "char_preset") {
+              const clipId = sm.motion.id;
+              const startBase =
+                p.subview === "characters" ? sm.motionStartSec : clipStartClockRef.current;
+              const clipLocalSec = Math.max(0, t - startBase);
+              const prev = p.prevClipState;
+              const sinceSwitch = prev ? Math.max(0, t - prev.switchedAtSec) : 99;
+              const useBlend = Boolean(prev && prev.id !== clipId && sinceSwitch < 0.22);
+              const rawU = useBlend ? sinceSwitch / 0.22 : 1;
+              const blendW = rawU * rawU * (3 - 2 * rawU);
+              applyRetargetedCharacterPresetToGlb({
+                instance: activeProp as ArticulatedGlbInstance,
+                joints: tpl?.joints ?? new Map(),
+                rig: p.activeCharRig,
+                restHeightM: propDims[1],
+                activeClip: clipId,
+                clipLocalSec,
+                timeSec: t,
+                ...(useBlend && prev
+                  ? {
+                      prevClip: prev.id,
+                      prevClipLocalSec: sinceSwitch + 0.6,
+                      blendWeight01: blendW,
+                    }
+                  : {}),
+                isSeated: p.auditionSeated,
+                isSpeaking:
+                  clipId.startsWith("explain") ||
+                  clipId === "present_board" ||
+                  clipId === "welcome_open",
+                speechRms01: 0.45 + 0.35 * Math.abs(Math.sin(t * 12.0)),
+                activeWordText: "Story",
+              });
+            }
+
+            if (p.subview === "characters") {
+              for (const [jId, jVal] of Object.entries(p.jointOverrides)) {
+                activeProp.setJointValue(jId, jVal);
+              }
+            }
+          }
         }
-        activeProp.root.position.set(0, p.auditionSeated ? 0.32 : 0, p.auditionSeated ? 0.04 : 0);
-        activeProp.root.rotation.set(0, propFrontYawRad, 0);
+        activeProp.updateAt?.(t);
         const maxSpan = Math.max(propDims[0], propDims[1], propDims[2]);
-        targetY = Math.max(0.28, propDims[1] * 0.52);
-        camDist = Math.min(5.5, Math.max(1.85, maxSpan * 2.25));
+        baseTargetY = Math.max(0.28, propDims[1] * 0.5);
+        baseCamDist = Math.min(5.2, Math.max(1.85, maxSpan * 2.18));
       } else if (activeProp) {
-        const tpl = getOrParseCatalogGlbTemplate(p.activeAuditionPropId);
-        const activeLibClip = p.auditionLibraryClipId
-          ? findMotionClipById(p.auditionLibraryClipId)
-          : undefined;
+        const tpl = getOrParseCatalogGlbTemplate(sm.propId);
+        const effLibClipId =
+          p.subview === "motions" && sm.motion?.kind === "library_clip"
+            ? sm.motion.id
+            : p.auditionLibraryClipId;
+        const effLibStart =
+          p.subview === "motions" ? clipStartClockRef.current : p.libraryClipStartClockSec;
+        const activeLibClip = effLibClipId ? findMotionClipById(effLibClipId) : undefined;
         const libClipEval = activeLibClip
           ? evaluateMotionClipsAt({
               timeSec: t,
               restHeightM: propDims[1],
               joints: tpl?.joints ?? new Map(),
-              rig: p.activeSelectedPropRig,
+              rig: p.activePropRig,
               ...(activeLibClip.loop
-                ? { idleClip: activeLibClip, sceneStartSec: p.libraryClipStartClockSec }
-                : {
-                    scheduledClips: [
-                      { clip: activeLibClip, startSec: p.libraryClipStartClockSec },
-                    ],
-                  }),
+                ? { idleClip: activeLibClip, sceneStartSec: effLibStart }
+                : { scheduledClips: [{ clip: activeLibClip, startSec: effLibStart }] }),
             })
           : null;
+
+        const effIdle: ObjectIdleMotion =
+          p.subview === "motions"
+            ? sm.motion?.kind === "obj_idle"
+              ? sm.motion.id
+              : "none"
+            : p.auditionIdleMotion;
+        const effAction: ObjectActionMotion | null =
+          p.subview === "motions"
+            ? sm.motion?.kind === "obj_action"
+              ? sm.motion.id
+              : null
+            : p.auditionActionMotion;
+        const effActionStart =
+          p.subview === "motions" ? clipStartClockRef.current : p.actionTriggerClockSec;
 
         const motionDelta = evaluateObjectMotionsAt({
           timeSec: t,
           propOrderIdx: 0,
           seed: 42,
-          idleMotion: p.auditionIdleMotion,
-          actionMotions: p.auditionActionMotion
-            ? [
-                {
-                  motion: p.auditionActionMotion,
-                  startSec: p.actionTriggerClockSec,
-                  durationSec: 0.72,
-                },
-              ]
+          idleMotion: effIdle,
+          actionMotions: effAction
+            ? [{ motion: effAction, startSec: effActionStart, durationSec: 0.72 }]
             : [],
         });
+
         activeProp.root.position.set(
           motionDelta.posOffset[0] + (libClipEval?.posOffset[0] ?? 0),
           motionDelta.posOffset[1] + (libClipEval?.posOffset[1] ?? 0),
@@ -981,6 +1470,7 @@ export function AssetsTab() {
           motionDelta.scaleMul[1] * (libClipEval?.scaleMul[1] ?? 1),
           motionDelta.scaleMul[2] * (libClipEval?.scaleMul[2] ?? 1),
         );
+
         if (activeProp.resetParts) {
           activeProp.resetParts();
           if (activeProp.setPartOverride && libClipEval && libClipEval.partOverrides.size > 0) {
@@ -989,76 +1479,53 @@ export function AssetsTab() {
             }
           }
         }
-        if (activeProp.resetJoints) {
+        if (activeProp.resetJoints && activeProp.setJointValue) {
           activeProp.resetJoints();
-          if (activeProp.setJointValue) {
-            if (p.rigCalibrationActive && p.rigCalibrationSteps.length > 0) {
-              const cal = evaluateRigCalibrationAt(
-                p.rigCalibrationSteps,
-                Math.max(0, t - p.rigCalibrationStartClockSec),
-              );
-              if (cal) {
-                activeProp.setJointValue(cal.jointId, cal.currentValue);
-                const nextCap = `[${cal.stepIndex}/${cal.totalSteps}] ${p.isId ? cal.captionId : cal.captionEn}`;
-                if (lastCalibrationCaptionRef.current !== nextCap) {
-                  lastCalibrationCaptionRef.current = nextCap;
-                  setRigCalibrationCaption(nextCap);
-                }
-              }
-            } else {
-              if (lastCalibrationCaptionRef.current !== null) {
-                lastCalibrationCaptionRef.current = null;
-                setRigCalibrationCaption(null);
-              }
-              if (p.auditionHumanoidPresetOnProp) {
-                applyRetargetedCharacterPresetToGlb({
-                  instance: activeProp as ArticulatedGlbInstance,
-                  joints: tpl?.joints ?? new Map(),
-                  rig: p.activeSelectedPropRig,
-                  restHeightM: propDims[1],
-                  activeClip: p.auditionHumanoidPresetOnProp,
-                  clipLocalSec: t,
-                  timeSec: t,
-                  isSpeaking: p.auditionHumanoidPresetOnProp.startsWith("explain"),
-                  speechRms01: 0.45 + 0.35 * Math.abs(Math.sin(t * 12.0)),
-                  activeWordText: "Story",
-                });
-              }
-              if (libClipEval) {
-                for (const [jId, jVal] of libClipEval.jointValues) {
-                  activeProp.setJointValue(jId, jVal);
-                }
-              }
-              if (p.autoSweepJoints && p.activeJointSpecs.length > 0) {
-                for (let idx = 0; idx < p.activeJointSpecs.length; idx += 1) {
-                  const j = p.activeJointSpecs[idx]!;
-                  const mid = (j.min + j.max) * 0.5;
-                  const half = (j.max - j.min) * 0.42;
-                  const wave = Math.sin(t * 2.15 + idx * 0.82);
-                  activeProp.setJointValue(j.id, mid + wave * half);
-                }
-              } else {
-                for (const [jId, jVal] of Object.entries(p.jointOverrides)) {
-                  activeProp.setJointValue(jId, jVal);
-                }
-              }
+          if (libClipEval) {
+            for (const [jId, jVal] of libClipEval.jointValues) {
+              activeProp.setJointValue(jId, jVal);
+            }
+          }
+          if (p.subview === "objects" && p.autoSweepJoints && p.activeJointSpecs.length > 0) {
+            for (let idx = 0; idx < p.activeJointSpecs.length; idx += 1) {
+              const j = p.activeJointSpecs[idx]!;
+              const mid = (j.min + j.max) * 0.5;
+              const half = (j.max - j.min) * 0.42;
+              activeProp.setJointValue(j.id, mid + Math.sin(t * 2.15 + idx * 0.82) * half);
+            }
+          } else if (p.subview === "objects") {
+            for (const [jId, jVal] of Object.entries(p.jointOverrides)) {
+              activeProp.setJointValue(jId, jVal);
             }
           }
         }
         activeProp.updateAt?.(t);
 
         const maxSpan = Math.max(propDims[0], propDims[1], propDims[2]);
-        targetY = Math.max(0.14, propDims[1] * 0.46);
-        camDist = Math.min(7.5, Math.max(1.15, maxSpan * 2.15));
+        baseTargetY = Math.max(0.14, propDims[1] * 0.46);
+        baseCamDist = Math.min(7.5, Math.max(1.15, maxSpan * 2.15));
       }
 
-      const cosP = Math.cos(p.orbitPitchRad);
+      // Smooth damped interpolation for silky Zoom, Pan & Camera Angle Preset transitions
+      const damp = 1 - Math.exp(-14 * dt);
+      const sc = smoothCamRef.current;
+      sc.yaw += (p.orbitYawRad - sc.yaw) * damp;
+      sc.pitch += (p.orbitPitchRad - sc.pitch) * damp;
+      sc.zoom += (p.zoomFactor - sc.zoom) * damp;
+      sc.panX += (p.panOffset[0] - sc.panX) * damp;
+      sc.panY += (p.panOffset[1] - sc.panY) * damp;
+
+      const effectiveDist = Math.max(0.42, baseCamDist * sc.zoom);
+      const cosP = Math.cos(sc.pitch);
+      const targetX = sc.panX;
+      const targetY = Math.max(0.05, baseTargetY + sc.panY);
+
       camera.position.set(
-        Math.sin(p.orbitYawRad) * cosP * camDist,
-        targetY + Math.sin(p.orbitPitchRad) * camDist,
-        Math.cos(p.orbitYawRad) * cosP * camDist,
+        targetX + Math.sin(sc.yaw) * cosP * effectiveDist,
+        targetY + Math.sin(sc.pitch) * effectiveDist,
+        Math.cos(sc.yaw) * cosP * effectiveDist,
       );
-      camera.lookAt(0, targetY, 0);
+      camera.lookAt(targetX, targetY, 0);
 
       renderer.render(scene3d, camera);
       frameCounter += 1;
@@ -1074,6 +1541,7 @@ export function AssetsTab() {
     return () => {
       disposed = true;
       cancelAnimationFrame(rafId);
+      resizeObserver?.disconnect();
       activePool.disposeAll();
       pedestalGeo.dispose();
       pedestalMat.dispose();
@@ -1088,210 +1556,241 @@ export function AssetsTab() {
     };
   }, []);
 
-  const handleSelectCharacterClip = (clipId: string) => {
-    setPrevClipState({ id: selectedClipId, switchedAtSec: clockSecRef.current });
-    clipStartClockRef.current = clockSecRef.current;
-    setSelectedClipId(clipId);
-    const meta = CHARACTER_MOTION_PRESETS.find((p) => p.id === clipId);
-    if (meta && (clipId === "sit" || clipId === "sit_relax" || clipId === "sit_work")) {
-      setAuditionSeated(true);
-    } else if (meta && !meta.worksSeated && auditionSeated) {
-      setAuditionSeated(false);
-    }
-  };
-
-  const handleTriggerObjectAction = (motionId: ObjectActionMotion) => {
-    setAuditionLibraryClipId(null);
-    setAuditionActionMotion(motionId);
-    setActionTriggerClockSec(clockSecRef.current);
-  };
-
-  const handleTriggerLibraryClip = (clipId: string) => {
-    setAuditionPlaying(true);
-    setRigCalibrationActive(false);
-    setAutoSweepJoints(false);
-    setAuditionHumanoidPresetOnProp("");
-    setAuditionActionMotion(null);
-    setAuditionLibraryClipId((prev) => (prev === clipId ? null : clipId));
-    setLibraryClipStartClockSec(clockSecRef.current);
-  };
-
-  const handleCapture4ViewPng = () => {
-    if (!activeSelectedCatalogProp) return;
-    const tpl = getOrParseCatalogGlbTemplate(activeSelectedCatalogProp.id);
-    const dims: [number, number, number] = tpl
-      ? [
-          Math.max(0.12, tpl.boundsMax[0] - tpl.boundsMin[0]),
-          Math.max(0.12, tpl.boundsMax[1] - tpl.boundsMin[1]),
-          Math.max(0.12, tpl.boundsMax[2] - tpl.boundsMin[2]),
-        ]
-      : activeSelectedCatalogProp.dimensions;
-    const frontYawRad = tpl ? -((tpl.frontYawOffsetDeg ?? 0) * Math.PI) / 180 : 0;
-    const ok = renderAndDownload4ViewTurnaroundPng({
-      assetId: activeSelectedCatalogProp.id,
-      styleId: auditionStyleId,
-      theme,
-      dimensions: dims,
-      frontYawRad,
-      jointValues: jointOverrides,
-    });
-    if (ok) {
-      showToast(
-        isId
-          ? "Gambar 4-View PNG (1600×1600) berhasil diunduh."
-          : "Downloaded 4-View turnaround PNG (1600×1600).",
-      );
+  // --- Camera Preset & Zoom Helpers ---
+  const applyCameraPreset = (preset: "3/4" | "front" | "side" | "back" | "close") => {
+    setActiveCameraPreset(preset);
+    if (preset === "3/4") {
+      setOrbitYawRad(0.38);
+      setOrbitPitchRad(0.18);
+      setZoomFactor(1.0);
+      setPanOffset([0, 0]);
+    } else if (preset === "front") {
+      setOrbitYawRad(0);
+      setOrbitPitchRad(0.08);
+      setZoomFactor(1.0);
+      setPanOffset([0, 0]);
+    } else if (preset === "side") {
+      setOrbitYawRad(Math.PI * 0.5);
+      setOrbitPitchRad(0.08);
+      setZoomFactor(1.0);
+      setPanOffset([0, 0]);
+    } else if (preset === "back") {
+      setOrbitYawRad(Math.PI);
+      setOrbitPitchRad(0.12);
+      setZoomFactor(1.0);
+      setPanOffset([0, 0]);
     } else {
-      showToast(
-        isId
-          ? "WebGL tidak tersedia di lingkungan ini untuk merender 4-View PNG."
-          : "WebGL context unavailable to render 4-View PNG.",
-      );
+      setOrbitYawRad(0.2);
+      setOrbitPitchRad(0.1);
+      setZoomFactor(0.46);
+      setPanOffset([0, stageMode.isCharacterStage ? 0.34 : 0.08]);
     }
   };
 
-  const handleCopyTextHelper = async (text: string, labelEn: string, labelId: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      // Safe fallback in restricted headless tests
-    }
-    showToast(isId ? `${labelId} berhasil disalin.` : `Copied ${labelEn}.`);
+  const adjustZoomByFactor = (multiplier: number) => {
+    setActiveCameraPreset(null);
+    setZoomFactor((z) => Math.max(0.3, Math.min(2.6, Number((z * multiplier).toFixed(3)))));
   };
 
-  const handleIngestDroppedOrPickedFile = async (file: File) => {
-    setImportErrorText(null);
-    const lowerName = file.name.toLowerCase();
-    if (lowerName.endsWith(".glb")) {
-      const buf = await file.arrayBuffer();
-      const bytes = new Uint8Array(buf);
-      setImportPendingGlb({
-        fileName: file.name,
-        glbBase64: uint8ToBase64Chunked(bytes),
-        byteLength: bytes.byteLength,
-      });
-      setImportJsonDraft("");
+  // --- Motion Selection Handlers ---
+  const handleSelectUnifiedMotionCard = (card: UnifiedMotionCard) => {
+    setAuditionPlaying(true);
+    setAutoSweepJoints(false);
+    setRigCalibrationActive(false);
+
+    const prevCard = activeMotionCard;
+    if (
+      prevCard.selection.kind === "char_preset" &&
+      card.selection.kind === "char_preset"
+    ) {
+      setPrevClipState({ id: prevCard.selection.id, switchedAtSec: clockSecRef.current });
+    } else {
+      setPrevClipState(null);
+    }
+    clipStartClockRef.current = clockSecRef.current;
+    setActiveMotionCardKey(card.key);
+
+    if (card.selection.kind === "char_preset") {
+      const id = card.selection.id;
+      const meta = CHARACTER_MOTION_PRESETS.find((p) => p.id === id);
+      if (isSeatedOnlyPreset(id)) {
+        setAuditionSeated(true);
+      } else if (meta && !meta.worksSeated) {
+        setAuditionSeated(false);
+      }
+    } else if (card.scope === "character") {
+      setAuditionSeated(false);
+    } else if (card.selection.kind === "library_clip") {
+      // Auto-select a compatible articulated prop if the clip specifies target assets/joints
+      const libClip = findMotionClipById(card.selection.id);
+      const reqAssetId = libClip?.requires?.assetId;
+      if (reqAssetId) {
+        const hit = builtInAndSavedObjects.find(
+          (p) => p.id === reqAssetId || p.id.endsWith(`-${reqAssetId}`),
+        );
+        if (hit) setMotionPreviewPropId(hit.id);
+      }
+    }
+  };
+
+  const handleSelectCharacterSurfaceMotion = (encoded: string) => {
+    setAuditionPlaying(true);
+    setAutoSweepJoints(false);
+    setRigCalibrationActive(false);
+    setJointOverrides({});
+
+    if (encoded === "rest") {
+      setCharTestMotion(null);
+      setAuditionSeated(false);
       return;
     }
-    const text = await file.text();
-    setImportPendingGlb(null);
-    setImportJsonDraft(text);
+    const nowSec = clockSecRef.current;
+    if (encoded.startsWith("clip:")) {
+      const clipId = encoded.slice("clip:".length);
+      setCharTestMotion({ kind: "library_clip", id: clipId, isHumanoid: true });
+      setCharTestMotionStartSec(nowSec);
+      setAuditionSeated(false);
+      return;
+    }
+    if (encoded.startsWith("preset:")) {
+      const presetId = encoded.slice("preset:".length);
+      if (charTestMotion?.kind === "char_preset") {
+        setPrevClipState({ id: charTestMotion.id, switchedAtSec: nowSec });
+      }
+      setCharTestMotion({ kind: "char_preset", id: presetId });
+      setCharTestMotionStartSec(nowSec);
+      const meta = CHARACTER_MOTION_PRESETS.find((p) => p.id === presetId);
+      if (isSeatedOnlyPreset(presetId)) {
+        setAuditionSeated(true);
+      } else if (meta && !meta.worksSeated) {
+        setAuditionSeated(false);
+      }
+    }
   };
 
-  const handleBrowseDeviceFile = () => {
-    const picker = document.createElement("input");
-    picker.type = "file";
-    picker.accept = ".json,.glb,.usda,.usd,application/json,model/gltf-binary";
-    picker.onchange = () => {
-      const file = picker.files?.[0];
-      if (file) {
-        void handleIngestDroppedOrPickedFile(file);
-      }
-    };
-    picker.click();
+  const handleSelectObjectSurfaceMotion = (encoded: string) => {
+    setAuditionPlaying(true);
+    setAutoSweepJoints(false);
+    setJointOverrides({});
+    if (encoded === "rest") {
+      setAuditionIdleMotion("none");
+      setAuditionActionMotion(null);
+      setAuditionLibraryClipId(null);
+      return;
+    }
+    if (encoded.startsWith("clip:")) {
+      const clipId = encoded.slice("clip:".length);
+      setAuditionIdleMotion("none");
+      setAuditionActionMotion(null);
+      setAuditionLibraryClipId(clipId);
+      setLibraryClipStartClockSec(clockSecRef.current);
+      return;
+    }
+    if (encoded.startsWith("idle:")) {
+      setAuditionLibraryClipId(null);
+      setAuditionActionMotion(null);
+      setAuditionIdleMotion(encoded.slice("idle:".length) as ObjectIdleMotion);
+      return;
+    }
+    if (encoded.startsWith("action:")) {
+      setAuditionLibraryClipId(null);
+      setAuditionActionMotion(encoded.slice("action:".length) as ObjectActionMotion);
+      setActionTriggerClockSec(clockSecRef.current);
+    }
   };
 
-  const parsedDraftPreview = useMemo(
-    () =>
-      inspectImportDraftPayload({
-        pendingGlb: importPendingGlb,
-        jsonDraft: importJsonDraft,
-        isId,
-      }),
-    [importPendingGlb, importJsonDraft, isId],
-  );
+  // --- Primary Actions: Use as Film Actor / Add Object to Scene / Apply Motion to Beat ---
+  const handleUseCharacterAsFilmActor = async () => {
+    if (!scene) return;
+    const isCustom = !selectedCharacterKey.startsWith("builtin:");
+    if (isCustom) {
+      setHydratingPropId(selectedCharacterKey);
+      await hydrateSingleLocalBankAsset(selectedCharacterKey);
+      setHydratingPropId(null);
+      bumpSand3dHydrationTick();
+    }
 
-  const handleConfirmImportAiAsset = async () => {
-    if (importingBusy) return;
-    setImportErrorText(null);
-    setImportingBusy(true);
-    try {
-      if (importPendingGlb) {
-        const res = await importExternalAiPayloadToStudio({
-          kind: "glb",
-          glbBase64: importPendingGlb.glbBase64,
-          fileName: importPendingGlb.fileName,
-        });
-        if (res.ok && res.entries?.length) {
-          setSubview("props");
-          setPropScope("all");
-          setPropSearch("");
-          setArticulatedOnly(false);
-          setSelectedPropAssetId(res.entries[0]!.catalogEntry.id);
-          setJointOverrides({});
-          setAutoSweepJoints(false);
-          setRigCalibrationActive(false);
-          setImportPendingGlb(null);
-          setImportModalOpen(false);
-          return;
-        }
-        setImportErrorText(res.error ?? "Failed to import GLB.");
-        return;
-      }
+    const rigStyle = isCustom
+      ? ("custom_glb" as const)
+      : selectedCharacterKey === BUILTIN_MANNEQUIN_KEY
+        ? ("mannequin" as const)
+        : ("stickman" as const);
 
-      const trimmed = importJsonDraft.trim();
-      if (!trimmed) {
-        setImportErrorText(
+    const displayName = isCustom
+      ? humanizeAssetTitle(
+          (isId
+            ? activeSelectedCharacterEntry?.titleId
+            : activeSelectedCharacterEntry?.titleEn) ?? "Hero",
+        )
+      : rigStyle === "mannequin"
+        ? isId
+          ? "Manekin"
+          : "Mannequin"
+        : "Stickman";
+
+    if (scene.cast.length > 0) {
+      const targetIdx = 0;
+      const existing = scene.cast[targetIdx]!;
+      const updatedActor = {
+        ...existing,
+        displayName,
+        rigStyle,
+        ...(isCustom
+          ? { assetId: selectedCharacterKey }
+          : {
+              assetId: undefined,
+              costumeId: auditionCostumeId,
+              accessory: auditionAccessory,
+            }),
+      };
+      const ok = await patchScene(
+        [{ path: `cast.${targetIdx}`, value: updatedActor }],
+        { unlock: true },
+      );
+      if (ok) {
+        await selectEntity(existing.id);
+        setActiveTab("studio");
+        showToast(
           isId
-            ? "Tempel kode JSON aset/patch/gerak atau pilih file .json / .glb terlebih dahulu."
-            : "Paste 3D asset / patch / motion JSON or choose a .json / .glb file first.",
+            ? `'${displayName}' kini menjadi aktor utama film.`
+            : `'${displayName}' is now the lead film actor.`,
         );
-        return;
       }
+      return;
+    }
 
-      const res = trimmed.startsWith("#usda")
-        ? await importExternalAiPayloadToStudio({
-            kind: "usda",
-            usdaText: trimmed,
-            title: "Imported OpenUSD Asset",
-          })
-        : await importExternalAiPayloadToStudio({
-            kind: "foundry_json",
-            jsonText: trimmed,
-            targetAssetId: activeSelectedCatalogProp?.id,
-          });
-
-      if (!res.ok) {
-        setImportErrorText(
-          res.error ??
-            (isId
-              ? "Gagal mengompilasi. Pastikan struktur JSON sesuai format v5.0."
-              : "Compilation failed. Verify the JSON matches v5.0 schema."),
-        );
-        return;
-      }
-
-      if (res.resultKind === "motion_library" && res.libraries?.length) {
-        const firstClip = res.libraries[0]?.clips[0];
-        if (firstClip) {
-          setSubview("props");
-          setAuditionPlaying(true);
-          setAuditionLibraryClipId(firstClip.id);
-          setLibraryClipStartClockSec(clockSecRef.current);
-        }
-        setImportJsonDraft("");
-        setImportModalOpen(false);
-        return;
-      }
-
-      if (res.entries && res.entries.length > 0) {
-        const firstId = res.entries[0]!.catalogEntry.id;
-        setSubview("props");
-        setPropScope("all");
-        setPropSearch("");
-        setArticulatedOnly(false);
-        setSelectedPropAssetId(firstId);
-        setJointOverrides({});
-        setAutoSweepJoints(false);
-        setRigCalibrationActive(false);
-        setAuditionLibraryClipId(null);
-        setAuditionHumanoidPresetOnProp("");
-        setImportJsonDraft("");
-        setImportPendingGlb(null);
-        setImportModalOpen(false);
-      }
-    } finally {
-      setImportingBusy(false);
+    const newActorId = isCustom
+      ? selectedCharacterKey.replace(/^bank-/, "").slice(0, 18) || "hero"
+      : "host";
+    const ok = await patchScene(
+      [
+        {
+          path: "cast",
+          value: [
+            {
+              id: newActorId,
+              displayName,
+              rigStyle,
+              ...(isCustom ? { assetId: selectedCharacterKey } : {}),
+              costumeId: auditionCostumeId,
+              accessory: auditionAccessory,
+              bodyBuild: "regular",
+              voiceProfileId: "am_michael",
+              initialPlacement: { mode: "ground", x: -0.45, z: -0.2, yawDeg: 14 },
+            },
+          ],
+        },
+      ],
+      { unlock: true },
+    );
+    if (ok) {
+      await selectEntity(newActorId);
+      setActiveTab("studio");
+      showToast(
+        isId
+          ? `'${displayName}' ditambahkan sebagai aktor film.`
+          : `Added '${displayName}' as film actor.`,
+      );
     }
   };
 
@@ -1300,8 +1799,8 @@ export function AssetsTab() {
     if (scene.cast.length === 0) {
       showToast(
         isId
-          ? "Tambahkan karakter dulu di Studio untuk menerapkan gerak karakter."
-          : "Add a character in Studio first to apply character motion.",
+          ? "Tambahkan karakter dulu agar gerak dapat diterapkan ke dialog."
+          : "Add a character first to apply character motion to a beat.",
       );
       return;
     }
@@ -1313,6 +1812,11 @@ export function AssetsTab() {
     const actorId = beat.speaker.startsWith("actor:")
       ? beat.speaker.slice("actor:".length)
       : scene.cast[0]!.id;
+    const clipId =
+      activeMotionCard.selection.kind === "char_preset" ||
+      activeMotionCard.selection.kind === "library_clip"
+        ? activeMotionCard.selection.id
+        : "explain";
 
     const ok = await patchScene([
       {
@@ -1321,7 +1825,7 @@ export function AssetsTab() {
           {
             at: { kind: "word", beatId: beat.id, wordIndex: 0, offsetSec: 0 },
             actorId,
-            clip: selectedClipId,
+            clip: clipId,
           },
         ],
       },
@@ -1329,8 +1833,8 @@ export function AssetsTab() {
     if (ok) {
       showToast(
         isId
-          ? `Gerak '${selectedClipId}' diterapkan ke dialog ${beat.id}.`
-          : `Applied '${selectedClipId}' motion preset to beat ${beat.id}.`,
+          ? `Gerak '${clipId}' diterapkan ke dialog ${beat.id}.`
+          : `Applied '${clipId}' motion to beat ${beat.id}.`,
       );
       setActiveTab("studio");
     }
@@ -1338,10 +1842,7 @@ export function AssetsTab() {
 
   const handleStageOrSwapCatalogProp = async (propEntry: CatalogPropEntry) => {
     if (!scene) return;
-    if (
-      propEntry.sourceOrigin === "sand3d_shard" ||
-      propEntry.sourceOrigin === "local_bank"
-    ) {
+    if (propEntry.sourceOrigin === "sand3d_shard" || propEntry.sourceOrigin === "local_bank") {
       setHydratingPropId(propEntry.id);
       await hydrateSingleLocalBankAsset(propEntry.id);
       setHydratingPropId(null);
@@ -1360,7 +1861,6 @@ export function AssetsTab() {
       propEntry.frontYawOffsetDeg ??
       0;
 
-    // Swap mode when opened from an existing stage prop (`Ganti Aset`)
     if (sand3dTargetPropId) {
       const targetIdx = activeProps.findIndex((p) => p.id === sand3dTargetPropId);
       if (targetIdx >= 0) {
@@ -1371,19 +1871,12 @@ export function AssetsTab() {
                 ...prevProp,
                 source: { type: "catalog" as const, assetId: propEntry.id },
                 ...(prevProp.placement.mode === "ground"
-                  ? {
-                      placement: {
-                        ...prevProp.placement,
-                        yawDeg: -12 - frontOffset,
-                      },
-                    }
+                  ? { placement: { ...prevProp.placement, yawDeg: -12 - frontOffset } }
                   : {}),
               }
             : p,
         );
-        const ok = await patchScene([{ path: propsPathPrefix, value: nextList }], {
-          unlock: true,
-        });
+        const ok = await patchScene([{ path: propsPathPrefix, value: nextList }], { unlock: true });
         closeSand3dLibrary();
         if (ok) {
           await selectEntity(sand3dTargetPropId);
@@ -1421,11 +1914,6 @@ export function AssetsTab() {
     const selectedLibClip = auditionLibraryClipId
       ? findMotionClipById(auditionLibraryClipId)
       : undefined;
-    const idleClipToStage = selectedLibClip?.loop
-      ? selectedLibClip.id
-      : auditionHumanoidPresetOnProp
-        ? `humanoid:${auditionHumanoidPresetOnProp}`
-        : undefined;
 
     const ops: ScenePatchOperation[] = [
       {
@@ -1443,7 +1931,7 @@ export function AssetsTab() {
             },
             scale: 1,
             ...(auditionIdleMotion !== "none" ? { idleMotion: auditionIdleMotion } : {}),
-            ...(idleClipToStage ? { idleClip: idleClipToStage } : {}),
+            ...(selectedLibClip?.loop ? { idleClip: selectedLibClip.id } : {}),
             explode01: 0,
           },
         ],
@@ -1502,33 +1990,647 @@ export function AssetsTab() {
     }
   };
 
-  const totalUnifiedLocalAssets =
-    builtInAndSavedProps.length + (sand3dPackStats?.totalAssets ?? 0);
+  // --- 4-View Turnaround, Copy Helpers & External AI Importer ---
+  const handleCapture4ViewPng = () => {
+    if (!activeInspectedGlbEntry) return;
+    const tpl = getOrParseCatalogGlbTemplate(activeInspectedGlbEntry.id);
+    const dims: [number, number, number] = tpl
+      ? [
+          Math.max(0.12, tpl.boundsMax[0] - tpl.boundsMin[0]),
+          Math.max(0.12, tpl.boundsMax[1] - tpl.boundsMin[1]),
+          Math.max(0.12, tpl.boundsMax[2] - tpl.boundsMin[2]),
+        ]
+      : activeInspectedGlbEntry.dimensions;
+    const frontYawRad = tpl ? -((tpl.frontYawOffsetDeg ?? 0) * Math.PI) / 180 : 0;
+    const ok = renderAndDownload4ViewTurnaroundPng({
+      assetId: activeInspectedGlbEntry.id,
+      styleId: auditionStyleId,
+      theme,
+      dimensions: dims,
+      frontYawRad,
+      jointValues: jointOverrides,
+    });
+    showToast(
+      ok
+        ? isId
+          ? "Gambar 4-View PNG (1600×1600) berhasil diunduh."
+          : "Downloaded 4-View turnaround PNG (1600×1600)."
+        : isId
+          ? "WebGL tidak tersedia di lingkungan ini untuk merender 4-View PNG."
+          : "WebGL context unavailable to render 4-View PNG.",
+    );
+  };
+
+  const handleCopyTextHelper = async (text: string, labelEn: string, labelId: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // Safe fallback in restricted headless tests
+    }
+    showToast(isId ? `${labelId} berhasil disalin.` : `Copied ${labelEn}.`);
+  };
+
+  const handleIngestDroppedOrPickedFile = async (file: File) => {
+    setImportErrorText(null);
+    if (file.name.toLowerCase().endsWith(".glb")) {
+      const buf = await file.arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      setImportPendingGlb({
+        fileName: file.name,
+        glbBase64: uint8ToBase64Chunked(bytes),
+        byteLength: bytes.byteLength,
+      });
+      setImportJsonDraft("");
+      return;
+    }
+    const text = await file.text();
+    setImportPendingGlb(null);
+    setImportJsonDraft(text);
+  };
+
+  const handleBrowseDeviceFile = () => {
+    const picker = document.createElement("input");
+    picker.type = "file";
+    picker.accept = ".json,.glb,.usda,.usd,application/json,model/gltf-binary";
+    picker.onchange = () => {
+      const file = picker.files?.[0];
+      if (file) void handleIngestDroppedOrPickedFile(file);
+    };
+    picker.click();
+  };
+
+  const parsedDraftPreview = useMemo(
+    () =>
+      inspectImportDraftPayload({
+        pendingGlb: importPendingGlb,
+        jsonDraft: importJsonDraft,
+        isId,
+      }),
+    [importPendingGlb, importJsonDraft, isId],
+  );
+
+  const handleConfirmImportAiAsset = async () => {
+    if (importingBusy) return;
+    setImportErrorText(null);
+    setImportingBusy(true);
+    try {
+      const routeImportedEntry = (entry: CatalogPropEntry) => {
+        const isChar = isHumanoidAssetMetadata({
+          rig: entry.rig,
+          jointIds: entry.joints,
+          tags: entry.tags,
+        });
+        setJointOverrides({});
+        setAutoSweepJoints(false);
+        setRigCalibrationActive(false);
+        if (isChar) {
+          setSubview("characters");
+          setCharScope("all");
+          setCharSearch("");
+          setSelectedCharacterKey(entry.id);
+          setMotionPreviewCharKey(entry.id);
+        } else {
+          setSubview("objects");
+          setPropScope("all");
+          setPropSearch("");
+          setArticulatedOnly(false);
+          setSelectedPropAssetId(entry.id);
+          setAuditionLibraryClipId(null);
+        }
+      };
+
+      if (importPendingGlb) {
+        const res = await importExternalAiPayloadToStudio({
+          kind: "glb",
+          glbBase64: importPendingGlb.glbBase64,
+          fileName: importPendingGlb.fileName,
+        });
+        if (res.ok && res.entries?.length) {
+          routeImportedEntry(res.entries[0]!.catalogEntry);
+          setImportPendingGlb(null);
+          setImportModalOpen(false);
+          return;
+        }
+        setImportErrorText(res.error ?? "Failed to import GLB.");
+        return;
+      }
+
+      const trimmed = importJsonDraft.trim();
+      if (!trimmed) {
+        setImportErrorText(
+          isId
+            ? "Tempel kode JSON aset/patch/gerak atau pilih file .json / .glb terlebih dahulu."
+            : "Paste 3D asset / patch / motion JSON or choose a .json / .glb file first.",
+        );
+        return;
+      }
+
+      const res = trimmed.startsWith("#usda")
+        ? await importExternalAiPayloadToStudio({
+            kind: "usda",
+            usdaText: trimmed,
+            title: "Imported OpenUSD Asset",
+          })
+        : await importExternalAiPayloadToStudio({
+            kind: "foundry_json",
+            jsonText: trimmed,
+            targetAssetId: activeInspectedGlbEntry?.id,
+          });
+
+      if (!res.ok) {
+        setImportErrorText(
+          res.error ??
+            (isId
+              ? "Gagal mengompilasi. Pastikan struktur JSON sesuai format v5.0."
+              : "Compilation failed. Verify the JSON matches v5.0 schema."),
+        );
+        return;
+      }
+
+      if (res.resultKind === "motion_library" && res.libraries?.length) {
+        const firstClip = res.libraries[0]?.clips[0];
+        if (firstClip) {
+          setSubview("motions");
+          setMotionScope("custom");
+          setMotionSearch("");
+          setAuditionPlaying(true);
+          clipStartClockRef.current = clockSecRef.current;
+          setActiveMotionCardKey(`clip:${firstClip.id}`);
+          if (isClipHumanoid(firstClip) && savedHumanoidCharacters[0]) {
+            setMotionPreviewCharKey(savedHumanoidCharacters[0].id);
+          }
+        }
+        setImportJsonDraft("");
+        setImportModalOpen(false);
+        return;
+      }
+
+      if (res.entries && res.entries.length > 0) {
+        routeImportedEntry(res.entries[0]!.catalogEntry);
+        setImportJsonDraft("");
+        setImportPendingGlb(null);
+        setImportModalOpen(false);
+      }
+    } finally {
+      setImportingBusy(false);
+    }
+  };
+
+  // --- Stage Title & Derived Options ---
+  const stageHeaderTitle = useMemo(() => {
+    if (subview === "characters") {
+      if (selectedCharacterKey === BUILTIN_STICKMAN_KEY) return "Stickman 3D";
+      if (selectedCharacterKey === BUILTIN_MANNEQUIN_KEY) return isId ? "Manekin 3D" : "3D Mannequin";
+      return activeSelectedCharacterEntry
+        ? humanizeAssetTitle(
+            isId ? activeSelectedCharacterEntry.titleId : activeSelectedCharacterEntry.titleEn,
+          )
+        : "3D Character";
+    }
+    if (subview === "objects") {
+      return activeSelectedObjectProp
+        ? humanizeAssetTitle(
+            isId ? activeSelectedObjectProp.titleId : activeSelectedObjectProp.titleEn,
+          )
+        : "3D Object";
+    }
+    return isId ? activeMotionCard.titleId : activeMotionCard.titleEn;
+  }, [
+    subview,
+    selectedCharacterKey,
+    activeSelectedCharacterEntry,
+    activeSelectedObjectProp,
+    activeMotionCard,
+    isId,
+  ]);
+
+  const objectPreviewOptions = useMemo(() => {
+    const picks: CatalogPropEntry[] = [];
+    const seen = new Set<string>();
+    const addProp = (p?: CatalogPropEntry) => {
+      if (!p || seen.has(p.id)) return;
+      seen.add(p.id);
+      picks.push(p);
+    };
+    for (const p of builtInAndSavedObjects) {
+      if (p.sourceOrigin === "local_bank") addProp(p);
+    }
+    for (const id of DEFAULT_OBJECT_PREVIEW_IDS) {
+      addProp(builtInAndSavedObjects.find((p) => p.id === id));
+    }
+    addProp(builtInAndSavedObjects.find((p) => p.id === motionPreviewPropId));
+    return picks.map((p) => ({
+      value: p.id,
+      label: humanizeAssetTitle(isId ? p.titleId : p.titleEn),
+    }));
+  }, [builtInAndSavedObjects, motionPreviewPropId, isId]);
+
+  const totalUnifiedObjectsCount =
+    builtInAndSavedObjects.length + (sand3dPackStats?.totalAssets ?? 0);
+
+  const customMotionsCount = useMemo(
+    () => allUnifiedMotionCards.filter((m) => m.categoryKey === "custom").length,
+    [allUnifiedMotionCards],
+  );
+  const humanoidClipsCount = useMemo(
+    () => allUnifiedMotionCards.filter((m) => m.categoryKey === "humanoid_clips").length,
+    [allUnifiedMotionCards],
+  );
+  const objectMotionsCount = useMemo(
+    () => allUnifiedMotionCards.filter((m) => m.categoryKey === "objects").length,
+    [allUnifiedMotionCards],
+  );
+
+  // Unified Character Test Motion dropdown options
+  const characterSurfaceMotionOptions = useMemo(() => {
+    const opts: Array<{ value: string; label: string }> = [
+      { value: "rest", label: isId ? "Pose Istirahat (Netral)" : "Rest Pose (Neutral)" },
+    ];
+    for (const c of humanoidCustomClips) {
+      opts.push({ value: `clip:${c.id}`, label: `★ ${isId ? c.titleId : c.titleEn}` });
+    }
+    for (const c of humanoidStarterClips) {
+      opts.push({ value: `clip:${c.id}`, label: `◆ ${isId ? c.titleId : c.titleEn}` });
+    }
+    for (const preset of CHARACTER_MOTION_PRESETS) {
+      opts.push({
+        value: `preset:${preset.id}`,
+        label: isId ? preset.titleId : preset.titleEn,
+      });
+    }
+    return opts;
+  }, [humanoidCustomClips, humanoidStarterClips, isId]);
+
+  // Unified Object Test Motion dropdown options
+  const objectSurfaceMotionOptions = useMemo(() => {
+    const opts: Array<{ value: string; label: string }> = [
+      { value: "rest", label: isId ? "Diam (Netral)" : "Rest (Static)" },
+    ];
+    for (const c of compatibleObjectClips) {
+      opts.push({ value: `clip:${c.id}`, label: `★ ${isId ? c.titleId : c.titleEn}` });
+    }
+    for (const m of OBJECT_IDLE_MOTIONS) {
+      if (m.id === "none") continue;
+      opts.push({ value: `idle:${m.id}`, label: `∞ ${isId ? m.titleId : m.titleEn}` });
+    }
+    for (const m of OBJECT_ACTION_MOTIONS) {
+      opts.push({ value: `action:${m.id}`, label: `⚡ ${isId ? m.titleId : m.titleEn}` });
+    }
+    return opts;
+  }, [compatibleObjectClips, isId]);
+
+  const currentObjectSurfaceMotionValue = useMemo(() => {
+    if (auditionLibraryClipId) return `clip:${auditionLibraryClipId}`;
+    if (auditionActionMotion) return `action:${auditionActionMotion}`;
+    if (auditionIdleMotion !== "none") return `idle:${auditionIdleMotion}`;
+    return "rest";
+  }, [auditionLibraryClipId, auditionActionMotion, auditionIdleMotion]);
+
+  // Shared On-Demand Collapsible Drawers for Custom GLB Characters & 3D Objects
+  const renderOnDemandTechnicalDrawers = () => {
+    if (!activeInspectedGlbEntry) return null;
+    const targetAssetId = activeInspectedGlbEntry.id;
+
+    return (
+      <>
+        {activeInspectedJoints.length > 0 ? (
+          <Collapsible
+            title={
+              isId
+                ? `Sendi & Kalibrasi (${activeInspectedJoints.length})`
+                : `Joints & Calibration (${activeInspectedJoints.length})`
+            }
+            defaultOpen={false}
+            testId="audition-joints-collapsible"
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 6,
+                paddingBottom: 4,
+                flexWrap: "wrap",
+              }}
+            >
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                <Button
+                  variant={autoSweepJoints ? "primary" : "secondary"}
+                  size="sm"
+                  onClick={() => {
+                    setAuditionPlaying(true);
+                    setRigCalibrationActive(false);
+                    setAutoSweepJoints((v) => !v);
+                  }}
+                  data-testid="audition-autosweep-joints-btn"
+                >
+                  {autoSweepJoints ? <Pause size={12} /> : <Play size={12} />}
+                  <span>
+                    {autoSweepJoints
+                      ? isId
+                        ? "Stop Demo"
+                        : "Stop Sweep"
+                      : isId
+                        ? "Demo Sendi"
+                        : "Auto-Sweep"}
+                  </span>
+                </Button>
+
+                {rigCalibrationSteps.length > 0 ? (
+                  <Button
+                    variant={rigCalibrationActive ? "primary" : "secondary"}
+                    size="sm"
+                    onClick={() => {
+                      setAuditionPlaying(true);
+                      setAutoSweepJoints(false);
+                      setRigCalibrationStartClockSec(clockSecRef.current);
+                      setRigCalibrationActive((v) => !v);
+                    }}
+                    data-testid="audition-rig-calibration-btn"
+                  >
+                    <Compass size={12} />
+                    <span>
+                      {rigCalibrationActive
+                        ? isId
+                          ? "Stop Kalibrasi"
+                          : "Stop Calibration"
+                        : isId
+                          ? "Kalibrasi Rig"
+                          : "Rig Calibration"}
+                    </span>
+                  </Button>
+                ) : null}
+              </div>
+
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setAutoSweepJoints(false);
+                  setRigCalibrationActive(false);
+                  setJointOverrides({});
+                }}
+                data-testid="audition-reset-joints-btn"
+              >
+                <RotateCcw size={12} />
+                <span>Reset</span>
+              </Button>
+            </div>
+
+            {activeInspectedJoints.map((j) => (
+              <Slider
+                key={j.id}
+                label={humanizeJointLabel(j.id)}
+                min={Number(j.min.toFixed(2))}
+                max={Number(j.max.toFixed(2))}
+                step={0.02}
+                defaultValue={j.initial}
+                value={jointOverrides[j.id] ?? j.initial}
+                onChange={(val) => {
+                  setAutoSweepJoints(false);
+                  setRigCalibrationActive(false);
+                  setJointOverrides((prev) => ({ ...prev, [j.id]: val }));
+                }}
+                onCommit={(val) => {
+                  setAutoSweepJoints(false);
+                  setRigCalibrationActive(false);
+                  setJointOverrides((prev) => ({ ...prev, [j.id]: val }));
+                }}
+              />
+            ))}
+          </Collapsible>
+        ) : null}
+
+        <Collapsible
+          title={isId ? "AI & Rigging Teknis" : "AI & Technical Rigging"}
+          defaultOpen={false}
+          testId="audition-advanced-prop-collapsible"
+        >
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            {activeAuthoringBundle?.validation &&
+            activeAuthoringBundle.assetId === targetAssetId ? (
+              <div
+                style={{ display: "flex", flexDirection: "column", gap: 4 }}
+                data-testid="foundry-validation-summary"
+              >
+                <span
+                  className={`ms-badge ${
+                    activeAuthoringBundle.validation.contractCompliant
+                      ? "is-success"
+                      : "is-primary"
+                  }`}
+                  style={{ fontSize: 10.5, alignSelf: "flex-start" }}
+                >
+                  {activeAuthoringBundle.validation.rigKind} ·{" "}
+                  {activeAuthoringBundle.validation.triangleCount.toLocaleString()} /{" "}
+                  {activeAuthoringBundle.validation.triangleBudget.toLocaleString()} tris
+                  {activeAuthoringBundle.validation.contractCompliant ? " · mehan-rig/v1 ✓" : ""}
+                </span>
+                {activeAuthoringBundle.validation.warnings.slice(0, 3).map((w, wIdx) => (
+                  <span key={wIdx} className="ms-help" style={{ fontSize: 11 }}>
+                    ⚠ {w}
+                  </span>
+                ))}
+              </div>
+            ) : null}
+
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              {effectiveJointTableText ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() =>
+                    void handleCopyTextHelper(effectiveJointTableText, "Joint Table", "Tabel Sendi")
+                  }
+                  data-testid="copy-joint-table-btn"
+                >
+                  <Copy size={11} />
+                  <span>{isId ? "Salin Tabel Sendi" : "Copy Joint Table"}</span>
+                </Button>
+              ) : null}
+
+              {activeAuthoringBundle?.authoringSpec &&
+              activeAuthoringBundle.assetId === targetAssetId ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() =>
+                    void handleCopyTextHelper(
+                      JSON.stringify(activeAuthoringBundle.authoringSpec, null, 2),
+                      "Authoring JSON",
+                      "Authoring JSON",
+                    )
+                  }
+                  data-testid="copy-authoring-json-btn"
+                >
+                  <Copy size={11} />
+                  <span>{isId ? "Salin Authoring JSON" : "Copy Authoring JSON"}</span>
+                </Button>
+              ) : null}
+
+              {activeAuthoringBundle?.migrationTable &&
+              activeAuthoringBundle.assetId === targetAssetId ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() =>
+                    void handleCopyTextHelper(
+                      JSON.stringify(activeAuthoringBundle.migrationTable, null, 2),
+                      "Migration Table",
+                      "Tabel Migrasi",
+                    )
+                  }
+                  data-testid="copy-migration-table-btn"
+                >
+                  <Copy size={11} />
+                  <span>{isId ? "Salin Tabel Migrasi" : "Copy Migration Table"}</span>
+                </Button>
+              ) : null}
+
+              {activeAuthoringBundle?.authoringSpec &&
+              activeAuthoringBundle.assetId === targetAssetId ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={async () => {
+                    const out = await autoSnapSavedAssetToGround(targetAssetId);
+                    if (out.ok) {
+                      const refreshed = await fetchAssetAuthoringBundle(targetAssetId);
+                      setActiveAuthoringBundle({ assetId: targetAssetId, ...refreshed });
+                    }
+                  }}
+                  data-testid="autosnap-ground-btn"
+                >
+                  <Wrench size={11} />
+                  <span>Auto-Snap Y=0</span>
+                </Button>
+              ) : null}
+            </div>
+
+            {activeInspectedParts.length > 1 ? (
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 5,
+                  maxHeight: 164,
+                  overflowY: "auto",
+                }}
+              >
+                {activeInspectedParts.slice(0, 24).map((partName) => {
+                  const alreadyJointed = activeInspectedJoints.some((j) =>
+                    j.id.toLowerCase().includes(partName.toLowerCase()),
+                  );
+                  return (
+                    <div
+                      key={partName}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 8,
+                        fontSize: 12,
+                      }}
+                    >
+                      <span
+                        className="ms-mono"
+                        style={{
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {partName}
+                      </span>
+                      {alreadyJointed ? (
+                        <span className="ms-badge is-primary" style={{ fontSize: 10 }}>
+                          {isId ? "Bersendi" : "Jointed"}
+                        </span>
+                      ) : (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={async () => {
+                            const res = await promotePartToJointInLocalBank({
+                              sourceAssetId: targetAssetId,
+                              partName,
+                              jointType: /drawer|slide|tray/i.test(partName)
+                                ? "prismatic"
+                                : "revolute",
+                              axis: /drawer|slide|tray/i.test(partName)
+                                ? [0, 0, 1]
+                                : /lid|hood|cover|flap/i.test(partName)
+                                  ? [1, 0, 0]
+                                  : [0, 1, 0],
+                            });
+                            if (res) {
+                              if (subview === "objects") {
+                                setSelectedPropAssetId(res.entry.catalogEntry.id);
+                              } else {
+                                setSelectedCharacterKey(res.entry.catalogEntry.id);
+                              }
+                              setAutoSweepJoints(false);
+                              setJointOverrides({ [res.jointId]: 0.55 });
+                            }
+                          }}
+                          data-testid={`promote-part-joint-${partName}`}
+                        >
+                          <Plus size={11} />
+                          <span>{isId ? "Pasang Sendi" : "Rig Joint"}</span>
+                        </Button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
+          </div>
+        </Collapsible>
+      </>
+    );
+  };
 
   return (
     <div className="ms-assets-shell" data-testid="panel-assets">
       <div className="ms-assets-3zone">
-        {/* ZONE 1 (LEFT RAIL): Mode Switch, 1-Click AI Asset Import, & Category Navigation */}
+        {/* ZONE 1 (LEFT RAIL): 3 Human Pillars + AI Creation Actions + Scoped Navigation */}
         <aside className="ms-assets-zone">
           <div className="ms-assets-zone-head">
-            <Segmented<AssetsSubview>
-              ariaLabel="Asset Library Category"
-              value={subview}
-              onChange={setSubview}
-              testIdPrefix="assets-subview"
-              options={[
-                {
-                  value: "props",
-                  label: isId ? "Objek 3D" : "3D Objects",
-                },
-                {
-                  value: "characters",
-                  label: isId
-                    ? `Gerak (${CHARACTER_MOTION_PRESETS.length})`
-                    : `Motions (${CHARACTER_MOTION_PRESETS.length})`,
-                },
-              ]}
-            />
+            <div className="ms-pillar-tabs" role="tablist" aria-label="Asset Library Pillars">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={subview === "characters"}
+                className={`ms-pillar-tab ${subview === "characters" ? "is-active" : ""}`}
+                onClick={() => setSubview("characters")}
+                data-testid="assets-subview-characters"
+              >
+                <Users size={14} />
+                <span>{isId ? "Karakter" : "Characters"}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={subview === "objects"}
+                className={`ms-pillar-tab ${subview === "objects" ? "is-active" : ""}`}
+                onClick={() => setSubview("objects")}
+                data-testid="assets-subview-objects"
+              >
+                <Box size={14} />
+                <span>{isId ? "Objek 3D" : "3D Objects"}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={subview === "motions"}
+                className={`ms-pillar-tab ${subview === "motions" ? "is-active" : ""}`}
+                onClick={() => setSubview("motions")}
+                data-testid="assets-subview-motions"
+              >
+                <Activity size={14} />
+                <span>{isId ? "Gerak" : "Motions"}</span>
+              </button>
+            </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 6 }}>
@@ -1556,56 +2658,76 @@ export function AssetsTab() {
                 </Button>
               </div>
 
-              {subview === "props" ? (
-                <>
-                  {sand3dTargetPropId ? (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        closeSand3dLibrary();
-                        setActiveTab("studio");
-                      }}
-                    >
-                      <span>
-                        {isId
-                          ? `Batal Ganti (${sand3dTargetPropId})`
-                          : `Cancel Swap (${sand3dTargetPropId})`}
-                      </span>
-                    </Button>
-                  ) : null}
-
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      padding: "2px 4px 0",
-                      gap: 8,
-                    }}
+              {subview === "objects" ? (
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    padding: "2px 4px 0",
+                    gap: 8,
+                  }}
+                >
+                  <span
+                    className="ms-help"
+                    style={{ display: "inline-flex", alignItems: "center", gap: 5, fontWeight: 600 }}
                   >
-                    <span
-                      className="ms-help"
-                      style={{ display: "inline-flex", alignItems: "center", gap: 5, fontWeight: 600 }}
-                    >
-                      <Zap size={12} />
-                      {isId ? "Hanya Bersendi" : "Articulated Only"}
-                    </span>
-                    <Switch
-                      checked={articulatedOnly}
-                      ariaLabel={isId ? "Hanya objek berengsel" : "Articulated assets only"}
-                      onChange={setArticulatedOnly}
-                      testId="prop-articulated-switch"
-                    />
-                  </div>
-                </>
+                    <Zap size={12} />
+                    {isId ? "Hanya Bersendi" : "Articulated Only"}
+                  </span>
+                  <Switch
+                    checked={articulatedOnly}
+                    ariaLabel={isId ? "Hanya objek berengsel" : "Articulated assets only"}
+                    onChange={setArticulatedOnly}
+                    testId="prop-articulated-switch"
+                  />
+                </div>
               ) : null}
             </div>
           </div>
 
           <div className="ms-assets-zone-scroll">
-            {subview === "props" ? (
-              <nav className="ms-domain-list" aria-label="3D Asset Categories">
+            {subview === "characters" ? (
+              <nav className="ms-domain-list" aria-label="Character Sources">
+                <button
+                  type="button"
+                  className={`ms-domain-btn ${charScope === "all" ? "is-active" : ""}`}
+                  onClick={() => setCharScope("all")}
+                  data-testid="char-filter-all"
+                >
+                  <span className="ms-domain-btn-label">
+                    <Layers size={14} />
+                    <span>{isId ? "Semua Karakter" : "All Characters"}</span>
+                  </span>
+                  <span className="ms-domain-count">{savedHumanoidCharacters.length + 2}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`ms-domain-btn ${charScope === "custom" ? "is-active" : ""}`}
+                  onClick={() => setCharScope("custom")}
+                  data-testid="char-filter-custom"
+                >
+                  <span className="ms-domain-btn-label">
+                    <Sparkles size={14} />
+                    <span>{isId ? "Karakter 3D Kustom" : "My Custom 3D"}</span>
+                  </span>
+                  <span className="ms-domain-count">{savedHumanoidCharacters.length}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`ms-domain-btn ${charScope === "builtin" ? "is-active" : ""}`}
+                  onClick={() => setCharScope("builtin")}
+                  data-testid="char-filter-builtin"
+                >
+                  <span className="ms-domain-btn-label">
+                    <User size={14} />
+                    <span>{isId ? "Aktor Bawaan" : "Built-in Actors"}</span>
+                  </span>
+                  <span className="ms-domain-count">2</span>
+                </button>
+              </nav>
+            ) : subview === "objects" ? (
+              <nav className="ms-domain-list" aria-label="3D Object Categories">
                 <button
                   type="button"
                   className={`ms-domain-btn ${propScope === "all" ? "is-active" : ""}`}
@@ -1614,12 +2736,12 @@ export function AssetsTab() {
                 >
                   <span className="ms-domain-btn-label">
                     <Layers size={14} />
-                    <span>{isId ? "Semua Aset" : "All Assets"}</span>
+                    <span>{isId ? "Semua Objek 3D" : "All 3D Objects"}</span>
                   </span>
                   <span className="ms-domain-count">
                     {isId
-                      ? totalUnifiedLocalAssets.toLocaleString("id-ID")
-                      : totalUnifiedLocalAssets.toLocaleString()}
+                      ? totalUnifiedObjectsCount.toLocaleString("id-ID")
+                      : totalUnifiedObjectsCount.toLocaleString()}
                   </span>
                 </button>
 
@@ -1633,7 +2755,7 @@ export function AssetsTab() {
                     <Sparkles size={14} />
                     <span>{isId ? "Simpanan & Bawaan" : "Saved & Built-in"}</span>
                   </span>
-                  <span className="ms-domain-count">{builtInAndSavedProps.length}</span>
+                  <span className="ms-domain-count">{builtInAndSavedObjects.length}</span>
                 </button>
 
                 {SAND3D_VAULT_DOMAINS.map((dom) => {
@@ -1663,27 +2785,43 @@ export function AssetsTab() {
                 })}
               </nav>
             ) : (
-              <nav className="ms-domain-list" aria-label="Character Motion Categories">
+              <nav className="ms-domain-list" aria-label="Motion Library Categories">
                 <button
                   type="button"
-                  className={`ms-domain-btn ${motionCat === "all" ? "is-active" : ""}`}
-                  onClick={() => setMotionCat("all")}
+                  className={`ms-domain-btn ${motionScope === "all" ? "is-active" : ""}`}
+                  onClick={() => setMotionScope("all")}
                   data-testid="motion-cat-all"
                 >
                   <span className="ms-domain-btn-label">
                     <Layers size={14} />
                     <span>{isId ? "Semua Gerak" : "All Motions"}</span>
                   </span>
-                  <span className="ms-domain-count">{CHARACTER_MOTION_PRESETS.length}</span>
+                  <span className="ms-domain-count">{allUnifiedMotionCards.length}</span>
                 </button>
+
+                {customMotionsCount > 0 ? (
+                  <button
+                    type="button"
+                    className={`ms-domain-btn ${motionScope === "custom" ? "is-active" : ""}`}
+                    onClick={() => setMotionScope("custom")}
+                    data-testid="motion-cat-custom"
+                  >
+                    <span className="ms-domain-btn-label">
+                      <Sparkles size={14} />
+                      <span>{isId ? "Gerak Kustom" : "My Custom Motions"}</span>
+                    </span>
+                    <span className="ms-domain-count">{customMotionsCount}</span>
+                  </button>
+                ) : null}
+
                 {CHARACTER_MOTION_CATEGORIES.map((cat) => {
                   const count = CHARACTER_MOTION_PRESETS.filter((p) => p.category === cat.id).length;
                   return (
                     <button
                       key={cat.id}
                       type="button"
-                      className={`ms-domain-btn ${motionCat === cat.id ? "is-active" : ""}`}
-                      onClick={() => setMotionCat(cat.id)}
+                      className={`ms-domain-btn ${motionScope === cat.id ? "is-active" : ""}`}
+                      onClick={() => setMotionScope(cat.id)}
                       data-testid={`motion-cat-${cat.id}`}
                     >
                       <span className="ms-domain-btn-label">
@@ -1694,62 +2832,187 @@ export function AssetsTab() {
                     </button>
                   );
                 })}
+
+                <button
+                  type="button"
+                  className={`ms-domain-btn ${motionScope === "humanoid_clips" ? "is-active" : ""}`}
+                  onClick={() => setMotionScope("humanoid_clips")}
+                  data-testid="motion-cat-humanoid-clips"
+                >
+                  <span className="ms-domain-btn-label">
+                    <Activity size={14} />
+                    <span>{isId ? "Klip Humanoid" : "Humanoid Clips"}</span>
+                  </span>
+                  <span className="ms-domain-count">{humanoidClipsCount}</span>
+                </button>
+
+                <button
+                  type="button"
+                  className={`ms-domain-btn ${motionScope === "objects" ? "is-active" : ""}`}
+                  onClick={() => setMotionScope("objects")}
+                  data-testid="motion-cat-objects"
+                >
+                  <span className="ms-domain-btn-label">
+                    <Cog size={14} />
+                    <span>{isId ? "Objek & Mekanisme" : "Object & Mechanism"}</span>
+                  </span>
+                  <span className="ms-domain-count">{objectMotionsCount}</span>
+                </button>
               </nav>
             )}
           </div>
         </aside>
 
-        {/* ZONE 2 (CENTER BROWSER): Instant Search & Scannable Visual Metadata Cards */}
+        {/* ZONE 2 (CENTER BROWSER): Instant Search & Clean Scannable Cards */}
         <section className="ms-assets-zone">
           <div className="ms-assets-zone-head">
-            {subview === "props" ? (
+            {subview === "characters" ? (
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                <div style={{ flex: "1 1 220px" }}>
+                <div style={{ flex: "1 1 200px" }}>
+                  <TextField
+                    compact
+                    value={charSearch}
+                    onChange={(e) => setCharSearch(e.target.value)}
+                    placeholder={
+                      isId
+                        ? "Cari karakter (mis. alamehan, stickman, manekin)..."
+                        : "Search characters (e.g. alamehan, stickman, mannequin)..."
+                    }
+                    testId="character-search-input"
+                  />
+                </div>
+                <span className="ms-badge is-primary">
+                  {displayedCharacterCards.length} {isId ? "karakter" : "characters"}
+                </span>
+              </div>
+            ) : subview === "objects" ? (
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <div style={{ flex: "1 1 200px" }}>
                   <TextField
                     compact
                     value={propSearch}
                     onChange={(e) => setPropSearch(e.target.value)}
                     placeholder={
                       isId
-                        ? "Cari aset 3D (mis. alamehan, espresso, tree, sofa, telescope)..."
-                        : "Search 3D assets (e.g. alamehan, espresso, tree, sofa, telescope)..."
+                        ? "Cari objek 3D (mis. workbench, espresso, tree, microscope)..."
+                        : "Search 3D objects (e.g. workbench, espresso, tree, microscope)..."
                     }
                     testId="local-prop-search-input"
                   />
                 </div>
                 <span className="ms-badge is-primary" data-testid="prop-total-count-badge">
-                  {displayedProps.length > 0
+                  {displayedObjects.length > 0
                     ? isId
-                      ? `1–${displayedProps.length.toLocaleString("id-ID")} dari ${totalMatchingPropsCount.toLocaleString("id-ID")}`
-                      : `1–${displayedProps.length.toLocaleString()} of ${totalMatchingPropsCount.toLocaleString()}`
+                      ? `1–${displayedObjects.length.toLocaleString("id-ID")} dari ${totalMatchingPropsCount.toLocaleString("id-ID")}`
+                      : `1–${displayedObjects.length.toLocaleString()} of ${totalMatchingPropsCount.toLocaleString()}`
                     : "0"}
                 </span>
               </div>
             ) : (
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                <div style={{ flex: "1 1 220px" }}>
+                <div style={{ flex: "1 1 200px" }}>
                   <TextField
                     compact
                     value={motionSearch}
                     onChange={(e) => setMotionSearch(e.target.value)}
                     placeholder={
                       isId
-                        ? "Cari gerak karakter (mis. duduk, ketik, jalan, jelaskan)..."
-                        : "Search character motions (e.g. sit, type, walk, explain)..."
+                        ? "Cari gerak karakter & objek (mis. gangnam, duduk, jalan, spin)..."
+                        : "Search character & object motions (e.g. gangnam, sit, walk, spin)..."
                     }
                     testId="motion-search-input"
                   />
                 </div>
                 <span className="ms-badge is-primary">
-                  {filteredCharacterMotions.length} {isId ? "gerak" : "motions"}
+                  {filteredUnifiedMotions.length} {isId ? "gerak" : "motions"}
                 </span>
               </div>
             )}
           </div>
 
           <div className="ms-assets-zone-scroll">
-            {subview === "props" ? (
-              displayedProps.length === 0 ? (
+            {subview === "characters" ? (
+              displayedCharacterCards.length === 0 ? (
+                <EmptyState
+                  title={isId ? "Belum ada karakter yang cocok" : "No matching characters"}
+                  description={
+                    isId
+                      ? "Gunakan Prompt Kit untuk membuat karakter 3D kustom atau bersihkan kolom pencarian."
+                      : "Use Prompt Kit to craft a custom 3D character or clear the search box."
+                  }
+                />
+              ) : (
+                <div className="ms-asset-card-grid">
+                  {displayedCharacterCards.map((card) => {
+                    const active = card.key === selectedCharacterKey;
+                    const jointCount = card.entry
+                      ? (card.entry.nJoints ?? card.entry.joints?.length ?? 0)
+                      : 0;
+                    return (
+                      <button
+                        key={card.key}
+                        type="button"
+                        className={`ms-asset-card ${active ? "is-active" : ""}`}
+                        onClick={() => {
+                          setSelectedCharacterKey(card.key);
+                          setJointOverrides({});
+                          setAutoSweepJoints(false);
+                          setRigCalibrationActive(false);
+                        }}
+                        data-testid={`character-card-${card.key}`}
+                      >
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "flex-start",
+                            justifyContent: "space-between",
+                            width: "100%",
+                            gap: 8,
+                          }}
+                        >
+                          <div style={{ display: "flex", alignItems: "flex-start", gap: 8, minWidth: 0 }}>
+                            <span
+                              className={`ms-asset-icon-tile ${
+                                card.isCustom ? "is-saved" : "is-articulated"
+                              }`}
+                            >
+                              {card.isCustom ? <Sparkles size={13} /> : <User size={13} />}
+                            </span>
+                            <strong style={{ fontSize: 12.5, lineHeight: 1.3 }}>
+                              {isId ? card.titleId : card.titleEn}
+                            </strong>
+                          </div>
+                          {active ? <Check size={13} style={{ flexShrink: 0, marginTop: 2 }} /> : null}
+                        </div>
+
+                        <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
+                          {card.isCustom ? (
+                            <>
+                              <span className="ms-badge is-success" style={{ fontSize: 10 }}>
+                                {isId ? "Kustom 3D" : "Custom 3D"}
+                              </span>
+                              {jointCount > 0 ? (
+                                <span className="ms-badge is-primary" style={{ fontSize: 10 }}>
+                                  ⚡ {jointCount} {isId ? "sendi" : "joints"}
+                                </span>
+                              ) : null}
+                            </>
+                          ) : (
+                            <span className="ms-badge" style={{ fontSize: 10 }}>
+                              {isId ? "Rig Bawaan" : "Built-in Rig"}
+                            </span>
+                          )}
+                          <span className="ms-help" style={{ fontSize: 10.5 }}>
+                            {isId ? card.subtitleId : card.subtitleEn}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )
+            ) : subview === "objects" ? (
+              displayedObjects.length === 0 ? (
                 <EmptyState
                   title={
                     vaultLoading
@@ -1757,8 +3020,8 @@ export function AssetsTab() {
                         ? "Memuat katalog lokal..."
                         : "Loading local catalog..."
                       : isId
-                        ? "Tidak ada aset yang cocok"
-                        : "No matching local 3D assets"
+                        ? "Tidak ada objek yang cocok"
+                        : "No matching 3D objects"
                   }
                   description={
                     isId
@@ -1769,7 +3032,7 @@ export function AssetsTab() {
               ) : (
                 <>
                   <div className="ms-asset-card-grid">
-                    {displayedProps.map((prop) => {
+                    {displayedObjects.map((prop) => {
                       const active = prop.id === selectedPropAssetId;
                       const isPinned = prop.sourceOrigin === "local_bank";
                       const jointCount = prop.nJoints ?? prop.joints?.length ?? 0;
@@ -1784,9 +3047,7 @@ export function AssetsTab() {
                             setSelectedPropAssetId(prop.id);
                             setJointOverrides({});
                             setAutoSweepJoints(false);
-                            setRigCalibrationActive(false);
                             setAuditionLibraryClipId(null);
-                            setAuditionHumanoidPresetOnProp("");
                           }}
                           data-testid={`prop-bank-card-${prop.id}`}
                         >
@@ -1828,14 +3089,7 @@ export function AssetsTab() {
                             {active ? <Check size={13} style={{ flexShrink: 0, marginTop: 2 }} /> : null}
                           </div>
 
-                          <div
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              gap: 5,
-                              flexWrap: "wrap",
-                            }}
-                          >
+                          <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
                             {jointCount > 0 ? (
                               <span className="ms-badge is-primary" style={{ fontSize: 10 }}>
                                 ⚡ {jointCount} {isId ? "sendi" : jointCount === 1 ? "joint" : "joints"}
@@ -1862,13 +3116,7 @@ export function AssetsTab() {
                   </div>
 
                   {remainingToLoad > 0 ? (
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "center",
-                        paddingTop: 4,
-                      }}
-                    >
+                    <div style={{ display: "flex", justifyContent: "center", paddingTop: 4 }}>
                       <Button
                         variant="secondary"
                         size="sm"
@@ -1893,15 +3141,19 @@ export function AssetsTab() {
               )
             ) : (
               <div className="ms-asset-card-grid">
-                {filteredCharacterMotions.map((preset) => {
-                  const active = preset.id === selectedClipId;
+                {filteredUnifiedMotions.map((card) => {
+                  const active = card.key === activeMotionCard.key;
+                  const testId =
+                    card.selection.kind === "char_preset"
+                      ? `motion-chip-${card.selection.id}`
+                      : `motion-card-${card.selection.id}`;
                   return (
                     <button
-                      key={preset.id}
+                      key={card.key}
                       type="button"
                       className={`ms-asset-card ${active ? "is-active" : ""}`}
-                      onClick={() => handleSelectCharacterClip(preset.id)}
-                      data-testid={`motion-chip-${preset.id}`}
+                      onClick={() => handleSelectUnifiedMotionCard(card)}
+                      data-testid={testId}
                     >
                       <div
                         style={{
@@ -1913,19 +3165,28 @@ export function AssetsTab() {
                         }}
                       >
                         <strong style={{ fontSize: 12.5 }}>
-                          {isId ? preset.titleId : preset.titleEn}
+                          {isId ? card.titleId : card.titleEn}
                         </strong>
                         {active ? <Check size={13} /> : null}
                       </div>
                       <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
-                        <span className="ms-mono ms-help" style={{ fontSize: 10.5 }}>
-                          {preset.id}
-                        </span>
-                        {preset.worksSeated ? (
+                        {card.isCustom ? (
+                          <span className="ms-badge is-success" style={{ fontSize: 10 }}>
+                            ★ {isId ? "Kustom" : "Custom"}
+                          </span>
+                        ) : card.badgeEn ? (
+                          <span className="ms-badge is-primary" style={{ fontSize: 10 }}>
+                            {isId ? card.badgeId : card.badgeEn}
+                          </span>
+                        ) : null}
+                        {card.worksSeated ? (
                           <span className="ms-badge" style={{ fontSize: 10 }}>
                             {isId ? "Bisa Duduk" : "Seated OK"}
                           </span>
                         ) : null}
+                        <span className="ms-mono ms-help" style={{ fontSize: 10.5 }}>
+                          {card.codeLabel}
+                        </span>
                       </div>
                     </button>
                   );
@@ -1935,11 +3196,8 @@ export function AssetsTab() {
           </div>
         </section>
 
-        {/* ZONE 3 (RIGHT STAGE & STUDIO): 60fps 3D Preview + Surface Motions + Articulated Joints */}
-        <aside
-          className="ms-assets-zone ms-assets-stage-zone"
-          data-testid="audition-stage-card"
-        >
+        {/* ZONE 3 (RIGHT STAGE): HiDPI Zoom/Pan/Fit/Fullscreen Preview + Simple Surface / Powerful On-Demand */}
+        <aside className="ms-assets-zone ms-assets-stage-zone" data-testid="audition-stage-card">
           <div className="ms-assets-zone-head">
             <div
               style={{
@@ -1950,7 +3208,7 @@ export function AssetsTab() {
               }}
             >
               <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
-                {subview === "characters" ? <User size={14} /> : <Box size={14} />}
+                {stageMode.isCharacterStage ? <User size={14} /> : <Box size={14} />}
                 <strong
                   style={{
                     fontSize: 13.5,
@@ -1959,22 +3217,12 @@ export function AssetsTab() {
                     whiteSpace: "nowrap",
                   }}
                 >
-                  {subview === "characters"
-                    ? isId
-                      ? activePresetMeta.titleId
-                      : activePresetMeta.titleEn
-                    : activeSelectedCatalogProp
-                      ? humanizeAssetTitle(
-                          isId
-                            ? activeSelectedCatalogProp.titleId
-                            : activeSelectedCatalogProp.titleEn,
-                        )
-                      : "3D Preview"}
+                  {stageHeaderTitle}
                 </strong>
               </div>
 
               <div style={{ display: "flex", alignItems: "center", gap: 5, flexShrink: 0 }}>
-                {subview === "props" && activeSelectedCatalogProp ? (
+                {activeInspectedGlbEntry ? (
                   <IconButton
                     ariaLabel={
                       isId
@@ -1995,30 +3243,40 @@ export function AssetsTab() {
                   {auditionPlaying ? <Pause size={13} /> : <Play size={13} />}
                 </IconButton>
                 <IconButton
-                  ariaLabel="Reset 3D orbit angle"
-                  onClick={() => {
-                    setOrbitYawRad(0.38);
-                    setOrbitPitchRad(0.22);
-                  }}
+                  ariaLabel={isId ? "Layar Penuh 3D" : "Fullscreen 3D Preview"}
+                  onClick={() => setIsFullscreen((v) => !v)}
+                  data-testid="audition-fullscreen-btn"
                 >
-                  <RotateCcw size={13} />
+                  <Maximize2 size={13} />
                 </IconButton>
               </div>
             </div>
 
+            {/* Interactive HiDPI 3D Viewport (Zoom Wheel, Shift/Right-Drag Pan, Double-Click Fit, Fullscreen Theater) */}
             <div
-              style={{
-                position: "relative",
-                width: "100%",
-                aspectRatio: "4 / 3",
-                borderRadius: 12,
-                overflow: "hidden",
-                boxShadow: "var(--mds-shadow-well)",
-                cursor: "grab",
-                touchAction: "none",
+              ref={viewportBoxRef}
+              className={`ms-stage-viewport ${isDraggingStage ? "is-dragging" : ""} ${
+                isFullscreen ? "is-fullscreen" : ""
+              }`}
+              data-testid="audition-viewport-box"
+              data-fullscreen={String(isFullscreen)}
+              onContextMenu={(e) => e.preventDefault()}
+              onDoubleClick={() => applyCameraPreset("3/4")}
+              onWheel={(e) => {
+                e.preventDefault();
+                const step = e.deltaY > 0 ? 1.12 : 0.89;
+                adjustZoomByFactor(step);
               }}
               onPointerDown={(e) => {
-                dragRef.current = { active: true, lastX: e.clientX, lastY: e.clientY };
+                const isPan = e.shiftKey || e.button === 2 || e.button === 1;
+                dragRef.current = {
+                  active: true,
+                  mode: isPan ? "pan" : "orbit",
+                  lastX: e.clientX,
+                  lastY: e.clientY,
+                };
+                setIsDraggingStage(true);
+                setActiveCameraPreset(null);
                 (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
               }}
               onPointerMove={(e) => {
@@ -2027,100 +3285,187 @@ export function AssetsTab() {
                 const dy = e.clientY - dragRef.current.lastY;
                 dragRef.current.lastX = e.clientX;
                 dragRef.current.lastY = e.clientY;
-                setOrbitYawRad((y) => y - dx * 0.01);
-                setOrbitPitchRad((p) => Math.max(-0.15, Math.min(1.05, p + dy * 0.008)));
+                if (dragRef.current.mode === "pan") {
+                  const panSpeed = 0.0028 * zoomFactor;
+                  setPanOffset(([px, py]) => [
+                    Math.max(-1.2, Math.min(1.2, px - dx * panSpeed)),
+                    Math.max(-0.85, Math.min(1.25, py + dy * panSpeed)),
+                  ]);
+                } else {
+                  setOrbitYawRad((y) => y - dx * 0.01);
+                  setOrbitPitchRad((p) => Math.max(-0.22, Math.min(1.18, p + dy * 0.008)));
+                }
               }}
               onPointerUp={() => {
                 dragRef.current.active = false;
+                setIsDraggingStage(false);
+              }}
+              onPointerCancel={() => {
+                dragRef.current.active = false;
+                setIsDraggingStage(false);
               }}
             >
               <canvas
                 ref={canvasRef}
-                width={520}
-                height={390}
                 style={{ width: "100%", height: "100%", display: "block" }}
                 data-testid="audition-webgl-canvas"
                 data-audition-mode={subview}
-                data-audition-clip={selectedClipId}
-                data-audition-prop={selectedPropAssetId}
+                data-audition-clip={
+                  stageMode.motion?.kind === "char_preset" ||
+                  stageMode.motion?.kind === "library_clip"
+                    ? stageMode.motion.id
+                    : "rest"
+                }
+                data-audition-prop={activeStageGlbId ?? stageMode.charKey}
                 data-audition-seated={String(auditionSeated)}
+                data-audition-zoom={zoomFactor.toFixed(2)}
               />
 
-              <div
-                style={{
-                  position: "absolute",
-                  top: 8,
-                  right: 8,
-                  zIndex: 2,
-                }}
-                onPointerDown={(e) => e.stopPropagation()}
-              >
-                <Select
-                  compact
-                  ariaLabel="Preview StylePack"
-                  value={auditionStyleId}
-                  onChange={setAuditionStyleId}
-                  testId="audition-style-select"
-                  options={[
-                    { value: "cinema-3d", label: "Cinema 3D" },
-                    { value: "illustrated-2d", label: "Illustrated 2.5D" },
-                    { value: "ink-storybook", label: "Ink Storybook" },
-                    { value: "pixel-diorama", label: "Pixel Diorama" },
-                    { value: "whitebox-lab", label: "Whitebox Lab" },
-                  ]}
-                />
+              {/* Top Overlay Bar (Status Badge + StylePack + Fullscreen Title/Exit) */}
+              <div className="ms-stage-hud-top" onPointerDown={(e) => e.stopPropagation()}>
+                <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+                  {isFullscreen ? (
+                    <span className="ms-stage-hud-pill" style={{ padding: "5px 11px", gap: 8 }}>
+                      <strong style={{ fontSize: 13 }}>{stageHeaderTitle}</strong>
+                      <span className="ms-help" style={{ fontSize: 11 }}>
+                        {isId
+                          ? "Scroll: Zoom · Shift+Drag: Geser · Esc: Tutup"
+                          : "Scroll: Zoom · Shift+Drag: Pan · Esc: Exit"}
+                      </span>
+                    </span>
+                  ) : rigCalibrationActive && rigCalibrationCaption ? (
+                    <span
+                      className="ms-badge is-primary"
+                      style={{
+                        maxWidth: "calc(100% - 130px)",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                      data-testid="rig-calibration-caption"
+                    >
+                      🧭 {rigCalibrationCaption}
+                    </span>
+                  ) : hydratingPropId && hydratingPropId === activeStageGlbId ? (
+                    <span
+                      className="ms-badge is-primary"
+                      style={{ display: "inline-flex", alignItems: "center", gap: 5 }}
+                    >
+                      <RefreshCw size={11} />
+                      <span>{isId ? "Menyiapkan 3D..." : "Loading 3D..."}</span>
+                    </span>
+                  ) : (
+                    <span />
+                  )}
+                </div>
+
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <Select
+                    compact
+                    ariaLabel="Preview StylePack"
+                    value={auditionStyleId}
+                    onChange={setAuditionStyleId}
+                    testId="audition-style-select"
+                    options={[
+                      { value: "cinema-3d", label: "Cinema 3D" },
+                      { value: "illustrated-2d", label: "Illustrated 2.5D" },
+                      { value: "ink-storybook", label: "Ink Storybook" },
+                      { value: "pixel-diorama", label: "Pixel Diorama" },
+                      { value: "whitebox-lab", label: "Whitebox Lab" },
+                    ]}
+                  />
+                  {isFullscreen ? (
+                    <button
+                      type="button"
+                      className="ms-stage-hud-pill ms-stage-hud-btn"
+                      onClick={() => setIsFullscreen(false)}
+                      data-testid="audition-fullscreen-exit-btn"
+                      aria-label={isId ? "Keluar Layar Penuh" : "Exit Fullscreen"}
+                    >
+                      <X size={13} />
+                      <span>Esc</span>
+                    </button>
+                  ) : null}
+                </div>
               </div>
 
-              {rigCalibrationActive && rigCalibrationCaption ? (
-                <span
-                  className="ms-badge is-primary"
-                  style={{
-                    position: "absolute",
-                    top: 8,
-                    left: 8,
-                    maxWidth: "calc(100% - 130px)",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                    zIndex: 2,
-                    pointerEvents: "none",
-                  }}
-                  data-testid="rig-calibration-caption"
-                >
-                  🧭 {rigCalibrationCaption}
-                </span>
-              ) : hydratingPropId === selectedPropAssetId ? (
-                <span
-                  className="ms-badge is-primary"
-                  style={{
-                    position: "absolute",
-                    top: 8,
-                    left: 8,
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 5,
-                  }}
-                >
-                  <RefreshCw size={11} />
-                  <span>{isId ? "Menyiapkan 3D..." : "Compiling 3D..."}</span>
-                </span>
-              ) : null}
+              {/* Floating Glass Bottom HUD: Camera Angles + Zoom [−] [Fit] [+] + Smart Seat + Fullscreen */}
+              <div className="ms-stage-hud-bottom" onPointerDown={(e) => e.stopPropagation()}>
+                <div className="ms-stage-hud-pill" aria-label="Camera Angle Presets">
+                  {(
+                    [
+                      { id: "3/4", en: "3/4", idLbl: "3/4" },
+                      { id: "front", en: "Front", idLbl: "Depan" },
+                      { id: "side", en: "Side", idLbl: "Samping" },
+                      { id: "close", en: "Close", idLbl: "Dekat" },
+                    ] as const
+                  ).map((ang) => (
+                    <button
+                      key={ang.id}
+                      type="button"
+                      className={`ms-stage-hud-btn ${activeCameraPreset === ang.id ? "is-active" : ""}`}
+                      onClick={() => applyCameraPreset(ang.id)}
+                      data-testid={`audition-angle-${ang.id}`}
+                    >
+                      {isId ? ang.idLbl : ang.en}
+                    </button>
+                  ))}
+                </div>
 
-              <span
-                className="ms-badge"
-                style={{
-                  position: "absolute",
-                  bottom: 8,
-                  left: 8,
-                  pointerEvents: "none",
-                  opacity: 0.9,
-                }}
-              >
-                {isId ? "Putar 360° · 60fps" : "Orbit 360° · 60fps"}
-              </span>
+                <div className="ms-stage-hud-pill" aria-label="Zoom and Stage Controls">
+                  {showSeatToggleOnHud ? (
+                    <button
+                      type="button"
+                      className={`ms-stage-hud-btn ${auditionSeated ? "is-active" : ""}`}
+                      onClick={() => setAuditionSeated((s) => !s)}
+                      title={isId ? "Uji Posisi Duduk" : "Toggle Seated Chair"}
+                      data-testid="audition-seat-toggle-btn"
+                    >
+                      <Armchair size={12} />
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="ms-stage-hud-btn"
+                    onClick={() => adjustZoomByFactor(1.22)}
+                    aria-label={isId ? "Perkecil (Zoom Out)" : "Zoom Out"}
+                    data-testid="audition-zoom-out-btn"
+                  >
+                    <ZoomOut size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    className="ms-stage-hud-btn"
+                    onClick={() => applyCameraPreset("3/4")}
+                    aria-label={isId ? "Pas Layar (Fit)" : "Fit to View"}
+                    data-testid="audition-zoom-fit-btn"
+                  >
+                    Fit
+                  </button>
+                  <button
+                    type="button"
+                    className="ms-stage-hud-btn"
+                    onClick={() => adjustZoomByFactor(0.8)}
+                    aria-label={isId ? "Perbesar (Zoom In)" : "Zoom In"}
+                    data-testid="audition-zoom-in-btn"
+                  >
+                    <ZoomIn size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    className="ms-stage-hud-btn"
+                    onClick={() => setIsFullscreen((v) => !v)}
+                    aria-label={isId ? "Layar Penuh" : "Toggle Fullscreen"}
+                    data-testid="audition-hud-fullscreen-btn"
+                  >
+                    {isFullscreen ? <Minimize2 size={12} /> : <Maximize2 size={12} />}
+                  </button>
+                </div>
+              </div>
             </div>
 
-            {subview === "props" && scene && activeSelectedCatalogProp ? (
+            {/* Single Clear Primary CTA Row */}
+            {subview === "characters" && scene ? (
               <div
                 style={{
                   display: "flex",
@@ -2130,28 +3475,65 @@ export function AssetsTab() {
                   flexWrap: "wrap",
                 }}
               >
-                {activeSelectedCatalogProp.sourceOrigin === "local_bank" ? (
+                {activeSelectedCharacterEntry ? (
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => void removeLocalBankAsset(activeSelectedCatalogProp.id)}
+                    onClick={() => void removeLocalBankAsset(activeSelectedCharacterEntry.id)}
                     data-testid="remove-pinned-bank-asset-btn"
                   >
                     <Trash2 size={13} />
-                    <span>{isId ? "Hapus Simpanan" : "Remove Saved"}</span>
+                    <span>{isId ? "Hapus" : "Remove"}</span>
                   </Button>
                 ) : (
-                  <span className="ms-mono ms-help" style={{ fontSize: 11 }}>
-                    {formatDimensionsCompact(activeSelectedCatalogProp.dimensions) ??
-                      activeSelectedCatalogProp.license}
+                  <span className="ms-help" style={{ fontSize: 11.5 }}>
+                    {isId ? "Rig Karakter Bawaan" : "Built-in Film Actor"}
                   </span>
                 )}
 
                 <Button
                   variant="primary"
                   size="sm"
-                  disabled={hydratingPropId === activeSelectedCatalogProp.id}
-                  onClick={() => void handleStageOrSwapCatalogProp(activeSelectedCatalogProp)}
+                  disabled={Boolean(hydratingPropId && hydratingPropId === selectedCharacterKey)}
+                  onClick={() => void handleUseCharacterAsFilmActor()}
+                  data-testid="use-as-film-actor-btn"
+                >
+                  <Plus size={14} />
+                  <span>{isId ? "Jadikan Aktor Film" : "Use as Film Actor"}</span>
+                </Button>
+              </div>
+            ) : subview === "objects" && scene && activeSelectedObjectProp ? (
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 8,
+                  flexWrap: "wrap",
+                }}
+              >
+                {activeSelectedObjectProp.sourceOrigin === "local_bank" ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => void removeLocalBankAsset(activeSelectedObjectProp.id)}
+                    data-testid="remove-pinned-bank-asset-btn"
+                  >
+                    <Trash2 size={13} />
+                    <span>{isId ? "Hapus" : "Remove"}</span>
+                  </Button>
+                ) : (
+                  <span className="ms-mono ms-help" style={{ fontSize: 11 }}>
+                    {formatDimensionsCompact(activeSelectedObjectProp.dimensions) ??
+                      activeSelectedObjectProp.license}
+                  </span>
+                )}
+
+                <Button
+                  variant="primary"
+                  size="sm"
+                  disabled={hydratingPropId === activeSelectedObjectProp.id}
+                  onClick={() => void handleStageOrSwapCatalogProp(activeSelectedObjectProp)}
                   data-testid="audition-add-prop-btn"
                 >
                   <Plus size={14} />
@@ -2161,560 +3543,213 @@ export function AssetsTab() {
                         ? "Ganti di Panggung"
                         : "Replace Stage Object"
                       : isId
-                        ? "Pakai di Adegan Aktif"
-                        : "Add to Active Scene"}
+                        ? "Tambah ke Adegan"
+                        : "Add to Scene"}
                   </span>
                 </Button>
               </div>
             ) : null}
           </div>
 
+          {/* CALM SURFACE + POWERFUL ON-DEMAND INSPECTOR */}
           <div className="ms-assets-zone-scroll">
-            {subview === "props" ? (
+            {subview === "characters" ? (
               <>
-                {/* SURFACE MOTION STUDIO: Idle Loops + Physical Entrance/Action Presets */}
-                <div
-                  style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: 8,
-                    padding: "8px 10px",
-                    borderRadius: "var(--mds-r-md)",
-                    background: "var(--mds-surface-subtle)",
-                    boxShadow: "var(--mds-shadow-tray)",
-                  }}
-                >
-                  <PropertyRow label={isId ? "Gerak Diam" : "Idle Loop"}>
+                <div className="ms-surface-motion-card">
+                  <PropertyRow label={isId ? "Uji Gerak" : "Test Motion"}>
                     <Select
                       compact
-                      ariaLabel="Object Idle Motion"
-                      value={auditionIdleMotion}
-                      onChange={(v) => setAuditionIdleMotion(v as ObjectIdleMotion)}
-                      options={OBJECT_IDLE_MOTIONS.map((m) => ({
-                        value: m.id,
-                        label: isId ? m.titleId : m.titleEn,
-                      }))}
-                      testId="audition-idle-motion-select"
+                      ariaLabel={isId ? "Pilih gerak uji karakter" : "Test character motion"}
+                      value={formatClipSelectValue(charTestMotion)}
+                      onChange={handleSelectCharacterSurfaceMotion}
+                      options={characterSurfaceMotionOptions}
+                      testId="character-test-motion-select"
                     />
                   </PropertyRow>
 
-                  <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
-                    <span className="ms-help" style={{ fontSize: 11, fontWeight: 650 }}>
-                      {isId ? "Uji Preset Masuk & Reaksi" : "Entrance & Reaction Presets"}
-                    </span>
-                    <div className="ms-quick-chips">
-                      {OBJECT_ACTION_MOTIONS.map((m) => (
-                        <button
-                          key={m.id}
-                          type="button"
-                          className={`ms-chip ${auditionActionMotion === m.id ? "is-active" : ""}`}
-                          onClick={() => handleTriggerObjectAction(m.id)}
-                          data-testid={`audition-object-motion-${m.id}`}
-                        >
-                          <span>{isId ? m.titleId : m.titleEn}</span>
-                        </button>
-                      ))}
-                    </div>
+                  <div className="ms-quick-chips">
+                    {[
+                      { val: "preset:idle", en: "Idle", idLbl: "Diam" },
+                      { val: "preset:walk", en: "Walk", idLbl: "Jalan" },
+                      { val: "preset:explain", en: "Explain", idLbl: "Jelaskan" },
+                      ...(humanoidCustomClips[0]
+                        ? [
+                            {
+                              val: `clip:${humanoidCustomClips[0].id}`,
+                              en: `★ ${humanoidCustomClips[0].titleEn}`,
+                              idLbl: `★ ${humanoidCustomClips[0].titleId}`,
+                            },
+                          ]
+                        : []),
+                    ].map((chip) => (
+                      <button
+                        key={chip.val}
+                        type="button"
+                        className={`ms-chip ${formatClipSelectValue(charTestMotion) === chip.val ? "is-active" : ""}`}
+                        onClick={() => handleSelectCharacterSurfaceMotion(chip.val)}
+                      >
+                        <span>{isId ? chip.idLbl : chip.en}</span>
+                      </button>
+                    ))}
                   </div>
 
-                  {compatibleMotionClips.length > 0 ? (
-                    <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
-                      <span className="ms-help" style={{ fontSize: 11, fontWeight: 650 }}>
-                        {isId
-                          ? `Preset Gerak JSON (${compatibleMotionClips.length} cocok)`
-                          : `JSON Motion Clips (${compatibleMotionClips.length} compatible)`}
-                      </span>
-                      <div
-                        className="ms-quick-chips"
-                        style={{ maxHeight: 86, overflowY: "auto" }}
-                        data-testid="compatible-motion-clips-tray"
-                      >
-                        {compatibleMotionClips.map((clip) => (
-                          <button
-                            key={clip.id}
-                            type="button"
-                            className={`ms-chip ${auditionLibraryClipId === clip.id ? "is-active" : ""}`}
-                            onClick={() => handleTriggerLibraryClip(clip.id)}
-                            data-testid={`audition-library-clip-${clip.id}`}
-                          >
-                            <span>{isId ? clip.titleId : clip.titleEn}</span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  ) : null}
-
-                  {isSelectedPropHumanoid ? (
-                    <PropertyRow label={isId ? "Akting (64)" : "Acting (64)"}>
-                      <Select
-                        compact
-                        ariaLabel="Retargeted Character Acting Preset"
-                        value={auditionHumanoidPresetOnProp}
-                        onChange={(presetId) => {
-                          setAuditionPlaying(true);
-                          setRigCalibrationActive(false);
-                          setAutoSweepJoints(false);
-                          setAuditionLibraryClipId(null);
-                          setAuditionHumanoidPresetOnProp(presetId);
-                        }}
-                        testId="audition-humanoid-retarget-select"
-                        options={[
-                          {
-                            value: "",
-                            label: isId ? "Pose Istirahat (Netral)" : "Rest Pose (Neutral)",
-                          },
-                          ...CHARACTER_MOTION_PRESETS.map((preset) => ({
-                            value: preset.id,
-                            label: `${isId ? preset.titleId : preset.titleEn} (${preset.id})`,
-                          })),
-                        ]}
-                      />
-                    </PropertyRow>
+                  {/* Built-in Stickman / Mannequin only — hidden for custom 3D GLBs */}
+                  {selectedCharacterKey.startsWith("builtin:") ? (
+                    <>
+                      <PropertyRow label={isId ? "Kostum" : "Outfit"}>
+                        <Select
+                          compact
+                          ariaLabel="Preview Outfit"
+                          value={auditionCostumeId}
+                          onChange={setAuditionCostumeId}
+                          options={UPSTREAM_COSTUMES.map((c) => ({
+                            value: c.id,
+                            label: isId ? c.titleId : c.titleEn,
+                          }))}
+                        />
+                      </PropertyRow>
+                      <PropertyRow label={isId ? "Aksen" : "Accessory"}>
+                        <Select
+                          compact
+                          ariaLabel="Preview Accessory"
+                          value={auditionAccessory}
+                          onChange={(v) => setAuditionAccessory(v as CastAccessory)}
+                          options={[
+                            { value: "none", label: isId ? "Tanpa" : "None" },
+                            { value: "glasses", label: isId ? "Kacamata" : "Glasses" },
+                            { value: "cap", label: isId ? "Topi" : "Cap" },
+                            { value: "tie", label: isId ? "Dasi" : "Tie" },
+                            { value: "headband", label: "Headband" },
+                            { value: "hardhat", label: "Hardhat" },
+                          ]}
+                        />
+                      </PropertyRow>
+                    </>
                   ) : null}
                 </div>
 
-                {/* ARTICULATED JOINTS STUDIO: Humanized Sliders + 1-Click Auto-Sweep + Rig Calibration */}
-                {activePropTemplateJoints.length > 0 ? (
-                  <Collapsible
-                    title={
-                      isId
-                        ? `Sendi Bawaan Aset (${activePropTemplateJoints.length})`
-                        : `Articulated Joints (${activePropTemplateJoints.length})`
-                    }
-                    defaultOpen
-                    testId="audition-joints-collapsible"
-                  >
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        gap: 6,
-                        paddingBottom: 4,
-                        flexWrap: "wrap",
-                      }}
+                {renderOnDemandTechnicalDrawers()}
+              </>
+            ) : subview === "objects" ? (
+              <>
+                <div className="ms-surface-motion-card">
+                  <PropertyRow label={isId ? "Uji Gerak" : "Test Motion"}>
+                    <Select
+                      compact
+                      ariaLabel={isId ? "Pilih gerak uji objek" : "Test object motion"}
+                      value={currentObjectSurfaceMotionValue}
+                      onChange={handleSelectObjectSurfaceMotion}
+                      options={objectSurfaceMotionOptions}
+                      testId="object-test-motion-select"
+                    />
+                  </PropertyRow>
+
+                  <div className="ms-quick-chips">
+                    <button
+                      type="button"
+                      className={`ms-chip ${auditionActionMotion === "drop_bounce" ? "is-active" : ""}`}
+                      onClick={() => handleSelectObjectSurfaceMotion("action:drop_bounce")}
+                      data-testid="audition-object-motion-drop_bounce"
                     >
-                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                        <Button
-                          variant={autoSweepJoints ? "primary" : "secondary"}
-                          size="sm"
-                          onClick={() => {
-                            setAuditionPlaying(true);
-                            setRigCalibrationActive(false);
-                            setAuditionHumanoidPresetOnProp("");
-                            setAutoSweepJoints((v) => !v);
-                          }}
-                          data-testid="audition-autosweep-joints-btn"
-                        >
-                          {autoSweepJoints ? <Pause size={12} /> : <Play size={12} />}
-                          <span>
-                            {autoSweepJoints
-                              ? isId
-                                ? "Hentikan Demo"
-                                : "Stop Demo"
-                              : isId
-                                ? "Demo Sendi"
-                                : "Auto-Sweep"}
-                          </span>
-                        </Button>
-
-                        {rigCalibrationSteps.length > 0 ? (
-                          <Button
-                            variant={rigCalibrationActive ? "primary" : "secondary"}
-                            size="sm"
-                            onClick={() => {
-                              setAuditionPlaying(true);
-                              setAutoSweepJoints(false);
-                              setAuditionLibraryClipId(null);
-                              setAuditionHumanoidPresetOnProp("");
-                              setRigCalibrationStartClockSec(clockSecRef.current);
-                              setRigCalibrationActive((v) => !v);
-                            }}
-                            data-testid="audition-rig-calibration-btn"
-                          >
-                            <Compass size={12} />
-                            <span>
-                              {rigCalibrationActive
-                                ? isId
-                                  ? "Stop Kalibrasi"
-                                  : "Stop Calibration"
-                                : isId
-                                  ? "Kalibrasi Rig"
-                                  : "Rig Calibration"}
-                            </span>
-                          </Button>
-                        ) : null}
-                      </div>
-
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          setAutoSweepJoints(false);
-                          setRigCalibrationActive(false);
-                          setAuditionLibraryClipId(null);
-                          setAuditionHumanoidPresetOnProp("");
-                          setJointOverrides({});
-                        }}
-                        data-testid="audition-reset-joints-btn"
+                      <span>{isId ? "Jatuh Memantul" : "Drop Bounce"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`ms-chip ${auditionIdleMotion === "spin_turntable" ? "is-active" : ""}`}
+                      onClick={() =>
+                        handleSelectObjectSurfaceMotion(
+                          auditionIdleMotion === "spin_turntable" ? "rest" : "idle:spin_turntable",
+                        )
+                      }
+                    >
+                      <span>{isId ? "Putar 360°" : "Turntable"}</span>
+                    </button>
+                    {compatibleObjectClips[0] ? (
+                      <button
+                        type="button"
+                        className={`ms-chip ${auditionLibraryClipId === compatibleObjectClips[0].id ? "is-active" : ""}`}
+                        onClick={() =>
+                          handleSelectObjectSurfaceMotion(`clip:${compatibleObjectClips[0]!.id}`)
+                        }
+                        data-testid={`audition-library-clip-${compatibleObjectClips[0].id}`}
                       >
-                        <RotateCcw size={12} />
-                        <span>Reset</span>
-                      </Button>
-                    </div>
-
-                    {activePropTemplateJoints.map((j) => (
-                      <Slider
-                        key={j.id}
-                        label={humanizeJointLabel(j.id)}
-                        min={Number(j.min.toFixed(2))}
-                        max={Number(j.max.toFixed(2))}
-                        step={0.02}
-                        defaultValue={j.initial}
-                        value={jointOverrides[j.id] ?? j.initial}
-                        onChange={(val) => {
-                          setAutoSweepJoints(false);
-                          setJointOverrides((prev) => ({ ...prev, [j.id]: val }));
-                        }}
-                        onCommit={(val) => {
-                          setAutoSweepJoints(false);
-                          setJointOverrides((prev) => ({ ...prev, [j.id]: val }));
-                        }}
-                      />
-                    ))}
-                  </Collapsible>
-                ) : null}
-
-                {/* POWERFUL ON DEMAND: Rig Contract Audit, JSON/Table Exporters, Auto-Snap Y=0 & Custom Joint Rigging */}
-                <Collapsible
-                  title={
-                    isId
-                      ? "Lanjutan (Inspeksi Rig, JSON & Rakit Sendi)"
-                      : "Advanced (Rig Audit, JSON & Custom Rigging)"
-                  }
-                  testId="audition-advanced-prop-collapsible"
-                >
-                  <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                    {activeAuthoringBundle?.validation &&
-                    activeAuthoringBundle.assetId === activeSelectedCatalogProp?.id ? (
-                      <div
-                        style={{ display: "flex", flexDirection: "column", gap: 4 }}
-                        data-testid="foundry-validation-summary"
-                      >
-                        <span
-                          className={`ms-badge ${
-                            activeAuthoringBundle.validation.contractCompliant
-                              ? "is-success"
-                              : "is-primary"
-                          }`}
-                          style={{ fontSize: 10.5, alignSelf: "flex-start" }}
-                        >
-                          {activeAuthoringBundle.validation.rigKind} ·{" "}
-                          {activeAuthoringBundle.validation.triangleCount.toLocaleString()} /{" "}
-                          {activeAuthoringBundle.validation.triangleBudget.toLocaleString()} tris
-                          {activeAuthoringBundle.validation.contractCompliant
-                            ? " · mehan-rig/v1 ✓"
-                            : ""}
+                        <span>
+                          ★ {isId ? compatibleObjectClips[0].titleId : compatibleObjectClips[0].titleEn}
                         </span>
-                        {activeAuthoringBundle.validation.warnings.slice(0, 3).map((w, wIdx) => (
-                          <span key={wIdx} className="ms-help" style={{ fontSize: 11 }}>
-                            ⚠ {w}
-                          </span>
-                        ))}
-                      </div>
+                      </button>
                     ) : null}
-
-                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                      {effectiveJointTableText ? (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() =>
-                            void handleCopyTextHelper(
-                              effectiveJointTableText,
-                              "Joint Table",
-                              "Tabel Sendi",
-                            )
-                          }
-                          data-testid="copy-joint-table-btn"
-                        >
-                          <Copy size={11} />
-                          <span>{isId ? "Salin Tabel Sendi" : "Copy Joint Table"}</span>
-                        </Button>
-                      ) : null}
-
-                      {activeAuthoringBundle?.authoringSpec &&
-                      activeAuthoringBundle.assetId === activeSelectedCatalogProp?.id ? (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() =>
-                            void handleCopyTextHelper(
-                              JSON.stringify(activeAuthoringBundle.authoringSpec, null, 2),
-                              "Authoring JSON",
-                              "Authoring JSON",
-                            )
-                          }
-                          data-testid="copy-authoring-json-btn"
-                        >
-                          <Copy size={11} />
-                          <span>{isId ? "Salin Authoring JSON" : "Copy Authoring JSON"}</span>
-                        </Button>
-                      ) : null}
-
-                      {activeAuthoringBundle?.migrationTable &&
-                      activeAuthoringBundle.assetId === activeSelectedCatalogProp?.id ? (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() =>
-                            void handleCopyTextHelper(
-                              JSON.stringify(activeAuthoringBundle.migrationTable, null, 2),
-                              "Migration Table",
-                              "Tabel Migrasi",
-                            )
-                          }
-                          data-testid="copy-migration-table-btn"
-                        >
-                          <Copy size={11} />
-                          <span>{isId ? "Salin Tabel Migrasi" : "Copy Migration Table"}</span>
-                        </Button>
-                      ) : null}
-
-                      {activeAuthoringBundle?.authoringSpec &&
-                      activeSelectedCatalogProp &&
-                      activeAuthoringBundle.assetId === activeSelectedCatalogProp.id ? (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={async () => {
-                            const out = await autoSnapSavedAssetToGround(
-                              activeSelectedCatalogProp.id,
-                            );
-                            if (out.ok) {
-                              const refreshed = await fetchAssetAuthoringBundle(
-                                activeSelectedCatalogProp.id,
-                              );
-                              setActiveAuthoringBundle({
-                                assetId: activeSelectedCatalogProp.id,
-                                ...refreshed,
-                              });
-                            }
-                          }}
-                          data-testid="autosnap-ground-btn"
-                        >
-                          <Wrench size={11} />
-                          <span>Auto-Snap Y=0</span>
-                        </Button>
-                      ) : null}
-                    </div>
-
-                    {customMotionLibraries.length > 0 ? (
-                      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                        <span className="ms-help" style={{ fontWeight: 600 }}>
-                          {isId
-                            ? `Paket Gerak Kustom (${customMotionLibraries.length})`
-                            : `Custom Motion Libraries (${customMotionLibraries.length})`}
-                        </span>
-                        {customMotionLibraries.map((lib) => (
-                          <div
-                            key={lib.id}
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "space-between",
-                              gap: 8,
-                              fontSize: 12,
-                            }}
-                          >
-                            <span
-                              style={{
-                                overflow: "hidden",
-                                textOverflow: "ellipsis",
-                                whiteSpace: "nowrap",
-                              }}
-                            >
-                              {isId ? lib.titleId : lib.titleEn} ({lib.clips.length})
-                            </span>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => {
-                                if (
-                                  auditionLibraryClipId &&
-                                  lib.clips.some((c) => c.id === auditionLibraryClipId)
-                                ) {
-                                  setAuditionLibraryClipId(null);
-                                }
-                                void removeCustomMotionLibrary(lib.id);
-                              }}
-                              data-testid={`remove-motion-lib-${lib.id}`}
-                            >
-                              <Trash2 size={11} />
-                              <span>{isId ? "Hapus" : "Remove"}</span>
-                            </Button>
-                          </div>
-                        ))}
-                      </div>
-                    ) : null}
-
-                    {activePropTemplateParts.length > 1 ? (
-                      <div
-                        style={{
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: 6,
-                          maxHeight: 168,
-                          overflowY: "auto",
-                        }}
-                      >
-                        {activePropTemplateParts.slice(0, 24).map((partName) => {
-                          const alreadyJointed = activePropTemplateJoints.some((j) =>
-                            j.id.toLowerCase().includes(partName.toLowerCase()),
-                          );
-                          return (
-                            <div
-                              key={partName}
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "space-between",
-                                gap: 8,
-                                fontSize: 12,
-                              }}
-                            >
-                              <span
-                                className="ms-mono"
-                                style={{
-                                  overflow: "hidden",
-                                  textOverflow: "ellipsis",
-                                  whiteSpace: "nowrap",
-                                }}
-                              >
-                                {partName}
-                              </span>
-                              {alreadyJointed ? (
-                                <span className="ms-badge is-primary" style={{ fontSize: 10 }}>
-                                  {isId ? "Bersendi" : "Jointed"}
-                                </span>
-                              ) : (
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={async () => {
-                                    const res = await promotePartToJointInLocalBank({
-                                      sourceAssetId: selectedPropAssetId,
-                                      partName,
-                                      jointType: /drawer|slide|tray/i.test(partName)
-                                        ? "prismatic"
-                                        : "revolute",
-                                      axis: /drawer|slide|tray/i.test(partName)
-                                        ? [0, 0, 1]
-                                        : /lid|hood|cover|flap/i.test(partName)
-                                          ? [1, 0, 0]
-                                          : [0, 1, 0],
-                                    });
-                                    if (res) {
-                                      setSelectedPropAssetId(res.entry.catalogEntry.id);
-                                      setAutoSweepJoints(false);
-                                      setJointOverrides({ [res.jointId]: 0.55 });
-                                    }
-                                  }}
-                                  data-testid={`promote-part-joint-${partName}`}
-                                >
-                                  <Plus size={11} />
-                                  <span>{isId ? "Pasang Sendi" : "Rig Joint"}</span>
-                                </Button>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      <span className="ms-help">
-                        {isId
-                          ? "Pilih aset multi-bagian untuk menambahkan engsel atau slider baru."
-                          : "Select a multi-part asset to promote any sub-part into a custom hinge or slider."}
-                      </span>
-                    )}
                   </div>
-                </Collapsible>
+                </div>
+
+                {renderOnDemandTechnicalDrawers()}
               </>
             ) : (
-              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 140px), 1fr))",
-                    gap: 8,
-                  }}
-                >
-                  <Segmented<CastRigStyle>
-                    ariaLabel="Character Rig Style"
-                    value={auditionRigStyle}
-                    onChange={(v) => {
-                      setAuditionCustomCharAssetId("");
-                      setAuditionRigStyle(v);
-                    }}
-                    testIdPrefix="audition-rig"
-                    options={[
-                      { value: "stickman", label: "Stickman 3D" },
-                      { value: "mannequin", label: isId ? "Manekin" : "Mannequin" },
-                    ]}
-                  />
+              /* PILLAR 3: MOTIONS INSPECTOR — ONE clean Preview On selector, ZERO tab spaghetti! */
+              <>
+                <div className="ms-surface-motion-card">
+                  <PropertyRow label={isId ? "Pratinjau Pada" : "Preview On"}>
+                    {activeMotionCard.scope === "character" ? (
+                      <Select
+                        compact
+                        ariaLabel={isId ? "Pilih karakter pratinjau" : "Preview motion on character"}
+                        value={motionPreviewCharKey}
+                        onChange={setMotionPreviewCharKey}
+                        testId="motion-preview-subject-select"
+                        options={[
+                          ...savedHumanoidCharacters.map((ch) => ({
+                            value: ch.id,
+                            label: `★ ${humanizeAssetTitle(isId ? ch.titleId : ch.titleEn)}`,
+                          })),
+                          { value: BUILTIN_STICKMAN_KEY, label: "Stickman 3D" },
+                          {
+                            value: BUILTIN_MANNEQUIN_KEY,
+                            label: isId ? "Manekin 3D" : "3D Mannequin",
+                          },
+                        ]}
+                      />
+                    ) : (
+                      <Select
+                        compact
+                        ariaLabel={isId ? "Pilih objek pratinjau" : "Preview motion on object"}
+                        value={motionPreviewPropId}
+                        onChange={setMotionPreviewPropId}
+                        testId="motion-preview-subject-select"
+                        options={objectPreviewOptions}
+                      />
+                    )}
+                  </PropertyRow>
 
-                  <Segmented<"standing" | "seated">
-                    ariaLabel="Character Posture"
-                    value={auditionSeated ? "seated" : "standing"}
-                    onChange={(v) => {
-                      const nextSeated = v === "seated";
-                      setAuditionSeated(nextSeated);
-                      setPrevClipState(null);
-                      if (
-                        !nextSeated &&
-                        (selectedClipId === "sit" ||
-                          selectedClipId === "sit_relax" ||
-                          selectedClipId === "sit_work")
-                      ) {
-                        clipStartClockRef.current = clockSecRef.current;
-                        setSelectedClipId("idle_natural");
-                      }
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 6,
+                      flexWrap: "wrap",
                     }}
-                    testIdPrefix="audition-posture"
-                    options={[
-                      { value: "standing", label: isId ? "Berdiri" : "Standing" },
-                      { value: "seated", label: isId ? "Duduk" : "Seated" },
-                    ]}
-                  />
+                  >
+                    <span className="ms-mono ms-help" style={{ fontSize: 11 }}>
+                      {activeMotionCard.codeLabel}
+                    </span>
+                    <span className="ms-badge" style={{ fontSize: 10 }}>
+                      {activeMotionCard.scope === "character"
+                        ? isId
+                          ? "Gerak Karakter"
+                          : "Character Motion"
+                        : isId
+                          ? "Gerak Objek"
+                          : "Object Motion"}
+                    </span>
+                  </div>
                 </div>
 
-                {savedHumanoidCharacters.length > 0 ? (
-                  <PropertyRow label={isId ? "Karakter JSON" : "Custom Rig"}>
-                    <Select
-                      compact
-                      ariaLabel="Audition Custom Humanoid Character"
-                      value={auditionCustomCharAssetId}
-                      onChange={setAuditionCustomCharAssetId}
-                      testId="audition-custom-char-select"
-                      options={[
-                        {
-                          value: "",
-                          label: isId
-                            ? "Karakter Bawaan (Stickman / Manekin)"
-                            : "Built-in Rig (Stickman / Mannequin)",
-                        },
-                        ...savedHumanoidCharacters.map((ch) => ({
-                          value: ch.id,
-                          label: humanizeAssetTitle(isId ? ch.titleId : ch.titleEn),
-                        })),
-                      ]}
-                    />
-                  </PropertyRow>
-                ) : null}
-
-                {scene && scene.beats.length > 0 ? (
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                    <div style={{ flex: "1 1 120px" }}>
+                {activeMotionCard.scope === "character" && scene && scene.beats.length > 0 ? (
+                  <Collapsible
+                    title={isId ? "Terapkan ke Dialog Film" : "Apply to Film Beat"}
+                    defaultOpen={false}
+                    testId="motion-apply-beat-collapsible"
+                  >
+                    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                       <Select
                         compact
                         ariaLabel="Target Beat"
@@ -2722,68 +3757,78 @@ export function AssetsTab() {
                         onChange={setTargetBeatId}
                         options={scene.beats.map((b) => ({
                           value: b.id,
-                          label: `${b.id} · ${b.rawScript.slice(0, 26)}...`,
+                          label: `${b.id} · ${b.rawScript.slice(0, 28)}...`,
                         }))}
                         testId="audition-target-beat-select"
                       />
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() => void handleApplyMotionToActiveBeat()}
+                        data-testid="apply-motion-to-beat-btn"
+                      >
+                        <Check size={14} />
+                        <span>{isId ? "Pakai di Dialog Ini" : "Apply to Selected Beat"}</span>
+                      </Button>
                     </div>
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      onClick={() => void handleApplyMotionToActiveBeat()}
-                      data-testid="apply-motion-to-beat-btn"
-                    >
-                      <Check size={14} />
-                      <span>{isId ? "Pakai di Dialog" : "Apply to Beat"}</span>
-                    </Button>
-                  </div>
+                  </Collapsible>
                 ) : null}
 
-                <Collapsible
-                  title={isId ? "Kostum & Aksesoris Uji" : "Costume & Accessory"}
-                  defaultOpen
-                  testId="audition-char-options-collapsible"
-                >
-                  <PropertyRow label={isId ? "Aksen" : "Detail"}>
-                    <Select
-                      compact
-                      ariaLabel="Preview Accessory"
-                      value={auditionAccessory}
-                      onChange={(v) => setAuditionAccessory(v as CastAccessory)}
-                      options={[
-                        { value: "none", label: isId ? "Tanpa" : "None" },
-                        { value: "glasses", label: isId ? "Kacamata" : "Glasses" },
-                        { value: "cap", label: isId ? "Topi" : "Cap" },
-                        { value: "tie", label: isId ? "Dasi" : "Tie" },
-                        { value: "headband", label: "Headband" },
-                        { value: "hardhat", label: "Hardhat" },
-                      ]}
-                    />
-                  </PropertyRow>
-
-                  <PropertyRow label={isId ? "Kostum" : "Outfit"}>
-                    <Select
-                      compact
-                      ariaLabel="Preview Outfit"
-                      value={auditionCostumeId}
-                      onChange={setAuditionCostumeId}
-                      options={UPSTREAM_COSTUMES.map((c) => ({
-                        value: c.id,
-                        label: isId ? c.titleId : c.titleEn,
-                      }))}
-                    />
-                  </PropertyRow>
-                </Collapsible>
-              </div>
+                {customMotionLibraries.length > 0 ? (
+                  <Collapsible
+                    title={
+                      isId
+                        ? `Kelola Paket Gerak Kustom (${customMotionLibraries.length})`
+                        : `Manage Custom Motion Packs (${customMotionLibraries.length})`
+                    }
+                    defaultOpen={false}
+                    testId="manage-custom-motion-packs-collapsible"
+                  >
+                    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                      {customMotionLibraries.map((lib) => (
+                        <div
+                          key={lib.id}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: 8,
+                            fontSize: 12,
+                          }}
+                        >
+                          <span
+                            style={{
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {isId ? lib.titleId : lib.titleEn} ({lib.clips.length})
+                          </span>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => void removeCustomMotionLibrary(lib.id)}
+                            data-testid={`remove-motion-lib-${lib.id}`}
+                          >
+                            <Trash2 size={11} />
+                            <span>{isId ? "Hapus" : "Remove"}</span>
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  </Collapsible>
+                ) : null}
+              </>
             )}
           </div>
         </aside>
       </div>
 
-      {/* 1-CLICK EXTERNAL AI ASSET IMPORTER MODAL (`.json` Foundry single/batch, `.glb`, `.usda`) */}
+      {/* 1-CLICK EXTERNAL AI ASSET / MOTION IMPORTER MODAL */}
       <Dialog
         open={importModalOpen}
-        title={isId ? "Impor Aset 3D dari AI Luar" : "Import External AI 3D Asset"}
+        title={isId ? "Impor Aset atau Gerak 3D dari AI" : "Import External AI Asset or Motion"}
         closeLabel={isId ? "Tutup" : "Close"}
         onClose={() => setImportModalOpen(false)}
         testId="import-ai-asset-dialog"
@@ -2799,9 +3844,7 @@ export function AssetsTab() {
             e.preventDefault();
             setImportDragging(false);
             const file = e.dataTransfer.files?.[0];
-            if (file) {
-              void handleIngestDroppedOrPickedFile(file);
-            }
+            if (file) void handleIngestDroppedOrPickedFile(file);
           }}
         >
           <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
@@ -2812,16 +3855,12 @@ export function AssetsTab() {
             </strong>
             <span className="ms-help">
               {isId
-                ? "Mendukung jawaban AI utuh (```json), Authoring JSON (#HEX, mirrorX, humanoidRig), Patch Bedah (mehan.foundry-patch/v1), Preset Gerak (mehan.motion-library/v1), .glb, atau #usda."
-                : "Supports raw AI replies (```json), Authoring JSON (#HEX, mirrorX, humanoidRig), Surgical Patches (mehan.foundry-patch/v1), Motion Libraries (mehan.motion-library/v1), .glb, or #usda."}
+                ? "Mendukung jawaban AI utuh (```json), Authoring JSON, Patch Bedah, Preset Gerak (mehan.motion-library/v1), .glb, atau #usda."
+                : "Supports raw AI replies (```json), Authoring JSON, Surgical Patches, Motion Libraries (mehan.motion-library/v1), .glb, or #usda."}
             </span>
           </div>
 
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handleBrowseDeviceFile}
-          >
+          <Button variant="secondary" size="sm" onClick={handleBrowseDeviceFile}>
             <Upload size={13} />
             <span>{isId ? "Pilih File" : "Choose File"}</span>
           </Button>
@@ -2845,13 +3884,7 @@ export function AssetsTab() {
         />
 
         {parsedDraftPreview ? (
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              gap: 4,
-            }}
-          >
+          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             <div
               style={{
                 display: "flex",
@@ -2868,11 +3901,7 @@ export function AssetsTab() {
                 {parsedDraftPreview.summary}
               </span>
               {importPendingGlb ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setImportPendingGlb(null)}
-                >
+                <Button variant="ghost" size="sm" onClick={() => setImportPendingGlb(null)}>
                   <span>{isId ? "Ganti" : "Clear"}</span>
                 </Button>
               ) : null}
@@ -2894,11 +3923,7 @@ export function AssetsTab() {
         ) : null}
 
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setImportModalOpen(false)}
-          >
+          <Button variant="ghost" size="sm" onClick={() => setImportModalOpen(false)}>
             <span>{isId ? "Batal" : "Cancel"}</span>
           </Button>
           <Button
@@ -2922,26 +3947,26 @@ export function AssetsTab() {
         </div>
       </Dialog>
 
-      {/* IN-STUDIO AI PROMPT KIT v5.0 DIALOG (Auto-Prefilled with Selected Asset Context) */}
+      {/* IN-STUDIO AI PROMPT KIT v5.0 DIALOG */}
       <PromptKitDialog
         open={promptKitOpen}
         isId={isId}
         selectedAssetTitle={
-          activeSelectedCatalogProp
+          activeInspectedGlbEntry
             ? humanizeAssetTitle(
-                isId ? activeSelectedCatalogProp.titleId : activeSelectedCatalogProp.titleEn,
+                isId ? activeInspectedGlbEntry.titleId : activeInspectedGlbEntry.titleEn,
               )
             : null
         }
         authoringJsonText={
           activeAuthoringBundle?.authoringSpec &&
-          activeAuthoringBundle.assetId === activeSelectedCatalogProp?.id
+          activeAuthoringBundle.assetId === activeInspectedGlbEntry?.id
             ? JSON.stringify(activeAuthoringBundle.authoringSpec, null, 2)
             : null
         }
         migrationTableJsonText={
           activeAuthoringBundle?.migrationTable &&
-          activeAuthoringBundle.assetId === activeSelectedCatalogProp?.id
+          activeAuthoringBundle.assetId === activeInspectedGlbEntry?.id
             ? JSON.stringify(activeAuthoringBundle.migrationTable, null, 2)
             : null
         }

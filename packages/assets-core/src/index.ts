@@ -194,7 +194,40 @@ export const UPSTREAM_COSTUMES: readonly CatalogCostumeEntry[] = [
   },
 ];
 
-export const UPSTREAM_PROPS: readonly CatalogPropEntry[] = [
+const BUILTIN_GLB_JOINT_MAP: Readonly<Record<string, readonly string[]>> = {
+  "aqua-regia-jar": ["medal_spin", "lid_lift"],
+  "brass-telescope": ["tube_pitch"],
+  "camera-tripod": ["pan_head"],
+  "coastal-lighthouse": ["beacon_spin"],
+  "desktop-monitor": ["screen_tilt"],
+  "ergonomic-chair": ["seat_swivel"],
+  "explosive-barrel": ["bung_cap"],
+  "first-aid-kit": ["lid_hinge"],
+  "glass-display-case": ["hood_lift"],
+  "gold-medal": ["case_lid", "medal_tilt"],
+  "kitchen-stove": ["oven_door"],
+  "lab-shelf": ["top_flask_tilt"],
+  "luggage-suitcase": ["handle_extend"],
+  "microscope": ["mirror_tilt", "focus_rack", "turret_spin"],
+  "modern-laptop": ["lid_open"],
+  "oak-tree": ["canopy_sway"],
+  "parcel-box": ["flap_open"],
+  "pendulum-clock": ["pendulum_swing"],
+  "playground-swing": ["swing_arc"],
+  "rage-sedan": ["door_left", "wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr"],
+  "standing-mic": ["boom_tilt"],
+  "steel-toolbox": ["lid_open"],
+  "suspension-bridge": ["deck_bounce"],
+  "treasure-chest": ["lid_hinge"],
+  "vintage-bicycle": ["wheel_spin", "handlebar_turn"],
+  "washing-machine": ["drawer_slide", "dial_turn", "drum_spin", "door_hinge"],
+  "wooden-door": ["door_hinge"],
+  "wooden-sailboat": ["sail_trim"],
+  "wooden-workbench": ["drawer_left", "drawer_slide", "lamp_arm"],
+  "world-globe": ["globe_spin"],
+};
+
+const RAW_UPSTREAM_PROPS: readonly CatalogPropEntry[] = [
   {
     id: "wooden-workbench",
     titleEn: "Oak Laboratory Workbench",
@@ -1410,6 +1443,17 @@ export const UPSTREAM_PROPS: readonly CatalogPropEntry[] = [
     tags: ["street-bench", "promenade", "plaza", "evening-park", "avenue", "taman-kota"],
   },
 ];
+
+export const UPSTREAM_PROPS: readonly CatalogPropEntry[] = RAW_UPSTREAM_PROPS.map((prop) => {
+  const glbJoints = BUILTIN_GLB_JOINT_MAP[prop.id];
+  if (!glbJoints || glbJoints.length === 0) return prop;
+  const mergedJoints = Array.from(new Set([...(prop.joints ?? []), ...glbJoints]));
+  return {
+    ...prop,
+    joints: mergedJoints,
+    nJoints: mergedJoints.length,
+  };
+});
 
 export const UPSTREAM_STEM_PACKS: readonly CatalogStemPackEntry[] = [
   {
