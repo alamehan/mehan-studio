@@ -138,13 +138,27 @@ Every single symptom traces directly to the following **9 verified code defects*
 
 ---
 
-## 4. Complete Root-Cause Autopsy #2 — Mehan Design System (`v1.2.0`) & Studio UI Debt (All 6 Exact UI Bugs)
+## 4. Complete Root-Cause Autopsy #2 — Mehan Design System (`v1.2.0`) & `Pipeline` Page UX Overhaul (Owner Priority!)
 
-The Owner also wants **`d:\mehan-studio` brought into 100% clean, finished harmony with `Mehan Design System` (`d:\mehan-design-system` `v1.2.0`)**. Auditing `packages/studio` & `packages/ui` against `d:\mehan-design-system\AGENTS.md` (**Mode A · 10 Non-Negotiable Product Laws** & **Mode B · 5 Binding Invariants**) reveals **6 concrete UI/DS issues**:
+The Owner explicitly inspected the `Pipeline` page and flagged it directly:
+> *"isi halaman pipeline itu jelek banget, kek ga sesuai design system yang kita pake, dan ga niat gitu, dan ux nya pusing."*
+
+**CRITICAL INSTRUCTION FOR INCOMING AGENT:** Do **NOT** merely patch CSS variable names on the existing `PipelineTab.tsx` layout. **`PipelineTab.tsx` needs a ground-up UX & visual redesign** so it feels like an authentic, effortless, tactile `@alamehan` studio room built strictly on **`Mehan Design System` (`d:\mehan-design-system` `v1.2.0`)**.
+
+### Bug 2.0 — Why the Current `Pipeline` Page UX Is Confusing & Ugly (Must Redesign, Not Just Restyle!)
+- **Exact File:** `packages/studio/src/tabs/PipelineTab.tsx` (+ redundant overlap with `+ New Film` dialog in `App.tsx` and `Rebuild from Story Prompt` in `StudioTab.tsx`).
+- **UX Root Causes ("ux nya pusing & ga niat"):**
+  1. **Exposes internal compiler plumbing instead of a human director flow:** Dumps 6 technical cards labeled with raw JSON filenames (`01-story-brief.json`, `02-world-kit.json`, `scene.json`) across the top, forcing the user to think like a JSON parser rather than making a film.
+  2. **Blind, sterile form floating in empty space (0 visual feedback across Stages 1–5):** Stages 1–4 render nothing but a dull status box on the left and a giant intimidating raw JSON `<Textarea>` on the right — the creator sees **zero** visual beat cards, **zero** world/biome preview, and **zero** cast/prop thumbnails until Stage 6!
+  3. **Two competing execution paradigms fighting on every step:** Every stage puts `[Copy BYOAI Prompt]` and `[Run Stage with AI Agent]` side-by-side alongside `[Open 3D Stage]` / `[Open Asset Library]` + `+ New Film` in the top bar — leaving the user confused about *where* to start a film and *which* button drives the workflow.
+  4. **Target UX Direction for the Redesigned `Pipeline` Workbench:**
+     - **5-Second Usability (`Simple on Surface, Powerful on Demand`):** Guided human-first film builder (`1. Cerita & Naskah -> 2. Dunia & Pemeran -> 3. Suara & Adegan -> 4. Cek Shot & Export MP4`, or a clean left-rail stage navigator + rich live visual preview canvas/cards in the center, never a barren 2-box JSON form!).
+     - **Visual Cards Instead of Raw JSON Walls:** Show readable human cards for story beats, cast (`Alamehan` / `NPC` portraits + expression/jacket chips), world biome (`<ChoiceTiles>` schematics), and selected 3D props; tuck the BYOAI Copy-Prompt / Paste-JSON handover cleanly into a calm, dedicated 2-step handover drawer/panel or `<SplitButton>` (`Run with AI Agent` vs `Handover via External AI (BYOAI)`), with 1-click auto-detection when pasting back!
+     - **Unify `+ New Film` with `Pipeline`:** Eliminate duplicate mental models between `+ New Film`, `Pipeline`, and `Studio -> Rebuild` so creating or handing over a film has **one** unmistakable front door.
 
 ### Bug 2.1 — Ghost CSS Variables & Raw Hex Literals in `PipelineTab.tsx`
 - **Exact File:** `packages/studio/src/tabs/PipelineTab.tsx`.
-- **What Goes Wrong:** `PipelineTab.tsx` references `var(--ms-surface-1)`, `var(--ms-surface-2)`, `var(--ms-border)`, `var(--ms-ink)`, `var(--ms-ink-muted)`, and `var(--ms-accent)` — **none of which exist** in `packages/ui/src/styles/studioCraftCss.ts` (which defines `--mds-paper`, `--mds-surface`, `--mds-tray`, `--mds-well`, `--mds-socket`, `--mds-line`, `--mds-ink`, `--mds-ink-2`, `--mds-ink-3`, `--mds-primary`)! As a result, cards and borders fall back to transparent/unstyled browser defaults, alongside hardcoded hex/rgba literals (`#15803d`, `#a16207`, `#dc2626`, `#16a34a`, `rgba(...)`).
+- **What Goes Wrong:** `PipelineTab.tsx` references `var(--ms-surface-1)`, `var(--ms-surface-2)`, `var(--ms-border)`, `var(--ms-ink)`, `var(--ms-ink-muted)`, and `var(--ms-accent)` — **none of which exist** in `packages/ui/src/styles/studioCraftCss.ts` (which defines `--mds-paper`, `--mds-surface`, `--mds-tray`, `--mds-well`, `--mds-socket`, `--mds-line`, `--mds-ink`, `--mds-ink-2`, `--mds-ink-3`, `--mds-primary`)! As a result, cards and borders collapsed into unstyled flat backgrounds, alongside hardcoded hex/rgba literals (`#15803d`, `#a16207`, `#dc2626`, `#16a34a`, `rgba(...)`) and `50+` inline `style={{ ... }}` blocks.
 
 ### Bug 2.2 — Raw HTML Elements & Inline `style={{ ... }}` Bypassing `@mehan-studio/ui` & Mehan Laws
 - **Exact Files:** `packages/studio/src/tabs/PipelineTab.tsx`, `packages/studio/src/tabs/AssetsTab.tsx`, `packages/studio/src/tabs/StudioTab.tsx`.
@@ -217,6 +231,6 @@ Kita lanjutkan project di `d:\mehan-studio` dan sinkronisasi penuntasannya denga
 Langkah pertama WAJIB sebelum kamu berasumsi atau menulis kode apa pun:
 1. Baca penuh `d:\mehan-studio\docs\HANDOFF.md`, `d:\mehan-studio\AGENTS.md`, dan `d:\mehan-design-system\AGENTS.md`.
 2. Cek langsung video referensi target kualitas kita di `d:\mehan-studio\extras\gold-example-from-segmentzero\` (khususnya `why-every-train-carries-sand-1280-ytshorts.savetube.me.mp4`) dan bandingkan secara jujur dengan hasil render terakhir yang masih gagal/bikin pusing di `d:\mehan-studio\extras\alamehan-sand-locomotive-cinema-3d.mp4`.
-3. Verifikasi apakah ada temuan tambahan di luar 9 bug engine/3D + 6 bug UI/Mehan Design System yang sudah tercatat di `docs\HANDOFF.md` (termasuk jika ada penyempurnaan yang perlu dilakukan di repo `d:\mehan-design-system` sendiri).
-4. Jangan eksekusi kode dulu: jelaskan hasil verifikasimu secara ringkas & jujur dalam Bahasa Indonesia, rekomendasikan arsitektur terbaik (Pure WebGL Overhaul vs Hybrid WebGL + Blender Headless, serta rencana penuntasan Mehan Design System), dan susun master plan final untuk aku review.
+3. Verifikasi apakah ada temuan tambahan di luar 9 bug engine/3D + perombakan total UX/UI halaman `Pipeline` & kepatuhan penuh ke `Mehan Design System v1.2.0` yang sudah tercatat di `docs\HANDOFF.md` (halaman `Pipeline` saat ini jelek, tidak mengikuti design system, terasa asal jadi, dan UX-nya bikin pusing — harus di-redesign total mengikuti standar flagship Mehan Design System, bukan sekadar tambal warna CSS; sekalian cek jika ada penyempurnaan di repo `d:\mehan-design-system` sendiri).
+4. Jangan eksekusi kode dulu: jelaskan hasil verifikasimu secara ringkas & jujur dalam Bahasa Indonesia, rekomendasikan arsitektur terbaik (Pure WebGL Overhaul vs Hybrid WebGL + Blender Headless, desain ulang total UX halaman `Pipeline`, serta rencana penuntasan Mehan Design System), dan susun master plan final untuk aku review.
 ```
