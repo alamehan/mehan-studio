@@ -74,6 +74,7 @@ export function App() {
   const isExportingMp4 = useStudioStore((s) => s.isExportingMp4);
   const exportProgressPct = useStudioStore((s) => s.exportProgressPct);
   const exportMp4InBrowser = useStudioStore((s) => s.exportMp4InBrowser);
+  const cancelMp4Export = useStudioStore((s) => s.cancelMp4Export);
   const newFilmOpen = useStudioStore((s) => s.newFilmOpen);
   const setNewFilmOpen = useStudioStore((s) => s.setNewFilmOpen);
   const byoaiOpen = useStudioStore((s) => s.byoaiOpen);
@@ -382,8 +383,7 @@ export function App() {
             <Button
               variant="primary"
               size="sm"
-              disabled={isExportingMp4}
-              onClick={() => void exportMp4InBrowser()}
+              onClick={() => (isExportingMp4 ? cancelMp4Export() : void exportMp4InBrowser())}
               aria-label={t.topbar.exportMp4}
               title={t.topbar.exportMp4}
               data-testid="export-mp4-btn"

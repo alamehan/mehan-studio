@@ -253,6 +253,9 @@ importers:
       '@mehan-studio/styles':
         specifier: workspace:*
         version: link:../styles
+      mediabunny:
+        specifier: 'catalog:'
+        version: 1.66.5
       postprocessing:
         specifier: 'catalog:'
         version: 6.39.6(three@0.187.0)

@@ -164,3 +164,26 @@ export {
 
 export { addMotivatedPracticals, applyGroundTint, applyLightPlanToRig } from "./lighting/LightPlanApplier.js";
 export { roomInteriorBounds } from "./camera/FitCameraSolver.js";
+export {
+  DEFAULT_VIDEO_CODECS,
+  type FinalRenderAudio,
+  type FinalRenderFormat,
+  type FinalRenderOptions,
+  type FinalRenderProgress,
+  type FinalRenderResult,
+  GOP_SECONDS,
+  deserializeDecoderConfig,
+  runFinalRender,
+  serializeDecoderConfig,
+} from "./export/FinalRenderSession.js";
+export {
+  IndexedDbRenderPacketStore,
+  MemoryRenderPacketStore,
+  type RenderMeta,
+  type RenderPacketStore,
+  type StoredDecoderConfig,
+  type StoredPacket,
+  decodePacketBlob,
+  encodePacketBlob,
+} from "./export/RenderPacketStore.js";
+export { crc32, encodeWav16, StoreZipWriter } from "./export/StoreZipWriter.js";

@@ -1,5 +1,5 @@
-import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import fsPromises from "node:fs/promises";
 import http from "node:http";
 import { createRequire } from "node:module";
@@ -352,6 +352,16 @@ export interface RenderEpisodeOptions {
   episodeSlug: string;
   fps?: number;
   quality?: StyleQualityTier;
+  /**
+   * Final sub-frames per frame (motion blur + supersampling). Default: 8 for ultra, 1 for draft.
+   * The same value gives the same film on every device.
+   */
+  subframes?: number;
+  /**
+   * Stops the render. Finished GOPs stay on disk, so running the same render again resumes
+   * where this one stopped.
+   */
+  signal?: AbortSignal;
 }
 
 export interface RenderEpisodeResult {
@@ -362,6 +372,10 @@ export interface RenderEpisodeResult {
   videoCodec: string;
   audioCodec: string;
   totalFrames: number;
+  /** Final sub-frames per frame used for this render. */
+  subframes: number;
+  /** First frame rendered in this run; above 0 when an interrupted render was resumed. */
+  resumedFromFrame: number;
   backwardHeaderSeeks: number;
   peakNodeRssMb: number;
   probe: Mp4ProbeResult;
@@ -509,6 +523,71 @@ export async function resolveSand3dGlbBase64ForRender(
   return out;
 }
 
+/** Serves the resumable GOP store of one Final render from `gopDir` (meta.json + gop-N.bin). */
+function handleGopStoreRequest(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  route: string,
+  gopDir: string,
+): void {
+  const send = (code: number, body?: string | Buffer, type = "application/json") => {
+    res.writeHead(code, body === undefined ? {} : { "Content-Type": type });
+    res.end(body);
+  };
+  const readBody = (done: (buf: Buffer) => void) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => chunks.push(c));
+    req.on("end", () => {
+      try {
+        done(Buffer.concat(chunks));
+      } catch (err) {
+        send(500, String(err), "text/plain");
+      }
+    });
+  };
+  const metaPath = path.join(gopDir, "meta.json");
+  if (route === "meta") {
+    if (req.method === "PUT") {
+      readBody((buf) => {
+        JSON.parse(buf.toString("utf8"));
+        writeFileSync(metaPath, buf);
+        send(200, '{"ok":true}');
+      });
+      return;
+    }
+    if (!existsSync(metaPath)) return send(404);
+    return send(200, readFileSync(metaPath));
+  }
+  if (route === "gops") {
+    const ids = readdirSync(gopDir)
+      .map((f) => /^gop-(\d+)\.bin$/.exec(f)?.[1])
+      .filter((x): x is string => x !== undefined)
+      .map(Number)
+      .sort((a, b) => a - b);
+    return send(200, JSON.stringify(ids));
+  }
+  if (route === "clear" && req.method === "POST") {
+    for (const f of readdirSync(gopDir)) rmSync(path.join(gopDir, f), { force: true });
+    return send(200, '{"ok":true}');
+  }
+  const m = /^gop\/(\d{1,7})$/.exec(route);
+  if (m) {
+    const file = path.join(gopDir, `gop-${Number(m[1])}.bin`);
+    if (req.method === "PUT") {
+      readBody((buf) => {
+        // Write then rename: a crash never leaves a half-written GOP that looks complete.
+        writeFileSync(`${file}.tmp`, buf);
+        renameSync(`${file}.tmp`, file);
+        send(200, '{"ok":true}');
+      });
+      return;
+    }
+    if (!existsSync(file)) return send(404);
+    return send(200, readFileSync(file), "application/octet-stream");
+  }
+  send(404);
+}
+
 /**
  * Streams a `60fps` episode render via WebCodecs + Mediabunny `StreamTarget` (`X-Write-Offset` random-access sink),
  * runs 6-check `Mp4Probe`, and promotes `publish-pack/` (`short.mp4`, `thumbnail-01..03.png`, `description.md`, `sources.json`).
@@ -535,9 +614,26 @@ export async function renderEpisodeToPublishPack(
   const loudnessReport = measureEbuR128(masterAudio);
   const bundleJs = await buildEpisodeBrowserBundle(episodeDir, options.workspaceDir, scene);
 
+  const subframes = Math.max(1, Math.min(32, Math.round(options.subframes ?? (quality === "draft" ? 1 : 8))));
   const renderId = randomUUID();
   const rendersCacheDir = path.join(episodeDir, ".cache", "renders");
   mkdirSync(rendersCacheDir, { recursive: true });
+  // Resumable Final render: encoded GOPs persist on disk under a key that changes whenever the
+  // film, the engine bundle or the render settings change, so a re-run continues where it stopped.
+  const renderKey = createHash("sha256")
+    .update(bundleJs)
+    .update(JSON.stringify(scene))
+    .update(JSON.stringify(wordMap))
+    .update(JSON.stringify({ fps, quality, subframes }))
+    .digest("hex")
+    .slice(0, 32);
+  const gopsRoot = path.join(rendersCacheDir, "gops");
+  const gopDir = path.join(gopsRoot, renderKey);
+  mkdirSync(gopDir, { recursive: true });
+  // Drop stale stores from earlier versions of this film.
+  for (const old of readdirSync(gopsRoot)) {
+    if (old !== renderKey) rmSync(path.join(gopsRoot, old), { recursive: true, force: true });
+  }
   const partMp4Path = path.join(rendersCacheDir, `${renderId}.part.mp4`);
   const fh = await fsPromises.open(partMp4Path, "w+");
 
@@ -575,6 +671,16 @@ export async function renderEpisodeToPublishPack(
           res.end(String(err));
         }
       });
+      return;
+    }
+
+    if (url.startsWith("/__render/store/")) {
+      if (req.headers["x-render-id"] !== renderId) {
+        res.writeHead(403);
+        res.end("Invalid render ID");
+        return;
+      }
+      handleGopStoreRequest(req, res, url.slice("/__render/store/".length), gopDir);
       return;
     }
 
@@ -622,6 +728,14 @@ export async function renderEpisodeToPublishPack(
     const page = await browser.newPage();
     page.setDefaultTimeout(300_000);
     await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: "load" });
+    options.signal?.throwIfAborted();
+    // Cancelling sets a flag the page checks between frames; the render stops at a frame boundary.
+    const onAbort = () => {
+      void page.evaluate(() => {
+        (window as unknown as { __MS_ABORT?: boolean }).__MS_ABORT = true;
+      }).catch(() => undefined);
+    };
+    options.signal?.addEventListener("abort", onAbort, { once: true });
 
     const browserResult = await page.evaluate(
       async (payload) => {
@@ -635,6 +749,8 @@ export async function renderEpisodeToPublishPack(
           fpsVal,
           qualityVal,
           renderIdVal,
+          renderKeyVal,
+          subframesVal,
           sand3dGlbBase64Map,
           customCatalogProps,
           customMotionLibs,
@@ -705,18 +821,41 @@ export async function renderEpisodeToPublishPack(
           speechRmsAt,
         });
 
-        const videoCodec = (await MB.canEncodeVideo("avc", {
-          width: canvas.width,
-          height: canvas.height,
-        }))
-          ? "avc"
-          : "vp9";
-        const audioCodec = (await MB.canEncodeAudio("aac", {
-          sampleRate: 48000,
-          numberOfChannels: 2,
-        }))
-          ? "aac"
-          : "opus";
+        const storeFetch = (pathPart: string, init?: RequestInit) =>
+          fetch("/__render/store/" + pathPart, {
+            ...init,
+            headers: { ...((init?.headers as Record<string, string>) ?? {}), "X-Render-Id": renderIdVal },
+          });
+        // Disk-backed GOP store served by the CLI: survives a crash or a cancelled run.
+        const store = {
+          async loadMeta() {
+            const r = await storeFetch("meta");
+            return r.ok ? await r.json() : null;
+          },
+          async saveMeta(meta: unknown) {
+            const r = await storeFetch("meta", { method: "PUT", body: JSON.stringify(meta) });
+            if (!r.ok) throw new Error("GOP store meta write failed: HTTP " + r.status);
+          },
+          async listGops() {
+            const r = await storeFetch("gops");
+            return r.ok ? ((await r.json()) as number[]) : [];
+          },
+          async putGop(_key: string, index: number, packets: unknown[]) {
+            const r = await storeFetch("gop/" + index, {
+              method: "PUT",
+              body: Engine.encodePacketBlob(packets) as unknown as BodyInit,
+            });
+            if (!r.ok) throw new Error("GOP store write failed: HTTP " + r.status);
+          },
+          async getGop(_key: string, index: number) {
+            const r = await storeFetch("gop/" + index);
+            if (!r.ok) throw new Error("GOP " + index + " missing: HTTP " + r.status);
+            return Engine.decodePacketBlob(new Uint8Array(await r.arrayBuffer()));
+          },
+          async clear() {
+            await storeFetch("clear", { method: "POST" });
+          },
+        };
 
         const writable = new WritableStream({
           async write(chunk: { data: Uint8Array; position: number }) {
@@ -735,29 +874,8 @@ export async function renderEpisodeToPublishPack(
           },
         });
 
-        // 2 MiB chunk size keeps memory ultra-low while minimizing HTTP roundtrips
-        const target = new MB.StreamTarget(writable, { chunked: true, chunkSize: 2 * 1024 * 1024 });
-        const output = new MB.Output({
-          format: new MB.Mp4OutputFormat(),
-          target,
-        });
-
-        const canvasSource = new MB.CanvasSource(canvas, {
-          codec: videoCodec,
-          quality: MB.QUALITY_HIGH,
-          keyFrameInterval: 2,
-        });
-        const audioSource = new MB.AudioBufferSource({
-          codec: audioCodec,
-          quality: MB.QUALITY_HIGH,
-        });
-
-        output.addVideoTrack(canvasSource, { frameRate: fpsVal });
-        output.addAudioTrack(audioSource);
-        await output.start();
-
         // 16x16 full-frame downsample canvas measures mean luma & motion hash across the ENTIRE
-        // 1080x1920 viewport (never mistaking a dark costume region for a full-screen black flash!)
+        // viewport (never mistaking a dark costume region for a full-screen black flash!)
         const probeCanvas = document.createElement("canvas");
         probeCanvas.width = 16;
         probeCanvas.height = 16;
@@ -770,29 +888,26 @@ export async function renderEpisodeToPublishPack(
           Math.min(totalFrames - 1, Math.floor(totalFrames * 0.82)),
         ]);
         const thumbDataUrls: string[] = [];
+        const ch0 = decodedAudioBuf.getChannelData(0);
+        const ch1 = decodedAudioBuf.numberOfChannels > 1 ? decodedAudioBuf.getChannelData(1) : ch0;
 
-        // Feed audio in 1-second slices CONCURRENTLY with video frames so Mediabunny's
-        // interleaved MP4 muxer never deadlocks on backpressure for >10s/60s/180s episodes!
-        const feedAudioSlices = async () => {
-          const sliceSamples = 48000; // 1.0s chunks
-          const totalChSamples = Math.min(expectedAudioSamples, decodedAudioBuf.length);
-          const ch0 = decodedAudioBuf.getChannelData(0);
-          const ch1 = decodedAudioBuf.numberOfChannels > 1 ? decodedAudioBuf.getChannelData(1) : ch0;
-
-          for (let offset = 0; offset < totalChSamples; offset += sliceSamples) {
-            const len = Math.min(sliceSamples, totalChSamples - offset);
-            const sliceBuf = offlineCtx.createBuffer(2, len, 48000);
-            sliceBuf.getChannelData(0).set(ch0.subarray(offset, offset + len));
-            sliceBuf.getChannelData(1).set(ch1.subarray(offset, offset + len));
-            await audioSource.add(sliceBuf);
-          }
-        };
-
-        const feedVideoFrames = async () => {
-          for (let f = 0; f < totalFrames; f += 1) {
-            const timeSec = f / fpsVal;
-            stage.renderAt(timeSec);
-
+        const cancel = new AbortController();
+        const result = await Engine.runFinalRender({
+          signal: cancel.signal,
+          stage,
+          canvas,
+          fps: fpsVal,
+          totalFrames,
+          subframes: subframesVal,
+          audio: { left: ch0, right: ch1, sampleRate: decodedAudioBuf.sampleRate },
+          renderKey: renderKeyVal,
+          store,
+          // 2 MiB chunks keep memory low while minimizing HTTP round trips.
+          createMp4Target: () => new MB.StreamTarget(writable, { chunked: true, chunkSize: 2 * 1024 * 1024 }),
+          onFrame: (f: number) => {
+            if ((window as unknown as { __MS_ABORT?: boolean }).__MS_ABORT) {
+              cancel.abort(new Error("Render cancelled; finished parts are kept and the next run resumes."));
+            }
             pCtx.drawImage(canvas, 0, 0, 16, 16);
             const rgba = pCtx.getImageData(0, 0, 16, 16).data;
             let sumY = 0;
@@ -803,27 +918,14 @@ export async function renderEpisodeToPublishPack(
               h ^= y;
               h = Math.imul(h, 16777619);
             }
-            frameSamples.push({
-              frameIndex: f,
-              meanLuma01: sumY / (256 * 255),
-              lumaHash: h >>> 0,
-            });
-
-            if (thumbIndices.has(f)) {
-              thumbDataUrls.push(canvas.toDataURL("image/png"));
-            }
-
-            await canvasSource.add(f / fpsVal, 1 / fpsVal);
-
-            if (f > 0 && f % 300 === 0) {
-              stage.renderer.renderLists.dispose();
-            }
-          }
-        };
-
-        await Promise.all([feedAudioSlices(), feedVideoFrames()]);
-
-        await output.finalize();
+            frameSamples.push({ frameIndex: f, meanLuma01: sumY / (256 * 255), lumaHash: h >>> 0 });
+            if (thumbIndices.has(f)) thumbDataUrls.push(canvas.toDataURL("image/png"));
+            if (f > 0 && f % 300 === 0) stage.renderer.renderLists.dispose();
+          },
+        });
+        const videoCodec = result.videoCodec ?? "none";
+        const audioCodec = result.audioCodec ?? "none";
+        const resumedFromFrame = result.resumedFromFrame;
         stage.dispose();
 
         return {
@@ -832,6 +934,7 @@ export async function renderEpisodeToPublishPack(
           totalFrames,
           frameSamples,
           thumbDataUrls,
+          resumedFromFrame,
         };
       },
       {
@@ -840,12 +943,15 @@ export async function renderEpisodeToPublishPack(
         fpsVal: fps,
         qualityVal: quality,
         renderIdVal: renderId,
+        renderKeyVal: renderKey,
+        subframesVal: subframes,
         sand3dGlbBase64Map: sand3dGlbMap,
         customCatalogProps: localBankCatalogEntries,
         customMotionLibs: customMotionLibraries,
       },
     );
 
+    options.signal?.removeEventListener("abort", onAbort);
     await fh.close();
 
     const probe = await probeMp4File({
@@ -896,6 +1002,8 @@ export async function renderEpisodeToPublishPack(
       videoCodec: browserResult.videoCodec,
       audioCodec: browserResult.audioCodec,
       totalFrames: browserResult.totalFrames,
+      subframes,
+      resumedFromFrame: browserResult.resumedFromFrame,
       backwardHeaderSeeks,
       peakNodeRssMb,
       probe,
@@ -906,6 +1014,8 @@ export async function renderEpisodeToPublishPack(
     } catch {
       // Already closed
     }
+    // A failed or cancelled run leaves no half-written MP4 (its GOPs stay for the resume).
+    rmSync(partMp4Path, { force: true });
     if (browser) await browser.close();
     server.close();
   }
@@ -1034,7 +1144,8 @@ export async function renderEpisodeContactSheet(options: {
         for (let i = 0; i < 9; i += 1) {
           const t = Number((((i + 0.5) / 9) * dur).toFixed(2));
           timestampsSec.push(t);
-          stage.renderAt(t);
+          // Final frames: the gates judge the pixels the exported film will have.
+          stage.renderFinalFrame(t, 60, { subframes: 8 });
 
           const col = i % 3;
           const row = Math.floor(i / 3);

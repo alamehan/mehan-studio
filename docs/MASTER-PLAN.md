@@ -188,6 +188,51 @@ GitHub Pages (static, free) — Mehan Studio web app
   - The catalog has no animal or abstract-concept models, so those props get neutral stand-ins with a warning.
   - The lighting gate still warns (no fails) about crushed shadows in night films and bright snow.
 
+### P3 status (2026-12-11): delivered
+
+- **Post chain rebuilt** (`packages/engine/src/post/StylePostProcessor.ts`). It now fixes every render defect listed in §1.
+  - **Tone mapping:** AgX replaces the ineffective tone mapping. The look is tuned once: contrast 1.15 around mid grey, power 1.1, saturation 1.18 and base exposure 1.1, so scene mid grey still lands at display 0.49. Reds no longer shift to salmon.
+  - **Bloom:** a mip-chain bloom (13-tap Karis prefilter with a soft threshold, tent upsampling) replaces the X-shaped bloom. Lamps glow round.
+  - **Depth of field:** a physical thin-lens model (12 mm aperture, focal length in pixels) with a 32-tap rotated disc replaces the 12-tap ghost blur on every shot. Wide shots are in deep focus by optics, and only close-ups get a soft background.
+  - **Anti-aliasing:** FXAA runs on the display-referred image, followed by grain and the HUD.
+- **Final frames** (`StageRuntime.renderFinalFrame`).
+  - **Motion blur and anti-aliasing:** each frame averages 8 sub-frames over a 180° shutter, with Halton sub-pixel jitter, accumulated in HDR. This gives true motion blur and supersampled edges.
+  - **Cuts:** sub-frames never straddle a cut, so a cut never ghosts.
+  - **Same pixels everywhere:** the exported film, the HD still and the gates' contact sheets all use Final frames.
+- **Resumable Final render** (`packages/engine/src/export/FinalRenderSession.ts`).
+  - **How it works:** frames are encoded with a key frame every 2 s. Each 2 s part is stored as soon as it is complete, and the MP4 is muxed from the stored parts at the end.
+  - **Where parts are stored:**
+    - Browser: IndexedDB, `IndexedDbRenderPacketStore`.
+    - CLI: disk, under `.cache/renders/gops/<renderKey>`.
+  - **Resume key:** the key hashes the film, its timing, the settings and the build. A re-run continues from the last complete part, and stale parts are never mixed in.
+  - **Cancel:** Ctrl+C in `mstudio render`, or a second click on the Studio's Export button, stops at the next frame. Exporting again resumes.
+- **Codec and output fallback.**
+  - **Codec:** the first encodable of H.264, VP9, HEVC and AV1. If none is available, a ZIP of PNG frames plus a WAV (`StoreZipWriter`, ZIP64).
+  - **Studio output:** written to disk by the local server; otherwise streamed into a private browser file (OPFS); otherwise kept in memory.
+  - **Device independence:** Final settings do not depend on the device, so a phone makes the same film as a PC. It only takes longer.
+- **Adaptive Preview** (`packages/studio/src/viewport/adaptivePreview.ts`). The Draft preview starts at the device profile's render scale. During playback it steps the resolution down (to 0.5×) when the frame rate drops below 24 fps, and back up when there is headroom, never above the profile's scale. Every device previews the same shots.
+- **Haze and particles:**
+  - Steam and dust are soft lit sprites instead of opaque spheres.
+  - Interior window sunbeams are narrow shafts instead of room-wide haze.
+  - Air motes and weather particles fade out near the lens, so a speck next to the camera no longer fills the frame as a blob.
+- **Evidence:**
+  - **Kitchen (16:9):** a 1029-frame 1080p60 Final MP4 rendered in 359 s with 8 sub-frames, on PC headless Chromium.
+    - Film QA passes with median blur 0.374, 0 glitches and clip 0.3%.
+    - Tracks: 17.152 s, H.264 + AAC, 9 key frames.
+  - **Lab night:**
+    - Resume: a render cancelled after 100 s resumed at frame 240 and produced a complete MP4 that passes the probe; the stored parts were removed after success.
+    - Film QA passes, with a crushed-shadows warning (10.5%).
+  - **Browser:** an E2E test pauses an export at 35% or more, resumes it and checks the MP4: full length, video + audio, and a key frame every 2 s (`tests/e2e/p3-final-render-resume.spec.ts`).
+  - **Benches with Final frames:**
+    - Lighting: 16/16 (8 films × 16:9 and 9:16).
+    - Framing: 16/16.
+- **Known gaps (carried into P4):**
+  - Lighting warnings remain, but no film fails.
+    - **Crushed shadows** in candle and lab night: these are mostly the black floor tiles, a material rather than tone.
+    - **High-key white studio:** 0.72–0.74, against a cap of 0.72.
+  - **Final render speed:** about 44 ms per sub-frame at 1080p on a PC, including encoding. A 60 s film takes about 20 minutes on a PC, and longer on a phone; resume makes that safe.
+  - **Legacy E2E** `wave-c` Gate 2 asserts the pre-P1 BYOAI drawer. It is rewritten with the P6 Director's Desk UX. The scene-list part was fixed to read the film's own acts.
+
 ---
 
 ## 4. Explicitly Out of Scope (and why)

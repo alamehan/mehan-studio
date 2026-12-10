@@ -244,13 +244,16 @@ export function compileWorldKitToGroup(options: {
       const sunbeam = buildVolumetricGodRays(
         {
           enabled: true,
-          intensity: 0.78,
+          intensity: 0.5,
           colorHex: 0xfff3c4,
           origin: [-rw * 0.45, rh * 0.78, -rd * 0.1],
           target: [rw * 0.15, 0.2, rd * 0.12],
-          beamCount: 3,
+          beamCount: 2,
         },
         pool,
+        // Sunlight through a window is a near-parallel shaft about the window's width, not a cone
+        // that floods the room with haze.
+        { top: 0.42, bottom: 0.6 },
       );
       group.add(sunbeam);
     }

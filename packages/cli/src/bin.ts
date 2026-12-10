@@ -128,8 +128,19 @@ async function main(): Promise<void> {
       return;
     }
     case "render": {
-      if (!slugArg) throw new Error("Usage: mstudio render <slug>");
-      const res = await runRenderCommand(workspaceDir, slugArg);
+      if (!slugArg) throw new Error("Usage: mstudio render <slug> [--subframes <n>] [--draft]");
+      const subframesFlag = readFlag(argv, "--subframes");
+      // Ctrl+C stops at the next frame; finished parts are kept and `mstudio render` resumes.
+      const cancel = new AbortController();
+      process.once("SIGINT", () => {
+        console.error("Stopping after the current frame; run the same command again to resume.");
+        cancel.abort();
+      });
+      const res = await runRenderCommand(workspaceDir, slugArg, {
+        ...(subframesFlag ? { subframes: Number(subframesFlag) } : {}),
+        ...(argv.includes("--draft") ? { quality: "draft" as const } : {}),
+        signal: cancel.signal,
+      });
       console.log(JSON.stringify(res, null, 2));
       return;
     }

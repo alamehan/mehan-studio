@@ -250,6 +250,8 @@ export interface StudioStoreState {
   removeLocalBankAsset: (assetId: string) => Promise<void>;
   removeCustomMotionLibrary: (libraryId: string) => Promise<void>;
   exportMp4InBrowser: () => Promise<void>;
+  /** Stops a running export at the next frame; exporting again resumes from there. */
+  cancelMp4Export: () => void;
   selectEntity: (entityId: string | null) => Promise<void>;
   patchScene: (
     operations: ScenePatchOperation[],
@@ -269,6 +271,9 @@ export interface StudioStoreState {
   uploadRecordedBeatVoice: (beatId: string, wavBase64: string) => Promise<boolean>;
   synthesizeNeuralVoice: (beatId?: string, voiceId?: string) => Promise<boolean>;
 }
+
+/** Cancels the running browser export (one at a time). */
+let activeExportAbort: AbortController | null = null;
 
 export const useStudioStore = create<StudioStoreState>((set, get) => ({
   loading: true,
@@ -866,9 +871,15 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
     }
   },
 
+  cancelMp4Export: () => {
+    activeExportAbort?.abort(new Error("export-cancelled"));
+  },
+
   exportMp4InBrowser: async () => {
     const { scene, wordMap, userChoseDraftExport, isExportingMp4, locale } = get();
     if (!scene || !wordMap || isExportingMp4) return;
+    const abort = new AbortController();
+    activeExportAbort = abort;
     const effectiveExportQuality: StyleQualityTier = userChoseDraftExport ? "draft" : "ultra";
     stageAudioPlayer.stop();
     set({ isPlaying: false, isExportingMp4: true, exportProgressPct: 1 });
@@ -880,23 +891,38 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
         wordMap,
         quality: effectiveExportQuality,
         fps: exportFps,
+        signal: abort.signal,
         onProgress: (pct) => set({ exportProgressPct: pct }),
       });
       const mb = (out.byteLength / (1024 * 1024)).toFixed(2);
+      const resumed = out.resumedFromFrame > 0;
       set({
         isExportingMp4: false,
         exportProgressPct: 0,
         toastMessage:
-          locale === "id"
-            ? `Video ${out.fileName} (${mb} MB, ${exportFps}fps) berhasil diunduh.`
-            : `Downloaded ${out.fileName} (${mb} MB, ${exportFps}fps MP4).`,
+          out.format === "png-zip"
+            ? locale === "id"
+              ? `Perangkat ini tidak punya encoder video, jadi film diunduh sebagai gambar PNG + audio (${out.fileName}, ${mb} MB).`
+              : `This device has no video encoder, so the film was saved as PNG frames + audio (${out.fileName}, ${mb} MB).`
+            : locale === "id"
+              ? `Video ${out.fileName} (${mb} MB, ${exportFps}fps) berhasil diunduh${resumed ? " (dilanjutkan dari render sebelumnya)" : ""}.`
+              : `Downloaded ${out.fileName} (${mb} MB, ${exportFps}fps MP4)${resumed ? ", resumed from the earlier render" : ""}.`,
       });
     } catch (err) {
+      const cancelled = abort.signal.aborted;
       set({
         isExportingMp4: false,
         exportProgressPct: 0,
-        toastMessage: err instanceof Error ? err.message : String(err),
+        toastMessage: cancelled
+          ? locale === "id"
+            ? "Render dijeda. Ekspor lagi untuk melanjutkan dari titik terakhir."
+            : "Render paused. Export again to continue where it stopped."
+          : err instanceof Error
+            ? err.message
+            : String(err),
       });
+    } finally {
+      if (activeExportAbort === abort) activeExportAbort = null;
     }
   },
 

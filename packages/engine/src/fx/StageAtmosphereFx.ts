@@ -4,6 +4,27 @@ import { easeDirector } from "../math/AnimationDirectorKinematics.js";
 import type { DisposablePool } from "../math/DeterministicRng.js";
 import type { SolvedSceneLayout } from "../placement/SocketSolver.js";
 
+/**
+ * Fades particles out as they approach the lens. A speck a few centimetres from the camera
+ * would otherwise fill the frame as a big soft blob (worse once depth of field blurs it).
+ * Points between `startM` and `endM` from the camera fade in; nearer ones are invisible.
+ */
+export function withNearCameraFade<T extends THREE.PointsMaterial>(material: T, startM = 0.6, endM = 1.8): T {
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("void main() {", "varying float vNearFade;\nvoid main() {")
+      .replace(
+        "#include <project_vertex>",
+        `#include <project_vertex>\n  vNearFade = smoothstep(${startM.toFixed(3)}, ${endM.toFixed(3)}, -mvPosition.z);`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace("void main() {", "varying float vNearFade;\nvoid main() {")
+      .replace("#include <alphatest_fragment>", "diffuseColor.a *= vNearFade;\n  #include <alphatest_fragment>");
+  };
+  material.customProgramCacheKey = () => `near-fade-${startM}-${endM}`;
+  return material;
+}
+
 let sharedSoftDotTex: THREE.DataTexture | null = null;
 let sharedPropShadowTex: THREE.DataTexture | null = null;
 
@@ -214,7 +235,7 @@ export class StageAtmosphereFx {
     const isInkOrIllust =
       scene.styleId === "illustrated-2d" || scene.styleId === "ink-storybook";
     const moteMat = pool.track(
-      new THREE.PointsMaterial({
+      withNearCameraFade(new THREE.PointsMaterial({
         color: moteColor,
         map: getSharedSoftDotTexture(),
         size: scene.styleId === "pixel-diorama" ? 0.065 : isInkOrIllust ? 0.036 : 0.052,
@@ -224,7 +245,7 @@ export class StageAtmosphereFx {
         depthWrite: false,
         blending: THREE.AdditiveBlending,
         sizeAttenuation: true,
-      }),
+      })),
     );
     const points = new THREE.Points(this.moteGeometry, moteMat);
     points.frustumCulled = false;
@@ -359,7 +380,7 @@ export class StageAtmosphereFx {
               ? 0.84
               : 0.78;
       const wMat = pool.track(
-        new THREE.PointsMaterial({
+        withNearCameraFade(new THREE.PointsMaterial({
           color: wColor,
           map: getSharedSoftDotTexture(),
           size: wSize,
@@ -369,7 +390,7 @@ export class StageAtmosphereFx {
           blending:
             this.weatherKind === "autumn_leaves" ? THREE.NormalBlending : THREE.AdditiveBlending,
           sizeAttenuation: true,
-        }),
+        })),
       );
       if (this.weatherKind === "fireflies") {
         this.fireflyMaterial = wMat;

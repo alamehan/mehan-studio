@@ -147,12 +147,19 @@ test("Wave C Gate 2: Universal 4-Workflow Studio UI Proof (5-Scene Strip, Zero-B
       await page.getByTestId("project-switcher-select").click();
       await page.getByTestId(`project-switcher-select-opt-${storySlug}`).click();
 
-      for (const actId of ["s01", "s02", "s03"]) {
+      // The film's own scene list (the starter film's act count is content, not a contract).
+      const starterScene = JSON.parse(
+        readFileSync(path.join(tmpWs, "episodes", storySlug, "scene.json"), "utf8"),
+      ) as SceneDocumentV1;
+      const actIds = starterScene.scenes.map((act) => act.id);
+      expect(actIds.length).toBeGreaterThanOrEqual(2);
+      const lastActId = actIds[actIds.length - 1]!;
+      for (const actId of actIds) {
         await expect(page.getByTestId(`scene-act-pill-${actId}`)).toBeVisible();
       }
 
-      // Click across all 6 scenes and capture visual proof of each distinct 3D world
-      for (const actId of ["s01", "s02", "s03", "s04", "s05", "s06"]) {
+      // Click across every scene and capture visual proof of each distinct 3D world
+      for (const actId of actIds) {
         await page.getByTestId(`scene-act-pill-${actId}`).click();
         await expect(page.getByTestId(`scene-act-pill-${actId}`)).toHaveClass(/is-active/);
         await page.waitForTimeout(260);
@@ -162,12 +169,12 @@ test("Wave C Gate 2: Universal 4-Workflow Studio UI Proof (5-Scene Strip, Zero-B
         });
       }
 
-      // Regression lock: deleting the final scene (`s06`) re-anchors `music.climaxAt` cleanly & undoes 1:1
+      // Regression lock: deleting the final scene re-anchors `music.climaxAt` cleanly & undoes 1:1
       await page.getByTestId("inspector-tab-stage").click();
       await page.getByTestId("remove-scene-act-btn").click();
-      await expect(page.getByTestId("scene-act-pill-s06")).toHaveCount(0);
+      await expect(page.getByTestId(`scene-act-pill-${lastActId}`)).toHaveCount(0);
       await page.getByTestId("undo-btn").click();
-      await expect(page.getByTestId("scene-act-pill-s06")).toBeVisible();
+      await expect(page.getByTestId(`scene-act-pill-${lastActId}`)).toBeVisible();
 
       // -----------------------------------------------------------------------
       // WORKFLOW 2: Zero-Bias Arbitrary Topic Prompt in Bahasa Indonesia (`ID`)

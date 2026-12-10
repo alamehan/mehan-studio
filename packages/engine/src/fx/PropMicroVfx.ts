@@ -12,6 +12,49 @@ export interface ActivePropVfxCue {
   tangent?: [number, number, number];
 }
 
+/**
+ * Soft, lumpy puff texture (radial falloff broken up by a few deterministic lobes), built from
+ * data so it needs no canvas: steam and dust read as soft volumes instead of lit spheres.
+ */
+function createPuffTexture(): THREE.DataTexture {
+  const n = 64;
+  const data = new Uint8Array(n * n * 4);
+  const lobes = [
+    [0.38, 0.42, 0.22],
+    [0.62, 0.4, 0.24],
+    [0.5, 0.62, 0.26],
+    [0.45, 0.52, 0.3],
+    [0.58, 0.56, 0.2],
+  ] as const;
+  for (let y = 0; y < n; y += 1) {
+    for (let x = 0; x < n; x += 1) {
+      const u = (x + 0.5) / n;
+      const v = (y + 0.5) / n;
+      let a = 0;
+      for (const [cx, cy, r] of lobes) {
+        const d = Math.hypot(u - cx, v - cy) / r;
+        a = Math.max(a, Math.max(0, 1 - d * d));
+      }
+      const edge = Math.max(0, 1 - Math.hypot(u - 0.5, v - 0.5) / 0.5);
+      a = Math.min(1, a * Math.sqrt(edge) * 1.15);
+      const i = (y * n + x) * 4;
+      data[i] = 255;
+      data[i + 1] = 255;
+      data[i + 2] = 255;
+      data[i + 3] = Math.round(a * a * (3 - 2 * a) * 255);
+    }
+  }
+  const tex = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Sprite size per unit of the old sphere scale (sphere diameter, widened for the soft falloff). */
+const DUST_SPRITE_M = 0.18 * 2 * 1.5;
+const STEAM_SPRITE_M = 0.32 * 2 * 1.5;
+
 function hash01(i: number, seed: number): number {
   let h = (Math.imul(i + 1, 374761393) ^ Math.imul(seed + 17, 668265263)) >>> 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
@@ -36,8 +79,11 @@ export class PropMicroVfxSystem {
   private readonly sparkGeo: THREE.BufferGeometry;
   private readonly sparkLines: THREE.LineSegments;
 
-  private readonly dustMeshes: THREE.Mesh[] = [];
-  private readonly steamMeshes: THREE.Mesh[] = [];
+  private readonly dustMeshes: THREE.Sprite[] = [];
+  private readonly steamMeshes: THREE.Sprite[] = [];
+  private readonly dustBaseColor = new THREE.Color(0xd6c7b2);
+  private readonly steamBaseColor = new THREE.Color(0xf4f5f0);
+  private lightLevel = 1;
   private readonly sandMeshes: THREE.Mesh[] = [];
   private readonly speedLinePositions: Float32Array;
   private readonly speedLineGeo: THREE.BufferGeometry;
@@ -64,45 +110,27 @@ export class PropMicroVfxSystem {
     this.sparkLines.visible = false;
     this.root.add(this.sparkLines);
 
-    // 2. Impact Dust Cloudlets (`16` soft spheres)
-    const cloudGeo = pool.track(new THREE.SphereGeometry(0.18, 10, 8));
-    for (let i = 0; i < 16; i += 1) {
+    // 2-3. Impact dust cloudlets (16) and steam / smoke-ribbon puffs (40): soft camera-facing
+    // puff sprites, each turned differently so overlapping puffs never repeat one shape.
+    const puffTex = pool.track(createPuffTexture());
+    const makePuff = (color: THREE.Color, i: number, salt: number): THREE.Sprite => {
       const mat = pool.track(
-        new THREE.MeshStandardMaterial({
-          color: 0xd6c7b2,
-          roughness: 0.95,
-          metalness: 0,
+        new THREE.SpriteMaterial({
+          map: puffTex,
+          color: color.clone(),
           transparent: true,
-          opacity: 0.72,
+          opacity: 0.8,
           depthWrite: false,
+          rotation: hash01(i, salt) * Math.PI * 2,
         }),
       );
-      const m = new THREE.Mesh(cloudGeo, mat);
-      m.visible = false;
-      this.root.add(m);
-      this.dustMeshes.push(m);
-    }
-
-    // 3. Chimney / Connected Smoke Ribbon Puffs (`40` smooth soft cloud puffs for continuous ribbon!)
-    const steamGeo = pool.track(new THREE.SphereGeometry(0.32, 14, 10));
-    for (let i = 0; i < 40; i += 1) {
-      const mat = pool.track(
-        new THREE.MeshStandardMaterial({
-          color: 0xf4f5f0,
-          emissive: 0xdbe2ea,
-          emissiveIntensity: 0.28,
-          roughness: 0.92,
-          metalness: 0,
-          transparent: true,
-          opacity: 0.84,
-          depthWrite: false,
-        }),
-      );
-      const m = new THREE.Mesh(steamGeo, mat);
-      m.visible = false;
-      this.root.add(m);
-      this.steamMeshes.push(m);
-    }
+      const sprite = new THREE.Sprite(mat);
+      sprite.visible = false;
+      this.root.add(sprite);
+      return sprite;
+    };
+    for (let i = 0; i < 16; i += 1) this.dustMeshes.push(makePuff(this.dustBaseColor, i, 41));
+    for (let i = 0; i < 40; i += 1) this.steamMeshes.push(makePuff(this.steamBaseColor, i, 73));
 
     // 3b. Horizontal Speed-Blur Smear Lines (`speed_lines` for high-speed SegmentZero chase shots!)
     const speedLineCount = 44;
@@ -141,6 +169,14 @@ export class PropMicroVfxSystem {
       this.root.add(m);
       this.sandMeshes.push(m);
     }
+  }
+
+  /**
+   * Overall light on the set (0..1.5, 1 = daylight). Puff sprites are unlit, so their colour
+   * follows the set's light: night steam is grey-blue, not glowing white.
+   */
+  setLightLevel(level: number): void {
+    this.lightLevel = Math.max(0.12, Math.min(1.5, level));
   }
 
   evaluateCues(cues: readonly ActivePropVfxCue[]): void {
@@ -219,9 +255,10 @@ export class PropMicroVfxSystem {
             cue.origin.y + 0.08 + easeOut * (0.36 + hash01(i + 19, cue.seed) * 0.25),
             cue.origin.z + Math.sin(ang) * r,
           );
-          const sc = 0.55 + easeOut * 1.45;
-          m.scale.setScalar(sc);
-          (m.material as THREE.MeshStandardMaterial).opacity = (1 - u) * 0.72;
+          const sc = (0.55 + easeOut * 1.45) * DUST_SPRITE_M;
+          m.scale.set(sc, sc, 1);
+          m.material.color.copy(this.dustBaseColor).multiplyScalar(this.lightLevel);
+          m.material.opacity = (1 - u) * 0.72;
         }
       } else if (cue.kind === "chimney_steam" || cue.kind === "smoke_ribbon") {
         const fwdX = cue.tangent?.[0] ?? 0;
@@ -247,9 +284,10 @@ export class PropMicroVfxSystem {
             cue.origin.z + fwdZ * stackFwd + backZ * driftBack + Math.cos(phase * 8 + i) * 0.22,
           );
           const sc = isRibbon ? 0.56 + Math.pow(phase, 0.65) * 2.55 : 0.48 + phase * 2.25;
-          m.scale.set(sc * 1.24, sc * 0.88, sc * 1.24);
+          m.scale.set(sc * 1.24 * STEAM_SPRITE_M, sc * 0.95 * STEAM_SPRITE_M, 1);
           const fade = Math.min(1, phase * 7) * Math.pow(Math.max(0, 1 - phase), 0.75);
-          (m.material as THREE.MeshStandardMaterial).opacity = fade * (isRibbon ? 0.86 : 0.82);
+          m.material.color.copy(this.steamBaseColor).multiplyScalar(this.lightLevel);
+          m.material.opacity = fade * (isRibbon ? 0.78 : 0.72);
         }
       } else if (cue.kind === "speed_lines") {
         anySpeedLines = true;
@@ -292,10 +330,10 @@ export class PropMicroVfxSystem {
             cue.origin.y + 0.14 + phase * 0.65,
             cue.origin.z - fwdZ * (1.2 + phase * 3.5) + rightZ * side * (0.85 + phase * 0.9),
           );
-          m.scale.setScalar(0.55 + phase * 1.1);
-          const mat = m.material as THREE.MeshStandardMaterial;
-          mat.color.setHex(0xcbd5e1);
-          mat.opacity = (1 - phase) * 0.42;
+          const sc = (0.55 + phase * 1.1) * DUST_SPRITE_M;
+          m.scale.set(sc, sc, 1);
+          m.material.color.setHex(0xcbd5e1).multiplyScalar(this.lightLevel);
+          m.material.opacity = (1 - phase) * 0.42;
         }
       } else if (cue.kind === "sand_stream") {
         const fwdX = cue.tangent?.[0] ?? 0;

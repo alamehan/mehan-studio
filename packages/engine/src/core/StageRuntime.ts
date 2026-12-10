@@ -217,6 +217,19 @@ function createProceduralStudioEnvTarget(renderer: THREE.WebGLRenderer): THREE.W
   return envTarget;
 }
 
+/** Halton low-discrepancy sequence value in [0, 1). */
+function halton(index: number, base: number): number {
+  let f = 1;
+  let r = 0;
+  let i = index;
+  while (i > 0) {
+    f /= base;
+    r += f * (i % base);
+    i = Math.floor(i / base);
+  }
+  return r;
+}
+
 export class StageRuntime {
   readonly canvas: HTMLCanvasElement;
   readonly renderer: THREE.WebGLRenderer;
@@ -229,6 +242,8 @@ export class StageRuntime {
   private readonly postProcessor: StylePostProcessor;
   /** Soft light travelling with the lens (light plan `cameraFill`): close subjects never go black. */
   private readonly eyeLight = new THREE.PointLight(0xfff4e6, 0, 14, 1);
+  private subpixelJitter: [number, number] | null = null;
+  private finalSubframe: { index: number; count: number } | null = null;
   private readonly studioEnvTarget: THREE.WebGLRenderTarget;
   private readonly contactShadowTex: THREE.DataTexture;
   private readonly skyEnvCache = new Map<string, THREE.WebGLRenderTarget>();
@@ -270,7 +285,9 @@ export class StageRuntime {
 
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
-      antialias: true,
+      // The canvas only ever receives the post chain's full-screen quad: anti-aliasing happens in
+      // the chain (MSAA scene target, FXAA, and sub-frame supersampling in Final renders).
+      antialias: false,
       alpha: false,
       powerPreference: "high-performance",
       preserveDrawingBuffer: true,
@@ -279,8 +296,9 @@ export class StageRuntime {
     this.renderer.setSize(width, height, false);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.14;
+    // The scene renders into an HDR target, where three.js never tone maps; the post chain owns
+    // exposure and the AgX transform.
+    this.renderer.toneMapping = THREE.NoToneMapping;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.localClippingEnabled = true;
     this.renderer.autoClear = false;
@@ -390,6 +408,57 @@ export class StageRuntime {
     this.renderAt(timeSec);
   }
 
+  /** Shot identity at a time (act + camera keyframe): a change between two times is a cut. */
+  private shotKeyAt(timeSec: number): string {
+    if (!this.activeLoad) return "";
+    const { scene, wordMap } = this.activeLoad;
+    const { activeAct } = resolveActiveSceneActAtTime(scene, wordMap, Math.max(0, timeSec));
+    const stage = this.actStages.get(activeAct.id);
+    if (!stage) return activeAct.id;
+    const pose = evaluateCameraAt({
+      scene,
+      wordMap,
+      layout: stage.baseLayoutAtZero,
+      timeSec: Math.max(0, timeSec),
+      wallBoxes: stage.wallBoxes,
+    });
+    return `${activeAct.id}|${pose.activeKeyframeId}`;
+  }
+
+  /**
+   * Final-quality frame: `subframes` renders spread over the shutter interval (motion blur) with
+   * Halton sub-pixel jitter (supersampling), averaged in HDR before one post-process pass.
+   * The shutter-centre sample renders last so depth effects, the HUD and grain use the frame's own
+   * time. Sub-frames that would fall in another shot (a cut) are held at the centre time instead,
+   * so a cut never ghosts two shots together. Deterministic: the same inputs give the same pixels.
+   */
+  renderFinalFrame(timeSec: number, fps: number, options: { subframes?: number; shutter?: number } = {}): void {
+    const count = Math.max(1, Math.min(32, Math.round(options.subframes ?? 8)));
+    const shutter = Math.max(0, Math.min(1, options.shutter ?? 0.5));
+    if (count === 1) {
+      this.renderAt(timeSec);
+      return;
+    }
+    const centre = Math.max(0, timeSec);
+    const centreKey = this.shotKeyAt(centre);
+    // Offsets across the shutter, ordered so the one nearest the centre renders last.
+    const offsets = Array.from({ length: count }, (_, k) => ((k + 0.5) / count - 0.5) * (shutter / fps));
+    offsets.sort((a, b) => Math.abs(b) - Math.abs(a));
+    offsets[count - 1] = 0;
+    try {
+      for (let k = 0; k < count; k += 1) {
+        let t = Math.max(0, centre + offsets[k]!);
+        if (t !== centre && this.shotKeyAt(t) !== centreKey) t = centre;
+        this.subpixelJitter = [halton(k + 1, 2) - 0.5, halton(k + 1, 3) - 0.5];
+        this.finalSubframe = { index: k, count };
+        this.renderAt(t);
+      }
+    } finally {
+      this.subpixelJitter = null;
+      this.finalSubframe = null;
+    }
+  }
+
   /**
    * Enables or clears a free-orbit World-Inspect camera override (for Studio's `World Orbit` toggle).
    */
@@ -444,6 +513,11 @@ export class StageRuntime {
         : activeStage.lightingRig.fog);
     this.postProcessor.setExposure(activeStage.act.environment.lightPlan?.exposure ?? 1);
     this.eyeLight.intensity = activeStage.act.environment.lightPlan?.cameraFill ?? 0;
+    {
+      // Unlit puff sprites (steam, dust) take the set's overall light level.
+      const plan = activeStage.act.environment.lightPlan;
+      activeStage.microVfx.setLightLevel(plan ? (plan.key * 0.35 + plan.hemi * 0.65) / 1.4 : 1);
+    }
     if (scene.styleId === "ink-storybook" || scene.styleId === "illustrated-2d") {
       this.scene3d.environment = null;
       this.scene3d.environmentIntensity = 1.0;
@@ -1240,7 +1314,16 @@ export class StageRuntime {
         });
     this.camera.position.copy(camPose.position);
     this.camera.fov = camPose.fovDeg;
-    this.camera.updateProjectionMatrix();
+    if (this.subpixelJitter) {
+      // Final renders: sub-pixel projection jitter per sub-frame (supersampling).
+      const w = this.canvas.width;
+      const h = this.canvas.height;
+      this.camera.setViewOffset(w, h, this.subpixelJitter[0], this.subpixelJitter[1], w, h);
+    } else if (this.camera.view) {
+      this.camera.clearViewOffset();
+    } else {
+      this.camera.updateProjectionMatrix();
+    }
     this.camera.lookAt(camPose.target);
     this.eyeLight.position.copy(camPose.position).y += 0.15;
     this.camera.updateMatrixWorld(true);
@@ -1386,9 +1469,8 @@ export class StageRuntime {
       ? Math.sin(Math.max(0, Math.min(1, transitionProgress01)) * Math.PI) * 0.85
       : 0;
 
-    const adaptiveDofStrength =
-      focusDistanceM < 7.5 ? 1.05 : focusDistanceM < 16.0 ? 0.85 : 0.42;
-
+    // Depth of field comes from a thin-lens model in the post chain (aperture x focal length x
+    // |1/focus - 1/depth|): wide shots focused far away get deep focus, close-ups a soft background.
     this.postProcessor.render({
       renderer: this.renderer,
       scene: this.scene3d,
@@ -1396,7 +1478,8 @@ export class StageRuntime {
       postConfig,
       timeSec: this.currentTimeSec,
       focusDistanceM,
-      dofStrength01: adaptiveDofStrength,
+      dofStrength01: 1,
+      ...(this.finalSubframe ? { subframe: this.finalSubframe } : {}),
       whipBlur01,
       hudDirty: hudUpdate.didRedraw,
     });

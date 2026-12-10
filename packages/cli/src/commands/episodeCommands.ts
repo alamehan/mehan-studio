@@ -23,6 +23,7 @@ import { startStudioServer } from "@mehan-studio/studio";
 import {
   ensureEpisodeAudioAndAlignment,
   launchBestWebCodecsBrowser,
+  type RenderEpisodeOptions,
   type RenderEpisodeResult,
   renderEpisodeContactSheet,
   renderEpisodeToPublishPack,
@@ -341,9 +342,10 @@ export async function runPreviewStylesCommand(outputDir?: string) {
 export async function runRenderCommand(
   workspaceDir: string,
   slug: string,
+  options: Pick<RenderEpisodeOptions, "subframes" | "quality" | "signal"> = {},
 ): Promise<RenderEpisodeResult> {
   resolveEpisodeDir(workspaceDir, slug);
-  return renderEpisodeToPublishPack({ workspaceDir, episodeSlug: slug });
+  return renderEpisodeToPublishPack({ workspaceDir, episodeSlug: slug, ...options });
 }
 
 export async function runScoreCommand(

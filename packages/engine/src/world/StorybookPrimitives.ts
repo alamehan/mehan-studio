@@ -358,6 +358,11 @@ export function buildSurfaceDecal3D(
 export function buildVolumetricGodRays(
   spec: WorldGodRaysSpec,
   pool: DisposablePool,
+  /**
+   * Beam radii in metres. Omitted: wide, flaring outdoor shafts. A window shaft passes a nearly
+   * parallel sunbeam, about as wide as the window.
+   */
+  beamRadiiM?: { top: number; bottom: number },
 ): THREE.Group {
   const group = new THREE.Group();
   group.name = "volumetric-god-rays";
@@ -412,9 +417,9 @@ export function buildVolumetricGodRays(
 
   const count = Math.max(1, Math.min(8, spec.beamCount));
   for (let i = 0; i < count; i += 1) {
-    const spread = (i - (count - 1) * 0.5) * 3.6;
-    const radiusTop = 0.75 + (i % 2) * 0.32;
-    const radiusBot = 2.6 + (i % 3) * 0.85;
+    const spread = (i - (count - 1) * 0.5) * (beamRadiiM ? beamRadiiM.bottom * 2.4 : 3.6);
+    const radiusTop = beamRadiiM ? beamRadiiM.top * (1 + (i % 2) * 0.2) : 0.75 + (i % 2) * 0.32;
+    const radiusBot = beamRadiiM ? beamRadiiM.bottom * (1 + (i % 3) * 0.15) : 2.6 + (i % 3) * 0.85;
     const coneGeo = pool.track(
       new THREE.CylinderGeometry(radiusTop, radiusBot, len, 14, 1, true),
     );

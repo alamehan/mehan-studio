@@ -6,13 +6,9 @@ import { useEffect, useRef, useState } from "react";
 import { STUDIO_COPY } from "../i18n/copy.js";
 import { useStudioStore } from "../store/studioStore.js";
 import { AnnotationPad } from "./AnnotationPad.js";
+import { PreviewResolutionGovernor, previewSize } from "./adaptivePreview.js";
 import { ensureSceneSand3dAssetsHydrated } from "./sand3dClientHydrator.js";
 
-function draftResolutionFor(format: "9:16" | "16:9" | "1:1"): [number, number] {
-  if (format === "16:9") return [960, 540];
-  if (format === "1:1") return [540, 540];
-  return [540, 960];
-}
 
 function aspectRatioNumber(format: "9:16" | "16:9" | "1:1"): number {
   if (format === "16:9") return 16 / 9;
@@ -44,6 +40,15 @@ export function StageCanvas() {
   const sand3dHydrationTick = useStudioStore((s) => s.sand3dHydrationTick);
   const isExportingMp4 = useStudioStore((s) => s.isExportingMp4);
   const showToast = useStudioStore((s) => s.showToast);
+  const deviceProfile = useStudioStore((s) => s.deviceProfile);
+  // Adaptive preview resolution, starting at the device profile's scale.
+  const governorRef = useRef<PreviewResolutionGovernor | null>(null);
+  const profileScale = deviceProfile?.preview.renderScale ?? 1;
+  if (!governorRef.current || governorRef.current.scale > profileScale) {
+    governorRef.current = new PreviewResolutionGovernor({ maxScale: profileScale });
+  }
+  const draftSize = (format: "9:16" | "16:9" | "1:1") =>
+    previewSize(format, governorRef.current?.scale ?? profileScale);
 
   const wellRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -122,7 +127,7 @@ export function StageCanvas() {
       rt.setQuality(quality);
       rt.loadEpisode({ scene, wordMap });
       if (quality === "draft") {
-        const [dw, dh] = draftResolutionFor(scene.canvasFormat);
+        const [dw, dh] = draftSize(scene.canvasFormat);
         rt.resize(dw, dh);
       }
       rt.renderAt(useStudioStore.getState().playheadSec);
@@ -142,7 +147,7 @@ export function StageCanvas() {
         ) {
           stageRef.current.refreshHydratedAssets();
           if (useStudioStore.getState().quality === "draft") {
-            const [dw, dh] = draftResolutionFor(scene.canvasFormat);
+            const [dw, dh] = draftSize(scene.canvasFormat);
             stageRef.current.resize(dw, dh);
           }
           stageRef.current.renderAt(useStudioStore.getState().playheadSec);
@@ -154,7 +159,7 @@ export function StageCanvas() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [scene, wordMap, quality, sand3dHydrationTick, isExportingMp4]);
+  }, [scene, wordMap, quality, sand3dHydrationTick, isExportingMp4, profileScale]);
 
   // 3. Deterministic seek on playhead updates (hibernated during MP4 export)
   useEffect(() => {
@@ -170,9 +175,17 @@ export function StageCanvas() {
     let lastTs = performance.now();
     const duration = Math.max(1, wordMap.totalDurationSec);
 
+    governorRef.current?.reset();
     const tick = (now: number) => {
-      const dt = Math.min(0.1, Math.max(0, (now - lastTs) / 1000));
+      const frameMs = now - lastTs;
+      const dt = Math.min(0.1, Math.max(0, frameMs / 1000));
       lastTs = now;
+      // Draft preview adapts its resolution to hold a smooth frame rate on this device.
+      const st = useStudioStore.getState();
+      if (st.quality === "draft" && st.scene && governorRef.current?.record(frameMs)) {
+        const [dw, dh] = previewSize(st.scene.canvasFormat, governorRef.current.scale);
+        stageRef.current?.resize(dw, dh);
+      }
       const cur = useStudioStore.getState().playheadSec;
       const next = cur + dt;
       if (next >= duration) {
@@ -396,11 +409,12 @@ export function StageCanvas() {
       runtime.setQuality("ultra");
       runtime.resizeToFormat(scene.canvasFormat);
     }
-    runtime.renderAt(playheadSec);
+    // The still is a Final frame: the exact pixels the exported film has at this time.
+    runtime.renderFinalFrame(playheadSec, 60, { subframes: 8 });
     const dataUrl = runtime.canvas.toDataURL("image/png");
     if (wasDraft) {
       runtime.setQuality("draft");
-      const [dw, dh] = draftResolutionFor(scene.canvasFormat);
+      const [dw, dh] = draftSize(scene.canvasFormat);
       runtime.resize(dw, dh);
       runtime.renderAt(playheadSec);
     }
