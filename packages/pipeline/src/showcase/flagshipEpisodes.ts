@@ -180,7 +180,7 @@ export function buildSandLocomotiveStoryBrief(): StoryBriefV1 {
     logline:
       "Alamehan pilots Prussian Blue Locomotive #1 with a secret golden sand hopper up steep Sand Creek Pass while Vance's faster Rival Express #7 spins helplessly on wet steel rails.",
     visualDirection:
-      "SegmentZero 2.5D inked gouache Alamehan & NPC characters inside tactile filmic 3D railway pass, telephoto FOV 23deg, coupled multi-car freight trains, localized holographic cyan boiler X-ray box, and live elevation race HUD.",
+      "2.5D inked gouache Alamehan & NPC characters inside tactile filmic 3D railway pass, telephoto FOV 23deg, coupled multi-car freight trains, localized holographic cyan boiler X-ray box, and live elevation race HUD.",
     castPlan: [
       {
         id: "alamehan",
@@ -946,12 +946,12 @@ export function buildFlagshipShowcaseTemplates(options?: {
   return [
     {
       slug: "alamehan-sand-locomotive",
-      titleEn: "Why Every Train Carries Sand (SegmentZero Master)",
-      titleId: "Kenapa Kereta Membawa Pasir (Master SegmentZero)",
-      styleBadge: "16:9 SegmentZero Master",
+      titleEn: "Why Every Train Carries Sand (Gold Master)",
+      titleId: "Kenapa Kereta Membawa Pasir (Gold Master)",
+      styleBadge: "16:9 Gold Master",
       storyBrief,
       worldKit: worldDry,
-      scriptMd: `# Why Every Train Carries Sand — SegmentZero Parity Master\n\n- **Style:** \`cinema-3d\` (\`16:9\` · Alamehan + Alamehan NPC · 3D S-Curve WorldKit · Coupled Freight Consists · Localized Cyan X-Ray Box)\n${sandLocomotiveScene.beats.map((b) => `- **${b.id} (${b.sceneId} · ${b.speaker}):** ${b.rawScript}`).join("\n")}\n`,
+      scriptMd: `# Why Every Train Carries Sand — Gold Master\n\n- **Style:** \`cinema-3d\` (\`16:9\` · Alamehan + Alamehan NPC · 3D S-Curve WorldKit · Coupled Freight Consists · Localized Cyan X-Ray Box)\n${sandLocomotiveScene.beats.map((b) => `- **${b.id} (${b.sceneId} · ${b.speaker}):** ${b.rawScript}`).join("\n")}\n`,
       scene: sandLocomotiveScene,
     },
   ];

@@ -57,7 +57,7 @@
       "maxLength": 500
     },
     "visualDirection": {
-      "default": "SegmentZero 2.5D inked storybook gouache over rich tactile 3D miniature world",
+      "default": "2.5D inked storybook gouache over rich tactile 3D miniature world",
       "type": "string",
       "maxLength": 500
     },

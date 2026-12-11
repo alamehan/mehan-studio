@@ -186,7 +186,7 @@ export function buildContextualStagePrompt(
       `## Creative Brief`,
       `- Episode slug: \`${slug}\``,
       `- Concept / Topic: ${idea}`,
-      `- Default Format: \`16:9\` widescreen (also auto-safe for \`9:16\`), \`speechSpeed: 1.18\` (snappy SegmentZero pacing).`,
+      `- Default Format: \`16:9\` widescreen (also auto-safe for \`9:16\`), \`speechSpeed: 1.18\` (snappy explainer pacing).`,
       `- Main Cast Family: ALWAYS use \`rigStyle: "alamehan"\` (Alamehan Hero, cobalt blue accent \`#2563eb\`) and \`rigStyle: "alamehan_npc"\` (modular Neutral NPCs with distinct \`accentColor\` + \`accessory\`: \`"cap" | "hardhat" | "glasses" | "tie" | "headband" | "none"\`). NEVER use stickman or mannequin.`,
       `- Pacing rule: 6 to 10 crisp beats (each 10–18 words, ~2.8–4.5s at 1.18x speechSpeed, ~35–48s total). Every beat needs a strong visual action, camera angle idea, and optional infographic HUD callout.`,
       isId
@@ -207,7 +207,7 @@ export function buildContextualStagePrompt(
           hook: "Opening 1-sentence curiosity hook",
           logline: "2-sentence complete arc summary",
           visualDirection:
-            "SegmentZero 2.5D inked gouache characters over tactile filmic 3D miniature world, telephoto FOV 23deg, dramatic 4.5:1 warm key lighting",
+            "2.5D inked gouache characters over tactile filmic 3D miniature world, telephoto FOV 23deg, dramatic 4.5:1 warm key lighting",
           castPlan: [
             {
               id: "alamehan",
@@ -268,7 +268,7 @@ export function buildContextualStagePrompt(
       `## Context from Stage 1 (Story Brief)`,
       briefSummary,
       ``,
-      `## SegmentZero World Craft Rules`,
+      `## World Craft Rules`,
       `- Use rich filmic desaturated storybook colors (Prussian blue, weathered cedar, olive-gold meadow — avoid neon RGB primaries).`,
       `- Pick \`baseBuilder\`, \`lightMood\`, \`timeOfDay01\` and \`weather\` from the STORY (indoor vs outdoor, era, climate, scale). Never default to a railway, golden hour or autumn unless the story asks for it.`,
       `- Only when the story has a route (rail, road, river, trail): author it as a curved \`gradeSplines\` entry of the matching \`kind\`, with real elevation \`Y\` variation where the terrain climbs.`,
@@ -430,7 +430,7 @@ export function buildContextualStagePrompt(
     return [
       `# Mehan Studio — Stage 5: Voice Direction & Pacing`,
       `Your script has ${ctx.scene?.beats.length ?? ctx.storyBrief?.beats.length ?? 0} beats at \`speechSpeed: ${ctx.scene?.speechSpeed ?? 1.18}x\`.`,
-      `Click **[Synthesize All Neural Voices]** in Mehan Studio (local Kokoro-82M) or ask your external AI to tighten any beat scripts to 10–16 punchy words so every cut lands with SegmentZero rhythm.`,
+      `Click **[Synthesize All Neural Voices]** in Mehan Studio (local Kokoro-82M) or ask your external AI to tighten any beat scripts to 10–16 punchy words so every cut lands on a snappy explainer rhythm.`,
     ].join("\n");
   }
 

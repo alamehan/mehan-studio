@@ -275,7 +275,7 @@ export function PipelineStagesPanel({
     try {
       const promptToSend = ideaDraft.trim()
         ? `[Stage ${selectedStage}] ${ideaDraft.trim()}`
-        : `Execute Stage '${selectedStage}' cleanly for episode '${activeSlug}' following SegmentZero visual quality and Alamehan cast family.`;
+        : `Execute Stage '${selectedStage}' cleanly for episode '${activeSlug}' following gold-standard visual quality and Alamehan cast family.`;
       const res = await studioPostJson<{ ok: boolean; mode?: string; cliCommandHint?: string }>(
         "/__studio/api/crew/build",
         {
@@ -482,8 +482,8 @@ export function PipelineStagesPanel({
               ) : (
                 <span>
                   {isId
-                    ? `Audio tersintesis: ${pipelineState?.voicedBeats ?? 0}/${pipelineState?.totalBeats ?? scene?.beats.length ?? 0} beat · Tempo aktif: ${currentSpeed.toFixed(2)}× (rekomendasi SegmentZero: 1.18×).`
-                    : `Synthesized voice beats: ${pipelineState?.voicedBeats ?? 0}/${pipelineState?.totalBeats ?? scene?.beats.length ?? 0} · Active pace: ${currentSpeed.toFixed(2)}× (SegmentZero sweet spot: 1.18×).`}
+                    ? `Audio tersintesis: ${pipelineState?.voicedBeats ?? 0}/${pipelineState?.totalBeats ?? scene?.beats.length ?? 0} beat · Tempo aktif: ${currentSpeed.toFixed(2)}× (rekomendasi: 1.18×).`
+                    : `Synthesized voice beats: ${pipelineState?.voicedBeats ?? 0}/${pipelineState?.totalBeats ?? scene?.beats.length ?? 0} · Active pace: ${currentSpeed.toFixed(2)}× (sweet spot: 1.18×).`}
                 </span>
               )}
             </div>
@@ -593,7 +593,7 @@ export function PipelineStagesPanel({
                 options={[
                   { value: "1", label: "1.00× Calm" },
                   { value: "1.1", label: "1.10× Brisk" },
-                  { value: "1.18", label: "1.18× SegmentZero" },
+                  { value: "1.18", label: "1.18× Snappy" },
                   { value: "1.28", label: "1.28× Fast" },
                 ]}
               />

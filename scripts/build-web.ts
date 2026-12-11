@@ -61,4 +61,16 @@ if (existsSync(glbSrc)) {
 // Prevent GitHub Pages Jekyll from ignoring underscore/dot assets
 writeFileSync(path.join(outDir, ".nojekyll"), "", "utf8");
 
+// A wrong or old link inside the site (e.g. /mehan-studio/old-page) lands on the app instead of
+// GitHub's 404. The site's folder is read from the URL, so the same file works under any repo name.
+writeFileSync(
+  path.join(outDir, "404.html"),
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Mehan Studio</title>
+<meta name="robots" content="noindex">
+<script>var s=location.pathname.split("/")[1];location.replace(s&&location.hostname.endsWith("github.io")?"/"+s+"/":"/");</script>
+</head><body><p><a href="./">Open Mehan Studio</a></p></body></html>
+`,
+  "utf8",
+);
+
 console.log(`[build:web] PASS -> ${outDir} (100% static GitHub Pages bundle ready)`);

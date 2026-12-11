@@ -4,6 +4,11 @@
   "private": true,
   "description": "Mehan Studio — Local-first Declarative 3D Short-Film Engine, Pluggable Visual Style System & Physics Simulation Studio (@alamehan).",
   "license": "UNLICENSED",
+  "homepage": "https://alamehan.github.io/mehan-studio/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/alamehan/mehan-studio.git"
+  },
   "type": "module",
   "packageManager": "pnpm@11.12.0",
   "engines": {

@@ -67,9 +67,9 @@ export const FRIENDLY_EPISODE_LABELS: Record<
   { en: string; id: string; tag: string; styleId: string }
 > = {
   "alamehan-sand-locomotive": {
-    en: "Why Every Train Carries Sand (SegmentZero Master)",
-    id: "Kenapa Kereta Membawa Pasir (Master SegmentZero)",
-    tag: "16:9 SegmentZero Master",
+    en: "Why Every Train Carries Sand (Gold Master)",
+    id: "Kenapa Kereta Membawa Pasir (Gold Master)",
+    tag: "16:9 Gold Master",
     styleId: "cinema-3d",
   },
 };

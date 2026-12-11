@@ -1,4 +1,4 @@
-# Why Every Train Carries Sand — SegmentZero Parity Master
+# Why Every Train Carries Sand — Gold Master
 
 - **Style:** `cinema-3d` (`16:9` · Alamehan + Alamehan NPC · 3D S-Curve WorldKit · Coupled Freight Consists · Localized Cyan X-Ray Box)
 - **b01 (s01 · narrator):** Two massive freight trains leave Sand Creek to climb three brutal mountain hills.

@@ -193,7 +193,7 @@ export const StoryBriefV1Schema = z.object({
   speechSpeed: z.number().min(0.8).max(1.5).default(1.18),
   hook: z.string().min(1).max(240),
   logline: z.string().min(1).max(500),
-  visualDirection: z.string().max(500).default("SegmentZero 2.5D inked storybook gouache over rich tactile 3D miniature world"),
+  visualDirection: z.string().max(500).default("2.5D inked storybook gouache over rich tactile 3D miniature world"),
   castPlan: z
     .array(
       z.object({

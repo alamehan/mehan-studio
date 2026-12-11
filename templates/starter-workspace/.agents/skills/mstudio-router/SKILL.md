@@ -1,6 +1,6 @@
 ---
 name: mstudio-router
-description: Orchestrate end-to-end SegmentZero-grade 3D short-film creation in Mehan Studio across the unified 6-stage pipeline (BYOAI & AI Agent parity).
+description: Orchestrate end-to-end gold-grade 3D short-film creation in Mehan Studio across the unified 6-stage pipeline (BYOAI & AI Agent parity).
 ---
 
 # mstudio-router

@@ -226,10 +226,10 @@ export async function triggerAntigravityFilmBuild(
           ? [`SketchNotes: ${ctx.selectionNotes.join(" | ")}`]
           : []),
         "Follow skill 'mstudio-router' and respect userLockedPaths.",
-        "Available StylePacks: 'cinema-3d' (default SegmentZero look), 'illustrated-2d', 'ink-storybook', 'pixel-diorama'.",
+        "Available StylePacks: 'cinema-3d' (default look), 'illustrated-2d', 'ink-storybook', 'pixel-diorama'.",
         "Cast Family: ALWAYS use rigStyle 'alamehan' (Alamehan Hero) & 'alamehan_npc' (modular Neutral NPC with accentColor + accessory). NEVER use stickman or mannequin.",
         "World Builders: 'railway_pass', 'valley_corridor', 'open_horizon', 'coastal_water', 'forest_clearing', 'interior_room', 'exterior_road', 'exterior_trench', 'diorama_island', 'planet_surface', 'editorial_cyclorama', OR declarative 'environment.worldKit' (02-world-kit.json with 3D S-curve gradeSplines, signboards, painterly foliage, weather, godRays).",
-        "SegmentZero Visual Features: telephoto_chase (FOV 23deg), coupled train cars (pathTravel.followOffsetM + alignPitch), localized cyan X-Ray cutaway (xrayBounds), live animated hudTrack (elevation_race_map, hero_stage_pill, gauge_meter, versus_bar, floating_counter), decals[], speechSpeed (1.18x).",
+        "Signature Visual Features: telephoto_chase (FOV 23deg), coupled train cars (pathTravel.followOffsetM + alignPitch), localized cyan X-Ray cutaway (xrayBounds), live animated hudTrack (elevation_race_map, hero_stage_pill, gauge_meter, versus_bar, floating_counter), decals[], speechSpeed (1.18x).",
         formatCompactMotionPromptIndex(),
         `Verify via: ${cliCommandHint}`,
       ];
