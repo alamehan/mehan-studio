@@ -390,6 +390,14 @@ export const CameraKeyframeSchema = z.object({
       subjectId: z.string().min(1),
       orbitDeg: z.number().min(-180).max(180).default(0),
       fovDeg: z.number().min(8).max(82).default(38),
+      /**
+       * Continuous camera move across the shot (fitted solver): `arc` circles the subject,
+       * `push_in` / `pull_out` change distance with a gentle arc. Speed is set so the background
+       * moves about as fast as in the reference films; `moveSpeed` scales it (energy).
+       * Omitted: the legacy slow push-in.
+       */
+      move: z.enum(["arc", "push_in", "pull_out"]).optional(),
+      moveSpeed: z.number().min(0).max(2).optional(),
     }),
     z.object({
       kind: z.literal("manual"),

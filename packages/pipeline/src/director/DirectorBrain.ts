@@ -1,6 +1,6 @@
 import type { CatalogPropEntry } from "@mehan-studio/assets-core";
 import { findCatalogProp, getAllAvailableCatalogProps, UPSTREAM_SFX_CUES } from "@mehan-studio/assets-core";
-import { getEnvironmentStageZones } from "@mehan-studio/engine";
+import { getEnvironmentStageZones, planInteriorDressing } from "@mehan-studio/engine";
 import {
   type CameraKeyframe,
   type CastMember,
@@ -91,8 +91,19 @@ interface StageArea {
   walkable: { minX: number; maxX: number; minZ: number; maxZ: number }[];
 }
 
-function stageArea(builder: SceneDocumentV1["environment"]["builder"]): StageArea {
-  const zones = getEnvironmentStageZones(builder);
+function stageArea(
+  builder: SceneDocumentV1["environment"]["builder"],
+  finish?: NonNullable<SceneDocumentV1["environment"]["worldKit"]>["interiorFinish"],
+): StageArea {
+  const zones = { ...getEnvironmentStageZones(builder) };
+  // A furnished room: the stage stops in front of the furniture along the walls.
+  const dressing = finish ? planInteriorDressing(finish) : null;
+  if (finish && dressing) {
+    const [rw, , rd] = finish.roomSize;
+    zones.safeStageMinX = Math.max(zones.safeStageMinX, -rw / 2 + dressing.inset.left + 0.12);
+    zones.safeStageMaxX = Math.min(zones.safeStageMaxX, rw / 2 - dressing.inset.right - 0.12);
+    zones.safeStageMinZ = Math.max(zones.safeStageMinZ, -rd / 2 + dressing.inset.back + 0.12);
+  }
   const walkable = zones.zones.filter((z) => z.kind !== "open_water");
   const primary = [...walkable].sort((a, b) => (b.maxX - b.minX) * (b.maxZ - b.minZ) - (a.maxX - a.minX) * (a.maxZ - a.minZ))[0];
   const clampIn = (v: number, lo: number, hi: number) => (hi - lo < 2.4 ? (lo + hi) / 2 : Math.min(hi - 1.2, Math.max(lo + 1.2, v)));
@@ -173,6 +184,8 @@ function stageAct(
   castIds: readonly string[],
   heroId: string | null,
   seed: number,
+  /** This actor walks onto their mark as the act opens (entrance blocking). */
+  entranceActorId?: string,
 ): ActStaging {
   const spread = SPREAD[intent.world.scale];
   const abstract = intent.world.setting === "abstract";
@@ -289,7 +302,68 @@ function stageAct(
     });
 
   if (carrier && out.some((p) => p.id === carrier.id)) placeOnCarrier();
+  if (entranceActorId && !abstract) addEntrance(area, occupied, castPlacements, entranceActorId, ax, az);
   return { props: out, castPlacements, heroId: centre?.id ?? null };
+}
+
+/** Walking pace of a calm entrance, metres per second. */
+const ENTRANCE_SPEED = 1.15;
+
+/**
+ * The actor starts ~1.9 m off their mark (away from the centre piece, or to a side) and walks on
+ * as the act opens. The path must stay in the walkable stage and clear of everything placed.
+ */
+function addEntrance(
+  area: StageArea,
+  occupied: readonly Footprint[],
+  castPlacements: StorySceneAct["castPlacements"],
+  actorId: string,
+  ax: number,
+  az: number,
+): void {
+  const block = castPlacements.find((c) => c.actorId === actorId);
+  if (!block || block.placement.mode !== "ground") return;
+  const mark = block.placement;
+  const r = 0.3;
+  const others = occupied.filter((o) => Math.hypot(o.x - mark.x, o.z - mark.z) > 0.05);
+  const free = (px: number, pz: number) =>
+    px - r >= area.minX &&
+    px + r <= area.maxX &&
+    pz - r >= area.minZ &&
+    pz + r <= area.maxZ &&
+    area.walkable.some((w) => px >= w.minX && px <= w.maxX && pz >= w.minZ && pz <= w.maxZ) &&
+    others.every((o) => Math.hypot(o.x - px, o.z - pz) >= o.r + r + 0.1);
+  let ox = mark.x - ax;
+  let oz = mark.z - az;
+  const len = Math.hypot(ox, oz) || 1;
+  ox /= len;
+  oz /= len;
+  // Away from the centre, then the two sides, then diagonals toward the camera side.
+  const dirs: Array<[number, number]> = [
+    [ox, oz],
+    [-oz, ox],
+    [oz, -ox],
+    [(ox - oz) * 0.7071, (oz + ox) * 0.7071],
+    [(ox + oz) * 0.7071, (oz - ox) * 0.7071],
+  ];
+  for (const dist of [1.9, 1.4]) {
+    for (const [dx, dz] of dirs) {
+      const sx = mark.x + dx * dist;
+      const sz = mark.z + dz * dist;
+      let clear = true;
+      for (let k = 0; k <= 6 && clear; k += 1) clear = free(sx + (mark.x - sx) * (k / 6), sz + (mark.z - sz) * (k / 6));
+      if (!clear) continue;
+      block.placement = { ...mark, x: +sx.toFixed(2), z: +sz.toFixed(2) };
+      block.walkTo = {
+        x: mark.x,
+        z: mark.z,
+        ...(mark.yawDeg !== undefined ? { yawDeg: mark.yawDeg } : {}),
+        durationSec: +(dist / ENTRANCE_SPEED).toFixed(2),
+        delaySec: 0.35,
+      };
+      return;
+    }
+  }
 }
 
 // ───────────────────────── Shot Planner ─────────────────────────
@@ -327,6 +401,25 @@ const ORBIT: Partial<Record<Shot, number>> = {
   top_down: 0,
 };
 
+/**
+ * The camera always moves, as in the reference films: it circles the subject while it explains,
+ * pushes in on reveals and reactions, and pulls back to close. Energy sets the speed.
+ */
+const MOVE: Record<IntentBeat["function"], "arc" | "push_in" | "pull_out"> = {
+  establish: "arc",
+  introduce: "arc",
+  explain: "arc",
+  reveal: "push_in",
+  insert: "push_in",
+  xray: "arc",
+  compare: "arc",
+  action: "arc",
+  react: "push_in",
+  climax: "push_in",
+  outro: "pull_out",
+};
+const MOVE_SPEED: Record<IntentBeat["energy"], number> = { low: 0.8, medium: 1, high: 1.25 };
+
 function shakeFor(b: IntentBeat, shot: Shot): CameraKeyframe["shakePreset"] {
   if (shot === "macro_prop" || shot === "top_down") return "none";
   if (b.function === "climax" && b.energy === "high") return "tense_pulse";
@@ -349,6 +442,83 @@ const CLIP: Record<IntentBeat["function"], string> = {
   climax: "celebrate",
   outro: "bow_thank",
 };
+
+/** Beats an act may open on with its performer walking onto the mark. */
+const ENTRANCE_FUNCTIONS: ReadonlySet<IntentBeat["function"]> = new Set(["establish", "introduce", "action", "reveal"]);
+
+/**
+ * Gesture phrases: a beat's narration is acted phrase by phrase, each phrase with its own
+ * gesture (the first one is the beat's signature clip).
+ */
+const PHRASES: Record<IntentBeat["function"], readonly string[]> = {
+  establish: ["idle_attentive", "welcome_open", "idle"],
+  introduce: ["wave", "welcome_open", "explain_calm"],
+  explain: ["explain", "count_list", "explain_calm", "point_prop"],
+  reveal: ["point_prop", "point_up_idea", "explain_excited"],
+  insert: ["point_prop", "nod", "explain_calm"],
+  xray: ["think", "point_prop", "explain_calm"],
+  compare: ["compare_weigh", "explain", "count_list"],
+  action: ["point_prop", "explain_excited", "nod"],
+  react: ["react_shock", "anxious_glance", "sigh_relief"],
+  climax: ["celebrate", "fist_pump", "thumbs_up"],
+  outro: ["bow_thank", "wave", "idle_relaxed"],
+};
+const LISTEN: readonly string[] = ["listen_tilt", "nod", "idle_attentive", "think"];
+
+/**
+ * Word indices where a beat's narration falls into phrases: after punctuation, or every
+ * 7 words, never shorter than 3 words, at most 4 phrases.
+ */
+export function narrationPhraseStarts(text: string): number[] {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  const starts = [0];
+  let last = 0;
+  for (let i = 0; i < words.length - 3; i += 1) {
+    const brk = /[,.;:!?\u2014]$/.test(words[i]!) || i + 1 - last >= 7;
+    if (brk && i + 1 - last >= 3) {
+      starts.push(i + 1);
+      last = i + 1;
+      if (starts.length === 4) break;
+    }
+  }
+  return starts;
+}
+
+type VfxKind = NonNullable<SceneBeat["propActions"][number]["vfx"]>;
+
+/**
+ * Effects a beat calls for, read from what the viewer sees (`visual`), its sound cue and the
+ * name of the prop it is about. Each effect plays on that prop for the given seconds
+ * (`0` = the whole beat).
+ */
+export function vfxForBeat(
+  b: Pick<IntentBeat, "visual" | "sfx" | "function" | "energy">,
+  propName: string,
+): Array<{ vfx: VfxKind; durationSec: number }> {
+  const text = `${b.visual} ${b.sfx ?? ""}`.toLowerCase();
+  const name = propName.toLowerCase();
+  const out: Array<{ vfx: VfxKind; durationSec: number }> = [];
+  const shows = b.function === "insert" || b.function === "reveal" || b.function === "explain" || b.function === "xray";
+  const hot = /\b(kettle|teapot|pot|pan|wok|stove|oven|coffee|espresso|tea|mug|soup|stew|noodles?|ramen|boiler|chimney|kopi|teh|panci|kompor|wajan|bakso|mie)\b/;
+  const smoky = /\b(candle|incense|torch|campfire|bonfire|lantern|cigar|lilin|dupa|obor|api unggun)\b/;
+  const mech = /\b(engine|machine|motor|generator|drill|blender|mixer|robot|compressor|turbine|pump|mesin|bor|pompa)\b/;
+  if (/\b(steam\w*|boil\w*|simmer\w*|brew\w*|uap|beruap|mendidih|kukus\w*)\b/.test(text) || (shows && hot.test(name))) {
+    out.push({ vfx: "chimney_steam", durationSec: 0 });
+  } else if (/\b(smoke|smoking|smoulder\w*|smolder\w*|asap|berasap)\b/.test(text) || (shows && smoky.test(name))) {
+    out.push({ vfx: "smoke_ribbon", durationSec: 0 });
+  }
+  if (/\b(sparks|sparking|weld\w*|grind\w*|percikan|bunga api|mengelas)\b/.test(text)) out.push({ vfx: "wheel_sparks", durationSec: 1.2 });
+  if (/\b(shak\w*|vibrat\w*|rattl\w*|rumbl\w*|buzz\w*|whirr\w*|getar\w*|bergetar|berguncang)\b/.test(text) || (b.function === "action" && mech.test(name))) {
+    out.push({ vfx: "mechanical_vibrate", durationSec: 1.4 });
+  }
+  if (/\b(crash\w*|slam\w*|thud\w*|lands?|landing|stomp\w*|smash\w*|dust\w*|debu|jatuh|menghantam|hantam\w*|ambruk)\b/.test(text)) {
+    out.push({ vfx: "impact_dust", durationSec: 0.9 });
+  }
+  if (/\b(zoom\w*|rush\w*|speed\w*|races?|racing|dash\w*|whoosh\w*|melesat|ngebut|kencang)\b/.test(text) && b.energy !== "low") {
+    out.push({ vfx: "speed_lines", durationSec: 1.0 });
+  }
+  return out;
+}
 
 const EXPRESSION: Partial<Record<IntentBeat["function"], SceneBeat["actions"][number]["expression"]>> = {
   explain: "focused",
@@ -519,7 +689,7 @@ export function directFilm(intent: FilmIntentV2, opts: DirectFilmOptions): Direc
     if (loc) lastLoc = loc;
   }
   const baseAct = scene.scenes[0]!;
-  const area = stageArea(baseAct.environment.builder);
+  const area = stageArea(baseAct.environment.builder, baseAct.environment.worldKit?.interiorFinish);
   const acts: StorySceneAct[] = [];
   const beatAct = new Map<string, string>();
   const actHero = new Map<string, string | null>();
@@ -527,7 +697,10 @@ export function directFilm(intent: FilmIntentV2, opts: DirectFilmOptions): Direc
     const actId = `s${String(i + 1).padStart(2, "0")}`;
     const focusProp = g.map((b) => resolveFocus(b.focus, null)).find((id) => staged.some((p) => p.id === id));
     const heroId = i === 0 ? (filmHero ?? focusProp ?? null) : (focusProp ?? filmHero ?? null);
-    const st = stageAct(intent, area, staged, cast.map((c) => c.id), heroId, seed + i * 7919);
+    const opener = g[0]!;
+    const openerActor = opener.speaker.startsWith("actor:") ? castMap.get(opener.speaker.slice(6)) : undefined;
+    const entrance = ENTRANCE_FUNCTIONS.has(opener.function) ? (openerActor ?? cast[0]?.id) : undefined;
+    const st = stageAct(intent, area, staged, cast.map((c) => c.id), heroId, seed + i * 7919, entrance);
     actHero.set(actId, st.heroId);
     acts.push({
       id: actId,
@@ -547,6 +720,7 @@ export function directFilm(intent: FilmIntentV2, opts: DirectFilmOptions): Direc
 
   // Beats: one scene beat per intent beat, with performance, prop motion, sound and HUD.
   const focusByBeat: Record<string, string> = {};
+  const namesById = new Map(intent.props.map((p) => [p.id, p.name]));
   const hudTrack: InfographicHudWidget[] = [];
   let clock = 0;
   const beats: SceneBeat[] = intent.beats.map((b) => {
@@ -558,17 +732,58 @@ export function directFilm(intent: FilmIntentV2, opts: DirectFilmOptions): Direc
     const speakerActor = b.speaker.startsWith("actor:") ? castMap.get(b.speaker.slice(6)) : undefined;
     if (b.speaker.startsWith("actor:") && !speakerActor) warnings.push(`${b.id}: no character "${b.speaker.slice(6)}"; the narrator reads it.`);
     const performer = speakerActor ?? cast[0]?.id;
-    const actions: SceneBeat["actions"] = cast.map((c) => {
+    // Performance phrase by phrase: the performer gestures through the narration and turns
+    // between the subject and the other actor (or straight out, delivering); listeners
+    // react, nod and follow whoever is speaking or what is shown.
+    const phraseStarts = beatSeconds(b) >= 2.4 ? narrationPhraseStarts(b.narration) : [0];
+    const beatIdx = intent.beats.indexOf(b);
+    const actions: SceneBeat["actions"] = [];
+    cast.forEach((c, ci) => {
       const isPerformer = c.id === performer;
-      const look = subject !== c.id ? subject : speakerActor && speakerActor !== c.id ? speakerActor : undefined;
-      const clip = isPerformer ? CLIP[b.function] : b.function === "react" || b.function === "climax" ? CLIP[b.function] : b.energy === "low" ? "idle" : "think";
-      const expression = isPerformer || b.function === "react" || b.function === "climax" ? EXPRESSION[b.function] : undefined;
-      return { at, actorId: c.id, clip, ...(look && look !== "place" ? { lookAtId: look } : {}), ...(expression ? { expression } : {}) };
+      const other = cast.find((o) => o.id !== c.id)?.id;
+      const together = b.function === "react" || b.function === "climax";
+      phraseStarts.forEach((wordIndex, k) => {
+        const pat = { ...at, wordIndex };
+        const subjectLook = subject !== c.id && subject !== "place" ? subject : undefined;
+        let look: string | undefined;
+        let clip: string;
+        if (isPerformer) {
+          const phrases = PHRASES[b.function];
+          clip = k === 0 ? CLIP[b.function] : phrases[(k + beatIdx) % phrases.length]!;
+          const turns = [subjectLook, other ?? "forward", subjectLook ?? "forward"];
+          look = k === 0 ? (subjectLook ?? (speakerActor && speakerActor !== c.id ? speakerActor : undefined)) : turns[k % turns.length];
+        } else {
+          clip = together
+            ? k === 0
+              ? CLIP[b.function]
+              : PHRASES[b.function][(k + ci) % PHRASES[b.function].length]!
+            : b.energy === "low" && k === 0
+              ? "idle"
+              : LISTEN[(k + ci + beatIdx) % LISTEN.length]!;
+          look = k % 2 === 0 ? (subjectLook ?? performer) : (performer !== c.id ? performer : subjectLook);
+        }
+        const expression = k === 0 && (isPerformer || together) ? EXPRESSION[b.function] : undefined;
+        actions.push({ at: pat, actorId: c.id, clip, ...(look ? { lookAtId: look } : {}), ...(expression ? { expression } : {}) });
+      });
     });
     const propActions: SceneBeat["propActions"] = [];
     const motion = PROP_MOTION[b.function];
     if (motion && staged.some((p) => p.id === subject)) {
       propActions.push({ at: { ...at, offsetSec: 0.2 }, propId: subject, motion, durationSec: motion === "tilt_reveal" ? 0.9 : 0.7 });
+    }
+    // Effects on the prop the beat is about (or, for a beat about a person or the place, the
+    // act's hero prop).
+    const fxProp = staged.find((p) => p.id === subject) ?? staged.find((p) => p.id === actHero.get(actId));
+    if (fxProp) {
+      const fxName = `${(fxProp.intentId && namesById.get(fxProp.intentId)) ?? ""} ${fxProp.resolved.entry.id}`;
+      for (const fx of vfxForBeat(b, fxName)) {
+        propActions.push({
+          at: { ...at, offsetSec: 0.1 },
+          propId: fxProp.id,
+          vfx: fx.vfx,
+          durationSec: +(fx.durationSec > 0 ? fx.durationSec : Math.max(1, beatSeconds(b))).toFixed(2),
+        });
+      }
     }
     const sfxCues: SceneBeat["sfxCues"] = [];
     const sfx = sfxFromText(b.sfx) ?? FUNCTION_SFX[b.function];
@@ -602,7 +817,6 @@ export function directFilm(intent: FilmIntentV2, opts: DirectFilmOptions): Direc
   scene.cameraSolver = "fit";
   // Light from the intent's world (time, weather, indoor/outdoor), applied to every act.
   // Props that are light sources become motivated practicals (lit where they stand).
-  const namesById = new Map(intent.props.map((p) => [p.id, p.name]));
   const practicalIds = staged
     .filter((s) => isLightSourceName(`${(s.intentId && namesById.get(s.intentId)) ?? ""} ${s.resolved.entry.id}`))
     .map((s) => s.id)
@@ -667,7 +881,15 @@ export function directFilm(intent: FilmIntentV2, opts: DirectFilmOptions): Direc
         id: `cam-${b.id}`,
         at: { kind: "word", beatId: b.id, wordIndex: 0, offsetSec: 0 },
         // 38 is the schema default: the fitted solver then uses each shot's own lens.
-        framing: { kind: "preset", shot: c.shot, subjectId: c.subject, orbitDeg: c.orbit, fovDeg: 38 },
+        framing: {
+          kind: "preset",
+          shot: c.shot,
+          subjectId: c.subject,
+          orbitDeg: c.orbit,
+          fovDeg: 38,
+          move: MOVE[b.function],
+          moveSpeed: MOVE_SPEED[b.energy],
+        },
         ...(subject !== "place" ? { focusTargetId: subject } : {}),
         shakePreset: shakeFor(b, c.shot),
       };

@@ -237,6 +237,15 @@ export function evaluateMehanRigPoseStatic(options: {
   return active;
 }
 
+/** Standing clips that rest the weight on one leg (locomotion, sitting and big-body clips own their legs). */
+const WEIGHT_SHIFT_CLIPS: ReadonlySet<string> = new Set([
+  "idle", "idle_relaxed", "idle_attentive", "idle_arms_crossed",
+  "explain", "explain_calm", "explain_excited", "point_camera", "point_prop", "point_up_idea",
+  "present_board", "count_list", "compare_weigh", "welcome_open", "wave", "nod", "head_shake_no",
+  "listen_tilt", "think", "confused_scratch", "shrug", "anxious_glance", "thumbs_up", "laugh_chuckle",
+  "sigh_relief", "phone_call", "phone_scroll", "hold_inspect", "drink_sip", "eat_bite", "cook_stir", "salute_ready",
+]);
+
 export class MehanRig {
   readonly actorId: string;
   readonly rigStyle: CastRigStyle;
@@ -2115,6 +2124,28 @@ export class MehanRig {
       }
       default:
         break;
+    }
+
+    // Contrapposto: a standing actor rests on one leg, then shifts to the other every few seconds
+    // (the pelvis drops on the free side, the chest counters, the free knee softens).
+    if (!isSeated && WEIGHT_SHIFT_CLIPS.has(clipId)) {
+      const raw = deterministicWave(t, actorHash, 0.075, 5);
+      const w = Math.tanh(raw * 2.4) / Math.tanh(2.4);
+      const tilt = -w * 0.035;
+      p.hipsPosX += -w * 0.024;
+      p.hipsPosY -= Math.abs(w) * 0.007;
+      p.hipsRotZ += tilt;
+      p.chestRotZ += w * 0.03;
+      p.headRotZ += w * 0.012;
+      p.hipLRotZ -= tilt;
+      p.hipRRotZ -= tilt;
+      if (w > 0) {
+        p.kneeRRotX += w * 0.13;
+        p.hipRRotX -= w * 0.065;
+      } else {
+        p.kneeLRotX += -w * 0.13;
+        p.hipLRotX -= -w * 0.065;
+      }
     }
 
     // Seated Upper-Body Layering: lock pelvis & legs ergonomically to the chair/bench `seat` socket

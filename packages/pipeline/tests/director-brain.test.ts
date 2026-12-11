@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { evaluateCameraAt, solveActPlacements } from "@mehan-studio/engine";
+import { evaluateCameraAt, getActWallBoxes, solveActPlacements } from "@mehan-studio/engine";
 import { resolveActiveSceneActAtTime } from "@mehan-studio/schema";
 import { describe, expect, it } from "vitest";
 import { directFilm } from "../src/director/DirectorBrain.js";
@@ -97,6 +97,55 @@ describe("Sand3D relevance", () => {
     expect(isRelevantSand3dTitle("dough bowl", "Bagel dough")).toBe(false);
     expect(isRelevantSand3dTitle("candles", "Candle")).toBe(true);
   });
+});
+
+describe("camera paths (P4)", () => {
+  // Within a shot the camera glides: no frame-to-frame jump (a pop reads as a broken cut), and
+  // every shot with a move travels, wide shots in small rooms included.
+  for (const id of ["coast-dusk", "candle-interior", "lab-night", "snow-storm"]) {
+    for (const aspect of ["16:9", "9:16"] as const) {
+      it(`${id} at ${aspect} moves smoothly in every shot`, () => {
+        const intent = intakeFilmIntent({ ...(corpus[id] as object), aspect }).intent!;
+        const scene = directFilm(intent, { slug: id }).scene;
+        const wm = buildPacedWordMap(scene);
+        const shots = new Map<string, { travel: number; maxStep: number; maxTurn: number; moving: boolean }>();
+        let prev: { kf: string; p: number[]; d: number[] } | null = null;
+        // The loop bridge whips back to the first shot over the last 0.25 s on purpose.
+        const end = wm.totalDurationSec - (scene.loopBridge === "whip_pan" ? 0.3 : 0);
+        for (let t = 0; t <= end; t += 1 / 15) {
+          const { activeAct, actLocalSec } = resolveActiveSceneActAtTime(scene, wm, t);
+          const pose = evaluateCameraAt({
+            scene,
+            wordMap: wm,
+            layout: solveActPlacements(scene, activeAct, actLocalSec),
+            timeSec: t,
+            wallBoxes: getActWallBoxes(activeAct.environment),
+          });
+          const kf = pose.activeKeyframeId;
+          const p = pose.position.toArray();
+          const d = pose.target.clone().sub(pose.position).normalize().toArray();
+          if (!shots.has(kf)) {
+            const frame = scene.cameraTrack.find((k) => k.id === kf)?.framing as { move?: string } | undefined;
+            shots.set(kf, { travel: 0, maxStep: 0, maxTurn: 0, moving: Boolean(frame?.move) });
+          }
+          if (prev && prev.kf === kf) {
+            const s = shots.get(kf)!;
+            const step = Math.hypot(p[0]! - prev.p[0]!, p[1]! - prev.p[1]!, p[2]! - prev.p[2]!);
+            const dot = d[0]! * prev.d[0]! + d[1]! * prev.d[1]! + d[2]! * prev.d[2]!;
+            s.travel += step;
+            s.maxStep = Math.max(s.maxStep, step);
+            s.maxTurn = Math.max(s.maxTurn, (Math.acos(Math.min(1, dot)) * 180) / Math.PI);
+          }
+          prev = { kf, p, d };
+        }
+        for (const [kf, s] of shots) {
+          expect(s.maxStep, `${kf} jumps`).toBeLessThan(1.5);
+          expect(s.maxTurn, `${kf} swings`).toBeLessThan(12);
+          if (s.moving) expect(s.travel, `${kf} holds still`).toBeGreaterThan(0.12);
+        }
+      });
+    }
+  }
 });
 
 describe("camera solver compatibility", () => {

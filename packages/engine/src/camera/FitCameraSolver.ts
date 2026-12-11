@@ -69,7 +69,12 @@ export function roomInteriorBounds(walls: readonly THREE.Box3[]): { minX: number
   if (walls.length === 0) return null;
   const u = new THREE.Box3();
   for (const w of walls) u.union(w);
-  return { minX: u.min.x + 0.35, maxX: u.max.x - 0.35, minZ: u.min.z + 0.35, maxZ: u.max.z + 0.4 };
+  // A fourth wall (thin, spanning the room's width at its front) closes the room.
+  const width = u.max.x - u.min.x;
+  const closed = walls.some(
+    (w) => w.max.x - w.min.x > width * 0.8 && w.max.z - w.min.z < 0.5 && Math.abs(w.max.z - u.max.z) < 0.05 && w.min.z > (u.min.z + u.max.z) / 2,
+  );
+  return { minX: u.min.x + 0.35, maxX: u.max.x - 0.35, minZ: u.min.z + 0.35, maxZ: closed ? u.max.z - 0.35 : u.max.z + 0.4 };
 }
 
 function crossesWall(subject: THREE.Vector3, cam: THREE.Vector3, walls: readonly THREE.Box3[]): boolean {
@@ -135,6 +140,20 @@ export interface FitPose {
   fovDeg: number;
 }
 
+/**
+ * Screen speed a camera move aims for, in % of the frame's short side per second. The reference
+ * films move their camera continuously at 9.7-14.4 (Film QA `medianMotion`); 11 sits mid-band.
+ */
+export const MOVE_TARGET_SCREEN_PCT_PER_SEC = 11;
+
+interface MovePlan {
+  sweepDeg: number;
+  flip: 1 | -1;
+  amp: number;
+}
+/** Chosen move plans, per layout and keyframe framing (the pose search runs once per shot). */
+const movePlanCache = new WeakMap<SolvedSceneLayout, WeakMap<object, Map<string, MovePlan | null>>>();
+
 export function solveFitPose(
   framing: PresetFraming,
   layout: SolvedSceneLayout,
@@ -142,9 +161,23 @@ export function solveFitPose(
   options: {
     dynamicEntityPositions?: ReadonlyMap<string, THREE.Vector3>;
     shotProgress01?: number;
+    /** Linear progress through the shot, for the continuous move (default: `shotProgress01`). */
+    moveProgress01?: number;
+    /** Length of the shot in seconds, so the move keeps the same screen speed in any shot. */
+    shotDurationSec?: number;
     wallBoxes?: readonly THREE.Box3[];
+    /** Trees, bushes and rocks: obstacles that do not make the place indoor. */
+    sceneryBoxes?: readonly THREE.Box3[];
+    /** Internal: score one move plan at one point of the shot (crane plans). */
+    probe?: { plan: MovePlan; s: number };
+    /**
+     * The layouts at the shot's start, middle and end. The shot's move is planned once against
+     * all three (planning on each frame's layout re-picks the move whenever someone walks, and
+     * the camera jumps between plans).
+     */
+    planLayouts?: readonly [SolvedSceneLayout, SolvedSceneLayout, SolvedSceneLayout];
   } = {},
-): FitPose {
+): FitPose & { probeTier?: number } {
   const aspect = ASPECT[canvasFormat];
   const prof = PROFILE[framing.shot];
   const subject = layout.entities.get(framing.subjectId);
@@ -170,7 +203,11 @@ export function solveFitPose(
       // Wide context keeps people whole; tall scenery is framed only from the ground up to 2.6 m.
       const b = regionOf(e, framing.shot === "medium_two_shot" ? "upper" : "full");
       b.max.y = Math.min(b.max.y, Math.max(region.max.y, 2.6));
-      region.union(b);
+      // A rising crane takes its neighbours in gradually (over 1.5 m of reach), not in one jump.
+      const w = framing.shot === "crane_reveal" ? Math.min(1, (contextM - d) / 1.5) : 1;
+      const grown = region.clone().union(b);
+      region.min.lerp(grown.min, w);
+      region.max.lerp(grown.max, w);
     }
   }
   const size = region.getSize(new THREE.Vector3());
@@ -225,7 +262,9 @@ export function solveFitPose(
     return { position, aim, dist };
   };
 
-  const entityObstacles = obstaclesFor(layout, subject, region);
+  // Scenery near the action only (a tree 60 m away cannot hold a lens or block a close shot).
+  const scenery = (options.sceneryBoxes ?? []).filter((b) => b.distanceToPoint(subjectCentre) < 32);
+  const entityObstacles = [...obstaclesFor(layout, subject, region), ...scenery];
   const obstacles = [...entityObstacles, ...(options.wallBoxes ?? [])];
   // The subject must be seen: test the line from the subject (not the wider region) to the lens.
   const sightFrom = subjectCentre;
@@ -309,32 +348,174 @@ export function solveFitPose(
 
   const yaw0 = baseYaw + (framing.orbitDeg * Math.PI) / 180;
   const sweep = [0, 18, -18, 36, -36, 56, -56, 80, -80, 110, -110];
-  const poses = sweep.map((dDeg) => poseAt(yaw0 + ((dDeg * Math.PI) / 180) * (framing.orbitDeg >= 0 ? 1 : -1)));
-  const clean =
-    poses.find((p) => clear(p) && !slicesSomeone(p) && !intrudes(p)) ??
-    poses.find((p) => clear(p) && !intrudes(p)) ??
-    poses.find((p) => clear(p) && !slicesSomeone(p)) ??
-    poses.find((p) => clear(p));
-  if (clean) return { position: clean.position, target: clean.aim, fovDeg };
-  // Nothing clear at the fitted distance: move in along the original direction, widening the lens.
-  const p = poseAt(yaw0);
-  let hitD = segmentBlocked(sightFrom, p.position, sightBoxes, 0.05);
-  if (!inRoom(p.position)) {
-    // Step back from the subject only as far as the room allows.
-    const dirOut = p.position.clone().sub(sightFrom).normalize();
-    const full = p.position.distanceTo(sightFrom);
-    let inside = 0;
-    for (let t = 0.05; t <= full; t += 0.05) {
-      if (!inRoom(sightFrom.clone().addScaledVector(dirOut, t))) break;
-      inside = t;
+  const orbitSign = framing.orbitDeg >= 0 ? 1 : -1;
+
+  // Continuous move. The arc speed comes from the screen speed the reference films have: a camera
+  // circling its subject at w deg/s sweeps the background at about w * k, where k is the share of
+  // the background's parallax (a near room wall moves less than a far horizon), measured against
+  // the lens's short-side field of view. So 9:16 (narrow short side) arcs slower than 16:9.
+  const move = framing.move;
+  const lin = Math.max(0, Math.min(1, options.moveProgress01 ?? u));
+  let arcTotalRad = 0;
+  let distFrom = 1;
+  let distTo = 1;
+  if (move) {
+    const parallax = indoor ? 0.6 : 0.85;
+    // Measured on rendered films (Film QA): the framed subject holds still and flat sky or walls
+    // carry no measurable motion, so the frame-wide median reaches about 0.65 of the background
+    // speed. Portrait frames measured the same against the vertical lens angle as landscape.
+    const MEASURED_SHARE = 0.65;
+    const degPerSec =
+      ((MOVE_TARGET_SCREEN_PCT_PER_SEC / 100) * fovDeg * (framing.moveSpeed ?? 1)) / (parallax * MEASURED_SHARE);
+    const dur = Math.max(0.5, options.shotDurationSec ?? 3);
+    const share = move === "arc" ? 1 : 0.55;
+    const craneShare = framing.shot === "crane_reveal" ? 0.5 : 1;
+    arcTotalRad = (Math.min(64, degPerSec * dur) * share * craneShare * Math.PI) / 180;
+    if (move === "push_in") [distFrom, distTo] = [1.12, 0.86];
+    if (move === "pull_out") [distFrom, distTo] = [0.86, 1.12];
+  }
+  // Arc toward the subject's front: the subject turns to face the lens as the shot plays.
+  const arcSign = framing.orbitDeg > 0 ? -1 : 1;
+  const poseFor = (plan: MovePlan, s: number) =>
+    poseAt(
+      yaw0 + ((plan.sweepDeg * Math.PI) / 180) * orbitSign + plan.flip * arcSign * plan.amp * arcTotalRad * (s - 0.5),
+      1 + (distFrom + (distTo - distFrom) * s - 1) * plan.amp,
+    );
+
+  // The whole move must be clean, not just this frame: plan it once per shot from its start,
+  // middle and end, shrinking or reversing the move when the path would hit something.
+  const tiers: Array<(p: { position: THREE.Vector3; aim: THREE.Vector3 }) => boolean> = [
+    (p) => clear(p) && !slicesSomeone(p) && !intrudes(p),
+    (p) => clear(p) && !intrudes(p),
+    (p) => clear(p) && !slicesSomeone(p),
+    (p) => clear(p),
+  ];
+  if (options.probe) {
+    const p = poseFor(options.probe.plan, options.probe.s);
+    const tier = tiers.findIndex((ok) => ok(p));
+    return { position: p.position, target: p.aim, fovDeg, probeTier: tier < 0 ? 99 : tier };
+  }
+  // A plan is made once per shot and must be clean for the whole shot: scored at the shot's
+  // start, middle and end, each on the layout of that moment when the caller gives them (people
+  // walk in, cranes rise). Re-planning per frame would jump between plans mid-shot.
+  const shotLayouts = options.planLayouts;
+  const chooseShotPlan = (): MovePlan | null => {
+    const amps = move ? [1, 0.6, 0.35, 0] : [0];
+    const tierAt = new Map<string, number>();
+    const worst = (plan: MovePlan): number => {
+      const k = `${plan.sweepDeg}|${plan.flip}|${plan.amp}`;
+      const hit = tierAt.get(k);
+      if (hit !== undefined) return hit;
+      let w = 0;
+      [0, 0.5, 1].forEach((sp, i) => {
+        if (w > 3) return;
+        const r = solveFitPose(framing, shotLayouts ? shotLayouts[i]! : layout, canvasFormat, {
+          ...options,
+          ...(shotLayouts ? { dynamicEntityPositions: undefined } : {}),
+          planLayouts: undefined,
+          shotProgress01: sp,
+          moveProgress01: sp,
+          probe: { plan, s: sp },
+        });
+        w = Math.max(w, r.probeTier ?? 99);
+      });
+      tierAt.set(k, w);
+      return w;
+    };
+    for (let t = 0; t < tiers.length; t += 1) {
+      for (const amp of amps) {
+        for (const flip of amp > 0 ? ([1, -1] as const) : ([1] as const)) {
+          for (const sweepDeg of sweep) {
+            const plan = { sweepDeg, flip, amp };
+            if (worst(plan) <= t) return plan;
+          }
+        }
+      }
     }
-    hitD = hitD === null ? inside + 0.15 : Math.min(hitD, inside + 0.15);
+    return null;
+  };
+  const choosePlan = (): MovePlan | null => {
+    const amps = move ? [1, 0.6, 0.35, 0] : [0];
+    const samples = move ? [0, 0.5, 1] : [0.5];
+    for (const ok of tiers) {
+      for (const amp of amps) {
+        for (const flip of amp > 0 ? ([1, -1] as const) : ([1] as const)) {
+          for (const sweepDeg of sweep) {
+            const plan = { sweepDeg, flip, amp };
+            if (samples.every((s) => ok(poseFor(plan, s)))) return plan;
+          }
+        }
+      }
+    }
+    return null;
+  };
+  let plan: MovePlan | null;
+  const crane = framing.shot === "crane_reveal";
+  {
+    const cacheLayout = shotLayouts ? shotLayouts[1]! : layout;
+    let byFraming = movePlanCache.get(cacheLayout);
+    if (!byFraming) movePlanCache.set(cacheLayout, (byFraming = new WeakMap()));
+    let byKey = byFraming.get(framing);
+    if (!byKey) byFraming.set(framing, (byKey = new Map()));
+    const q = (v: number) => Math.round(v * 50);
+    const key = `${canvasFormat}|${options.wallBoxes?.length ?? 0}|${options.sceneryBoxes?.length ?? 0}|${(options.shotDurationSec ?? 3).toFixed(2)}|${!shotLayouts && offset ? `${q(offset.x)},${q(offset.y)},${q(offset.z)}` : ""}`;
+    if (byKey.has(key)) plan = byKey.get(key)!;
+    else {
+      plan = crane || shotLayouts ? chooseShotPlan() : choosePlan();
+      if (byKey.size > 256) byKey.clear();
+      byKey.set(key, plan);
+    }
   }
-  if (hitD !== null && hitD > minDist) {
-    const dir = p.position.clone().sub(sightFrom).normalize();
-    const pulled = sightFrom.clone().addScaledVector(dir, hitD - 0.15);
-    const widened = Math.min(60, (2 * Math.atan(Math.tan(vHalf) * (p.dist / Math.max(0.3, hitD - 0.15))) * 180) / Math.PI);
-    return { position: pulled, target: p.aim, fovDeg: widened };
+  if (plan) {
+    const clean = poseFor(plan, lin);
+    if (move && plan.amp === 0) {
+      // No room for the planned move: still drift 10 % along the sight line (known clear).
+      const k = move === "pull_out" ? 0.9 + 0.1 * lin : 1 - 0.1 * lin;
+      return { position: sightFrom.clone().lerp(clean.position, k), target: clean.aim, fovDeg };
+    }
+    return { position: clean.position, target: clean.aim, fovDeg };
   }
-  return { position: p.position, target: p.aim, fovDeg };
+  // Nothing clear at the fitted distance (a wide shot in a small room): move in along the
+  // direction, as far as the room and the sight line allow, widening the lens.
+  const roomLimited = (yaw: number) => {
+    const p = poseAt(yaw);
+    let hitD = segmentBlocked(sightFrom, p.position, sightBoxes, 0.05);
+    if (!inRoom(p.position)) {
+      // Step back from the subject only as far as the room allows.
+      const dirOut = p.position.clone().sub(sightFrom).normalize();
+      const full = p.position.distanceTo(sightFrom);
+      let inside = 0;
+      for (let t = 0.05; t <= full; t += 0.05) {
+        if (!inRoom(sightFrom.clone().addScaledVector(dirOut, t))) break;
+        inside = t;
+      }
+      hitD = hitD === null ? inside + 0.15 : Math.min(hitD, inside + 0.15);
+    }
+    if (hitD !== null && hitD > minDist) {
+      const dir = p.position.clone().sub(sightFrom).normalize();
+      const pulled = sightFrom.clone().addScaledVector(dir, hitD - 0.15);
+      const widened = Math.min(60, (2 * Math.atan(Math.tan(vHalf) * (p.dist / Math.max(0.3, hitD - 0.15))) * 180) / Math.PI);
+      return { position: pulled, aim: p.aim, fov: widened, ok: true };
+    }
+    return { position: p.position, aim: p.aim, fov: fovDeg, ok: hitD === null };
+  };
+  if (move) {
+    // Keep the shot moving inside the room: the arc runs on the room-limited distance, plus a
+    // short dolly toward the subject along a sight line already known to be clear. The lens is
+    // held at the widest of the path so the subject fits the whole way.
+    for (const amp of [1, 0.6, 0.35]) {
+      const at = (s: number) => roomLimited(yaw0 + arcSign * amp * arcTotalRad * (s - 0.5));
+      const path = [at(0), at(0.5), at(1)];
+      if (!path.every((e) => e.ok)) continue;
+      const cur = at(lin);
+      const k = move === "pull_out" ? 0.85 + 0.15 * lin : 1 - 0.15 * lin;
+      return {
+        position: sightFrom.clone().lerp(cur.position, k),
+        target: cur.aim,
+        fovDeg: Math.max(...path.map((e) => e.fov)),
+      };
+    }
+  }
+  const still = roomLimited(yaw0);
+  return { position: still.position, target: still.aim, fovDeg: still.fov };
 }

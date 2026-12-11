@@ -226,6 +226,8 @@ export function getProceduralSurfaceMaps(
     tex.magFilter = THREE.LinearFilter;
     tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.generateMipmaps = true;
+    // Material grain, not a picture: the engine may tile it at world scale on large surfaces.
+    tex.userData.worldTileable = true;
     if (srgb) {
       tex.colorSpace = THREE.SRGBColorSpace;
     }

@@ -81,6 +81,17 @@ export const WorldInteriorFinishSpecSchema = z.object({
   wainscotHex: z.number().int().min(0).max(0xffffff).default(0x4f3422),
   windowSunbeam: z.boolean().default(true),
   doorwayOpen: z.boolean().default(true),
+  /**
+   * What kind of room this is. When set, the Set Dresser furnishes the walls the way such a room
+   * is furnished (counters and cabinets, benches and glassware, bookcases, boards, windows).
+   */
+  roomType: z
+    .enum(["kitchen", "lab", "study", "classroom", "workshop", "cafe", "bedroom", "living", "office", "generic"])
+    .optional(),
+  /** Accent colour for textiles and details (curtains, rug, lamp shades). */
+  accentHex: z.number().int().min(0).max(0xffffff).optional(),
+  /** Varies the dressing layout and clutter between films. */
+  dressingSeed: z.number().int().optional(),
 });
 export type WorldInteriorFinishSpec = z.infer<typeof WorldInteriorFinishSpecSchema>;
 
@@ -92,6 +103,10 @@ export const WorldFoliageScatterSpecSchema = z.object({
   seed: z.number().int().default(42),
   minClearanceFromSplineM: z.number().min(1).max(20).default(3.6),
   palette: z.enum(["meadow_olive", "autumn_amber", "alpine_pine", "coastal_sage"]).default("meadow_olive"),
+  /** Nothing grows within this distance of the stage centre (the action and its cameras). */
+  clearRadiusM: z.number().min(0).max(60).default(0),
+  /** Snow lies on rocks and bushes. */
+  snowCover: z.boolean().default(false),
 });
 export type WorldFoliageScatterSpec = z.infer<typeof WorldFoliageScatterSpecSchema>;
 

@@ -60,6 +60,7 @@ import {
 } from "../placement/SocketSolver.js";
 import { StylePostProcessor } from "../post/StylePostProcessor.js";
 import { addMotivatedPracticals, applyGroundTint, applyLightPlanToRig } from "../lighting/LightPlanApplier.js";
+import { applySurfaceDetail } from "../materials/StylizedPbrTextures.js";
 import { CustomGlbActorRig, type StageCastActor } from "../rig/CustomGlbActorRig.js";
 import { applyRetargetedCharacterPresetToGlb } from "../rig/HumanoidRigRetargeter.js";
 import { MehanRig } from "../rig/MehanRig.js";
@@ -1119,6 +1120,8 @@ export class StageRuntime {
       let prevClip: string | undefined;
       let prevStartSec = activeStage.act.startSec;
       let lookAtWorldPos: THREE.Vector3 | undefined;
+      /** `lookAtId: "forward"`: the actor faces out along their own heading (delivering a line). */
+      let lookForward = false;
       let activeExpression: FaceExpression | undefined;
 
       const resolvedActorActions: Array<{
@@ -1155,7 +1158,11 @@ export class StageRuntime {
           activeExpression = item.expression;
         }
 
-        if (item.lookAtId) {
+        if (item.lookAtId === "forward") {
+          lookAtWorldPos = undefined;
+          lookForward = true;
+        } else if (item.lookAtId) {
+          lookForward = false;
           const dynPos = dynamicPositions.get(item.lookAtId);
           const liveActor = this.actors.get(item.lookAtId);
           const liveCatProp = activeStage.catalogProps.get(item.lookAtId)?.root;
@@ -1191,7 +1198,7 @@ export class StageRuntime {
       }
 
       // Auto Eye-Line bias: if no explicit `lookAtId` is active, glance naturally toward any prop currently executing a `propAction`
-      if (!lookAtWorldPos) {
+      if (!lookAtWorldPos && !lookForward) {
         let activePropTargetId: string | undefined;
         let latestPropStart = -Infinity;
         for (const beat of scene.beats) {
@@ -1783,6 +1790,8 @@ export class StageRuntime {
       });
       actGroup.add(env.root);
       if (lightPlan?.groundTintHex) applyGroundTint(env.root, lightPlan.groundTintHex);
+      // Large untextured surfaces get world-scale detail (a flat fill reads as unfinished).
+      applySurfaceDetail(env.root, this.scenePool);
 
       const customSocketsMap = new Map<string, Record<string, NamedSocketSpec>>();
       if (customProps) {

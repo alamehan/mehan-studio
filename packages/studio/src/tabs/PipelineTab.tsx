@@ -1,5 +1,5 @@
 import { getAllAvailableCatalogProps } from "@mehan-studio/assets-core";
-import { registerExternalGlbBytes, StageRuntime } from "@mehan-studio/engine";
+import { ensureCatalogGlbLibrary, registerExternalGlbBytes, StageRuntime } from "@mehan-studio/engine";
 import {
   buildContextualStagePrompt,
   buildStageRepairPrompt,
@@ -305,6 +305,7 @@ export function PipelineTab() {
       const offscreen = document.createElement("canvas");
       offscreen.width = w;
       offscreen.height = h;
+      await ensureCatalogGlbLibrary();
       const runtime = new StageRuntime({ canvas: offscreen, quality: "draft" });
       try {
         runtime.loadEpisode({ scene, wordMap });

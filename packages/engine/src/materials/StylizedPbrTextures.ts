@@ -6,13 +6,16 @@ export type StylizedSurfaceKind =
   | "gravel_ballast"
   | "wood_planks"
   | "roof_shingles"
-  | "painted_steel";
+  | "painted_steel"
+  | "surface_mottle";
 
 export interface StylizedPbrTextureSet {
   map: THREE.CanvasTexture;
   bumpMap: THREE.CanvasTexture;
   roughnessMap: THREE.CanvasTexture;
   bumpScale: number;
+  /** Mean linear value of `map`; a neutral multiply map divides the tint by it to keep exposure. */
+  meanLinear?: number;
 }
 
 const cache = new Map<StylizedSurfaceKind, StylizedPbrTextureSet>();
@@ -312,6 +315,54 @@ export function getStylizedPbrTextures(kind: StylizedSurfaceKind): StylizedPbrTe
         bCtx.fillRect(x0 + 2, y0 + 2, colW - 4, rowH - 4);
       }
     }
+  } else if (kind === "surface_mottle") {
+    // Neutral (grey) multiply detail for surfaces no builder textured: soft patches at several
+    // scales plus fine grain, so a snowfield, a studio sweep or an asphalt road reads as a
+    // material instead of a flat fill. Grey keeps whatever colour the light plan gave it.
+    const rng = mulberry32(0x66a1f9);
+    bumpScale = 0.02;
+    cCtx.fillStyle = "rgb(244,244,244)";
+    cCtx.fillRect(0, 0, S, S);
+    bCtx.fillStyle = "#808080";
+    bCtx.fillRect(0, 0, S, S);
+    rCtx.fillStyle = "#e6e6e6";
+    rCtx.fillRect(0, 0, S, S);
+    const softBlob = (ctx: CanvasRenderingContext2D, x: number, y: number, r: number, v: number, a: number) => {
+      for (const ox of [-S, 0, S]) {
+        for (const oy of [-S, 0, S]) {
+          const cx = x + ox;
+          const cy = y + oy;
+          if (cx + r < 0 || cx - r > S || cy + r < 0 || cy - r > S) continue;
+          const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+          g.addColorStop(0, `rgba(${v},${v},${v},${a})`);
+          g.addColorStop(1, `rgba(${v},${v},${v},0)`);
+          ctx.fillStyle = g;
+          ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+        }
+      }
+    };
+    for (let i = 0; i < 150; i += 1) {
+      const x = rng() * S;
+      const y = rng() * S;
+      const r = 26 + rng() * 96;
+      const v = i % 2 === 0 ? 214 + Math.floor(rng() * 16) : 255;
+      softBlob(cCtx, x, y, r, v, 0.5 + rng() * 0.4);
+      softBlob(bCtx, x, y, r, i % 2 === 0 ? 96 : 168, 0.45);
+      softBlob(rCtx, x, y, r, i % 3 === 0 ? 190 : 245, 0.35);
+    }
+    for (let i = 0; i < 2600; i += 1) {
+      const x = rng() * S;
+      const y = rng() * S;
+      const v = rng() < 0.5 ? 206 + Math.floor(rng() * 24) : 255;
+      cCtx.globalAlpha = 0.3 + rng() * 0.35;
+      cCtx.fillStyle = `rgb(${v},${v},${v})`;
+      drawWrappedCircle(cCtx, S, x, y, 0.7 + rng() * 1.8);
+      bCtx.globalAlpha = 0.3;
+      bCtx.fillStyle = v < 240 ? "#5c5c5c" : "#a8a8a8";
+      drawWrappedCircle(bCtx, S, x, y, 0.8 + rng() * 1.6);
+    }
+    cCtx.globalAlpha = 1;
+    bCtx.globalAlpha = 1;
   } else {
     // painted_steel: sleek satin brushed sheen + subtle rivet seam lines
     const rng = mulberry32(0x55f607);
@@ -345,6 +396,17 @@ export function getStylizedPbrTextures(kind: StylizedSurfaceKind): StylizedPbrTe
     roughnessMap: finalizeTexture(rghCanvas, false),
     bumpScale,
   };
+  if (kind === "surface_mottle") {
+    const px = cCtx.getImageData(0, 0, S, S).data;
+    const tmp = new THREE.Color();
+    let sum = 0;
+    let n = 0;
+    for (let i = 0; i < px.length; i += 4 * 7) {
+      sum += tmp.setRGB(px[i]! / 255, 0, 0, THREE.SRGBColorSpace).r;
+      n += 1;
+    }
+    bundle.meanLinear = sum / n;
+  }
   cache.set(kind, bundle);
   return bundle;
 }
@@ -382,4 +444,75 @@ export function applyStylizedPbrToMaterial(
   // Keep vertex/base tint crisp (white multiply lets the painted albedo shine at true saturation!)
   std.color.setHex(options?.tintOverrideHex ?? 0xffffff);
   std.needsUpdate = true;
+}
+
+const SURFACE_DETAIL_TILE_M = 3.5;
+/** Style-pack grain maps centre on sRGB 241 (linear about 0.88). */
+const STYLE_GRAIN_MEAN_LINEAR = 0.879;
+const SURFACE_DETAIL_SKIP = /water|ocean|sea|sky|dome|haze|cloud|glass|window|screen|neon|sign/i;
+
+/**
+ * World-scale detail on every large surface (grounds, sweeps, walls, roads: anything at least
+ * 3 m by 2 m). A style pack's material grain is made once per role and lands stretched over the
+ * mesh's UVs, so on an 80 m ground it blurs into a flat fill; here it is tiled every few metres.
+ * Surfaces with no map at all get the neutral `surface_mottle`. Pictures (signs, wallpaper a
+ * builder drew for one wall), transparent, emissive and shader materials are left alone.
+ * Returns the materials changed.
+ */
+export function applySurfaceDetail(root: THREE.Object3D, pool?: DisposablePool): number {
+  const set = getStylizedPbrTextures("surface_mottle");
+  if (!set) return 0;
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3();
+  const size = new THREE.Vector3();
+  const spanByMat = new Map<THREE.MeshStandardMaterial, number>();
+  const tileable = (t: THREE.Texture | null | undefined): boolean =>
+    Boolean(t?.userData?.worldTileable) && t!.repeat.x === 1 && t!.repeat.y === 1;
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh || (mesh as THREE.InstancedMesh).isInstancedMesh || SURFACE_DETAIL_SKIP.test(mesh.name)) return;
+    box.setFromObject(mesh);
+    box.getSize(size);
+    const dims = [size.x, size.y, size.z].sort((a, b) => b - a);
+    if (dims[0]! < 3 || dims[1]! < 2) return;
+    for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+      const std = m as THREE.MeshStandardMaterial;
+      if (!("map" in std) || !std.color || std.transparent || std.opacity < 1) continue;
+      if (std.map && !tileable(std.map)) continue;
+      if (std.userData?.noSurfaceDetail || SURFACE_DETAIL_SKIP.test(std.name ?? "")) continue;
+      if (((std as THREE.MeshPhysicalMaterial).transmission ?? 0) > 0) continue;
+      const e = std.emissive;
+      if (e && Math.max(e.r, e.g, e.b) * (std.emissiveIntensity ?? 1) > 0.25) continue;
+      spanByMat.set(std, Math.max(spanByMat.get(std) ?? 0, dims[0]!));
+    }
+  });
+  for (const [std, span] of spanByMat) {
+    const repeat = Math.min(28, Math.max(1, span / SURFACE_DETAIL_TILE_M));
+    if (repeat <= 1.01 && std.map) continue;
+    const clone = (src: THREE.Texture) => {
+      const t = src.clone();
+      t.wrapS = THREE.RepeatWrapping;
+      t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(repeat, repeat);
+      t.needsUpdate = true;
+      pool?.track(t);
+      return t;
+    };
+    // A style's grain varies about 1 % (made for props seen up close): across a ground or a
+    // backdrop it reads flat. Large surfaces take the mottle instead (patches of about 8 %), with
+    // the style's bump and roughness kept and tiled at the same scale.
+    const styleMean = std.map ? STYLE_GRAIN_MEAN_LINEAR : 1;
+    if (std.map) {
+      if (tileable(std.bumpMap)) std.bumpMap = clone(std.bumpMap!);
+      if (tileable(std.roughnessMap)) std.roughnessMap = clone(std.roughnessMap!);
+    } else if ("bumpMap" in std && !std.bumpMap && !std.normalMap) {
+      std.bumpMap = clone(set.bumpMap);
+      std.bumpScale = set.bumpScale;
+    }
+    std.map = clone(set.map);
+    // Keep the surface's average brightness (the light plan's exposure holds).
+    if (set.meanLinear && set.meanLinear > 0.5) std.color.multiplyScalar(styleMean / set.meanLinear);
+    std.needsUpdate = true;
+  }
+  return spanByMat.size;
 }

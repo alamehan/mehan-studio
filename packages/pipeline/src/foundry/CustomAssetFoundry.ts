@@ -831,6 +831,158 @@ export interface ImportExternalGlbOptions {
   titleId?: string;
   category?: CatalogPropEntry["category"];
   tags?: string[];
+  /** The file's up axis. glTF is Y-up; some CAD and scan exports are Z-up. Default "y". */
+  upAxis?: "y" | "z";
+  /** Scale the model to this height in metres (otherwise its units are detected). */
+  targetHeightM?: number;
+}
+
+interface GlbJsonNode {
+  name?: string;
+  children?: number[];
+  mesh?: number;
+  matrix?: number[];
+  translation?: number[];
+  rotation?: number[];
+  scale?: number[];
+  extras?: Record<string, unknown>;
+}
+
+interface GlbJsonDoc {
+  scene?: number;
+  scenes?: Array<{ name?: string; nodes?: number[] }>;
+  nodes?: GlbJsonNode[];
+  meshes?: Array<{ primitives?: Array<{ indices?: number; attributes?: Record<string, number> }> }>;
+  accessors?: Array<{ count?: number; type?: string; min?: number[]; max?: number[] }>;
+  [key: string]: unknown;
+}
+
+export interface NormalizedExternalGlb {
+  glbBytes: Uint8Array;
+  /** Width, height, depth in metres after normalisation. */
+  dimensions: [number, number, number];
+  /** Uniform scale applied (1 = already metres). */
+  unitScale: number;
+  triangleCount: number;
+}
+
+/** World bounds of a glTF scene: every primitive's box through its node's full transform. */
+function glbSceneBounds(doc: GlbJsonDoc, rootNodes: readonly number[]): THREE.Box3 {
+  const box = new THREE.Box3();
+  const nodes = doc.nodes ?? [];
+  const accessors = doc.accessors ?? [];
+  const corner = new THREE.Vector3();
+  const visit = (idx: number, parent: THREE.Matrix4, depth: number) => {
+    const n = nodes[idx];
+    if (!n || depth > 64) return;
+    const local = new THREE.Matrix4();
+    if (n.matrix?.length === 16) local.fromArray(n.matrix);
+    else {
+      local.compose(
+        new THREE.Vector3(...((n.translation as [number, number, number] | undefined) ?? [0, 0, 0])),
+        new THREE.Quaternion(...((n.rotation as [number, number, number, number] | undefined) ?? [0, 0, 0, 1])),
+        new THREE.Vector3(...((n.scale as [number, number, number] | undefined) ?? [1, 1, 1])),
+      );
+    }
+    const world = parent.clone().multiply(local);
+    if (typeof n.mesh === "number") {
+      for (const prim of doc.meshes?.[n.mesh]?.primitives ?? []) {
+        const acc = typeof prim.attributes?.POSITION === "number" ? accessors[prim.attributes.POSITION] : undefined;
+        if (acc?.min?.length !== 3 || acc.max?.length !== 3) continue;
+        for (let c = 0; c < 8; c += 1) {
+          corner.set(c & 1 ? acc.max[0]! : acc.min[0]!, c & 2 ? acc.max[1]! : acc.min[1]!, c & 4 ? acc.max[2]! : acc.min[2]!);
+          box.expandByPoint(corner.applyMatrix4(world));
+        }
+      }
+    }
+    for (const ch of n.children ?? []) visit(ch, world, depth + 1);
+  };
+  for (const r of rootNodes) visit(r, new THREE.Matrix4(), 0);
+  return box;
+}
+
+/**
+ * Brings an outside `.glb` into the stage's conventions without touching its geometry: metres
+ * (centimetre and millimetre exports are detected), Y up, and the pivot at the bottom centre
+ * (standing on the floor, centred on its footprint). One wrapper root node carries the fix;
+ * the binary chunk is copied unchanged, so skins, animations and `s3d_*` extras survive.
+ */
+export function normalizeExternalGlb(
+  src: Uint8Array,
+  options: { upAxis?: "y" | "z"; targetHeightM?: number } = {},
+): NormalizedExternalGlb {
+  if (src.byteLength < 28) throw new Error("Invalid .glb file (binary too short).");
+  const dv = new DataView(src.buffer, src.byteOffset, src.byteLength);
+  if (dv.getUint32(0, true) !== 0x46546c67 || dv.getUint32(4, true) !== 2) {
+    throw new Error("Invalid .glb header (expected glTF 2.0 binary).");
+  }
+  const jsonLen = dv.getUint32(12, true);
+  if (dv.getUint32(16, true) !== 0x4e4f534a || 20 + jsonLen > src.byteLength) throw new Error("Corrupted .glb JSON chunk.");
+  const doc = JSON.parse(new TextDecoder("utf-8").decode(src.subarray(20, 20 + jsonLen))) as GlbJsonDoc;
+  const rest = src.subarray(20 + jsonLen);
+
+  const sceneIdx = doc.scene ?? 0;
+  const scene = doc.scenes?.[sceneIdx];
+  const nodes = (doc.nodes ??= []);
+  const roots = scene?.nodes ?? nodes.map((_, i) => i).filter((i) => !nodes.some((n) => n.children?.includes(i)));
+
+  let triangleCount = 0;
+  for (const mesh of doc.meshes ?? []) {
+    for (const prim of mesh.primitives ?? []) {
+      const acc = typeof prim.indices === "number" ? doc.accessors?.[prim.indices] : typeof prim.attributes?.POSITION === "number" ? doc.accessors?.[prim.attributes.POSITION] : undefined;
+      triangleCount += Math.floor((acc?.count ?? 0) / 3);
+    }
+  }
+
+  // Orientation first (Z-up → Y-up is -90° about X), then measure.
+  const rot = new THREE.Quaternion();
+  if (options.upAxis === "z") rot.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+  const raw = glbSceneBounds(doc, roots);
+  if (raw.isEmpty()) {
+    return { glbBytes: src.slice(), dimensions: [0.6, 0.6, 0.6], unitScale: 1, triangleCount };
+  }
+  const rotM = new THREE.Matrix4().makeRotationFromQuaternion(rot);
+  const turned = raw.clone().applyMatrix4(rotM);
+  const size = turned.getSize(new THREE.Vector3());
+  const longest = Math.max(size.x, size.y, size.z);
+  let unitScale = 1;
+  if (options.targetHeightM && options.targetHeightM > 0 && size.y > 1e-6) unitScale = options.targetHeightM / size.y;
+  else if (longest > 400) unitScale = 0.001; // millimetres
+  else if (longest > 40) unitScale = 0.01; // centimetres
+  const centre = turned.getCenter(new THREE.Vector3());
+  const translation = [-centre.x * unitScale, -turned.min.y * unitScale, -centre.z * unitScale];
+  const identity = unitScale === 1 && rot.w === 1 && Math.hypot(...translation) < 1e-4;
+
+  let glbBytes: Uint8Array;
+  if (identity) {
+    glbBytes = src.slice();
+  } else {
+    const wrapperIdx = nodes.length;
+    nodes.push({
+      name: "byoa_normalize",
+      translation: translation.map((v) => +v.toFixed(6)),
+      ...(rot.w !== 1 ? { rotation: [rot.x, rot.y, rot.z, rot.w].map((v) => +v.toFixed(8)) } : {}),
+      ...(unitScale !== 1 ? { scale: [unitScale, unitScale, unitScale] } : {}),
+      children: [...roots],
+    });
+    if (scene) scene.nodes = [wrapperIdx];
+    else doc.scenes = [{ nodes: [wrapperIdx] }];
+    const json = new TextEncoder().encode(JSON.stringify(doc));
+    const pad = (4 - (json.byteLength % 4)) % 4;
+    const chunkLen = json.byteLength + pad;
+    glbBytes = new Uint8Array(20 + chunkLen + rest.byteLength);
+    const out = new DataView(glbBytes.buffer);
+    out.setUint32(0, 0x46546c67, true);
+    out.setUint32(4, 2, true);
+    out.setUint32(8, glbBytes.byteLength, true);
+    out.setUint32(12, chunkLen, true);
+    out.setUint32(16, 0x4e4f534a, true);
+    glbBytes.set(json, 20);
+    glbBytes.fill(0x20, 20 + json.byteLength, 20 + chunkLen);
+    glbBytes.set(rest, 20 + chunkLen);
+  }
+  const dim = (v: number) => +Math.max(0.02, v * unitScale).toFixed(4);
+  return { glbBytes, dimensions: [dim(size.x), dim(size.y), dim(size.z)], unitScale, triangleCount };
 }
 
 /**
@@ -884,38 +1036,13 @@ export function compileExternalGlbBytesToBankRecord(options: ImportExternalGlbOp
     }
   }
 
-  let minX = Infinity;
-  let minY = Infinity;
-  let minZ = Infinity;
-  let maxX = -Infinity;
-  let maxY = -Infinity;
-  let maxZ = -Infinity;
-  let triangleCount = 0;
-  const accessors = gltfDoc.accessors ?? [];
-
-  for (const mesh of gltfDoc.meshes ?? []) {
-    for (const prim of mesh.primitives ?? []) {
-      if (typeof prim.indices === "number" && accessors[prim.indices]?.count) {
-        triangleCount += Math.floor((accessors[prim.indices]!.count ?? 0) / 3);
-      } else if (typeof prim.attributes?.POSITION === "number" && accessors[prim.attributes.POSITION]?.count) {
-        triangleCount += Math.floor((accessors[prim.attributes.POSITION]!.count ?? 0) / 3);
-      }
-      const posAcc =
-        typeof prim.attributes?.POSITION === "number" ? accessors[prim.attributes.POSITION] : undefined;
-      if (posAcc?.min?.length === 3 && posAcc?.max?.length === 3) {
-        minX = Math.min(minX, posAcc.min[0]!);
-        minY = Math.min(minY, posAcc.min[1]!);
-        minZ = Math.min(minZ, posAcc.min[2]!);
-        maxX = Math.max(maxX, posAcc.max[0]!);
-        maxY = Math.max(maxY, posAcc.max[1]!);
-        maxZ = Math.max(maxZ, posAcc.max[2]!);
-      }
-    }
-  }
-
-  const w = Number(Math.max(0.08, Number.isFinite(maxX - minX) ? maxX - minX : 0.6).toFixed(4));
-  const h = Number(Math.max(0.08, Number.isFinite(maxY - minY) ? maxY - minY : 0.6).toFixed(4));
-  const d = Number(Math.max(0.08, Number.isFinite(maxZ - minZ) ? maxZ - minZ : 0.6).toFixed(4));
+  // Metres, Y up, pivot at the bottom centre (bounds through every node transform).
+  const normalized = normalizeExternalGlb(src, {
+    ...(options.upAxis ? { upAxis: options.upAxis } : {}),
+    ...(options.targetHeightM ? { targetHeightM: options.targetHeightM } : {}),
+  });
+  const triangleCount = normalized.triangleCount;
+  const [w, h, d] = normalized.dimensions.map((v) => Number(Math.max(0.08, v).toFixed(4))) as [number, number, number];
 
   const allowedCategories = new Set([
     "furniture",
@@ -928,8 +1055,7 @@ export function compileExternalGlbBytesToBankRecord(options: ImportExternalGlbOp
   const category: CatalogPropEntry["category"] =
     options.category && allowedCategories.has(options.category) ? options.category : "artifact";
 
-  const copy = new Uint8Array(src.byteLength);
-  copy.set(src);
+  const copy = normalized.glbBytes;
 
   const catalogEntry: CatalogPropEntry = {
     id,

@@ -1,4 +1,9 @@
-import { getCanvasSafeZoneSpec, StageRuntime } from "@mehan-studio/engine";
+import {
+  ensureCatalogGlbLibrary,
+  getCanvasSafeZoneSpec,
+  isCatalogGlbLibraryReady,
+  StageRuntime,
+} from "@mehan-studio/engine";
 import { resolveTimeAnchor } from "@mehan-studio/schema";
 import { Button, Segmented } from "@mehan-studio/ui";
 import { Camera, Orbit, PenTool, ShieldCheck, Unlock } from "lucide-react";
@@ -55,6 +60,8 @@ export function StageCanvas() {
   const stageRef = useRef<StageRuntime | null>(null);
   const [webglMountCount, setWebglMountCount] = useState(0);
   const [firstFrameMs, setFirstFrameMs] = useState<number | null>(null);
+  // Bumped once the catalog library chunk has arrived (the film loads after it).
+  const [libraryTick, setLibraryTick] = useState(() => (isCatalogGlbLibraryReady() ? 1 : 0));
   const [isDraggingGizmo, setIsDraggingGizmo] = useState(false);
   const [cameraMode, setCameraMode] = useState<"director" | "world_orbit">("director");
   const worldOrbitRef = useRef<{
@@ -123,6 +130,12 @@ export function StageCanvas() {
     // Yield one frame so initial Porcelain Studio DOM (`stage-container`, timeline, history badge) paints immediately
     const timer = setTimeout(() => {
       if (cancelled || !stageRef.current || useStudioStore.getState().isExportingMp4) return;
+      if (!isCatalogGlbLibraryReady()) {
+        void ensureCatalogGlbLibrary().then(() => {
+          if (!cancelled) setLibraryTick((t) => t + 1);
+        });
+        return;
+      }
       const rt = stageRef.current;
       rt.setQuality(quality);
       rt.loadEpisode({ scene, wordMap });
@@ -159,7 +172,7 @@ export function StageCanvas() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [scene, wordMap, quality, sand3dHydrationTick, isExportingMp4, profileScale]);
+  }, [scene, wordMap, quality, sand3dHydrationTick, isExportingMp4, profileScale, libraryTick]);
 
   // 3. Deterministic seek on playhead updates (hibernated during MP4 export)
   useEffect(() => {

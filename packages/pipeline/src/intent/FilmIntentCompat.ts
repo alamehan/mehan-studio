@@ -141,6 +141,151 @@ function hasSunbeam(world: FilmIntentV2["world"]): boolean {
   return sunUp && (world.weather === "clear" || world.weather === "autumn_leaves");
 }
 
+type RoomType = NonNullable<NonNullable<WorldKitV1["interiorFinish"]>["roomType"]>;
+
+/** What kind of room the place is (English and Indonesian words). The place text decides first. */
+export function resolveIntentRoomType(world: FilmIntentV2["world"], logline = ""): RoomType {
+  const tests: Array<[RoomType, RegExp]> = [
+    ["kitchen", /\b(kitchen|bakery|bake house|pantry|dapur)\b/],
+    ["lab", /\b(lab|labs|laborator\w*|chemistry|science room)\b/],
+    ["classroom", /\b(classroom|class room|school|lecture hall|kelas|sekolah)\b/],
+    ["workshop", /\b(workshop|garage|forge|machine shop|repair shop|bengkel|gudang)\b/],
+    ["cafe", /\b(cafe|café|coffee shop|coffee house|restaurant|diner|bistro|bar|shop|store|market stall|toko|warung|kafe|kedai)\b/],
+    ["study", /\b(study|library|archive|bookshelves|bookshelf|scriptorium|perpustakaan|ruang baca)\b/],
+    ["bedroom", /\b(bedroom|dorm|kamar tidur|kamar)\b/],
+    ["office", /\b(office|newsroom|control room|kantor)\b/],
+    ["living", /\b(living room|lounge|parlou?r|home|house|apartment|flat|ruang tamu|ruang keluarga|rumah)\b/],
+  ];
+  for (const text of [world.place.toLowerCase(), logline.toLowerCase()]) {
+    for (const [type, re] of tests) if (re.test(text)) return type;
+  }
+  return "generic";
+}
+
+interface RoomFinish {
+  floorPattern: "checkered" | "timber_planks" | "stone_tile";
+  floorPrimaryHex: number;
+  floorSecondaryHex: number;
+  wallPattern: "striped_wallpaper" | "plaster" | "wood_panel";
+  wallPrimaryHex: number;
+  wallSecondaryHex: number;
+  wainscotHex: number;
+}
+
+/** Materials each kind of room is usually finished in. */
+const ROOM_FINISH: Record<RoomType, RoomFinish> = {
+  kitchen: { floorPattern: "stone_tile", floorPrimaryHex: 0xd9cfbf, floorSecondaryHex: 0x9c8f7c, wallPattern: "plaster", wallPrimaryHex: 0xf1e6cc, wallSecondaryHex: 0xe2d4b6, wainscotHex: 0xb07d4f },
+  lab: { floorPattern: "stone_tile", floorPrimaryHex: 0xb8c1c4, floorSecondaryHex: 0x7f8a90, wallPattern: "plaster", wallPrimaryHex: 0xd3dcdf, wallSecondaryHex: 0xc2ccd0, wainscotHex: 0x5c6a72 },
+  classroom: { floorPattern: "timber_planks", floorPrimaryHex: 0xb38b5d, floorSecondaryHex: 0x6e5134, wallPattern: "plaster", wallPrimaryHex: 0xe9e4d3, wallSecondaryHex: 0xd8d2bf, wainscotHex: 0x6f8a6a },
+  workshop: { floorPattern: "stone_tile", floorPrimaryHex: 0x9b9a93, floorSecondaryHex: 0x75746e, wallPattern: "plaster", wallPrimaryHex: 0xc9c3b6, wallSecondaryHex: 0xb5ae9f, wainscotHex: 0x6b5236 },
+  cafe: { floorPattern: "timber_planks", floorPrimaryHex: 0x8d5d38, floorSecondaryHex: 0x4a2f1b, wallPattern: "wood_panel", wallPrimaryHex: 0xb08356, wallSecondaryHex: 0x6e4a2c, wainscotHex: 0x5b3a24 },
+  study: { floorPattern: "timber_planks", floorPrimaryHex: 0x7b5333, floorSecondaryHex: 0x3b2615, wallPattern: "plaster", wallPrimaryHex: 0xd8c8a2, wallSecondaryHex: 0xc6b48b, wainscotHex: 0x5b3a24 },
+  bedroom: { floorPattern: "timber_planks", floorPrimaryHex: 0xa47b52, floorSecondaryHex: 0x5f4329, wallPattern: "striped_wallpaper", wallPrimaryHex: 0xd9d4e4, wallSecondaryHex: 0xcdc6da, wainscotHex: 0xefeae0 },
+  office: { floorPattern: "stone_tile", floorPrimaryHex: 0xc9c8c2, floorSecondaryHex: 0x9d9c95, wallPattern: "plaster", wallPrimaryHex: 0xe4e6e7, wallSecondaryHex: 0xd2d5d7, wainscotHex: 0x56616c },
+  living: { floorPattern: "timber_planks", floorPrimaryHex: 0x9b6c43, floorSecondaryHex: 0x553820, wallPattern: "plaster", wallPrimaryHex: 0xe7dcc8, wallSecondaryHex: 0xd6c9b0, wainscotHex: 0x6b4a2e },
+  generic: { floorPattern: "timber_planks", floorPrimaryHex: 0xa07850, floorSecondaryHex: 0x5d4229, wallPattern: "plaster", wallPrimaryHex: 0xe3dccd, wallSecondaryHex: 0xd2c9b6, wainscotHex: 0x6b4a2e },
+};
+
+/** Colour words of the intent's palette (English and Indonesian), in the order they appear. */
+const COLOR_WORDS: Array<[RegExp, number]> = [
+  [/\b(neon green|lime)\b/, 0x4ade80],
+  [/\b(teal|cyan|toska)\b/, 0x14b8a6],
+  [/\b(amber|honey)\b/, 0xd97706],
+  [/\b(terracotta|rust)\b/, 0xc8553d],
+  [/\b(butter yellow|yellow|kuning)\b/, 0xe9c46a],
+  [/\b(walnut|mahogany)\b/, 0x5b3a24],
+  [/\b(parchment|cream|ivory|krem)\b/, 0xe8dcc0],
+  [/\b(crimson|red|merah)\b/, 0xb91c1c],
+  [/\b(orange|oranye|jingga)\b/, 0xea580c],
+  [/\b(magenta|pink|merah muda)\b/, 0xdb2777],
+  [/\b(purple|violet|ungu)\b/, 0x7c3aed],
+  [/\b(navy|deep blue|steel blue|blue|biru)\b/, 0x2f5d9b],
+  [/\b(moss|olive|green|hijau)\b/, 0x4d7c0f],
+  [/\b(copper|bronze|tembaga)\b/, 0xb87333],
+  [/\b(gold|golden|emas)\b/, 0xc9a227],
+  [/\b(graphite|grey|gray|abu)\b/, 0x6b7280],
+];
+
+export function paletteColors(palette: string | undefined): number[] {
+  if (!palette) return [];
+  const text = palette.toLowerCase();
+  const hits: Array<{ at: number; hex: number }> = [];
+  for (const [re, hex] of COLOR_WORDS) {
+    const m = re.exec(text);
+    if (m) hits.push({ at: m.index, hex });
+  }
+  return hits.sort((a, b) => a.at - b.at).map((h) => h.hex);
+}
+
+function hashString(text: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i += 1) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+/** The furnished room for an indoor intent: kind of room, its materials and its accent. */
+export function resolveIntentInteriorFinish(intent: FilmIntentV2): NonNullable<WorldKitV1["interiorFinish"]> {
+  const roomType = resolveIntentRoomType(intent.world, intent.logline);
+  const finish = ROOM_FINISH[roomType];
+  const colors = paletteColors(intent.world.palette);
+  // A wood word in the palette (walnut, mahogany) sets the furniture wood; the first other colour
+  // is the accent for textiles and details.
+  const woodWord = /\b(walnut|mahogany|oak|teak|kayu)\b/.test((intent.world.palette ?? "").toLowerCase());
+  const accent = colors.find((c) => c !== 0x5b3a24 && c !== 0xe8dcc0);
+  return {
+    enabled: true,
+    roomSize: [9, 4.2, 8],
+    ...finish,
+    ...(woodWord ? { wainscotHex: 0x5b3a24 } : {}),
+    windowSunbeam: hasSunbeam(intent.world),
+    doorwayOpen: true,
+    roomType,
+    ...(accent !== undefined ? { accentHex: accent } : {}),
+    dressingSeed: hashString(`${intent.title}|${intent.world.place}`) % 100000,
+  };
+}
+
+/**
+ * Natural scatter for an outdoor place: how many trees, bushes and rocks, in which season's
+ * colours, and how wide a clearing the action keeps. Built places (streets) and abstract or
+ * off-world sets bring their own scenery and get none.
+ */
+export function resolveIntentFoliage(intent: FilmIntentV2, builder: Builder): WorldKitV1["foliage"] | undefined {
+  if (intent.world.setting !== "outdoor") return undefined;
+  if (builder === "planet_surface" || builder === "editorial_cyclorama" || builder === "whitebox_arena" || builder === "exterior_road") {
+    return undefined;
+  }
+  const text = `${intent.world.place} ${intent.logline}`.toLowerCase();
+  const w = intent.world;
+  const snow = w.weather === "snow" || /\b(snow\w*|alpine|glacier|avalanche|salju|bersalju)\b/.test(text);
+  const autumn = w.weather === "autumn_leaves" || /\b(autumn|fall foliage|maple|musim gugur)\b/.test(text);
+  const desert = /\b(desert|dunes?|sahara|gurun)\b/.test(text);
+  const coast = builder === "coastal_water" || /\b(coast\w*|beach|sea|harbou?r|lighthouse|cliff|pantai|laut|tebing)\b/.test(text);
+  const forest = /\b(forest|woods?|woodland|jungle|grove|orchard|hutan|kebun)\b/.test(text);
+  const scaleK = w.scale === "vast" ? 1.2 : w.scale === "landscape" ? 1 : 0.6;
+  let counts = { treeCount: 70, bushCount: 60, rockCount: 20 };
+  if (forest) counts = { treeCount: 140, bushCount: 80, rockCount: 24 };
+  if (coast) counts = { treeCount: 14, bushCount: 36, rockCount: 44 };
+  if (snow) counts = { treeCount: 70, bushCount: 16, rockCount: 46 };
+  if (desert) counts = { treeCount: 0, bushCount: 14, rockCount: 40 };
+  const palette = snow ? "alpine_pine" : autumn ? "autumn_amber" : coast ? "coastal_sage" : "meadow_olive";
+  const clearRadiusM = w.scale === "vast" ? 13 : w.scale === "landscape" ? 11 : w.scale === "street" ? 9 : 8;
+  return {
+    enabled: true,
+    treeCount: Math.round(counts.treeCount * scaleK),
+    bushCount: Math.round(counts.bushCount * scaleK),
+    rockCount: Math.round(counts.rockCount * scaleK),
+    seed: hashString(`${intent.title}|${w.place}|foliage`) % 100000,
+    minClearanceFromSplineM: 3.6,
+    palette,
+    clearRadiusM,
+    snowCover: snow,
+  };
+}
+
 /** Derive the World Kit the existing engine reads from the intent's world. */
 export function intentToWorldKit(intent: FilmIntentV2, slug: string): WorldKitV1 {
   const look = resolveIntentLook(intent.world);
@@ -153,9 +298,11 @@ export function intentToWorldKit(intent: FilmIntentV2, slug: string): WorldKitV1
     keyFillRatio: look.keyFillRatio,
     weather: look.weather,
     // A window sunbeam needs a sun: daytime and a sky clear enough to cast one.
-    ...(intent.world.setting === "indoor"
-      ? { interiorFinish: { enabled: true, windowSunbeam: hasSunbeam(intent.world) } }
-      : {}),
+    ...(intent.world.setting === "indoor" ? { interiorFinish: resolveIntentInteriorFinish(intent) } : {}),
+    ...(() => {
+      const foliage = resolveIntentFoliage(intent, look.builder);
+      return foliage ? { foliage } : {};
+    })(),
   });
 }
 

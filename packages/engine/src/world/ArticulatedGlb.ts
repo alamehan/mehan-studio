@@ -6,7 +6,7 @@ import {
 } from "@mehan-studio/styles";
 import * as THREE from "three";
 import { deterministicWave, type DisposablePool } from "../math/DeterministicRng.js";
-import { GENERATED_CATALOG_GLB_BASE64 } from "./generatedGlbBundle.js";
+import { catalogGlbLibrary } from "./catalogGlbLibrary.js";
 
 export interface ArticulatedJointSpec {
   id: string;
@@ -201,7 +201,7 @@ export function hasRegisteredGlbAsset(assetId: string): boolean {
   return (
     externalGlbBytesRegistry.has(assetId) ||
     externalGlbProxyBytesRegistry.has(assetId) ||
-    Object.prototype.hasOwnProperty.call(GENERATED_CATALOG_GLB_BASE64, assetId)
+    Object.prototype.hasOwnProperty.call(catalogGlbLibrary(), assetId)
   );
 }
 
@@ -212,7 +212,7 @@ export function hasRegisteredGlbAsset(assetId: string): boolean {
 export function getRawGlbBytesForAssetSync(assetId: string): Uint8Array | undefined {
   const ext = externalGlbBytesRegistry.get(assetId);
   if (ext) return ext;
-  const b64 = GENERATED_CATALOG_GLB_BASE64[assetId];
+  const b64 = catalogGlbLibrary()[assetId];
   if (b64) return decodeBase64Sync(b64);
   return externalGlbProxyBytesRegistry.get(assetId);
 }
@@ -277,7 +277,7 @@ export function getOrParseCatalogGlbTemplate(
     return tpl;
   }
 
-  const b64 = GENERATED_CATALOG_GLB_BASE64[assetId];
+  const b64 = catalogGlbLibrary()[assetId];
   if (!b64) return undefined;
 
   const bytes = decodeBase64Sync(b64);

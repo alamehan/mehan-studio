@@ -730,6 +730,31 @@
                 "doorwayOpen": {
                   "default": true,
                   "type": "boolean"
+                },
+                "roomType": {
+                  "type": "string",
+                  "enum": [
+                    "kitchen",
+                    "lab",
+                    "study",
+                    "classroom",
+                    "workshop",
+                    "cafe",
+                    "bedroom",
+                    "living",
+                    "office",
+                    "generic"
+                  ]
+                },
+                "accentHex": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 16777215
+                },
+                "dressingSeed": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
                 }
               },
               "required": [
@@ -906,6 +931,16 @@
                     "alpine_pine",
                     "coastal_sage"
                   ]
+                },
+                "clearRadiusM": {
+                  "default": 0,
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 60
+                },
+                "snowCover": {
+                  "default": false,
+                  "type": "boolean"
                 }
               },
               "required": [
@@ -915,7 +950,9 @@
                 "rockCount",
                 "seed",
                 "minClearanceFromSplineM",
-                "palette"
+                "palette",
+                "clearRadiusM",
+                "snowCover"
               ],
               "additionalProperties": false
             },
@@ -2748,6 +2785,31 @@
                       "doorwayOpen": {
                         "default": true,
                         "type": "boolean"
+                      },
+                      "roomType": {
+                        "type": "string",
+                        "enum": [
+                          "kitchen",
+                          "lab",
+                          "study",
+                          "classroom",
+                          "workshop",
+                          "cafe",
+                          "bedroom",
+                          "living",
+                          "office",
+                          "generic"
+                        ]
+                      },
+                      "accentHex": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 16777215
+                      },
+                      "dressingSeed": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
                       }
                     },
                     "required": [
@@ -2924,6 +2986,16 @@
                           "alpine_pine",
                           "coastal_sage"
                         ]
+                      },
+                      "clearRadiusM": {
+                        "default": 0,
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 60
+                      },
+                      "snowCover": {
+                        "default": false,
+                        "type": "boolean"
                       }
                     },
                     "required": [
@@ -2933,7 +3005,9 @@
                       "rockCount",
                       "seed",
                       "minClearanceFromSplineM",
-                      "palette"
+                      "palette",
+                      "clearRadiusM",
+                      "snowCover"
                     ],
                     "additionalProperties": false
                   },
@@ -5177,6 +5251,19 @@
                     "type": "number",
                     "minimum": 8,
                     "maximum": 82
+                  },
+                  "move": {
+                    "type": "string",
+                    "enum": [
+                      "arc",
+                      "push_in",
+                      "pull_out"
+                    ]
+                  },
+                  "moveSpeed": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 2
                   }
                 },
                 "required": [

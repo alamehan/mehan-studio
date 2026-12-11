@@ -156,7 +156,9 @@ vec3 agxFilm(vec3 color) {
   color = log2(color);
   color = (color - AgxMinEv) / (AgxMaxEv - AgxMinEv);
   // Log-space contrast pivoting on mid grey (0.18 encodes to 0.606): mid tones keep their level.
-  color = (color - 0.606) * uAgxContrast + 0.606;
+  // Only above the pivot: below it the AgX curve is kept, so shadows keep their detail (the
+  // reference films crush 1-4% of pixels to black; a symmetric contrast crushed 6-12%).
+  color = mix(color, (color - 0.606) * uAgxContrast + 0.606, step(vec3(0.606), color));
   color = clamp(color, 0.0, 1.0);
   color = agxDefaultContrastApprox(color);
   color = pow(max(color, vec3(0.0)), vec3(uAgxPower));

@@ -233,6 +233,43 @@ GitHub Pages (static, free) — Mehan Studio web app
   - **Final render speed:** about 44 ms per sub-frame at 1080p on a PC, including encoding. A 60 s film takes about 20 minutes on a PC, and longer on a phone; resume makes that safe.
   - **Legacy E2E** `wave-c` Gate 2 asserts the pre-P1 BYOAI drawer. It is rewritten with the P6 Director's Desk UX. The scene-list part was fixed to read the film's own acts.
 
+### P4 status (2026-12-11): delivered, with known gaps
+
+- **Camera that always moves** (`DirectorBrain`, `FitCameraSolver`, `CameraSolver`).
+  - **Moves:** every shot gets a move plan (arc while explaining, push-in on reveals and reactions, pull-out to close, crane), with speed from the beat's energy.
+  - **Validated across the whole shot:** a plan is chosen only if its framing holds at the start, middle and end of the shot, measured on the actors' positions at those three moments (`shotPlanLayouts`), so walk-ins never make the camera jump.
+  - **Small rooms:** when no full move fits, the camera tries 60% and 35% of the move, then dollies 15% along the sight line. It never falls back to a still shot.
+  - **Crane context:** the wider context set fades in over 1.5 m instead of popping.
+  - **Guard:** `director-brain.test.ts` › camera paths samples four films at 16:9 and 9:16 at 15 fps. Each shot must have a step under 1.5 m, a turn under 12° and real travel when it has a move.
+- **Set Dresser density** (`InteriorDresser.ts`, `WorldKitCompiler.ts`).
+  - **Interiors:** wall furniture and clutter along the walls, a closed fourth wall in furnished rooms (the camera never sees the void), and floor and wall finishes with tonal variation. Pieces are obstacles for actors and camera.
+  - **Exteriors:** trees, bushes and rocks from a pure plan (`planWorldKitFoliage`) that the renderer and the camera both read, so the lens never stands inside a tree.
+- **Acting** (`DirectorBrain`, `MehanRig`).
+  - **Gesture phrases:** narration is acted phrase by phrase (`narrationPhraseStarts`: after punctuation or every 7 words, 3 to 4 phrases), each with its own gesture.
+  - **Body:** weight shifts while idle, and walk-ins: the actor starts about 1.9 m off their mark and walks on as the act opens, on a clear path.
+  - **Look-at variety:** each phrase turns the gaze between the beat's subject, the other actor or the speaker, and straight ahead.
+- **VFX cues:** `vfxForBeat` reads what the viewer sees, the sound cue and the prop name, and plays the matching effect (steam, sparks, impact dust and others) on that prop.
+- **Bring Your Own Asset:** `normalizeExternalGlb` brings any `.glb` to metres, Y up, with the pivot at the bottom centre. It detects centimetre and millimetre exports and Z-up files, and copies the binary unchanged, so skins and animations survive.
+- **Lazy GLB library** (`catalogGlbLibrary.ts`): the catalog GLBs load on first use (`ensureCatalogGlbLibrary`) instead of in the first bundle. The static site and the in-browser export wait for it.
+- **Mocap:** `BvhMocapImporter.ts` parses BVH and retargets it to the humanoid rig in TypeScript. It needs no Blender, so it runs on any device. The bpy retarget in the plan is not needed for BVH; FBX mocap stays a P8 (Turbo + Blender) option.
+- **Surface detail.**
+  - **Albedo detail on style materials:** cinema-3d materials get detail in 3 octaves (0.6, 0.22 and 0.08 m), in each mesh's own metric space, so it stays on a moving costume. Each octave fades before it gets smaller than a few pixels.
+  - **Large surfaces:** grounds, sweeps and walls tile the style's grain every 3.5 m instead of stretching it once (`applySurfaceDetail`).
+- **Lighting:** the indoor night bounce went from 0.55 to 0.75 (`LookResolver`).
+- **Evidence** (Draft renders of 8 films × 16:9 and 9:16 through the real CLI, Film QA against the reference band):
+  - **Film QA:** 16/16 pass.
+  - **Motion in band:** 15/16 (was 14/16). Candle 16:9 went from 2.2 to 9.2.
+  - **Crush ≤ 5%:** 13/16.
+  - **Flat fill in band:** 9/16. The other films improved by 0.02 to 0.06.
+  - **Gates:** `pnpm test` 286 tests, typecheck, licenses, DS lock and `build:web` all pass; E2E `p3-final-render-resume` and `phase7` static web pass with the lazy library.
+- **Known gaps (reviewed again in P7 side by side):**
+  - **Flat fill above 0.5:**
+    - **Films:** snow storm (0.69 and 0.78), macro (0.77 and 0.79), rainy street (0.55 and 0.72), coast 9:16 (0.52).
+    - **Cause:** the flat-tile map shows these are mostly whiteout sky, a seamless macro backdrop and dark wet night, which the reference corpus does not contain, rather than missing materials.
+    - **Metric:** the flat-time warning already exempts bright desaturated flat areas, but the median band does not.
+  - **Coast 16:9 motion** is 5.9 (reference 7 to 18).
+  - **Candle crush** is 9 to 11%. The cause is the black floor tiles noted in P3: a material, not tone.
+
 ---
 
 ## 4. Explicitly Out of Scope (and why)

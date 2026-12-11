@@ -150,7 +150,9 @@ export function resolveLightPlan(world: World, builder: SceneDocumentV1["environ
   if (indoor) {
     // Window light by day, motivated practicals by night; the weather outside still dims the window.
     const windowKey = night ? 0.3 : sun.key * 0.62 * Math.max(0.55, w.key);
-    const bounce = night ? 0.55 : lowSun ? 0.55 : 0.85 * Math.min(1.1, w.sky);
+    // Night bounce keeps the corners readable: at 0.55 the walls away from a candle fell to
+    // black (Film QA crushed shadows 8-14 % against the reference's 0-5 %).
+    const bounce = night ? 0.75 : lowSun ? 0.55 : 0.85 * Math.min(1.1, w.sky);
     return {
       sunElevationDeg: night ? 30 : Math.max(18, sun.elev),
       sunAzimuthDeg: sun.az,

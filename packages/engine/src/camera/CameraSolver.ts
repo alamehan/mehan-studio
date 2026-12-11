@@ -10,7 +10,7 @@ import * as THREE from "three";
 import { easeDirector, settleDirector } from "../math/AnimationDirectorKinematics.js";
 import { deterministicWave } from "../math/DeterministicRng.js";
 import { type SolvedSceneLayout, solveActPlacements } from "../placement/SocketSolver.js";
-import { getEnvironmentWallBoxes } from "../world/KitbashCore.js";
+import { getActSceneryBoxes, getEnvironmentWallBoxes } from "../world/KitbashCore.js";
 import { FIT_SOLVED_SHOTS, solveFitPose } from "./FitCameraSolver.js";
 
 export interface SolvedCameraPose {
@@ -29,13 +29,17 @@ function solveRawKeyframePose(
   canvasFormat: SceneDocumentV1["canvasFormat"],
   dynamicEntityPositions?: ReadonlyMap<string, THREE.Vector3>,
   shotProgress01 = 0,
-  fit?: { wallBoxes: readonly THREE.Box3[] },
+  fit?: { wallBoxes: readonly THREE.Box3[]; sceneryBoxes?: readonly THREE.Box3[] },
+  move?: { progress01: number; durationSec: number; planLayouts?: readonly [SolvedSceneLayout, SolvedSceneLayout, SolvedSceneLayout] },
 ): { position: THREE.Vector3; target: THREE.Vector3; fovDeg: number } {
   if (fit && kf.framing.kind === "preset" && FIT_SOLVED_SHOTS.has(kf.framing.shot)) {
     return solveFitPose(kf.framing, layout, canvasFormat, {
       ...(dynamicEntityPositions ? { dynamicEntityPositions } : {}),
+      ...(move?.planLayouts ? { planLayouts: move.planLayouts } : {}),
       shotProgress01,
+      ...(move ? { moveProgress01: move.progress01, shotDurationSec: move.durationSec } : {}),
       wallBoxes: fit.wallBoxes,
+      ...(fit.sceneryBoxes ? { sceneryBoxes: fit.sceneryBoxes } : {}),
     });
   }
   if (kf.framing.kind === "manual") {
@@ -289,6 +293,28 @@ function pullInCameraAgainstWalls(
   return position;
 }
 
+type ShotLayouts = readonly [SolvedSceneLayout, SolvedSceneLayout, SolvedSceneLayout];
+/** Layouts at each shot's start, middle and end, per scene and word map: what its move is planned on. */
+const shotPlanLayoutCache = new WeakMap<SceneDocumentV1, WeakMap<EpisodeWordMap, Map<string, ShotLayouts>>>();
+
+function shotPlanLayouts(scene: SceneDocumentV1, wordMap: EpisodeWordMap, kfId: string, startSec: number, spanSec: number): ShotLayouts {
+  let byMap = shotPlanLayoutCache.get(scene);
+  if (!byMap) shotPlanLayoutCache.set(scene, (byMap = new WeakMap()));
+  let byKf = byMap.get(wordMap);
+  if (!byKf) byMap.set(wordMap, (byKf = new Map()));
+  const key = `${kfId}|${startSec.toFixed(3)}|${spanSec.toFixed(3)}`;
+  let layouts = byKf.get(key);
+  if (!layouts) {
+    const at = (sec: number) => {
+      const { activeAct, actLocalSec } = resolveActiveSceneActAtTime(scene, wordMap, sec);
+      return solveActPlacements(scene, activeAct, actLocalSec);
+    };
+    layouts = [at(startSec + spanSec * 0.02), at(startSec + spanSec * 0.5), at(startSec + spanSec * 0.98)] as const;
+    byKf.set(key, layouts);
+  }
+  return layouts;
+}
+
 export function evaluateCameraAt(options: {
   scene: SceneDocumentV1;
   wordMap: EpisodeWordMap;
@@ -326,8 +352,13 @@ export function evaluateCameraAt(options: {
   const shotSpan = Math.max(0.4, shotEndSec - entryA.sec);
   const shotProgressA = easeDirector((timeSec - entryA.sec) / shotSpan, "inOutSine");
   const fitted = scene.cameraSolver === "fit";
-  const fit = fitted ? { wallBoxes } : undefined;
+  const sceneryBoxes = fitted
+    ? getActSceneryBoxes(resolveActiveSceneActAtTime(scene, wordMap, timeSec).activeAct.environment)
+    : [];
+  const fit = fitted ? { wallBoxes, sceneryBoxes } : undefined;
 
+  // Continuous moves run at a constant speed through the shot (a cut, not an ease, ends them).
+  const linA = Math.max(0, Math.min(1, (timeSec - entryA.sec) / shotSpan));
   const poseA = solveRawKeyframePose(
     entryA.kf,
     layout,
@@ -335,7 +366,13 @@ export function evaluateCameraAt(options: {
     dynamicEntityPositions,
     shotProgressA,
     fit,
+    {
+      progress01: linA,
+      durationSec: shotSpan,
+      ...(fitted ? { planLayouts: shotPlanLayouts(scene, wordMap, entryA.kf.id, entryA.sec, shotSpan) } : {}),
+    },
   );
+  const spanB = Math.max(0.4, (idxB + 1 < timed.length ? timed[idxB + 1]!.sec : totalSec) - entryB.sec);
   const poseB = solveRawKeyframePose(
     entryB.kf,
     layout,
@@ -343,12 +380,18 @@ export function evaluateCameraAt(options: {
     dynamicEntityPositions,
     0,
     fit,
+    {
+      progress01: 0,
+      durationSec: spanB,
+      ...(fitted ? { planLayouts: shotPlanLayouts(scene, wordMap, entryB.kf.id, entryB.sec, spanB) } : {}),
+    },
   );
 
   // Continuous one-way eased shot push-in (`5.5%` `inOutSine` drift across active shot span,
   // `animation_director` rule: camera never freezes dead mid-shot and never reverses direction!)
   if (
     entryA.kf.framing.kind === "preset" &&
+    !(fitted && entryA.kf.framing.move) &&
     entryA.kf.framing.shot !== "crane_reveal" &&
     entryA.kf.framing.shot !== "follow_spline"
   ) {
@@ -363,6 +406,7 @@ export function evaluateCameraAt(options: {
   if (
     idxB !== idxA &&
     entryB.kf.framing.kind === "preset" &&
+    !(fitted && entryB.kf.framing.move) &&
     entryB.kf.framing.shot !== "crane_reveal" &&
     entryB.kf.framing.shot !== "follow_spline" &&
     scene.canvasFormat === "16:9" &&

@@ -1,4 +1,5 @@
 import {
+  ensureCatalogGlbLibrary,
   getCanvasSafeZoneSpec,
   IndexedDbRenderPacketStore,
   MemoryRenderPacketStore,
@@ -116,6 +117,7 @@ export async function exportEpisodeMp4InBrowser(
   let streamId: string | null = null;
   try {
     await ensureSceneSand3dAssetsHydrated(scene);
+    await ensureCatalogGlbLibrary();
     const totalFrames = Math.max(1, Math.round(wordMap.totalDurationSec * fps));
     const pcm = await buildEpisodeStereoPcmAsync(scene.episodeSlug, scene, wordMap, "", {
       skipColdBrowserModelDownload: quality === "draft",

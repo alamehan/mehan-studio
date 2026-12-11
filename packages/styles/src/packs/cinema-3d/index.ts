@@ -23,32 +23,71 @@ function disposeShadowLights(group: THREE.Group): void {
   });
 }
 
+/**
+ * Micro-roughness plus albedo detail. The detail is three octaves of value noise at 0.6, 0.22
+ * and 0.08 m, in the mesh's own metric space (it stays on a moving costume instead of swimming),
+ * each octave fading out before it shrinks under a few pixels so distant surfaces never shimmer.
+ * `detailAmp` is the albedo swing (0.1 is about 4 % standard deviation): enough that a wall, a
+ * ground or a sweater filling the frame reads as a material, not a flat fill.
+ */
 function attachCinemaMicroRoughness(
   mat: THREE.MeshPhysicalMaterial | THREE.MeshStandardMaterial,
   scale = 18.0,
+  detailAmp = 0.1,
 ): void {
   // Smooth continuous multi-axis micro-roughness (replaces legacy quantized `floor()` voxel blocks)
-  mat.customProgramCacheKey = () => `ms-cinema-micro-v3-smooth-${scale}`;
+  mat.customProgramCacheKey = () => `ms-cinema-micro-v4-detail-${scale}-${detailAmp}`;
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
-        "#include <common>\nvarying vec3 vMsWorldPos;",
+        "#include <common>\nvarying vec3 vMsWorldPos;\nvarying vec3 vMsLocalPos;",
       )
       .replace(
         "#include <worldpos_vertex>",
-        "#include <worldpos_vertex>\nvMsWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;",
+        "#include <worldpos_vertex>\nvMsWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\n" +
+          "vMsLocalPos = transformed * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));",
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
         "#include <common>",
         `#include <common>
 varying vec3 vMsWorldPos;
+varying vec3 vMsLocalPos;
+float msHash3(vec3 p) {
+  p = fract(p * 0.3183099 + 0.1);
+  p *= 17.0;
+  return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+float msNoise3(vec3 x) {
+  vec3 i = floor(x);
+  vec3 f = fract(x);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(mix(msHash3(i), msHash3(i + vec3(1.0, 0.0, 0.0)), f.x),
+        mix(msHash3(i + vec3(0.0, 1.0, 0.0)), msHash3(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
+    mix(mix(msHash3(i + vec3(0.0, 0.0, 1.0)), msHash3(i + vec3(1.0, 0.0, 1.0)), f.x),
+        mix(msHash3(i + vec3(0.0, 1.0, 1.0)), msHash3(i + vec3(1.0, 1.0, 1.0)), f.x), f.y),
+    f.z);
+}
+float msAlbedoDetail(vec3 p) {
+  // Metres per pixel; an octave is full at 9 px per wavelength and gone at 3 px.
+  float fw = max(length(fwidth(p)), 1e-5);
+  float d = (msNoise3(p / 0.6) - 0.5) * clamp(0.6 / (fw * 6.0) - 0.5, 0.0, 1.0);
+  d += (msNoise3(p / 0.22 + 17.0) - 0.5) * 0.7 * clamp(0.22 / (fw * 6.0) - 0.5, 0.0, 1.0);
+  d += (msNoise3(p / 0.08 + 41.0) - 0.5) * 0.45 * clamp(0.08 / (fw * 6.0) - 0.5, 0.0, 1.0);
+  return d;
+}
 float msSmoothMicro(vec3 p) {
   float a = sin(p.x * 1.7 + sin(p.z * 1.3)) * cos(p.y * 1.9 + cos(p.x * 1.1));
   float b = sin(p.z * 3.1 - p.x * 2.3) * cos(p.y * 2.7 + p.z * 1.7);
   return (a * 0.65 + b * 0.35) * 0.5;
 }`,
+      )
+      .replace(
+        "#include <map_fragment>",
+        `#include <map_fragment>
+diffuseColor.rgb *= 1.0 + ${(detailAmp * 2).toFixed(3)} * msAlbedoDetail(vMsLocalPos);`,
       )
       .replace(
         "#include <roughnessmap_fragment>",
@@ -175,7 +214,7 @@ export const cinema3dStylePack = defineStylePack({
           roughness: 0.28,
           flatShading: Boolean(options.flatShading),
         });
-        attachCinemaMicroRoughness(mat, 24.0);
+        attachCinemaMicroRoughness(mat, 24.0, 0.06);
         return mat;
       }
       case "glass": {
@@ -214,7 +253,7 @@ export const cinema3dStylePack = defineStylePack({
           roughness: 0.66,
           metalness: 0.04,
         });
-        attachCinemaMicroRoughness(mat, 14.0);
+        attachCinemaMicroRoughness(mat, 14.0, 0.12);
         return mat;
       }
       case "fabric": {
@@ -227,7 +266,7 @@ export const cinema3dStylePack = defineStylePack({
           roughness: 0.82,
           metalness: 0.02,
         });
-        attachCinemaMicroRoughness(mat, 30.0);
+        attachCinemaMicroRoughness(mat, 30.0, 0.1);
         return mat;
       }
       case "stone": {
@@ -240,7 +279,7 @@ export const cinema3dStylePack = defineStylePack({
           roughness: 0.76,
           metalness: 0.04,
         });
-        attachCinemaMicroRoughness(mat, 10.0);
+        attachCinemaMicroRoughness(mat, 10.0, 0.14);
         return mat;
       }
       case "paper": {

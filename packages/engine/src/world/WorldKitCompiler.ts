@@ -3,6 +3,7 @@ import type { StylePackDefinition, StyleQualityTier } from "@mehan-studio/styles
 import * as THREE from "three";
 import { getStylizedPbrTextures } from "../materials/StylizedPbrTextures.js";
 import type { DisposablePool } from "../math/DeterministicRng.js";
+import { buildInteriorDressing, interiorDressingObstacleBoxes } from "./InteriorDresser.js";
 import {
   buildDiegeticSignboard3D,
   buildVolumetricGodRays,
@@ -37,6 +38,11 @@ function buildInteriorCheckeredTexture(
   const pCss = `#${(primaryHex & 0xffffff).toString(16).padStart(6, "0")}`;
   const sCss = `#${(secondaryHex & 0xffffff).toString(16).padStart(6, "0")}`;
 
+  // Deterministic per-pixel-block variation: real floors are never one flat tone.
+  const vary = (i: number) => {
+    const v = Math.sin(i * 12.9898 + 78.233) * 43758.5453;
+    return v - Math.floor(v);
+  };
   if (pattern === "checkered") {
     const cell = size / 4;
     for (let y = 0; y < 4; y += 1) {
@@ -46,15 +52,34 @@ function buildInteriorCheckeredTexture(
       }
     }
   } else if (pattern === "timber_planks") {
-    ctx.fillStyle = pCss;
-    ctx.fillRect(0, 0, size, size);
-    ctx.fillStyle = sCss;
-    for (let y = 0; y < size; y += 32) {
-      ctx.fillRect(0, y, size, 3);
+    // Staggered planks, each a slightly different tone, with grain streaks and dark seams.
+    const base = new THREE.Color(primaryHex);
+    for (let row = 0; row < 8; row += 1) {
+      const y = row * 32;
+      const offset = vary(row) * 160;
+      for (let k = -1; k < 3; k += 1) {
+        const x0 = offset + k * 160;
+        const c = base.clone().multiplyScalar(0.86 + vary(row * 7 + k + 3) * 0.26);
+        ctx.fillStyle = `#${c.getHexString()}`;
+        ctx.fillRect(x0, y, 160, 32);
+        ctx.fillStyle = sCss;
+        ctx.fillRect(x0, y, 2, 32);
+        ctx.globalAlpha = 0.12;
+        for (let g = 0; g < 5; g += 1) ctx.fillRect(x0 + 4, y + 4 + vary(row * 31 + k * 5 + g) * 24, 150, 1);
+        ctx.globalAlpha = 1;
+      }
+      ctx.fillStyle = sCss;
+      ctx.fillRect(0, y, size, 2);
     }
   } else {
-    ctx.fillStyle = pCss;
-    ctx.fillRect(0, 0, size, size);
+    const base = new THREE.Color(primaryHex);
+    for (let y = 0; y < size; y += 64) {
+      for (let x = 0; x < size; x += 64) {
+        const c = base.clone().multiplyScalar(0.9 + vary(x * 3 + y) * 0.18);
+        ctx.fillStyle = `#${c.getHexString()}`;
+        ctx.fillRect(x, y, 64, 64);
+      }
+    }
     ctx.strokeStyle = sCss;
     ctx.lineWidth = 4;
     for (let y = 0; y < size; y += 64) {
@@ -119,31 +144,79 @@ export interface CompiledWorldKitResult {
  * - Diegetic 3D signboards (`"SAND CREEK"`) & volumetric God-Rays!
  */
 /** Collision boxes of an interior finish's back, left and right walls (the front stays open). */
-export function interiorFinishWallBoxes(roomSize: readonly [number, number, number]): THREE.Box3[] {
+/** Plaster (soft mottling) or vertical wood boards: walls with the surface detail real walls have. */
+function buildWallFinishTexture(
+  primaryHex: number,
+  secondaryHex: number,
+  pattern: "plaster" | "wood_panel",
+  pool: DisposablePool,
+): THREE.CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  const size = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  const vary = (i: number) => {
+    const v = Math.sin(i * 12.9898 + 78.233) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  const base = new THREE.Color(primaryHex);
+  ctx.fillStyle = `#${base.getHexString()}`;
+  ctx.fillRect(0, 0, size, size);
+  if (pattern === "plaster") {
+    for (let i = 0; i < 900; i += 1) {
+      const c = base.clone().multiplyScalar(0.9 + vary(i) * 0.2);
+      ctx.fillStyle = `#${c.getHexString()}`;
+      ctx.globalAlpha = 0.35;
+      ctx.beginPath();
+      ctx.arc(vary(i + 1000) * size, vary(i + 2000) * size, 4 + vary(i + 3000) * 14, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  } else {
+    const sec = `#${new THREE.Color(secondaryHex).getHexString()}`;
+    for (let x = 0; x < size; x += 32) {
+      const c = base.clone().multiplyScalar(0.88 + vary(x) * 0.24);
+      ctx.fillStyle = `#${c.getHexString()}`;
+      ctx.fillRect(x, 0, 32, size);
+      ctx.fillStyle = sec;
+      ctx.fillRect(x, 0, 2, size);
+      ctx.globalAlpha = 0.1;
+      for (let g = 0; g < 4; g += 1) ctx.fillRect(x + 4 + vary(x + g) * 24, 0, 1, size);
+      ctx.globalAlpha = 1;
+    }
+  }
+  const tex = pool.track(new THREE.CanvasTexture(canvas));
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(pattern === "plaster" ? 3 : 6, pattern === "plaster" ? 1.5 : 1);
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/**
+ * The kit room's walls. A furnished room (`closedFront`) also has its fourth wall, so a camera
+ * turning around inside it sees the room, never the void past an open set.
+ */
+export function interiorFinishWallBoxes(roomSize: readonly [number, number, number], closedFront = false): THREE.Box3[] {
   const [rw, rh, rd] = roomSize;
   const t = 0.11;
+  const front = closedFront
+    ? [new THREE.Box3(new THREE.Vector3(-rw / 2 - t, 0, rd / 2 - t), new THREE.Vector3(rw / 2 + t, rh, rd / 2 + t))]
+    : [];
   return [
+    ...front,
     new THREE.Box3(new THREE.Vector3(-rw / 2 - t, 0, -rd / 2 - t), new THREE.Vector3(rw / 2 + t, rh, -rd / 2 + t)),
     new THREE.Box3(new THREE.Vector3(-rw / 2 - t, 0, -rd / 2 - t), new THREE.Vector3(-rw / 2 + t, rh, rd / 2)),
     new THREE.Box3(new THREE.Vector3(rw / 2 - t, 0, -rd / 2 - t), new THREE.Vector3(rw / 2 + t, rh, rd / 2)),
   ];
 }
 
-export function compileWorldKitToGroup(options: {
-  worldKit: WorldKitV1;
-  stylePack: StylePackDefinition;
-  styleParams?: Record<string, string | number | boolean>;
-  quality: StyleQualityTier;
-  pool: DisposablePool;
-}): CompiledWorldKitResult {
-  const { worldKit, stylePack, styleParams, quality, pool } = options;
-  const group = new THREE.Group();
-  group.name = `world-kit-${worldKit.worldId}`;
-  const wallBoxes: THREE.Box3[] = [];
-  const updateHooks: Array<(timeSec: number) => void> = [];
-
-  // Pre-build 3D CatmullRomCurves for all declared `gradeSplines`
-  const sampledSplines = worldKit.gradeSplines.map((sp) => {
+function sampleGradeSplines(worldKit: WorldKitV1) {
+  return worldKit.gradeSplines.map((sp) => {
     const pts = sp.points.map((p) => new THREE.Vector3(p[0], p[1], p[2]));
     const curve = new THREE.CatmullRomCurve3(pts, false, "catmullrom", 0.35);
     const totalLen = Math.max(2, curve.getLength());
@@ -154,6 +227,136 @@ export function compileWorldKitToGroup(options: {
     }
     return { spec: sp, curve, totalLen, samples };
   });
+}
+
+/** Ground where nothing grows (water, road lanes, piers), in the world's XZ plane. */
+export interface FoliageAvoidZone {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
+export interface FoliagePlan {
+  trees: Array<{ x: number; z: number; sc: number; ci: number }>;
+  bushes: Array<{ x: number; z: number; sc: number; ci: number }>;
+  rocks: Array<{ x: number; z: number; sc: number; ry: number }>;
+}
+
+/**
+ * Where the world kit's trees, bushes and rocks stand. Pure: the renderer and the camera (which
+ * must not stand inside a tree or look through one) read the same plan.
+ */
+export function planWorldKitFoliage(
+  worldKit: WorldKitV1,
+  quality: StyleQualityTier = "ultra",
+  avoid: readonly FoliageAvoidZone[] = [],
+): FoliagePlan | null {
+  const fol = worldKit.foliage;
+  if (!fol?.enabled) return null;
+  const splines = sampleGradeSplines(worldKit);
+  const corridor = (x: number, z: number) => {
+    let minDist = Infinity;
+    let widthM = 2;
+    for (const entry of splines) {
+      for (const pt of entry.samples) {
+        const d = Math.hypot(x - pt.x, z - pt.z);
+        if (d < minDist) {
+          minDist = d;
+          widthM = entry.spec.widthM;
+        }
+      }
+    }
+    return { minDist, widthM };
+  };
+  const maxExtent = (worldKit.terrain?.sizeM ?? 140) * 0.42;
+  const blocked = (x: number, z: number, margin: number) =>
+    Math.hypot(x, z) < fol.clearRadiusM + margin ||
+    avoid.some((a) => x > a.minX - margin && x < a.maxX + margin && z > a.minZ - margin && z < a.maxZ + margin) ||
+    (splines.length > 0 && (() => {
+      const c = corridor(x, z);
+      return c.minDist < fol.minClearanceFromSplineM + c.widthM * 0.8;
+    })());
+  const draft = quality === "draft";
+  const trees: FoliagePlan["trees"] = [];
+  {
+    const rng = createMulberry32(fol.seed);
+    const treeCount = draft ? Math.min(48, fol.treeCount) : fol.treeCount;
+    for (let attempts = 0; attempts < treeCount * 6 && trees.length < treeCount; attempts += 1) {
+      const x = (rng() - 0.5) * 2 * maxExtent;
+      const z = (rng() - 0.5) * 2 * maxExtent;
+      if (blocked(x, z, 1.2)) continue;
+      trees.push({ x, z, sc: 0.82 + rng() * 0.82, ci: Math.floor(rng() * 5) });
+    }
+  }
+  const scatter = (count: number, salt: number, extent: number, margin: number) => {
+    const rng = createMulberry32(fol.seed * 31 + salt);
+    const out: Array<{ x: number; z: number; a: number; b: number }> = [];
+    for (let attempts = 0; attempts < count * 6 && out.length < count; attempts += 1) {
+      // Denser near the clearing's edge, thinning out toward the horizon.
+      const ang = rng() * Math.PI * 2;
+      const r = fol.clearRadiusM + margin + Math.pow(rng(), 1.6) * extent;
+      const x = Math.cos(ang) * r;
+      const z = Math.sin(ang) * r;
+      const a = rng();
+      const b = rng();
+      if (blocked(x, z, margin)) continue;
+      out.push({ x, z, a, b });
+    }
+    return out;
+  };
+  const bushes = scatter(draft ? Math.floor(fol.bushCount / 2) : fol.bushCount, 11, maxExtent * 0.6, 0.6).map((p) => ({
+    x: p.x,
+    z: p.z,
+    sc: 0.55 + p.a * 0.75,
+    ci: Math.floor(p.b * 5),
+  }));
+  const rocks = scatter(draft ? Math.floor(fol.rockCount / 2) : fol.rockCount, 23, maxExtent * 0.7, 0.8).map((p) => ({
+    x: p.x,
+    z: p.z,
+    sc: 0.35 + Math.pow(p.a, 2) * 1.5,
+    ry: p.b * Math.PI * 2,
+  }));
+  return { trees, bushes, rocks };
+}
+
+/** Boxes of the scatter the camera must keep out of and not look through. */
+export function worldKitFoliageObstacleBoxes(worldKit: WorldKitV1, avoid: readonly FoliageAvoidZone[] = []): THREE.Box3[] {
+  const plan = planWorldKitFoliage(worldKit, "ultra", avoid);
+  if (!plan) return [];
+  const out: THREE.Box3[] = [];
+  for (const t of plan.trees) {
+    const r = 1.05 * t.sc;
+    out.push(new THREE.Box3(new THREE.Vector3(t.x - r, 0, t.z - r), new THREE.Vector3(t.x + r, 4.8 * t.sc, t.z + r)));
+  }
+  for (const b of plan.bushes) {
+    const r = 0.62 * b.sc;
+    out.push(new THREE.Box3(new THREE.Vector3(b.x - r, 0, b.z - r), new THREE.Vector3(b.x + r, 1.05 * b.sc, b.z + r)));
+  }
+  for (const k of plan.rocks) {
+    const r = 0.85 * k.sc;
+    out.push(new THREE.Box3(new THREE.Vector3(k.x - r, 0, k.z - r), new THREE.Vector3(k.x + r, 1.0 * k.sc, k.z + r)));
+  }
+  return out;
+}
+
+export function compileWorldKitToGroup(options: {
+  worldKit: WorldKitV1;
+  stylePack: StylePackDefinition;
+  styleParams?: Record<string, string | number | boolean>;
+  quality: StyleQualityTier;
+  pool: DisposablePool;
+  /** Ground of the base builder where nothing may grow (water, road lanes, piers). */
+  foliageAvoid?: readonly FoliageAvoidZone[];
+}): CompiledWorldKitResult {
+  const { worldKit, stylePack, styleParams, quality, pool } = options;
+  const group = new THREE.Group();
+  group.name = `world-kit-${worldKit.worldId}`;
+  const wallBoxes: THREE.Box3[] = [];
+  const updateHooks: Array<(timeSec: number) => void> = [];
+
+  // Pre-build 3D CatmullRomCurves for all declared `gradeSplines`
+  const sampledSplines = sampleGradeSplines(worldKit);
 
   // Helper to evaluate distance & height to nearest spline corridor (smoothly grades hills onto climbing tracks!)
   const querySplineCorridor = (x: number, z: number): { minDist: number; splineY: number; widthM: number } => {
@@ -200,7 +403,7 @@ export function compileWorldKitToGroup(options: {
     const wallTex =
       inf.wallPattern === "striped_wallpaper"
         ? buildStripedWallpaperTexture(inf.wallPrimaryHex, inf.wallSecondaryHex, pool)
-        : null;
+        : buildWallFinishTexture(inf.wallPrimaryHex, inf.wallSecondaryHex, inf.wallPattern, pool);
     const wallMat = pool.track(
       new THREE.MeshStandardMaterial({
         map: wallTex,
@@ -238,7 +441,26 @@ export function compileWorldKitToGroup(options: {
     );
     wainscotLeft.position.set(-rw * 0.5 + 0.02, 0.525, 0);
     group.add(backWall, leftWall, rightWall, wainscotBack, wainscotLeft);
-    wallBoxes.push(...interiorFinishWallBoxes(inf.roomSize));
+    const closedFront = Boolean(inf.roomType);
+    if (closedFront) {
+      const frontWall = new THREE.Mesh(pool.track(new THREE.BoxGeometry(rw, rh, 0.22)), wallMat);
+      frontWall.position.set(0, rh * 0.5, rd * 0.5);
+      frontWall.receiveShadow = true;
+      const wainscotFront = new THREE.Mesh(pool.track(new THREE.BoxGeometry(rw - 0.1, 1.05, 0.26)), wainscotMat);
+      wainscotFront.position.set(0, 0.525, rd * 0.5 - 0.02);
+      const wainscotRight = new THREE.Mesh(pool.track(new THREE.BoxGeometry(0.26, 1.05, rd - 0.1)), wainscotMat);
+      wainscotRight.position.set(rw * 0.5 - 0.02, 0.525, 0);
+      group.add(frontWall, wainscotFront, wainscotRight);
+    }
+    wallBoxes.push(...interiorFinishWallBoxes(inf.roomSize, closedFront));
+
+    // Set Dresser: the furniture this kind of room has, along its walls.
+    const daylight = worldKit.timeOfDay01 > 0.22 && worldKit.timeOfDay01 < 0.78 && worldKit.lightMood !== "practical_night";
+    const dressed = buildInteriorDressing(inf, pool, { quality: quality === "draft" ? "draft" : "ultra", daylight });
+    if (dressed) {
+      group.add(dressed.group);
+      wallBoxes.push(...interiorDressingObstacleBoxes(inf));
+    }
 
     if (inf.windowSunbeam) {
       const sunbeam = buildVolumetricGodRays(
@@ -497,9 +719,9 @@ export function compileWorldKitToGroup(options: {
   }
 
   // 4. Painterly Radial-Normal Foliage Scatter (Zero Low-Poly Facets + Wind Sway!)
-  if (worldKit.foliage?.enabled) {
+  const foliagePlan = planWorldKitFoliage(worldKit, quality, options.foliageAvoid ?? []);
+  if (worldKit.foliage?.enabled && foliagePlan) {
     const fol = worldKit.foliage;
-    const rng = createMulberry32(fol.seed);
     const palettes: Record<typeof fol.palette, readonly number[]> = {
       meadow_olive: [0x587638, 0x6f8d41, 0x8aa149, 0x3f5e34, 0x9e7d36],
       autumn_amber: [0xb44f28, 0xcf7c27, 0xd8a336, 0x5c7b3b, 0x3d5c37],
@@ -528,28 +750,100 @@ export function compileWorldKitToGroup(options: {
     const trunkGeo = pool.track(new THREE.CylinderGeometry(0.15, 0.27, 2.25, 10));
     const puffGeo = createPainterlyFoliageGeometry(pool, 1.0);
 
-    const maxExtent = (terrainSpec?.sizeM ?? 140) * 0.42;
-    const treeCount = quality === "draft" ? Math.min(48, fol.treeCount) : fol.treeCount;
-    const trees: Array<{ x: number; y: number; z: number; sc: number; ci: number }> = [];
+    const trees = foliagePlan.trees.map((t) => ({ ...t, y: evalTerrainHeight(t.x, t.z), ci: t.ci % foliageMats.length }));
+    const conifer = fol.palette === "alpine_pine";
 
-    for (let attempts = 0; attempts < treeCount * 6 && trees.length < treeCount; attempts += 1) {
-      const x = (rng() - 0.5) * 2 * maxExtent;
-      const z = (rng() - 0.5) * 2 * maxExtent;
-      if (sampledSplines.length > 0) {
-        const c = querySplineCorridor(x, z);
-        if (c.minDist < fol.minClearanceFromSplineM + c.widthM * 0.8) continue;
-      }
-      const y = evalTerrainHeight(x, z);
-      trees.push({
-        x,
-        y,
-        z,
-        sc: 0.82 + rng() * 0.82,
-        ci: Math.floor(rng() * foliageMats.length),
+    // Bushes (canopy puffs at ground level) and rocks, with a snow cap when it snows.
+    if (foliagePlan.bushes.length > 0) {
+      const bushGeo = createPainterlyFoliageGeometry(pool, 1.0);
+      const byCol: Array<typeof foliagePlan.bushes> = foliageMats.map(() => []);
+      for (const b of foliagePlan.bushes) byCol[b.ci % foliageMats.length]!.push(b);
+      byCol.forEach((list, ci) => {
+        if (list.length === 0) return;
+        const inst = new THREE.InstancedMesh(bushGeo, fol.snowCover ? pool.track(new THREE.MeshStandardMaterial({ color: 0xe9eef2, roughness: 0.9 })) : foliageMats[ci]!, list.length);
+        inst.castShadow = true;
+        inst.receiveShadow = true;
+        list.forEach((b, k) => {
+          dummy.position.set(b.x, evalTerrainHeight(b.x, b.z) + 0.32 * b.sc, b.z);
+          dummy.rotation.set(0, k * 1.7, 0);
+          dummy.scale.set(0.7 * b.sc, 0.5 * b.sc, 0.7 * b.sc);
+          dummy.updateMatrix();
+          inst.setMatrixAt(k, dummy.matrix);
+        });
+        inst.instanceMatrix.needsUpdate = true;
+        group.add(inst);
       });
     }
+    if (foliagePlan.rocks.length > 0) {
+      const rockGeo = pool.track(new THREE.DodecahedronGeometry(0.6, 0));
+      const rockMat = pool.track(new THREE.MeshStandardMaterial({ color: 0x7b7a74, roughness: 0.92, flatShading: true }));
+      const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, foliagePlan.rocks.length);
+      rockInst.castShadow = true;
+      rockInst.receiveShadow = true;
+      const capInst = fol.snowCover
+        ? new THREE.InstancedMesh(rockGeo, pool.track(new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.85, flatShading: true })), foliagePlan.rocks.length)
+        : null;
+      foliagePlan.rocks.forEach((k, i) => {
+        const y = evalTerrainHeight(k.x, k.z);
+        dummy.position.set(k.x, y + 0.22 * k.sc, k.z);
+        dummy.rotation.set(0.3 * Math.sin(k.ry), k.ry, 0.2 * Math.cos(k.ry));
+        dummy.scale.set(1.25 * k.sc, 0.8 * k.sc, 1.0 * k.sc);
+        dummy.updateMatrix();
+        rockInst.setMatrixAt(i, dummy.matrix);
+        if (capInst) {
+          dummy.position.set(k.x, y + 0.42 * k.sc, k.z);
+          dummy.scale.set(1.12 * k.sc, 0.42 * k.sc, 0.9 * k.sc);
+          dummy.updateMatrix();
+          capInst.setMatrixAt(i, dummy.matrix);
+        }
+      });
+      rockInst.instanceMatrix.needsUpdate = true;
+      group.add(rockInst);
+      if (capInst) {
+        capInst.instanceMatrix.needsUpdate = true;
+        capInst.receiveShadow = true;
+        group.add(capInst);
+      }
+    }
 
-    if (trees.length > 0) {
+    if (trees.length > 0 && conifer) {
+      // Conifers: a trunk and three stacked cones (snow-dusted tips when it snows).
+      const trunkC = new THREE.InstancedMesh(trunkGeo, trunkMat, trees.length);
+      trunkC.castShadow = true;
+      const coneGeo = pool.track(new THREE.ConeGeometry(1.25, 2.2, 9));
+      const tiers = [
+        { y: 2.0, s: 1.0 },
+        { y: 3.0, s: 0.78 },
+        { y: 3.9, s: 0.55 },
+      ];
+      const coneInst = foliageMats.map((m) => ({ m, list: [] as THREE.Matrix4[] }));
+      trees.forEach((t, i) => {
+        dummy.position.set(t.x, t.y + 1.05 * t.sc, t.z);
+        dummy.rotation.set(0, i * 1.1, 0);
+        dummy.scale.set(t.sc, t.sc, t.sc);
+        dummy.updateMatrix();
+        trunkC.setMatrixAt(i, dummy.matrix);
+        for (const tier of tiers) {
+          dummy.position.set(t.x, t.y + tier.y * t.sc, t.z);
+          dummy.scale.set(tier.s * t.sc, tier.s * t.sc, tier.s * t.sc);
+          dummy.updateMatrix();
+          coneInst[t.ci]!.list.push(dummy.matrix.clone());
+        }
+      });
+      trunkC.instanceMatrix.needsUpdate = true;
+      group.add(trunkC);
+      for (const { m, list } of coneInst) {
+        if (list.length === 0) continue;
+        const inst = new THREE.InstancedMesh(coneGeo, fol.snowCover ? pool.track(new THREE.MeshStandardMaterial({ color: (m as THREE.MeshStandardMaterial).color.clone().lerp(new THREE.Color(0xe2e8f0), 0.35), roughness: 0.85 })) : m, list.length);
+        inst.castShadow = true;
+        inst.receiveShadow = true;
+        list.forEach((mx, k) => inst.setMatrixAt(k, mx));
+        inst.instanceMatrix.needsUpdate = true;
+        group.add(inst);
+      }
+    }
+
+    if (trees.length > 0 && !conifer) {
       const trunksInst = new THREE.InstancedMesh(trunkGeo, trunkMat, trees.length);
       trunksInst.castShadow = true;
       trunksInst.receiveShadow = true;

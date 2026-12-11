@@ -195,7 +195,9 @@
         "rockCount": 38,
         "seed": 2026,
         "minClearanceFromSplineM": 4.4,
-        "palette": "meadow_olive"
+        "palette": "meadow_olive",
+        "clearRadiusM": 0,
+        "snowCover": false
       },
       "structures": [
         {
@@ -485,7 +487,9 @@
             "rockCount": 38,
             "seed": 2026,
             "minClearanceFromSplineM": 4.4,
-            "palette": "meadow_olive"
+            "palette": "meadow_olive",
+            "clearRadiusM": 0,
+            "snowCover": false
           },
           "structures": [
             {
@@ -1113,7 +1117,9 @@
             "rockCount": 38,
             "seed": 2026,
             "minClearanceFromSplineM": 4.4,
-            "palette": "autumn_amber"
+            "palette": "autumn_amber",
+            "clearRadiusM": 0,
+            "snowCover": false
           },
           "structures": [
             {
@@ -1725,7 +1731,9 @@
             "rockCount": 38,
             "seed": 2026,
             "minClearanceFromSplineM": 4.4,
-            "palette": "meadow_olive"
+            "palette": "meadow_olive",
+            "clearRadiusM": 0,
+            "snowCover": false
           },
           "structures": [
             {

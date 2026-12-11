@@ -18,7 +18,13 @@ import {
   createPainterlyFoliageGeometry,
   getPainterlyFoliageTexture,
 } from "./StorybookPrimitives.js";
-import { compileWorldKitToGroup, interiorFinishWallBoxes } from "./WorldKitCompiler.js";
+import {
+  compileWorldKitToGroup,
+  type FoliageAvoidZone,
+  interiorFinishWallBoxes,
+  worldKitFoliageObstacleBoxes,
+} from "./WorldKitCompiler.js";
+import { interiorDressingObstacleBoxes } from "./InteriorDresser.js";
 
 export type EnvironmentZoneKind =
   | "indoor_floor"
@@ -103,13 +109,35 @@ export function getEnvironmentWallBoxes(
   return [];
 }
 
+/** Builder ground where scattered trees, bushes and rocks may not stand (water, lanes, piers). */
+export function foliageAvoidZones(builder: SceneDocumentV1["environment"]["builder"]): FoliageAvoidZone[] {
+  return getEnvironmentStageZones(builder)
+    .zones.filter((z) => z.kind === "open_water" || z.kind === "road_lane" || z.kind === "pier_deck" || z.kind === "sidewalk")
+    .map((z) => ({ minX: z.minX, maxX: z.maxX, minZ: z.minZ, maxZ: z.maxZ }));
+}
+
+const sceneryCache = new WeakMap<object, THREE.Box3[]>();
+/**
+ * Scenery the camera must not stand in or look through (the world kit's trees, bushes and rocks).
+ * Unlike walls, it does not make a place indoor.
+ */
+export function getActSceneryBoxes(environment: SceneDocumentV1["environment"]): THREE.Box3[] {
+  const kit = environment.worldKit;
+  if (!kit?.foliage?.enabled) return [];
+  let boxes = sceneryCache.get(kit);
+  if (!boxes) sceneryCache.set(kit, (boxes = worldKitFoliageObstacleBoxes(kit, foliageAvoidZones(environment.builder))));
+  return boxes;
+}
+
 /**
  * The walls an act's camera must respect: the world kit's own room when it brings one,
  * otherwise the builder's. Solver, framing gate and linter all read this one source.
  */
 export function getActWallBoxes(environment: SceneDocumentV1["environment"]): THREE.Box3[] {
   const finish = environment.worldKit?.interiorFinish;
-  if (finish?.enabled) return interiorFinishWallBoxes(finish.roomSize);
+  if (finish?.enabled) {
+    return [...interiorFinishWallBoxes(finish.roomSize, Boolean(finish.roomType)), ...interiorDressingObstacleBoxes(finish)];
+  }
   return getEnvironmentWallBoxes(environment.builder);
 }
 
@@ -646,6 +674,7 @@ export function buildEnvironmentWorld(options: {
       styleParams,
       quality,
       pool,
+      foliageAvoid: foliageAvoidZones(environment.builder),
     });
     root.add(compiled.group);
     updateHooks.push(...compiled.updateHooks);
@@ -1399,7 +1428,7 @@ export function buildEnvironmentWorld(options: {
         stylePack.createMaterial("wood", { tintHex: 0x451a03 }, styleParams),
       );
       const canopyMat = pool.track(
-        stylePack.createMaterial("fabric", { tintHex: 0x14532d }, styleParams),
+        stylePack.createMaterial("fabric", { tintHex: environment.weather === "autumn_leaves" ? 0xb4441e : environment.weather === "snow" ? 0x5b7a6a : 0x14532d }, styleParams),
       );
 
       const floor = new THREE.Mesh(
@@ -1444,7 +1473,7 @@ export function buildEnvironmentWorld(options: {
       }
       crownGeo.computeVertexNormals();
       const canopyLightMat = pool.track(
-        stylePack.createMaterial("fabric", { tintHex: 0x256c3a }, styleParams),
+        stylePack.createMaterial("fabric", { tintHex: environment.weather === "autumn_leaves" ? 0xd9862b : environment.weather === "snow" ? 0x7d9688 : 0x256c3a }, styleParams),
       );
       for (let i = 0; i < 9; i += 1) {
         const ang = -Math.PI * 0.85 + (i / 8) * Math.PI * 0.85 * 2;

@@ -17,6 +17,7 @@ export {
   compileDeclarativeFoundryPayloadToBankRecords,
   compileDeclarativeFoundrySpecToBankRecord,
   compileExternalGlbBytesToBankRecord,
+  normalizeExternalGlb,
   type DeclarativeFoundryNode,
   DeclarativeFoundryNodeSchema,
   type DeclarativeFoundrySpec,
@@ -25,6 +26,14 @@ export {
   type PromotePartToJointOptions,
   promoteAssetPartToJoint,
 } from "./foundry/CustomAssetFoundry.js";
+export {
+  type BvhImportOptions,
+  type BvhImportResult,
+  importBvhMocap,
+  type ParsedBvh,
+  parseBvh,
+  retargetBvhToHumanoidClip,
+} from "./foundry/BvhMocapImporter.js";
 export {
   applyFoundryPatch,
   autoSnapAuthoringToGround,

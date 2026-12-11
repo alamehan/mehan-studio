@@ -17,6 +17,7 @@ export {
   compileDeclarativeFoundryPayloadToBankRecords,
   compileDeclarativeFoundrySpecToBankRecord,
   compileExternalGlbBytesToBankRecord,
+  normalizeExternalGlb,
   type DeclarativeFoundryNode,
   DeclarativeFoundryNodeSchema,
   type DeclarativeFoundrySpec,
@@ -25,6 +26,14 @@ export {
   type PromotePartToJointOptions,
   promoteAssetPartToJoint,
 } from "./foundry/CustomAssetFoundry.js";
+export {
+  type BvhImportOptions,
+  type BvhImportResult,
+  importBvhMocap,
+  type ParsedBvh,
+  parseBvh,
+  retargetBvhToHumanoidClip,
+} from "./foundry/BvhMocapImporter.js";
 export {
   applyFoundryPatch,
   autoSnapAuthoringToGround,
@@ -283,7 +292,13 @@ export {
 } from "./qa/FramingGate.js";
 
 export { findBestCatalogMatch, resolveIntentProp, scoreCatalogMatch } from "./director/PropResolver.js";
-export { type DirectedFilm, type DirectFilmOptions, directFilm } from "./director/DirectorBrain.js";
+export {
+  type DirectedFilm,
+  type DirectFilmOptions,
+  directFilm,
+  narrationPhraseStarts,
+  vfxForBeat,
+} from "./director/DirectorBrain.js";
 
 export { isLightSourceName, mixHex, resolveLightPlan } from "./director/LookResolver.js";
 export { evaluateLighting, type FrameLightStats, type LightingReport, lightingBandForIntent, measureFrameLight } from "./qa/LightingGate.js";

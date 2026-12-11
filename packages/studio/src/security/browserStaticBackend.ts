@@ -5,7 +5,7 @@ import {
   registerCustomCatalogProps,
   registerCustomMotionLibraries,
 } from "@mehan-studio/assets-core";
-import { getRawGlbBytesForAssetSync, registerExternalGlbBytes } from "@mehan-studio/engine";
+import { ensureCatalogGlbLibrary, getRawGlbBytesForAssetSync, registerExternalGlbBytes } from "@mehan-studio/engine";
 import {
   alignEpisodeBeats,
   applyFoundryPatch,
@@ -1218,6 +1218,7 @@ export async function handleStaticStudioPost<T>(
     const partName = String(body.partName ?? "").trim();
     const allRecsBefore = await loadStaticBankRecords();
     const recFound = allRecsBefore.find((r) => r.id === sourceAssetId);
+    if (!recFound) await ensureCatalogGlbLibrary();
     const sourceGlbBytes = recFound
       ? base64ToUint8(recFound.glbBase64)
       : getRawGlbBytesForAssetSync(sourceAssetId);

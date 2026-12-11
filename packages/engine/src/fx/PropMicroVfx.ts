@@ -270,20 +270,22 @@ export class PropMicroVfxSystem {
         const isRibbon = cue.kind === "smoke_ribbon";
         const count = isRibbon ? 28 : 14;
         const stackFwd = cue.dims[2] > 3.5 ? cue.dims[2] * 0.25 : 0;
+        // Sized to the source: a locomotive's stack throws metres of steam, a mug or a candle a wisp.
+        const k = Math.max(0.16, Math.min(1, Math.max(cue.dims[0], cue.dims[1], cue.dims[2]) / 2.4));
         for (let i = 0; i < count && steamIdx < this.steamMeshes.length; i += 1, steamIdx += 1) {
           const m = this.steamMeshes[steamIdx]!;
           const period = isRibbon ? 2.25 : 1.5;
           const phase = ((cue.localSec + (i / count) * period) % period) / period;
-          const lift = isRibbon ? Math.pow(phase, 0.72) * 3.85 : phase * 3.1;
-          const driftBack = isRibbon ? phase * 11.5 : phase * 4.2;
-          const curl = Math.sin(phase * 10 + i * 0.8) * (0.14 + phase * 0.42);
+          const lift = (isRibbon ? Math.pow(phase, 0.72) * 3.85 : phase * 3.1) * k;
+          const driftBack = (isRibbon ? phase * 11.5 : phase * 4.2) * k * (cue.tangent ? 1 : 0.15);
+          const curl = Math.sin(phase * 10 + i * 0.8) * (0.14 + phase * 0.42) * k;
           m.visible = true;
           m.position.set(
             cue.origin.x + fwdX * stackFwd + backX * driftBack + curl,
             cue.origin.y + cue.dims[1] * 0.9 + fwdY * stackFwd + backY * driftBack * 0.25 + lift,
-            cue.origin.z + fwdZ * stackFwd + backZ * driftBack + Math.cos(phase * 8 + i) * 0.22,
+            cue.origin.z + fwdZ * stackFwd + backZ * driftBack + Math.cos(phase * 8 + i) * 0.22 * k,
           );
-          const sc = isRibbon ? 0.56 + Math.pow(phase, 0.65) * 2.55 : 0.48 + phase * 2.25;
+          const sc = (isRibbon ? 0.56 + Math.pow(phase, 0.65) * 2.55 : 0.48 + phase * 2.25) * k;
           m.scale.set(sc * 1.24 * STEAM_SPRITE_M, sc * 0.95 * STEAM_SPRITE_M, 1);
           const fade = Math.min(1, phase * 7) * Math.pow(Math.max(0, 1 - phase), 0.75);
           m.material.color.copy(this.steamBaseColor).multiplyScalar(this.lightLevel);
