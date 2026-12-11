@@ -25,7 +25,7 @@
         { "id": "b05", "narration": "The dye lets that energy go as light, not heat.", "speaker": "narrator", "visual": "The whole stick blooms green and lights the chemist's face", "function": "reveal", "focus": "glow-stick", "energy": "high" },
         { "id": "b06", "narration": "Cold light, made by chemistry.", "speaker": "actor:chemist", "visual": "The chemist holds the glowing stick up in the dark lab", "function": "outro", "focus": "chemist", "energy": "low" }
       ],
-      "sources": [{ "claim": "Glow sticks produce light by chemiluminescence when hydrogen peroxide reacts with a phenyl oxalate ester and a dye", "citation": "Encyclopaedia Britannica, 'Chemiluminescence'" }]
+      "sources": [{ "claim": "Glow sticks produce light by chemiluminescence when hydrogen peroxide reacts with a phenyl oxalate ester and a dye", "citation": "Encyclopaedia Britannica, 'Chemiluminescence'" }, { "claim": "Bending a glow stick breaks an inner glass vial so the two solutions mix and start to glow", "citation": "Wikipedia, 'Glow stick'" }]
     },
     "kitchen-day": {
       "title": "Why does bread rise in a warm kitchen?",
@@ -50,7 +50,7 @@
         { "id": "b05", "narration": "In the oven, the bubbles set into a soft crumb.", "speaker": "narrator", "visual": "The loaf puffs up in the glowing oven", "function": "climax", "focus": "oven", "energy": "high", "location": "beside the oven", "sfx": "oven door" },
         { "id": "b06", "narration": "Every hole in your bread was a yeast breath.", "speaker": "actor:baker", "visual": "The baker slices the loaf and shows the airy crumb", "function": "outro", "focus": "baker", "energy": "low" }
       ],
-      "sources": [{ "claim": "Yeast fermentation releases carbon dioxide that leavens bread", "citation": "Encyclopaedia Britannica, 'Yeast'" }]
+      "sources": [{ "claim": "Yeast fermentation releases carbon dioxide that leavens bread", "citation": "Encyclopaedia Britannica, 'Yeast'" }, { "claim": "Dough is left in a warm place to proof because warmth speeds up yeast fermentation", "citation": "Wikipedia, 'Proofing (baking technique)'" }]
     },
     "snow-storm": {
       "title": "How do rescue dogs find people under snow?",
@@ -78,7 +78,7 @@
         { "id": "b05", "narration": "One dog can search a field faster than twenty people.", "speaker": "narrator", "visual": "Split view: one dog versus a line of rescuers with poles", "function": "compare", "focus": "rescue-dog", "energy": "medium", "hud": { "kind": "versus", "label": "1 dog vs 20 people" } },
         { "id": "b06", "narration": "That nose saves lives every winter.", "speaker": "actor:handler", "visual": "The rescuer hugs the dog as the hiker is pulled free", "function": "outro", "focus": "handler", "energy": "low" }
       ],
-      "sources": [{ "claim": "A trained avalanche dog can search an area much faster than a team of human probers", "citation": "Swiss Federal Institute for Snow and Avalanche Research (SLF)" }]
+      "sources": [{ "claim": "A trained avalanche dog can search an area much faster than a team of human probers", "citation": "Swiss Federal Institute for Snow and Avalanche Research (SLF)" }, { "claim": "Trained dogs locate people buried in avalanches by the scent that rises through the snow", "citation": "Wikipedia, 'Avalanche rescue'" }]
     },
     "rainy-street": {
       "title": "Why do streets shine at night after rain?",
@@ -103,7 +103,7 @@
         { "id": "b05", "narration": "And at night, the only light is from lamps and signs, so the reflections pop.", "speaker": "narrator", "visual": "Signs flicker on and their colours streak across the wet road", "function": "climax", "focus": "streetlight", "energy": "high" },
         { "id": "b06", "narration": "Same street, just a little water.", "speaker": "actor:walker", "visual": "The walker closes the umbrella as the rain stops", "function": "outro", "focus": "walker", "energy": "low" }
       ],
-      "sources": [{ "claim": "Wet surfaces appear darker and shinier because water fills surface roughness and increases specular reflection", "citation": "Lekner & Dorf (1988), 'Why some things are darker when wet', Applied Optics" }]
+      "sources": [{ "claim": "Wet surfaces appear darker and shinier because water fills surface roughness and increases specular reflection", "citation": "Lekner & Dorf (1988), 'Why some things are darker when wet', Applied Optics" }, { "claim": "A smooth surface reflects light in one direction, like a mirror, instead of scattering it", "citation": "Wikipedia, 'Specular reflection'" }]
     },
     "macro-abstract": {
       "title": "What happens inside a battery when it charges?",
@@ -128,7 +128,7 @@
         { "id": "b05", "narration": "They tuck between graphite layers, storing energy.", "speaker": "narrator", "visual": "Ions slide between stacked graphite sheets", "function": "reveal", "focus": "graphite-layer", "energy": "medium", "hud": { "kind": "gauge", "label": "Battery", "value": "100%" } },
         { "id": "b06", "narration": "Use your phone, and they walk all the way back.", "speaker": "narrator", "visual": "The flow reverses and lights up a small phone screen", "function": "outro", "focus": "battery-cell", "energy": "low" }
       ],
-      "sources": [{ "claim": "During charging, lithium ions move from the cathode to intercalate into the graphite anode", "citation": "Goodenough & Park (2013), 'The Li-ion rechargeable battery: a perspective', JACS" }]
+      "sources": [{ "claim": "During charging, lithium ions move from the cathode to intercalate into the graphite anode", "citation": "Goodenough & Park (2013), 'The Li-ion rechargeable battery: a perspective', JACS" }, { "claim": "When the battery is used, lithium ions move back from the anode to the cathode", "citation": "Wikipedia, 'Lithium-ion battery'" }]
     },
     "autumn-field": {
       "title": "Why do leaves change colour before they fall?",
@@ -153,7 +153,7 @@
         { "id": "b05", "narration": "Then a corky seal cuts the leaf off, and it falls.", "speaker": "narrator", "visual": "Close-up of the stem breaking free; the leaf spins down", "function": "insert", "focus": "leaf", "energy": "high" },
         { "id": "b06", "narration": "The tree rests, and saves its energy for spring.", "speaker": "actor:walker", "visual": "The walker sits on the bench as leaves fall around", "function": "outro", "focus": "walker", "energy": "low" }
       ],
-      "sources": [{ "claim": "Autumn colours appear as chlorophyll breaks down, revealing carotenoids, while some species produce new anthocyanins", "citation": "USDA Forest Service, 'Why Leaves Change Color'" }]
+      "sources": [{ "claim": "Autumn colours appear as chlorophyll breaks down, revealing carotenoids, while some species produce new anthocyanins", "citation": "USDA Forest Service, 'Why Leaves Change Color'" }, { "claim": "Before a leaf falls, an abscission layer forms where its stem meets the branch", "citation": "Wikipedia, 'Autumn leaf color'" }]
     },
     "coast-dusk": {
       "title": "How did lighthouses warn ships before GPS?",
@@ -178,7 +178,7 @@
         { "id": "b05", "narration": "A sailor counts the flashes, checks the chart, and knows the rocks are near.", "speaker": "narrator", "visual": "A ship turns away from the rocks as the beam passes over it", "function": "climax", "focus": "ship", "energy": "high" },
         { "id": "b06", "narration": "A light that speaks without words.", "speaker": "actor:keeper", "visual": "The keeper watches the ship sail safely past", "function": "outro", "focus": "keeper", "energy": "low" }
       ],
-      "sources": [{ "claim": "Lighthouses are identified by distinctive light characteristics listed on nautical charts", "citation": "IALA, 'Navguide' (aids to navigation manual)" }]
+      "sources": [{ "claim": "Lighthouses are identified by distinctive light characteristics listed on nautical charts", "citation": "IALA, 'Navguide' (aids to navigation manual)" }, { "claim": "A Fresnel lens concentrates a lighthouse lamp's light into a strong beam", "citation": "Wikipedia, 'Fresnel lens'" }]
     },
     "candle-interior": {
       "title": "How did people read at night before electricity?",
@@ -204,7 +204,7 @@
         { "id": "b05", "narration": "Then gas lamps arrived and lit whole rooms at once.", "speaker": "narrator", "visual": "Gas lamps flare on and the whole study fills with warm light", "function": "reveal", "focus": "place", "energy": "high" },
         { "id": "b06", "narration": "Every page by candlelight was a small luxury.", "speaker": "actor:scholar", "visual": "The scholar closes the book and pinches the candle out", "function": "outro", "focus": "scholar", "energy": "low" }
       ],
-      "sources": [{ "claim": "Candle light output is roughly one candela, far below modern household bulbs", "citation": "Encyclopaedia Britannica, 'Candle'" }]
+      "sources": [{ "claim": "Candle light output is roughly one candela, far below modern household bulbs", "citation": "Encyclopaedia Britannica, 'Candle'" }, { "claim": "Gas lamps lit homes and streets in the 19th century, before electric light", "citation": "Wikipedia, 'Gas lighting'" }]
     }
   }
 }

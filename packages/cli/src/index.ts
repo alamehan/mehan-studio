@@ -40,6 +40,7 @@ export {
   type Mp4ProbeResult,
   probeMp4File,
 } from "./qa/Mp4Probe.js";
+export { analyzeFilmQualityFiles, type FilmQaFileResult } from "./qa/FilmQualityGate.js";
 export {
   type BrowserChannelInfo,
   ensureEpisodeAudioAndAlignment,

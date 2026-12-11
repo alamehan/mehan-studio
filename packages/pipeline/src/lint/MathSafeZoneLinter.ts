@@ -3,7 +3,7 @@ import {
   evaluateCameraAt,
   getActWallBoxes,
   getCanvasSafeZoneSpec,
-  getEnvironmentStageZones,
+  getEnvironmentStructureBoxes,
   rectsIntersectPx,
   solveActPlacements,
 } from "@mehan-studio/engine";
@@ -16,6 +16,7 @@ import {
   type SceneDocumentV1,
 } from "@mehan-studio/schema";
 import * as THREE from "three";
+import { environmentZoneBreach, zoneAssetKey } from "./EnvironmentZoneRules.js";
 
 export interface MathSafeZoneDiagnostic {
   severity: "error" | "warn";
@@ -187,90 +188,37 @@ export function runMathSafeZoneLinter(
       }
     }
 
-    // 2b. Semantic Environment Zone & Biome Realm Validation (blocks cafes on asphalt, boats on wooden piers, washing machines on grass islands!)
-    const envBounds = getEnvironmentStageZones(act.environment.builder);
-    const INDOOR_ONLY_ASSETS = new Set([
-      "washing-machine",
-      "kitchen-stove",
-      "cozy-bed",
-      "wooden-door",
-      "tall-bookshelf",
-      "desktop-monitor",
-    ]);
-    const isVehicleLike = (assetId: string): boolean =>
-      /(sedan|car|truck|bus|tank|train|locomotive|bicycle|bike|scooter|motorcycle|cart)/i.test(assetId);
-    const isWatercraftLike = (assetId: string): boolean =>
-      /(sailboat|rowboat|boat|ship|canoe|kayak|yacht|ferry|raft)/i.test(assetId);
+    // 2a. Nothing stands inside the set's own buildings (the depot cabin of a railway pass).
+    const structures = getEnvironmentStructureBoxes(act.environment.builder);
+    for (const e of placedList) {
+      for (const box of structures) {
+        const inter = e.worldBox.clone().intersect(box);
+        if (inter.isEmpty()) continue;
+        const size = new THREE.Vector3();
+        inter.getSize(size);
+        if (size.x > 0.03 && size.y > 0.03 && size.z > 0.03) {
+          diagnostics.push({
+            severity: "error",
+            code: "PROP_INTERSECTION",
+            targetId: e.id,
+            message: `${actPrefix}'${e.id}' stands inside a building of the '${act.environment.builder}' set (overlap ${size.x.toFixed(2)}x${size.y.toFixed(2)}x${size.z.toFixed(2)}m).`,
+          });
+        }
+      }
+    }
 
+    // 2b. Semantic environment zones (shared with the Director, which never places a breach).
     for (const propSpec of act.props) {
       const solved = layout.entities.get(propSpec.id);
       if (!solved || solved.mode !== "ground" || solved.visible === false) continue;
-      const assetKey =
-        propSpec.source.type === "catalog"
-          ? propSpec.source.assetId
-          : propSpec.source.type === "sand3d"
-            ? `${propSpec.source.query} ${propSpec.source.entryId ?? ""}`
-            : propSpec.id;
       const [px, , pz] = solved.position;
-
-      // Biome realm mismatch: indoor appliances/doors cannot sit outdoors on open terrain
-      if (!envBounds.isIndoor && INDOOR_ONLY_ASSETS.has(assetKey)) {
+      const breach = environmentZoneBreach(act.environment.builder, zoneAssetKey(propSpec.source, propSpec.id), px, pz);
+      if (breach) {
         diagnostics.push({
           severity: "error",
-          code: "BIOME_REALM_MISMATCH",
+          code: breach.code,
           targetId: propSpec.id,
-          message: `${actPrefix}Indoor-only asset '${assetKey}' ('${propSpec.id}') cannot be placed outdoors in '${act.environment.builder}'.`,
-        });
-      }
-
-      // Coastal pier vs watercraft check: boats must stay in open_water clear of wooden pier deck!
-      if (act.environment.builder === "coastal_water" && isWatercraftLike(assetKey)) {
-        const pier = envBounds.zones.find((z) => z.kind === "pier_deck");
-        if (
-          pier &&
-          px >= pier.minX - 0.25 &&
-          px <= pier.maxX + 0.25 &&
-          pz >= pier.minZ - 0.35 &&
-          pz <= pier.maxZ + 0.35
-        ) {
-          diagnostics.push({
-            severity: "error",
-            code: "ENVIRONMENT_ZONE_VIOLATION",
-            targetId: propSpec.id,
-            message: `${actPrefix}Watercraft '${propSpec.id}' overlaps the wooden pier deck (${px.toFixed(2)}, ${pz.toFixed(2)}). Move it into open water (z < -1.8 or x > 3.2).`,
-          });
-        }
-      }
-
-      // Diorama island platform overhang check
-      if (act.environment.builder === "diorama_island") {
-        if (
-          px < envBounds.safeStageMinX ||
-          px > envBounds.safeStageMaxX ||
-          pz < envBounds.safeStageMinZ ||
-          pz > envBounds.safeStageMaxZ
-        ) {
-          diagnostics.push({
-            severity: "error",
-            code: "ENVIRONMENT_ZONE_VIOLATION",
-            targetId: propSpec.id,
-            message: `${actPrefix}Prop '${propSpec.id}' at (${px.toFixed(2)}, ${pz.toFixed(2)}) overhangs the safe diorama_island turf bounds.`,
-          });
-        }
-      }
-
-      // Road lane obstruction check (warn on static furniture like cafe tables placed squarely in the middle of asphalt traffic)
-      if (
-        act.environment.builder === "exterior_road" &&
-        !isVehicleLike(assetKey) &&
-        /(table|desk|chair|bench|espresso|mug|sofa|lamp|bookshelf|pot)/i.test(assetKey) &&
-        Math.abs(px) < 4.2
-      ) {
-        diagnostics.push({
-          severity: "error",
-          code: "ENVIRONMENT_ZONE_VIOLATION",
-          targetId: propSpec.id,
-          message: `${actPrefix}Non-vehicle furniture '${propSpec.id}' (${assetKey}) sits inside the asphalt traffic lane (x=${px.toFixed(2)}). Move it onto the sidewalk (|x| >= 5.2).`,
+          message: `${actPrefix}'${propSpec.id}': ${breach.reason}.`,
         });
       }
     }

@@ -20,6 +20,10 @@ const CLEAN = {
     { id: "b01", narration: "Your bread is breathing.", speaker: "narrator", visual: "Dough swells", function: "establish", focus: "dough-bowl" },
     { id: "b02", narration: "Yeast exhales gas.", speaker: "actor:baker", visual: "Bubbles bloom", function: "xray", focus: "baker" },
   ],
+  sources: [
+    { claim: "Yeast fermentation releases carbon dioxide", citation: "Encyclopaedia Britannica, 'Yeast'" },
+    { claim: "Warmth speeds up proofing", citation: "Wikipedia, 'Proofing (baking technique)'" },
+  ],
 };
 
 describe("matchIntentEnum", () => {
@@ -44,6 +48,16 @@ describe("intakeFilmIntent", () => {
     expect(r.needsRepair).toBe(false);
     expect(r.fixes).toEqual([]);
     expect(r.intent!.beats[1]!.speaker).toBe("actor:baker");
+  });
+
+  it("asks the AI for sources when a factual film has fewer than two (the lint gate needs two)", () => {
+    const r = intakeFilmIntent(JSON.stringify({ ...CLEAN, sources: [CLEAN.sources[0]] }));
+    expect(r.ok).toBe(true);
+    expect(r.needsRepair).toBe(true);
+    expect(r.ambiguities.join(" ")).toMatch(/at least 2 sources .*found 1/);
+    expect(r.repairPrompt).toMatch(/at least 2 sources/);
+    const fiction = intakeFilmIntent(JSON.stringify({ ...CLEAN, genre: "fiction", sources: [] }));
+    expect(fiction.needsRepair).toBe(false);
   });
 
   it("repairs a messy chat reply: prose, fence, smart quotes, aliases, trailing commas", () => {

@@ -81,7 +81,7 @@ export function buildIntentSchemaGuide(): string {
     `    "hud": { "kind": ${e(IntentHudKindSchema.options)}, "label": string, "value": string } (optional, only when a number or comparison is the point),`,
     `    "sfx": string (optional, short sound idea)`,
     `  } ],`,
-    `  "sources": [ { "claim": string, "citation": string } ] (factual films: one per non-obvious fact)`,
+    `  "sources": [ { "claim": string, "citation": string } ] (factual films: at least 2, one per non-obvious fact)`,
     `}`,
   ].join("\n");
 }
@@ -114,7 +114,10 @@ const EXAMPLE: FilmIntentV2 = {
     { id: "b02", narration: "Tiny yeast cells eat sugar and breathe out gas.", speaker: "narrator", visual: "Cutaway inside the dough: bubbles bloom around glowing yeast", function: "xray", focus: "dough-bowl", energy: "medium", hud: { kind: "counter", label: "CO₂ bubbles", value: "x1000" } },
     { id: "b03", narration: "Then the oven locks every bubble in place.", speaker: "actor:baker", visual: "The baker slides the loaf into the glowing oven; it puffs up", function: "reveal", focus: "baker", energy: "high", location: "beside the oven", sfx: "oven door clunk" },
   ],
-  sources: [{ claim: "Yeast fermentation releases carbon dioxide", citation: "Encyclopaedia Britannica, 'Yeast'" }],
+  sources: [
+    { claim: "Yeast fermentation releases carbon dioxide", citation: "Encyclopaedia Britannica, 'Yeast'" },
+    { claim: "Baking heat sets the dough around its gas bubbles", citation: "Wikipedia, 'Bread'" },
+  ],
 };
 
 function rules(opts: IntentPromptOptions): string[] {
@@ -130,7 +133,7 @@ function rules(opts: IntentPromptOptions): string[] {
     `- Every "visual" shows something moving or changing; vary "function" across beats (explain with "xray"/"insert"/"compare", end with "reveal"/"climax" then "outro").`,
     `- Choose place, setting, scale, time, weather and mood from THIS story. Do not default to trains, railways, golden hour or autumn.`,
     `- Never write camera positions, coordinates, colours as hex, timings or durations: Mehan Studio directs, lights and frames every shot itself.`,
-    `- Factual films: only true statements; add "sources".`,
+    `- Factual films: only true statements; add at least 2 real "sources" (never invent one).`,
     `- Return ONLY one \`\`\`json fenced block, no other text.`,
   ];
 }
@@ -199,11 +202,13 @@ export function buildStepIntentPrompt(step: IntentStepId, opts: IntentPromptOpti
       `## Task`,
       `Write the story: title, hook, logline and ${BEAT_RANGE[duration]} beats. ${langLine}`,
       `Hook in beat 1, one idea per beat, narration ≤ 22 words, every visual shows something changing, end with "reveal"/"climax" then "outro". No camera or timing details.`,
+      `Factual films: only true statements, and at least 2 real "sources" for the claims (never invent one).`,
       ``,
       `## Shape`,
       "```json",
       `{ "title": "...", "hook": "...", "logline": "...", "lang": "${opts.lang}", "genre": ${e(IntentGenreSchema.options)}, "aspect": "${opts.aspect ?? "16:9"}", "duration": "${duration}",`,
-      `  "beats": [ { "id": "b01", "narration": "...", "visual": "...", "function": ${e(IntentBeatFunctionSchema.options)}, "energy": ${e(IntentEnergySchema.options)} } ] }`,
+      `  "beats": [ { "id": "b01", "narration": "...", "visual": "...", "function": ${e(IntentBeatFunctionSchema.options)}, "energy": ${e(IntentEnergySchema.options)} } ],`,
+      `  "sources": [ { "claim": "...", "citation": "..." } ] }`,
       "```",
       ...tail,
     ].join("\n");

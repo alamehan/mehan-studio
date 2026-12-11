@@ -7,6 +7,8 @@ import { directFilm } from "../src/director/DirectorBrain.js";
 import { resolveIntentProp } from "../src/director/PropResolver.js";
 import { intakeFilmIntent } from "../src/intent/FilmIntentIntake.js";
 import { buildPacedWordMap, evaluateFraming } from "../src/qa/FramingGate.js";
+import { runMathSafeZoneLinter } from "../src/lint/MathSafeZoneLinter.js";
+import { runRetentionGate } from "../src/lint/RetentionGate.js";
 import { headNoun, isRelevantSand3dTitle } from "../src/sand3d/Sand3dRelevance.js";
 
 const corpus = JSON.parse(readFileSync(resolve(__dirname, "../../../benchmarks/film-intents-v1.json"), "utf8")).intents as Record<string, unknown>;
@@ -33,6 +35,26 @@ describe("Director Brain", () => {
             expect(film.scene.beats.find((x) => x.id === b.id)!.speaker).toBe(b.speaker);
           }
         }
+      });
+    }
+  }
+
+  // Every corpus film and the flagship's brief, as the Pipeline builds them, pass the layout and
+  // retention lint: nothing stands inside anything else (an 8.7 m train is a long box, not a
+  // circle), and factual films carry their sources.
+  const flagshipBrief = JSON.parse(
+    readFileSync(resolve(__dirname, "../../../templates/starter-workspace/episodes/alamehan-sand-locomotive/01-story-brief.json"), "utf8"),
+  ) as unknown;
+  for (const [id, raw] of [...Object.entries(corpus), ["flagship", flagshipBrief] as const]) {
+    for (const aspect of ["16:9", "9:16", "1:1"] as const) {
+      it(`stages ${id} at ${aspect} with no lint error`, () => {
+        const intake = intakeFilmIntent(id === "flagship" ? JSON.stringify(raw) : { ...(raw as object), aspect }, { aspect });
+        const film = directFilm(intake.intent!, { slug: id });
+        const errors = [
+          ...runMathSafeZoneLinter(film.scene).diagnostics,
+          ...runRetentionGate(film.scene).diagnostics,
+        ].filter((d) => d.severity === "error");
+        expect(errors.map((d) => `${d.code}: ${d.message}`)).toEqual([]);
       });
     }
   }

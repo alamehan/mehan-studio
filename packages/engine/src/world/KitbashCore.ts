@@ -109,6 +109,26 @@ export function getEnvironmentWallBoxes(
   return [];
 }
 
+/** The railway pass's depot cabin: one definition for the building and for what must avoid it. */
+const RAILWAY_CABIN = { x: -9.6, z: 1.2 } as const;
+
+/**
+ * Buildings a world's builder puts near the stage (the railway pass's depot cabin, with its roof
+ * and porch canopy). Nothing may stand inside them, and the camera must not stand in or look
+ * through them. Solver, Director and linter all read this one source.
+ */
+export function getEnvironmentStructureBoxes(builder: SceneDocumentV1["environment"]["builder"]): THREE.Box3[] {
+  if (builder === "railway_pass") {
+    return [
+      new THREE.Box3(
+        new THREE.Vector3(RAILWAY_CABIN.x - 2.75, 0, RAILWAY_CABIN.z - 3.9),
+        new THREE.Vector3(RAILWAY_CABIN.x + 4.15, 5.0, RAILWAY_CABIN.z + 3.9),
+      ),
+    ];
+  }
+  return [];
+}
+
 /** Builder ground where scattered trees, bushes and rocks may not stand (water, lanes, piers). */
 export function foliageAvoidZones(builder: SceneDocumentV1["environment"]["builder"]): FoliageAvoidZone[] {
   return getEnvironmentStageZones(builder)
@@ -122,11 +142,12 @@ const sceneryCache = new WeakMap<object, THREE.Box3[]>();
  * Unlike walls, it does not make a place indoor.
  */
 export function getActSceneryBoxes(environment: SceneDocumentV1["environment"]): THREE.Box3[] {
+  const structures = getEnvironmentStructureBoxes(environment.builder);
   const kit = environment.worldKit;
-  if (!kit?.foliage?.enabled) return [];
+  if (!kit?.foliage?.enabled) return structures;
   let boxes = sceneryCache.get(kit);
   if (!boxes) sceneryCache.set(kit, (boxes = worldKitFoliageObstacleBoxes(kit, foliageAvoidZones(environment.builder))));
-  return boxes;
+  return structures.length > 0 ? [...structures, ...boxes] : boxes;
 }
 
 /**
@@ -1950,7 +1971,7 @@ export function buildEnvironmentWorld(options: {
 
       // Charming Alpine Wooden Depot Station Cabin behind platform (`x = -9.6, z = 1.2`)
       const cabinGroup = new THREE.Group();
-      cabinGroup.position.set(-9.6, 0, 1.2);
+      cabinGroup.position.set(RAILWAY_CABIN.x, 0, RAILWAY_CABIN.z);
       const cabinBody = new THREE.Mesh(
         pool.track(new THREE.BoxGeometry(4.2, 3.1, 6.8)),
         cabinWallMat,

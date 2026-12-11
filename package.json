@@ -25,7 +25,8 @@
     "check:licenses": "node scripts/check-license-gate.ts",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "pack:release": "node scripts/pack-release.ts"
+    "pack:release": "node scripts/pack-release.ts",
+    "bench:corpus": "node scripts/bench-corpus.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

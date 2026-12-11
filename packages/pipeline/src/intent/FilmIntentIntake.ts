@@ -573,6 +573,11 @@ function normalizeIntentObject(root: Obj, opts: IntentIntakeOptions, fx: Fixer):
     })
     .filter(Boolean)
     .slice(0, 20);
+  if ((genre ?? "factual") === "factual" && sources.length < 2) {
+    fx.ambiguities.push(
+      `a factual film needs at least 2 sources for its claims (found ${sources.length}); ask the AI for real ones, never invented`,
+    );
+  }
 
   const stripUndef = (o: Obj): Obj => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
   return {

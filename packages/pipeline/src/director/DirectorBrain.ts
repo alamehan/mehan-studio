@@ -1,6 +1,6 @@
 import type { CatalogPropEntry } from "@mehan-studio/assets-core";
 import { findCatalogProp, getAllAvailableCatalogProps, UPSTREAM_SFX_CUES } from "@mehan-studio/assets-core";
-import { getEnvironmentStageZones, planInteriorDressing } from "@mehan-studio/engine";
+import { getEnvironmentStageZones, getEnvironmentStructureBoxes, planInteriorDressing } from "@mehan-studio/engine";
 import {
   type CameraKeyframe,
   type CastMember,
@@ -16,6 +16,7 @@ import {
   type WorldKitV1,
 } from "@mehan-studio/schema";
 import { buildFilmFromIntent, type FilmFromIntentOptions } from "../intent/FilmIntentBridge.js";
+import { environmentZoneBreach, zoneAssetKey } from "../lint/EnvironmentZoneRules.js";
 import { buildPacedWordMap, evaluateFraming } from "../qa/FramingGate.js";
 import { isLightSourceName, resolveLightPlan } from "./LookResolver.js";
 import { type ResolvedProp, isCarrierEntry, resolveIntentProp } from "./PropResolver.js";
@@ -75,13 +76,34 @@ interface StagedProp {
   importance: "hero" | "support" | "dressing" | "carrier";
 }
 
+/** What stands on the floor, as its world-axis box (half extents): the box the layout lint checks. */
 interface Footprint {
   x: number;
   z: number;
-  r: number;
+  hx: number;
+  hz: number;
+}
+
+/** Half extents of a prop's floor box once turned by `yawDeg` (an 8 m train is long, not round). */
+function boxHalf(e: CatalogPropEntry, scale: number, yawDeg: number): { hx: number; hz: number } {
+  const hw = (e.dimensions[0] * scale) / 2;
+  const hd = (e.dimensions[2] * scale) / 2;
+  const c = Math.abs(Math.cos((yawDeg * Math.PI) / 180));
+  const sn = Math.abs(Math.sin((yawDeg * Math.PI) / 180));
+  return { hx: c * hw + sn * hd, hz: sn * hw + c * hd };
+}
+
+/** How much two floor boxes overlap (m²), after keeping `gap` between them; 0 when clear. */
+function overlapArea(a: Footprint, b: Footprint, gap: number): number {
+  const ox = a.hx + b.hx + gap - Math.abs(a.x - b.x);
+  const oz = a.hz + b.hz + gap - Math.abs(a.z - b.z);
+  return ox > 0 && oz > 0 ? ox * oz : 0;
 }
 
 interface StageArea {
+  builder: SceneDocumentV1["environment"]["builder"];
+  /** The set's own buildings: taken ground. */
+  structures: Footprint[];
   anchorX: number;
   anchorZ: number;
   minX: number;
@@ -112,6 +134,13 @@ function stageArea(
   const minZ = Math.max(zones.safeStageMinZ, primary?.minZ ?? -14);
   const maxZ = Math.min(zones.safeStageMaxZ, primary?.maxZ ?? 10);
   return {
+    builder,
+    structures: getEnvironmentStructureBoxes(builder).map((b) => ({
+      x: (b.min.x + b.max.x) / 2,
+      z: (b.min.z + b.max.z) / 2,
+      hx: (b.max.x - b.min.x) / 2,
+      hz: (b.max.z - b.min.z) / 2,
+    })),
     anchorX: clampIn(0, minX, maxX),
     anchorZ: clampIn(zones.isIndoor && builder === "interior_room" ? -0.4 : 0, minZ, maxZ),
     minX: zones.safeStageMinX,
@@ -126,15 +155,39 @@ function footprintRadius(e: CatalogPropEntry, scale = 1): number {
   return (Math.max(e.dimensions[0], e.dimensions[2]) * scale) / 2;
 }
 
-/** Find a free, walkable spot near (x, z), pushing outward from the stage anchor. */
-function placeFree(area: StageArea, occupied: Footprint[], x: number, z: number, r: number): { x: number; z: number } {
-  const ok = (px: number, pz: number) =>
-    px - r >= area.minX &&
-    px + r <= area.maxX &&
-    pz - r >= area.minZ &&
-    pz + r <= area.maxZ &&
-    area.walkable.some((w) => px >= w.minX && px <= w.maxX && pz >= w.minZ && pz <= w.maxZ) &&
-    occupied.every((o) => Math.hypot(o.x - px, o.z - pz) >= o.r + r + 0.14);
+const PLACE_GAP = 0.14;
+
+/**
+ * Find a free, walkable spot near (x, z) for a thing whose floor box at a spot is `shapeAt`:
+ * first pushing outward from the stage anchor (the composed look), then anywhere on the stage,
+ * nearest first. `clear: false` means nothing fits; `pos` is then the least crowded spot.
+ */
+function placeFree(
+  area: StageArea,
+  occupied: readonly Footprint[],
+  x: number,
+  z: number,
+  shapeAt: (px: number, pz: number) => { hx: number; hz: number },
+  /** The world's rules for this thing (no boat on the pier, no table in the lane). */
+  allowedAt: (px: number, pz: number) => boolean = () => true,
+): { pos: { x: number; z: number }; clear: boolean } {
+  const fits = (px: number, pz: number) => {
+    const { hx, hz } = shapeAt(px, pz);
+    return (
+      allowedAt(px, pz) &&
+      px - hx >= area.minX &&
+      px + hx <= area.maxX &&
+      pz - hz >= area.minZ &&
+      pz + hz <= area.maxZ &&
+      area.walkable.some((w) => px >= w.minX && px <= w.maxX && pz >= w.minZ && pz <= w.maxZ)
+    );
+  };
+  const crowding = (px: number, pz: number) => {
+    const fp = { x: px, z: pz, ...shapeAt(px, pz) };
+    return occupied.reduce((sum, o) => sum + overlapArea(o, fp, PLACE_GAP), 0);
+  };
+  const ok = (px: number, pz: number) => fits(px, pz) && crowding(px, pz) === 0;
+  const at = (px: number, pz: number) => ({ x: +px.toFixed(2), z: +pz.toFixed(2) });
   let dx = x - area.anchorX;
   let dz = z - area.anchorZ;
   const len = Math.hypot(dx, dz);
@@ -151,10 +204,30 @@ function placeFree(area: StageArea, occupied: Footprint[], x: number, z: number,
     for (let step = 0; step < 16; step += 1) {
       const px = bx + ddx * step * 0.35;
       const pz = z + dz * step * 0.35;
-      if (ok(px, pz)) return { x: +px.toFixed(2), z: +pz.toFixed(2) };
+      if (ok(px, pz)) return { pos: at(px, pz), clear: true };
     }
   }
-  return { x: +x.toFixed(2), z: +z.toFixed(2) };
+  // Anywhere on the stage, ring by ring around the wanted spot.
+  const STEP = 0.35;
+  const rings = Math.ceil(Math.max(area.maxX - area.minX, area.maxZ - area.minZ) / STEP);
+  let best: { x: number; z: number; crowd: number } | null = null;
+  for (let k = 1; k <= rings; k += 1) {
+    const ring: Array<[number, number]> = [];
+    for (let i = -k; i <= k; i += 1) {
+      ring.push([i, -k], [i, k]);
+      if (i > -k && i < k) ring.push([-k, i], [k, i]);
+    }
+    ring.sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1]));
+    for (const [i, j] of ring) {
+      const px = x + i * STEP;
+      const pz = z + j * STEP;
+      if (!fits(px, pz)) continue;
+      const crowd = crowding(px, pz);
+      if (crowd === 0) return { pos: at(px, pz), clear: true };
+      if (!best || crowd < best.crowd) best = { x: px, z: pz, crowd };
+    }
+  }
+  return { pos: best ? at(best.x, best.z) : at(x, z), clear: false };
 }
 
 function yawToward(fromX: number, fromZ: number, toX: number, toZ: number): number {
@@ -172,6 +245,10 @@ function carrierForPlace(intent: FilmIntentV2): string {
 
 interface ActStaging {
   props: PropSpec[];
+  /** Props left out of the act because the stage had no room for them (no beat of the act needs them). */
+  leftOut: string[];
+  /** Needed props that could only stand crowded. */
+  crowded: string[];
   castPlacements: StorySceneAct["castPlacements"];
   /** Where each prop stands (for facing and HUD decisions). */
   heroId: string | null;
@@ -186,10 +263,12 @@ function stageAct(
   seed: number,
   /** This actor walks onto their mark as the act opens (entrance blocking). */
   entranceActorId?: string,
+  /** Props a beat of this act shows or points at: never left out. */
+  needed: ReadonlySet<string> = new Set(),
 ): ActStaging {
   const spread = SPREAD[intent.world.scale];
   const abstract = intent.world.setting === "abstract";
-  const occupied: Footprint[] = [];
+  const occupied: Footprint[] = [...area.structures];
   const out: PropSpec[] = [];
   const byId = new Map(props.map((p) => [p.id, p]));
   const hero = heroId ? byId.get(heroId) : undefined;
@@ -210,14 +289,22 @@ function stageAct(
   // 1. Centre piece: the carrier (when the hero is small) or the hero itself.
   const centre = hero && onCarrier(hero) ? carrier! : (hero ?? carrier);
   let centreR = 0.4;
+  const allowedFor = (p: StagedProp) => {
+    const key = zoneAssetKey(p.resolved.source, p.id);
+    return (px: number, pz: number) => environmentZoneBreach(area.builder, key, px, pz) === null;
+  };
   if (centre) {
     const sc = scaleFor(centre);
     centreR = footprintRadius(centre.resolved.entry, sc);
-    occupied.push({ x: ax, z: az, r: centreR });
+    const allowed = allowedFor(centre);
+    const spot = allowed(ax, az)
+      ? { x: ax, z: az }
+      : placeFree(area, occupied, ax, az, () => boxHalf(centre.resolved.entry, sc, jitter(1)), allowed).pos;
+    occupied.push({ x: spot.x, z: spot.z, ...boxHalf(centre.resolved.entry, sc, jitter(1)) });
     out.push({
       id: centre.id,
       source: centre.resolved.source,
-      placement: { mode: "ground", x: +ax.toFixed(2), z: +az.toFixed(2), yawDeg: jitter(1) },
+      placement: { mode: "ground", x: +spot.x.toFixed(2), z: +spot.z.toFixed(2), yawDeg: jitter(1) },
       scale: sc,
       explode01: 0,
       ...(abstract && centre === hero ? { idleMotion: "spin_turntable" as const } : {}),
@@ -258,8 +345,8 @@ function stageAct(
   ] as const;
   castIds.forEach((id, i) => {
     const [sx, sz] = castSlots[i % castSlots.length]!;
-    const pos = placeFree(area, occupied, ax + sx * Math.max(1, spread * 0.85), az + sz, 0.3);
-    occupied.push({ x: pos.x, z: pos.z, r: 0.3 });
+    const { pos } = placeFree(area, occupied, ax + sx * Math.max(1, spread * 0.85), az + sz, () => ({ hx: 0.3, hz: 0.3 }));
+    occupied.push({ x: pos.x, z: pos.z, hx: 0.3, hz: 0.3 });
     castPlacements.push({
       actorId: id,
       placement: { mode: "ground", x: pos.x, z: pos.z, yawDeg: yawToward(pos.x, pos.z, ax * 0.6 + pos.x * 0.4, az + 4) },
@@ -282,6 +369,8 @@ function stageAct(
     [3.6, -0.6],
     [-3.8, -0.4],
   ] as const;
+  const leftOut: string[] = [];
+  const crowded: string[] = [];
   rest
     .sort((a, b) => (a.importance === "support" ? 0 : 1) - (b.importance === "support" ? 0 : 1))
     .forEach((p, i) => {
@@ -289,12 +378,29 @@ function stageAct(
       const r = footprintRadius(p.resolved.entry, sc);
       const [rx, rz] = p === carrier ? ([-(centreR + 1.6) / spread, 0.2] as const) : ring[i % ring.length]!;
       const grow = p.resolved.sizeClass === "tall" ? 1.35 : 1;
-      const pos = placeFree(area, occupied, ax + rx * spread * grow + Math.sign(rx) * r, az + rz * spread * grow - r * 0.5, r);
-      occupied.push({ x: pos.x, z: pos.z, r });
+      // Each prop half-turns toward the action, so its floor box depends on where it stands.
+      const yawAt = (px: number, pz: number) => +(yawToward(px, pz, ax, az + 5) * 0.5 + jitter(i + 3)).toFixed(1);
+      const { pos, clear } = placeFree(
+        area,
+        occupied,
+        ax + rx * spread * grow + Math.sign(rx) * r,
+        az + rz * spread * grow - r * 0.5,
+        (px, pz) => boxHalf(p.resolved.entry, sc, yawAt(px, pz)),
+        allowedFor(p),
+      );
+      if (!clear) {
+        if (p !== carrier && !needed.has(p.id)) {
+          leftOut.push(p.id);
+          return;
+        }
+        crowded.push(p.id);
+      }
+      const yawDeg = yawAt(pos.x, pos.z);
+      occupied.push({ x: pos.x, z: pos.z, ...boxHalf(p.resolved.entry, sc, yawDeg) });
       out.push({
         id: p.id,
         source: p.resolved.source,
-        placement: { mode: "ground", x: pos.x, z: pos.z, yawDeg: +(yawToward(pos.x, pos.z, ax, az + 5) * 0.5 + jitter(i + 3)).toFixed(1) },
+        placement: { mode: "ground", x: pos.x, z: pos.z, yawDeg },
         scale: sc,
         explode01: 0,
         ...(abstract ? { idleMotion: "float_hover" as const } : {}),
@@ -303,7 +409,7 @@ function stageAct(
 
   if (carrier && out.some((p) => p.id === carrier.id)) placeOnCarrier();
   if (entranceActorId && !abstract) addEntrance(area, occupied, castPlacements, entranceActorId, ax, az);
-  return { props: out, castPlacements, heroId: centre?.id ?? null };
+  return { props: out, leftOut, crowded, castPlacements, heroId: centre?.id ?? null };
 }
 
 /** Walking pace of a calm entrance, metres per second. */
@@ -332,7 +438,7 @@ function addEntrance(
     pz - r >= area.minZ &&
     pz + r <= area.maxZ &&
     area.walkable.some((w) => px >= w.minX && px <= w.maxX && pz >= w.minZ && pz <= w.maxZ) &&
-    others.every((o) => Math.hypot(o.x - px, o.z - pz) >= o.r + r + 0.1);
+    others.every((o) => overlapArea(o, { x: px, z: pz, hx: r, hz: r }, 0.1) === 0);
   let ox = mark.x - ax;
   let oz = mark.z - az;
   const len = Math.hypot(ox, oz) || 1;
@@ -700,7 +806,10 @@ export function directFilm(intent: FilmIntentV2, opts: DirectFilmOptions): Direc
     const opener = g[0]!;
     const openerActor = opener.speaker.startsWith("actor:") ? castMap.get(opener.speaker.slice(6)) : undefined;
     const entrance = ENTRANCE_FUNCTIONS.has(opener.function) ? (openerActor ?? cast[0]?.id) : undefined;
-    const st = stageAct(intent, area, staged, cast.map((c) => c.id), heroId, seed + i * 7919, entrance);
+    const needed = new Set(g.map((b) => resolveFocus(b.focus, null)));
+    const st = stageAct(intent, area, staged, cast.map((c) => c.id), heroId, seed + i * 7919, entrance, needed);
+    if (st.leftOut.length > 0) warnings.push(`${actId}: no room on this set for ${st.leftOut.join(", ")}; left out of this scene.`);
+    if (st.crowded.length > 0) warnings.push(`${actId}: ${st.crowded.join(", ")} could only stand crowded; the set is too small for everything.`);
     actHero.set(actId, st.heroId);
     acts.push({
       id: actId,

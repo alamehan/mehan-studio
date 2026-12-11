@@ -55,6 +55,10 @@ const INTENT = {
     { narration: "That rumble is a tiny engine.", visual: "A cat curls on a sofa", function: "establish" },
     { narration: "Muscles in the voice box twitch fast.", visual: "X-ray of the throat", function: "xray" },
   ],
+  sources: [
+    { claim: "Cats purr by twitching the muscles of the larynx", citation: "Encyclopaedia Britannica, 'Purring'" },
+    { claim: "The purr is made while breathing in and out", citation: "Wikipedia, 'Purr'" },
+  ],
 };
 
 describe("AI providers", () => {
@@ -156,7 +160,7 @@ describe("generateFilmIntentWithApi", () => {
 
   it("step-by-step: three calls merged, with earlier answers as context", async () => {
     const answers = [
-      { title: INTENT.title, hook: INTENT.hook, logline: INTENT.logline, beats: INTENT.beats.map((b, i) => ({ id: `b0${i + 1}`, ...b })) },
+      { title: INTENT.title, hook: INTENT.hook, logline: INTENT.logline, beats: INTENT.beats.map((b, i) => ({ id: `b0${i + 1}`, ...b })), sources: INTENT.sources },
       { world: INTENT.world },
       { cast: [{ id: "vet", name: "Vet", look: "alamehan" }], props: [{ id: "cat", name: "Cat" }], beatDetails: [{ id: "b02", speaker: "actor:vet", focus: "cat" }] },
     ];
