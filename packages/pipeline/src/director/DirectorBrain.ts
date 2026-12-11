@@ -24,7 +24,7 @@ import { musicForMood } from "../registries/music.js";
 import { environmentZoneBreach, zoneAssetKey } from "../lint/EnvironmentZoneRules.js";
 import { buildPacedWordMap, evaluateFraming } from "../qa/FramingGate.js";
 import { isLightSourceName, resolveLightPlan } from "./LookResolver.js";
-import { type ResolvedProp, isCarrierEntry, resolveIntentProp } from "./PropResolver.js";
+import { entrySizeClass, isCarrierEntry, type ResolvedProp, resolveIntentProp } from "./PropResolver.js";
 
 /**
  * Director Brain (P2): compiles a Film Intent into a staged, shot and performed film.
@@ -848,6 +848,19 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
       resolved: { source: { type: "catalog", assetId: entry.id }, entry, exact: true, score: 100, sizeClass: "medium" },
       importance: "carrier",
     });
+  }
+
+  // Nothing named to film (no cast, no props): a landmark that fits the place is the subject,
+  // flagged as a stand-in so the user knows to name what the film is about.
+  if (staged.length === 0 && cast.length === 0) {
+    const entry = findCatalogProp(intent.world.setting === "outdoor" ? "wooden-signpost" : carrierForPlace(intent))!;
+    staged.push({
+      intentId: null,
+      id: safeId("place-landmark", taken, "set"),
+      resolved: { source: { type: "catalog", assetId: entry.id }, entry, exact: false, score: 0, sizeClass: entrySizeClass(entry) },
+      importance: "carrier",
+    });
+    warnings.push(`The film names no character or object; a ${entry.id} stands in as what the camera frames.`);
   }
 
   const resolveFocus = (focus: string | undefined, fallbackHero: string | null): string => {

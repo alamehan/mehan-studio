@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import {
   alignEpisodeBeats,
   auditVoiceClipPcm,
+  buildFlagshipFilmIntent,
   buildFlagshipShowcaseTemplates,
   decodeWavToStereo,
   runMathSafeZoneLinter,
@@ -59,6 +60,8 @@ async function buildFlagshipStarterEpisodes(repoRoot: string, starterDir: string
     mkdirSync(canonicalEpAudioDir, { recursive: true });
 
     writeFileSync(path.join(epDir, "script.md"), tpl.scriptMd, "utf8");
+    // The flagship's Film Intent v3: re-apply it with `mstudio intent apply` to compile it afresh.
+    writeFileSync(path.join(epDir, "00-film-intent.json"), `${JSON.stringify(buildFlagshipFilmIntent(), null, 2)}\n`, "utf8");
     writeFileSync(
       path.join(epDir, "01-story-brief.json"),
       `${JSON.stringify(tpl.storyBrief, null, 2)}\n`,
@@ -215,14 +218,15 @@ Thumbs.db
     "utf8",
   );
 
-  const rootBuyerAgentsMd = `# ${brand.displayName} Workspace Router
+  const rootAgentsMd = `# ${brand.displayName} Workspace Router
 
-Use \`${brand.cliBin}\` (or MCP server \`${brand.brandId}\`) to create and co-direct episodes inside \`episodes/<slug>/\`.
-- Activate skill \`mstudio-router\` when asked to create, revise, or export a short film.
+Use \`${brand.cliBin}\` (or MCP server \`${brand.brandId}\`) to make and revise films inside \`episodes/<slug>/\`.
+- Every film is made from a Film Intent v3 (\`${brand.cliBin} intent prompt\` → your answer → \`${brand.cliBin} intent apply\`); activate skill \`mstudio-router\` for the steps.
+- Report every warning and stand-in the apply step returns; nothing is replaced silently.
 - Respect \`channel-brand.json\` defaults (\`styleId\`, \`canvasFormat\`) unless overridden per episode.
 - Never overwrite paths listed in an episode's \`userLockedPaths\`.
 `;
-  writeFileSync(path.join(starterDir, "AGENTS.md"), rootBuyerAgentsMd, "utf8");
+  writeFileSync(path.join(starterDir, "AGENTS.md"), rootAgentsMd, "utf8");
 
   const episodesAgentsMd = `# Episode Authoring Rules (\`episodes/*\`)
 
@@ -262,7 +266,7 @@ Use \`${brand.cliBin}\` (or MCP server \`${brand.brandId}\`) to create and co-di
   );
 
   let alwaysOnBytes =
-    Buffer.byteLength(rootBuyerAgentsMd, "utf8") + Buffer.byteLength(episodesAgentsMd, "utf8");
+    Buffer.byteLength(rootAgentsMd, "utf8") + Buffer.byteLength(episodesAgentsMd, "utf8");
 
   for (const rule of manifest.rules) {
     const ruleMd = `---

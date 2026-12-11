@@ -169,13 +169,8 @@ export {
 } from "./pipeline/PipelineStageKit.js";
 export {
   buildFlagshipShowcaseTemplates,
-  buildInstantSceneFromPrompt,
   type ShowcaseEpisodeTemplate,
 } from "./showcase/flagshipEpisodes.js";
-export {
-  type BuildUniversalSceneOptions,
-  buildUniversalSceneFromPrompt,
-} from "./showcase/UniversalPromptDirector.js";
 export { synthesizeDeterministicDraftSpeech } from "./tts/DraftSpeechSynth.js";
 export { synthesizeKokoroNeuralInBrowser } from "./tts/KokoroBrowserTts.js";
 export {
@@ -215,3 +210,16 @@ export {
 } from "./compiler/FilmCompiler.js";
 export { createFilmSkeleton, environmentForIntent } from "./compiler/FilmSkeleton.js";
 export { MUSIC_BY_MOOD, musicForMood } from "./registries/music.js";
+export {
+  buildFilm,
+  draftIntentFromIdea,
+  filmOptionsFromBody,
+  intakeReportOf,
+  slugFromTitle,
+  type FilmRefusal,
+  type FilmRequest,
+  type FilmRequestSource,
+  type FilmResult,
+  inferWorldFromIdea,
+} from "./compiler/FilmService.js";
+export { buildFlagshipFilmIntent } from "./showcase/flagshipIntent.js";

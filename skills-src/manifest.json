@@ -15,22 +15,25 @@
   "skills": [
     {
       "id": "mstudio-router",
-      "description": "Orchestrate end-to-end gold-grade 3D short-film creation in Mehan Studio across the unified 6-stage pipeline (BYOAI & AI Agent parity).",
+      "description": "Make or revise a 3D short film in Mehan Studio through the Film Intent v3 contract and the Film Compiler (one path for every film).",
       "steps": [
-        "Inspect `channel-brand.json` plus `episodes/<slug>/.active-context.json` and `episodes/<slug>/selection.json` via MCP `list_episodes`.",
-        "Execute the unified 6-stage pipeline in isolated files: Stage 1 `01-story-brief.json` (`save_story_brief`) -> Stage 2 `02-world-kit.json` (`save_world_kit`) -> Stage 3 Asset Bank / Sculta (`compile_sculta_asset`) -> Stage 4 `scene.json` (`patch_scene`) -> Stage 5 `align_episode` (`1.18x`) -> Stage 6 `lint_episode` + 2s Shot Stills / `render_contact_sheet` -> `score_episode` -> `render_episode`.",
-        "Preserve every path listed in `scene.json` `userLockedPaths` unless the creator explicitly asks to unlock a manual camera or prop adjustment.",
-        "Run `mstudio lint <slug>` (or MCP `lint_episode`, `0` tokens, `<50ms`) before generating a single contact sheet or `60fps` MP4 export."
+        "Inspect `channel-brand.json` and the films in `episodes/` (MCP `list_episodes`).",
+        "Get the story prompt with `mstudio intent prompt \"<idea>\" [--lang en|id] [--aspect 9:16|16:9] [--duration short15s|standard|full60s]` (or `--step story|world|cast_props` for three small prompts), answer it with one `mehan.film_intent/v3` JSON object, and save the answer.",
+        "Apply it with `mstudio intent apply <reply.json> [--slug <film>]`: the intake repairs small mistakes, the Film Compiler directs every location, shot, light and score, and writes `00-film-intent.json`, `00-film-ir.json`, `scene.json` and the history. Read `warnings` and `standIns` in the result and tell the Owner about each one.",
+        "To revise, edit the intent (lines, locations, cast, props, duration) and apply it again with the same `--slug`; never hand-write camera positions, timings or colours. Preserve every path in `scene.json` `userLockedPaths` unless the Owner asks to unlock it.",
+        "Run `mstudio lint <slug>` (or MCP `lint_episode`) before a contact sheet or an export."
       ]
     },
     {
       "id": "mstudio-ideate",
-      "description": "Draft high-retention scripts (`script.md`) with dual `[[Display|Spoken]]` tokens, `3s` hooks, and verified citations for factual episodes.",
+      "description": "Write a high-retention Film Intent v3: a hook in the first line, one idea per beat, every visual showing change, several locations when the story travels, and real sources for factual films.",
       "steps": [
-        "Choose `storyGenre`: `factual` (requires `>=2` verified entries in `sources[]`), `fiction`, `promo`, or `simulation_take`.",
-        "Open with a concrete visual contradiction or question inside the first `2.5s` (`<=10` spoken words before the first camera or action cue).",
-        "Wrap years, chemical formulas, equations, or acronyms in `[[Display|Spoken]]` (e.g. `[[1940|nineteen forty]]`, `[[HCl : HNO3|hydrochloric and nitric acid]]`) so kinetic captions stay crisp while TTS speaks naturally.",
-        "Save the human-readable outline to `episodes/<slug>/script.md` before hydrating `beats[]` in `scene.json`."
+        "Choose `genre`: `factual` (at least 2 real `sources`, never invented), `fiction`, `promo` or `simulation_take`.",
+        "Beat 1 is the hook, spoken in the first second. Narration stays short (about 2.5 spoken words a second in total: ~38 words for `short15s`, ~88 for `standard`, ~150 for `full60s`); the narration is the film's length.",
+        "Describe each place the story visits in `locations` (id, place, setting, scale, time, weather, mood, era) and set `location` on the beat where the story moves; later beats stay there.",
+        "Give each beat a `function` (establish, explain, xray, insert, compare, reveal, climax, outro), a `focus` (a cast id, a prop id or `place`), and a `visual` that shows something moving or changing.",
+        "The main character is `look: \"main\"`; extras are `alamehan_npc`. Name props by what they are; the studio finds or flags a stand-in for each.",
+        "Wrap years, formulas or acronyms in `[[Display|Spoken]]` (e.g. `[[1940|nineteen forty]]`) so captions stay crisp while the voice reads naturally."
       ]
     },
     {

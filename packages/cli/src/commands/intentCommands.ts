@@ -3,7 +3,7 @@ import path from "node:path";
 import {
   buildExpressIntentPrompt,
   buildStepIntentPrompt,
-  directFilm,
+  compileFilm,
   type IntentIntakeResult,
   type IntentStepId,
   intakeFilmIntent,
@@ -58,6 +58,10 @@ export interface IntentApplyCommandResult {
   beats?: number;
   look?: { builder: string; lightMood: string; weather: string };
   warnings?: string[];
+  /** Things shown by a stand-in, always reported. */
+  standIns?: string[];
+  /** Hash of the compiled Film IR (what a pre-production lock stores). */
+  irHash?: string;
   intake: Pick<IntentIntakeResult, "source" | "fixes" | "ambiguities" | "errors" | "needsRepair" | "repairPrompt">;
 }
 
@@ -101,13 +105,14 @@ export function runIntentApplyCommand(opts: IntentApplyCommandOptions): IntentAp
   mkdirSync(epDir, { recursive: true });
 
   const bank = loadWorkspaceAssetBankSync(opts.workspaceDir);
-  const film = directFilm(intake.intent, {
+  const film = compileFilm(intake.intent, {
     slug,
     extraLocalCatalogProps: bank.manifest.entries.map((e) => e.catalogEntry),
     ...(replacing ? { baseScene: loadEpisodeScene(epDir) } : {}),
   });
   const write = (name: string, value: unknown) => writeFileSync(path.join(epDir, name), `${JSON.stringify(value, null, 2)}\n`, "utf8");
-  write("00-film-intent.json", intake.intent);
+  write("00-film-intent.json", film.intent);
+  write("00-film-ir.json", film.ir);
   write("01-story-brief.json", { ...film.storyBrief, episodeSlug: slug });
   write("02-world-kit.json", film.worldKit);
   saveEpisodeSceneWithHistory(epDir, { ...film.scene, episodeSlug: slug });
@@ -121,6 +126,8 @@ export function runIntentApplyCommand(opts: IntentApplyCommandOptions): IntentAp
       weather: film.scene.environment.weather ?? "none",
     },
     warnings: film.warnings,
+    standIns: film.report.standIns,
+    irHash: film.ir.hash,
     intake: report,
   };
 }

@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -6,7 +6,6 @@ import {
   handleMcpJsonRpcRequest,
   resolveEpisodeDir,
   runInitCommand,
-  runUpgradeCommand,
 } from "../src/index.js";
 
 const tempDirs: string[] = [];
@@ -62,21 +61,5 @@ describe("@mehan-studio/cli — Workspace Init, Upgrade Safety, Path Traversal &
     );
     const lintPayload = JSON.parse((lintMcp?.result as any).content[0].text);
     expect(lintPayload.ok).toBe(true);
-
-    // 4. Customize user files & verify `mstudio upgrade` leaves episodes/, custom-library/, channel-brand.json 100% untouched
-    const customChannelJson = '{"schemaVersion":1,"channelName":"User Custom Brand","defaultStyleId":"ink-storybook"}\n';
-    writeFileSync(path.join(ws, "channel-brand.json"), customChannelJson, "utf8");
-    const customPropText = "// user custom prop\n";
-    writeFileSync(path.join(ws, "custom-library", "props", "my-prop.ts"), customPropText, "utf8");
-    const beforeSceneBytes = readFileSync(path.join(ws, "episodes", "alamehan-sand-locomotive", "scene.json"), "utf8");
-
-    // Simulate stale .agents rule and run upgrade
-    writeFileSync(path.join(ws, "AGENTS.md"), "stale router", "utf8");
-    await runUpgradeCommand(ws);
-
-    expect(readFileSync(path.join(ws, "AGENTS.md"), "utf8")).not.toBe("stale router");
-    expect(readFileSync(path.join(ws, "channel-brand.json"), "utf8")).toBe(customChannelJson);
-    expect(readFileSync(path.join(ws, "custom-library", "props", "my-prop.ts"), "utf8")).toBe(customPropText);
-    expect(readFileSync(path.join(ws, "episodes", "alamehan-sand-locomotive", "scene.json"), "utf8")).toBe(beforeSceneBytes);
   });
 });

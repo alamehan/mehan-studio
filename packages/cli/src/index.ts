@@ -14,11 +14,9 @@ export {
   runReadWordDigestCommand,
   runRenderCommand,
   runScoreCommand,
-  runUpgradeCommand,
   startMinimalDevServer,
   startTurboNode,
   type UnifiedLintReport,
-  type UpgradeCommandOptions,
 } from "./commands/episodeCommands.js";
 export {
   type CueScoreBreakdown,

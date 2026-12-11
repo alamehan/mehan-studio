@@ -5,7 +5,6 @@ import {
 } from "@mehan-studio/engine";
 import {
   buildHeroAssetWithScultaSync,
-  buildUniversalSceneFromPrompt,
   resolveExternalScultaCli,
   runMathSafeZoneLinter,
 } from "@mehan-studio/pipeline";
@@ -258,20 +257,6 @@ describe("Foundational World-First & reference-short Cinema Overhaul", () => {
     expect(codes).toContain("BIOME_REALM_MISMATCH");
     const zoneErrs = lint.diagnostics.filter((d) => d.code === "ENVIRONMENT_ZONE_VIOLATION");
     expect(zoneErrs.length).toBeGreaterThanOrEqual(2);
-  });
-
-  it("UniversalPromptDirector defaults protagonist to Alamehan cobalt blue with clean cinema intro", () => {
-    const generated = buildUniversalSceneFromPrompt({
-      episodeSlug: "alamehan-default-probe",
-      prompt: "A clever inventor walks along a sunlit city avenue testing a bright blue mechanical gauge.",
-      preferredStyleId: "cinema-3d",
-      durationTarget: "short15s",
-    });
-
-    expect(generated.cast[0]?.displayName).toBe("Alamehan");
-    expect(generated.cast[0]?.rigStyle).toBe("alamehan");
-    expect(generated.cast[0]?.accentColor).toBe("#2563eb");
-    expect(generated.introTransition).toBe("none");
   });
 
   it("External Sculta CLI Bridge compiles a declarative Hero Prop into a watertight .glb and 4-view preview PNG", () => {

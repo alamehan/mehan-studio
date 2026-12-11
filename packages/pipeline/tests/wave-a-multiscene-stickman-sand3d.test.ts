@@ -18,11 +18,33 @@ import { defaultStyleRegistry } from "@mehan-studio/styles";
 import { describe, expect, it } from "vitest";
 import {
   alignEpisodeBeats,
-  buildUniversalSceneFromPrompt,
+  buildFilm,
   deriveEffectiveSoundPlan,
   runMathSafeZoneLinter,
   synthesizeDeterministicDraftSpeech,
 } from "../src/index.js";
+
+const THREE_PLACES = {
+  schema: "mehan.film_intent/v3",
+  title: "How a letter crossed the sea in 1900",
+  hook: "A letter took three weeks and three worlds.",
+  logline: "From a quiet study to a stormy harbour to a snowy village.",
+  aspect: "9:16",
+  duration: "standard",
+  locations: [
+    { id: "study", place: "a candle-lit study", setting: "indoor", scale: "room", timeOfDay: "night", weather: "clear", mood: "warm" },
+    { id: "harbour", place: "a stormy harbour with a steamship", setting: "outdoor", scale: "street", timeOfDay: "dusk", weather: "storm", mood: "tense" },
+    { id: "village", place: "a snowy mountain village", setting: "outdoor", scale: "landscape", timeOfDay: "morning", weather: "snow", mood: "calm" },
+  ],
+  cast: [{ id: "writer", name: "Writer", look: "main" }],
+  props: [{ id: "letter", name: "sealed letter", importance: "hero" }],
+  beats: [
+    { id: "b01", narration: "A letter is sealed by candlelight.", visual: "The writer seals the letter.", location: "study", function: "establish", focus: "letter" },
+    { id: "b02", narration: "It leaves on a ship into the storm.", visual: "The ship rocks in the harbour.", location: "harbour", function: "action" },
+    { id: "b03", narration: "Waves the size of houses.", visual: "Storm waves hit the pier.", function: "climax" },
+    { id: "b04", narration: "Three weeks later, it arrives in the snow.", visual: "A village under snow.", location: "village", function: "outro" },
+  ],
+};
 
 describe("Wave A — Multi-Scene Engine, Proper 3D Stickman & 75-Prop Sand3D Asset-First Director", () => {
   it("loads all clean bundled .glb assets (incl. Alamehan family & railway heroes) across all StylePacks with zero ground sinking", () => {
@@ -167,20 +189,18 @@ describe("Wave A — Multi-Scene Engine, Proper 3D Stickman & 75-Prop Sand3D Ass
     pool.disposeAll();
   });
 
-  it("composes a 5-scene (~60s) full story arc from a 1-sentence prompt and preserves multi-sentence scripts across distinct worlds with 0 lint errors", () => {
-    // 1. 1-sentence premise expanded to full 5-scene ~60s multi-location film
-    const fullStory = buildUniversalSceneFromPrompt({
-      episodeSlug: "full-60s-journey",
-      prompt: "Cerita utuh 1 menit tentang Raka yang bangun pagi di kamar lalu mencari inspirasi dengan sepeda hingga ke mercusuar pantai.",
-      durationTarget: "full60s",
-    });
+  it("aligns words, lints, plans sound and resolves acts with walk-in entrances on a compiled 3-location film and a 6-sentence idea with 0 lint errors", () => {
+    // 1. A compiled 3-location Film Intent v3: one act per location.
+    const built = buildFilm({ slug: "three-places-journey", intent: THREE_PLACES });
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    const fullStory = built.film.scene;
 
-    expect(fullStory.scenes).toHaveLength(5);
-    expect(fullStory.cast[0]?.rigStyle).toBe("alamehan");
-    expect(fullStory.beats.length).toBeGreaterThanOrEqual(10);
+    expect(fullStory.scenes).toHaveLength(3);
+    expect(fullStory.beats).toHaveLength(4);
 
     const distinctBuilders = new Set(fullStory.scenes.map((s) => s.environment.builder));
-    expect(distinctBuilders.size).toBeGreaterThanOrEqual(4);
+    expect(distinctBuilders.size).toBe(3);
 
     const beatAudios = new Map(
       fullStory.beats.map((b) => [
@@ -189,23 +209,23 @@ describe("Wave A — Multi-Scene Engine, Proper 3D Stickman & 75-Prop Sand3D Ass
       ]),
     );
     const { wordMap } = alignEpisodeBeats({ scene: fullStory, beatAudios });
-    expect(wordMap.totalDurationSec).toBeGreaterThan(35);
+    expect(wordMap.totalDurationSec).toBeGreaterThan(5);
 
     const lintFull = runMathSafeZoneLinter(fullStory, wordMap);
     expect(lintFull.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
 
     const soundPlan = deriveEffectiveSoundPlan(fullStory, wordMap);
-    expect(soundPlan.cues.length).toBeGreaterThanOrEqual(5);
+    expect(soundPlan.cues.length).toBeGreaterThanOrEqual(fullStory.scenes.length);
 
     // Verify scene act resolution & walkTo locomotion across timeline
     const acts = resolveEffectiveSceneActs(fullStory, wordMap);
-    expect(acts).toHaveLength(5);
-    const walkingAct = acts.find((a) => a.castBlocks.get("lead")?.walkTo !== undefined);
+    expect(acts).toHaveLength(3);
+    const walkingAct = acts.find((a) => a.castBlocks.get("writer")?.walkTo !== undefined);
     expect(walkingAct).toBeDefined();
     const midWalkLayout = solveActPlacements(fullStory, walkingAct!, 1.1);
-    expect(midWalkLayout.entities.get("lead")?.isWalking).toBe(true);
+    expect(midWalkLayout.entities.get("writer")?.isWalking).toBe(true);
     const settledLayout = solveActPlacements(fullStory, walkingAct!, 4.0);
-    expect(settledLayout.entities.get("lead")?.isWalking).toBeFalsy();
+    expect(settledLayout.entities.get("writer")?.isWalking).toBeFalsy();
 
     const activeMid = resolveActiveSceneActAtTime(
       fullStory,
@@ -214,10 +234,10 @@ describe("Wave A — Multi-Scene Engine, Proper 3D Stickman & 75-Prop Sand3D Ass
     );
     expect(activeMid.activeAct.id).toBe("s03");
 
-    // 2. 6-sentence multi-location script (verifying removal of 4-sentence cap + two-character Stickman support)
-    const multiScript = buildUniversalSceneFromPrompt({
-      episodeSlug: "six-sentence-friends",
-      prompt: [
+    // 2. A 6-sentence idea: every sentence becomes a line.
+    const multiBuilt = buildFilm({
+      slug: "six-sentence-friends",
+      idea: [
         "In the morning bedroom, two friends wake beside a cozy bed and open the wooden door.",
         "Out on the city street, they walk past a vintage bicycle near the bus stop.",
         "At the corner office, they sketch a new plan on a standing whiteboard beside a studio desk.",
@@ -226,12 +246,11 @@ describe("Wave A — Multi-Scene Engine, Proper 3D Stickman & 75-Prop Sand3D Ass
         "Finally at the harbor coast, a lighthouse beacon sweeps toward a wooden sailboat.",
       ].join(" "),
     });
+    expect(multiBuilt.ok).toBe(true);
+    if (!multiBuilt.ok) return;
+    const multiScript = multiBuilt.film.scene;
 
     expect(multiScript.beats).toHaveLength(6);
-    expect(multiScript.cast).toHaveLength(2);
-    expect(multiScript.cast[0]?.rigStyle).toBe("alamehan");
-    expect(multiScript.cast[1]?.rigStyle).toBe("alamehan_npc");
-    expect(multiScript.scenes.length).toBeGreaterThanOrEqual(3);
 
     const lintMulti = runMathSafeZoneLinter(multiScript);
     expect(lintMulti.diagnostics.filter((d) => d.severity === "error")).toEqual([]);

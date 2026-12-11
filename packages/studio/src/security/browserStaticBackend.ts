@@ -11,7 +11,7 @@ import {
   applyFoundryPatch,
   autoSnapAuthoringToGround,
   buildFlagshipShowcaseTemplates,
-  buildInstantSceneFromPrompt,
+  buildFilm,
   intakeFilmIntent,
   buildMigrationTableFromStrictSpec,
   classifyExternalAiJsonPayload,
@@ -26,7 +26,9 @@ import {
   convertSand3dUsdaToGlb,
   DeclarativeFoundrySpecSchema,
   decodeWavToStereo,
-  directFilm,
+  filmOptionsFromBody,
+  intakeReportOf,
+  slugFromTitle,
   parseStoredFilmIntent,
   extractJsonFromAiReply,
   formatJointTableForPrompt5,
@@ -49,7 +51,6 @@ import {
   validateStrictFoundrySpec,
 } from "@mehan-studio/pipeline/browser";
 import {
-  type AssetAssemblyPolicy,
   type ChannelBrand,
   ChannelBrandSchema,
   computeSceneSha256,
@@ -645,185 +646,92 @@ export async function handleStaticStudioPost<T>(
   }
 
   if (pathUrl === "/__studio/api/episode/create") {
+    // A plain idea with no AI: a draft intent, compiled like every other film.
     const rawSlug = String(body.slug ?? "")
       .trim()
       .toLowerCase()
       .replace(/[^a-z0-9-]+/g, "-")
       .replace(/^-+|-+$/g, "");
     const slug = rawSlug || `film-${Date.now().toString(36)}`;
-    const prompt = String(body.prompt ?? "A 60fps 3D short story about a breakthrough experiment.");
-    const preferredStyleId =
-      typeof body.styleId === "string" && body.styleId.length > 0 ? body.styleId : undefined;
-    const requestedFormat: "9:16" | "16:9" | "1:1" | undefined =
-      body.canvasFormat === "9:16" || body.canvasFormat === "16:9" || body.canvasFormat === "1:1"
-        ? body.canvasFormat
-        : undefined;
-    const durationTarget: "test8s" | "short15s" | "standard" | "full60s" | undefined =
-      body.durationTarget === "test8s" ||
-      body.durationTarget === "short15s" ||
-      body.durationTarget === "standard" ||
-      body.durationTarget === "full60s"
-        ? body.durationTarget
-        : undefined;
-    const requestedPolicy: AssetAssemblyPolicy | undefined =
-      body.assetPolicy === "local_only" ||
-      body.assetPolicy === "smart_hybrid" ||
-      body.assetPolicy === "custom_code"
-        ? body.assetPolicy
-        : undefined;
-    const requestedCastMode: "alamehan" | "stickman" | "mannequin" | "object_only" | undefined =
-      body.castMode === "alamehan" ||
-      body.castMode === "stickman" ||
-      body.castMode === "mannequin" ||
-      body.castMode === "object_only"
-        ? body.castMode
-        : "alamehan";
-    const requestedEpisodeLang: "en" | "id" | undefined =
-      body.episodeLang === "en" || body.episodeLang === "id" ? body.episodeLang : undefined;
-    const validMoods = new Set([
-      "daylight",
-      "golden_hour",
-      "studio_bright",
-      "tense_lab",
-      "practical_night",
-      "overcast_storm",
-      "dusk",
-      "foggy_blue",
-      "ember",
-    ]);
-    const requestedLightMood =
-      typeof body.lightMood === "string" && validMoods.has(body.lightMood)
-        ? (body.lightMood as SceneDocumentV1["environment"]["lightMood"])
-        : undefined;
-    const requestedCaptionStyle: SceneDocumentV1["captionStyle"] | undefined =
-      body.captionStyle === "auto" ||
-      body.captionStyle === "cinema_clean" ||
-      body.captionStyle === "karaoke_pill" ||
-      body.captionStyle === "none"
-        ? body.captionStyle
-        : undefined;
     const bankRecs = await loadStaticBankRecords();
     const extraLocalCatalogProps = bankRecs.map((r) => r.entry.catalogEntry);
     registerCustomCatalogProps(extraLocalCatalogProps);
-
-    const baseBuilt = buildInstantSceneFromPrompt({
-      episodeSlug: slug,
-      prompt,
-      preferredStyleId,
-      assetPolicy: requestedPolicy ?? db.channelBrand.defaultAssetPolicy ?? "smart_hybrid",
+    const opts = filmOptionsFromBody(body);
+    const built = buildFilm({
+      slug,
+      idea: String(body.prompt ?? "").slice(0, 4000),
+      ...opts,
+      assetPolicy: opts.assetPolicy ?? db.channelBrand.defaultAssetPolicy ?? "smart_hybrid",
       extraLocalCatalogProps,
-      durationTarget,
-      castMode: requestedCastMode,
-      episodeLang: requestedEpisodeLang,
-      canvasFormat: requestedFormat,
-      lightMood: requestedLightMood,
-      captionStyle: requestedCaptionStyle,
-      multiScene: typeof body.multiScene === "boolean" ? body.multiScene : undefined,
     });
-    const newScene = requestedFormat ? { ...baseBuilt, canvasFormat: requestedFormat } : baseBuilt;
-    db.episodes[slug] = { slug, history: [newScene], cursor: 1 };
+    if (!built.ok) throw new HttpErrorCtor(400, { error: built.intake.errors[0] ?? "The idea could not become a film.", intake: intakeReportOf(built.intake) });
+    const { film } = built;
+    const scene = SceneDocumentV1Schema.parse({ ...film.scene, episodeSlug: slug });
+    const rec: StoredEpisodeRecord = { slug, history: [scene], cursor: 1 };
+    rec.storyBrief = { ...film.storyBrief, episodeSlug: slug };
+    rec.worldKit = film.worldKit;
+    rec.filmIntent = film.intent;
+    db.episodes[slug] = rec;
     await saveDb(db);
-    const wm = await alignSceneInBrowserAsync(slug, newScene);
+    const wm = await alignSceneInBrowserAsync(slug, scene);
     return {
       ok: true,
       slug,
-      scene: newScene,
-      baseSha256: computeSceneSha256(newScene),
+      scene,
+      ir: film.ir,
+      report: film.report,
+      warnings: film.report.warnings,
+      baseSha256: computeSceneSha256(scene),
       historyMeta: { cursor: 1, count: 1 },
       wordMap: wm,
-      lintSummary: computeStaticLintSummary(newScene, wm),
+      lintSummary: computeStaticLintSummary(scene, wm),
     } as unknown as T;
   }
 
   if (pathUrl === "/__studio/api/crew/build") {
+    // Re-build the film: its stored intent is compiled again with the new options (an older film
+    // without one is drafted from the prompt). Manual locks are re-applied on top.
     const slug = String(body.slug ?? "");
     const rec = db.episodes[slug];
     if (!rec) throw new HttpErrorCtor(404, { error: "Episode not found." });
     const current = SceneDocumentV1Schema.parse(rec.history[rec.cursor - 1]);
-    const promptText = String(body.prompt ?? "").trim() || "A surprising physics breakthrough.";
-    const durationTarget: "test8s" | "short15s" | "standard" | "full60s" | undefined =
-      body.durationTarget === "test8s" ||
-      body.durationTarget === "short15s" ||
-      body.durationTarget === "standard" ||
-      body.durationTarget === "full60s"
-        ? body.durationTarget
-        : undefined;
-    const requestedPolicy: AssetAssemblyPolicy | undefined =
-      body.assetPolicy === "local_only" ||
-      body.assetPolicy === "smart_hybrid" ||
-      body.assetPolicy === "custom_code"
-        ? body.assetPolicy
-        : undefined;
     const bankRecs = await loadStaticBankRecords();
     const extraLocalCatalogProps = bankRecs.map((r) => r.entry.catalogEntry);
     registerCustomCatalogProps(extraLocalCatalogProps);
-
-    const crewCastMode: "stickman" | "mannequin" | "object_only" | undefined =
-      body.castMode === "stickman" ||
-      body.castMode === "mannequin" ||
-      body.castMode === "object_only"
-        ? body.castMode
-        : undefined;
-    const crewEpisodeLang: "en" | "id" | undefined =
-      body.episodeLang === "en" || body.episodeLang === "id" ? body.episodeLang : undefined;
-    const crewCaptionStyle: SceneDocumentV1["captionStyle"] | undefined =
-      body.captionStyle === "auto" ||
-      body.captionStyle === "cinema_clean" ||
-      body.captionStyle === "karaoke_pill" ||
-      body.captionStyle === "none"
-        ? body.captionStyle
-        : undefined;
-
-    const validMoods = new Set([
-      "daylight",
-      "golden_hour",
-      "studio_bright",
-      "tense_lab",
-      "practical_night",
-      "overcast_storm",
-      "dusk",
-      "foggy_blue",
-      "ember",
-    ]);
-    const crewLightMood =
-      typeof body.lightMood === "string" && validMoods.has(body.lightMood)
-        ? (body.lightMood as SceneDocumentV1["environment"]["lightMood"])
-        : undefined;
-
-    let nextDoc = buildInstantSceneFromPrompt({
-      episodeSlug: slug,
-      prompt: promptText,
-      assetPolicy: requestedPolicy ?? current.assetPolicy ?? "smart_hybrid",
+    const opts = filmOptionsFromBody(body);
+    const built = buildFilm({
+      slug,
+      storedIntent: rec.filmIntent,
+      idea: String(body.prompt ?? "").trim() || current.title || slug,
+      ...opts,
+      assetPolicy: opts.assetPolicy ?? current.assetPolicy ?? "smart_hybrid",
       extraLocalCatalogProps,
-      durationTarget,
-      castMode: crewCastMode,
-      episodeLang: crewEpisodeLang,
-      lightMood: crewLightMood,
-      captionStyle: crewCaptionStyle,
-      multiScene: typeof body.multiScene === "boolean" ? body.multiScene : undefined,
-      baseScene: current,
     });
+    if (!built.ok) throw new HttpErrorCtor(400, { error: built.intake.errors[0] ?? "The film could not be re-built.", intake: intakeReportOf(built.intake) });
+    const { film } = built;
+    let nextDoc = SceneDocumentV1Schema.parse({ ...film.scene, episodeSlug: slug });
     for (const locked of current.userLockedPaths) {
-      const segs = normalizeScenePath(locked);
-      const lockedVal = readAtSegments(current, segs);
-      if (lockedVal !== undefined) {
-        try {
-          nextDoc = patchSceneDocument(nextDoc, [{ path: locked, value: lockedVal }], {
-            unlock: true,
-          }).document;
-        } catch {
-          // Keep safe
-        }
+      const lockedVal = readAtSegments(current, normalizeScenePath(locked));
+      if (lockedVal === undefined) continue;
+      try {
+        nextDoc = patchSceneDocument(nextDoc, [{ path: locked, value: lockedVal }], { unlock: true }).document;
+      } catch {
+        film.report.warnings.push(`The manual edit at ${locked} no longer fits the re-built film and was not kept.`);
       }
     }
     pushHistory(rec, nextDoc);
+    rec.storyBrief = { ...film.storyBrief, episodeSlug: slug };
+    rec.worldKit = film.worldKit;
+    rec.filmIntent = film.intent;
     await saveDb(db);
     const wm = await alignSceneInBrowserAsync(slug, nextDoc);
     return {
-      mode: "job_queue_fallback",
-      jobId: `web-${Date.now()}`,
-      cliCommandHint: `mstudio render ${slug}`,
+      ok: true,
+      mode: "staged",
       scene: nextDoc,
+      ir: film.ir,
+      report: film.report,
+      warnings: film.report.warnings,
       baseSha256: computeSceneSha256(nextDoc),
       historyMeta: { cursor: rec.cursor, count: rec.history.length },
       wordMap: wm,
@@ -905,59 +813,35 @@ export async function handleStaticStudioPost<T>(
   }
 
   if (pathUrl === "/__studio/api/intent/apply") {
-    // Film Intent from any AI path (BYOAI paste, API key reply, agent) → validated intent → film.
-    const pick = <V extends string>(v: unknown, allowed: readonly V[]): V | undefined =>
-      typeof v === "string" && (allowed as readonly string[]).includes(v) ? (v as V) : undefined;
+    // Film Intent from any AI path (BYOAI paste, API key reply, agent) → Film Compiler → film.
     const reply: unknown = typeof body.reply === "string" ? body.reply : body.intent;
     if (reply === undefined || reply === null || reply === "") {
       throw new HttpErrorCtor(400, { error: "Paste the AI reply first." });
     }
-    const lang = pick(body.lang, ["en", "id"] as const);
-    const aspect = pick(body.aspect, ["16:9", "9:16", "1:1"] as const);
-    const duration = pick(body.duration, ["test8s", "short15s", "standard", "full60s"] as const);
-    const intake = intakeFilmIntent(reply, {
-      ...(lang ? { lang } : {}),
-      ...(aspect ? { aspect } : {}),
-      ...(duration ? { duration } : {}),
-      ...(typeof body.idea === "string" ? { idea: body.idea.slice(0, 2000) } : {}),
-    });
-    const intakeReport = {
-      source: intake.source,
-      fixes: intake.fixes,
-      ambiguities: intake.ambiguities,
-      errors: intake.errors,
-      needsRepair: intake.needsRepair,
-      repairPrompt: intake.repairPrompt,
-    };
-    if (!intake.ok || !intake.intent) return { ok: false, intake: intakeReport } as unknown as T;
-
     const targetSlug = typeof body.slug === "string" ? body.slug.trim() : "";
     const existing = targetSlug ? db.episodes[targetSlug] : undefined;
     const bankRecs = await loadStaticBankRecords();
     const extraLocalCatalogProps = bankRecs.map((r) => r.entry.catalogEntry);
     registerCustomCatalogProps(extraLocalCatalogProps);
-    const assetPolicy =
-      pick(body.assetPolicy, ["local_only", "smart_hybrid", "custom_code"] as const) ??
-      db.channelBrand.defaultAssetPolicy ??
-      "smart_hybrid";
-    const slug = existing
-      ? existing.slug
-      : uniqueSlug(
-          intake.intent.title
-            .toLowerCase()
-            .normalize("NFKD")
-            .replace(/[^a-z0-9]+/g, "-")
-            .replace(/^-+|-+$/g, "")
-            .slice(0, 48) || "film",
-          (s) => s in db.episodes,
-        );
-    const film = directFilm(intake.intent, {
+    const opts = filmOptionsFromBody(body);
+    const intakeOnly = intakeFilmIntent(reply, {
+      ...(opts.lang ? { lang: opts.lang } : {}),
+      ...(opts.aspect ? { aspect: opts.aspect } : {}),
+      ...(opts.duration ? { duration: opts.duration } : {}),
+      ...(typeof body.idea === "string" ? { idea: body.idea.slice(0, 2000) } : {}),
+    });
+    if (!intakeOnly.ok || !intakeOnly.intent) return { ok: false, intake: intakeReportOf(intakeOnly) } as unknown as T;
+    const slug = existing ? existing.slug : uniqueSlug(slugFromTitle(intakeOnly.intent.title), (s) => s in db.episodes);
+    const built = buildFilm({
       slug,
-      assetPolicy,
+      intent: intakeOnly.intent,
+      ...opts,
+      assetPolicy: opts.assetPolicy ?? db.channelBrand.defaultAssetPolicy ?? "smart_hybrid",
       extraLocalCatalogProps,
-      ...(typeof body.styleId === "string" && body.styleId ? { preferredStyleId: body.styleId } : {}),
       ...(existing ? { baseScene: SceneDocumentV1Schema.parse(existing.history[existing.cursor - 1]) } : {}),
     });
+    if (!built.ok) return { ok: false, intake: intakeReportOf(built.intake) } as unknown as T;
+    const { film } = built;
     const scene = SceneDocumentV1Schema.parse({ ...film.scene, episodeSlug: slug });
     let rec: StoredEpisodeRecord;
     if (existing) {
@@ -969,15 +853,17 @@ export async function handleStaticStudioPost<T>(
     }
     rec.storyBrief = { ...film.storyBrief, episodeSlug: slug };
     rec.worldKit = film.worldKit;
-    rec.filmIntent = intake.intent;
+    rec.filmIntent = film.intent;
     await saveDb(db);
     const wm = await alignSceneInBrowserAsync(slug, scene);
     return {
       ok: true,
       slug,
-      intake: intakeReport,
-      intent: intake.intent,
-      warnings: film.warnings,
+      intake: intakeReportOf(intakeOnly),
+      intent: film.intent,
+      ir: film.ir,
+      report: film.report,
+      warnings: film.report.warnings,
       scene,
       baseSha256: computeSceneSha256(scene),
       historyMeta: { cursor: rec.cursor, count: rec.history.length },

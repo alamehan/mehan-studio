@@ -23,7 +23,6 @@
   },
   "dependencies": {
     "@mehan-studio/schema": "workspace:*",
-    "meshoptimizer": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

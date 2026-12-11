@@ -1,6 +1,4 @@
-import type { CatalogPropEntry } from "@mehan-studio/assets-core";
 import {
-  type AssetAssemblyPolicy,
   type SceneDocumentV1,
   SceneDocumentV1Schema,
   type StoryBriefV1,
@@ -8,7 +6,6 @@ import {
   type WorldKitV1,
   WorldKitV1Schema,
 } from "@mehan-studio/schema";
-import { buildUniversalSceneFromPrompt } from "./UniversalPromptDirector.js";
 
 export interface ShowcaseEpisodeTemplate {
   slug: string;
@@ -957,39 +954,3 @@ export function buildFlagshipShowcaseTemplates(options?: {
   ];
 }
 
-/**
- * Instant Zero-API Scene Director (`0` tokens, `<5ms`): turns a user's plain-language story brief
- * into a complete, lint-clean 3D animated short right inside the browser or local Studio
- * whenever an external IDE agent daemon is not attached.
- */
-export function buildInstantSceneFromPrompt(options: {
-  episodeSlug: string;
-  prompt: string;
-  preferredStyleId?: string;
-  assetPolicy?: AssetAssemblyPolicy;
-  extraLocalCatalogProps?: readonly CatalogPropEntry[];
-  durationTarget?: "test8s" | "short15s" | "standard" | "full60s";
-  castMode?: "alamehan" | "stickman" | "mannequin" | "object_only";
-  episodeLang?: "en" | "id";
-  canvasFormat?: "9:16" | "16:9" | "1:1";
-  lightMood?: SceneDocumentV1["environment"]["lightMood"];
-  captionStyle?: SceneDocumentV1["captionStyle"];
-  multiScene?: boolean;
-  baseScene?: SceneDocumentV1 | null;
-}): SceneDocumentV1 {
-  return buildUniversalSceneFromPrompt({
-    episodeSlug: options.episodeSlug,
-    prompt: options.prompt,
-    preferredStyleId: options.preferredStyleId,
-    assetPolicy: options.assetPolicy,
-    extraLocalCatalogProps: options.extraLocalCatalogProps,
-    durationTarget: options.durationTarget,
-    castMode: options.castMode ?? "alamehan",
-    episodeLang: options.episodeLang,
-    canvasFormat: options.canvasFormat,
-    lightMood: options.lightMood,
-    captionStyle: options.captionStyle,
-    multiScene: options.multiScene,
-    baseScene: options.baseScene ?? undefined,
-  });
-}

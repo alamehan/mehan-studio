@@ -20,13 +20,11 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@dgreenheck/ez-tree": "catalog:",
     "@mehan-studio/assets-core": "workspace:*",
     "@mehan-studio/schema": "workspace:*",
     "@mehan-studio/sdk-sandbox": "workspace:*",
     "@mehan-studio/styles": "workspace:*",
     "mediabunny": "catalog:",
-    "postprocessing": "catalog:",
     "three": "catalog:",
     "three-bvh-csg": "catalog:",
     "three-mesh-bvh": "catalog:"

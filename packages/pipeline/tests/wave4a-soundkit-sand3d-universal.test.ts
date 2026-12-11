@@ -2,11 +2,10 @@ import { parseGlbToTemplateSync } from "@mehan-studio/engine";
 import { describe, expect, it } from "vitest";
 import {
   alignEpisodeBeats,
-  buildInstantSceneFromPrompt,
+  buildFilm,
   convertSand3dUsdaToGlb,
   deriveEffectiveSoundPlan,
   renderOfflineMix,
-  runMathSafeZoneLinter,
   searchSand3dHub,
   synthesizeAmbientToneStereo,
   synthesizeDeterministicDraftSpeech,
@@ -135,7 +134,7 @@ def Xform "articulated_desk_lamp" (
 }
 `;
 
-describe("Wave 4A — SoundKit DSP, AutoSoundDirector, Sand3D USDA->GLB & De-Biased Prompt Director", () => {
+describe("Wave 4A — SoundKit DSP, AutoSoundDirector & Sand3D USDA->GLB", () => {
   it("synthesizes all 6 sound_kit cues with exact peak/end frame alignment and stereo ambient tones", () => {
     const sr = 48000;
     const impact = synthesizeSoundKitHit({ kindOrName: "impact", seed: 7, sampleRate: sr });
@@ -171,11 +170,13 @@ describe("Wave 4A — SoundKit DSP, AutoSoundDirector, Sand3D USDA->GLB & De-Bia
   });
 
   it("derives automatic hit-point SFX & room tone when sfxCues is empty while honoring manual overrides", () => {
-    const scene = buildInstantSceneFromPrompt({
-      episodeSlug: "harbor-sail-test",
-      prompt:
-        "At dawn, a stone lighthouse guides a wooden sailboat across the sea. Watch the beacon sweep as the sail catches wind.",
+    const built = buildFilm({
+      slug: "harbor-sail-test",
+      idea: "At dawn, a stone lighthouse guides a wooden sailboat across the sea. Watch the beacon sweep as the sail catches wind.",
     });
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    const scene = built.film.scene;
     expect(scene.beats.every((b) => b.sfxCues.length === 0)).toBe(true);
 
     const beatAudios = new Map(
@@ -326,59 +327,5 @@ describe("Wave 4A — SoundKit DSP, AutoSoundDirector, Sand3D USDA->GLB & De-Bia
 
     expect(hits.some((h) => h.entryId === "002-megawoods")).toBe(false);
     expect(hits[0]?.entryId).toBe("003-desklamp");
-  });
-
-  it("stages diverse story prompts without Nobel-lab or sedan bias and resolves 100K Sand3D nouns cleanly", () => {
-    const prompts = [
-      {
-        slug: "p-coastal",
-        prompt: "A stone lighthouse guides a wooden sailboat across the misty sea.",
-        expectedBuilder: "coastal_water",
-      },
-      {
-        slug: "p-space",
-        prompt: "An astronaut lands a rocket on Mars beside a giant crater boulder.",
-        expectedBuilder: "planet_surface",
-      },
-      {
-        slug: "p-forest",
-        prompt: "How photosynthesis inside green plant leaves turns sunlight into energy in the forest.",
-        expectedBuilder: "forest_clearing",
-      },
-      {
-        slug: "p-sand3d-nouns",
-        prompt: "A musician rides a vintage bicycle to play a grand piano under golden skies.",
-        expectedBuilder: "open_horizon",
-      },
-    ] as const;
-
-    for (const item of prompts) {
-      const scene = buildInstantSceneFromPrompt({
-        episodeSlug: item.slug,
-        prompt: item.prompt,
-      });
-      expect(scene.environment.builder).toBe(item.expectedBuilder);
-      expect(scene.environment.lightMood).not.toBe("tense_lab");
-      expect(
-        scene.props.some(
-          (p) =>
-            p.source.type === "catalog" &&
-            (p.source.assetId === "wooden-workbench" || p.source.assetId === "aqua-regia-jar"),
-        ),
-      ).toBe(false);
-
-      const lint = runMathSafeZoneLinter(scene);
-      expect(lint.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
-    }
-
-    const musicScene = buildInstantSceneFromPrompt({
-      episodeSlug: "p-sand3d-nouns",
-      prompt: "A musician rides a vintage bicycle to play a grand piano under golden skies.",
-    });
-    expect(
-      musicScene.props.some(
-        (p) => p.source.type === "sand3d" && (p.source.query === "bicycle" || p.source.query === "piano"),
-      ),
-    ).toBe(true);
   });
 });

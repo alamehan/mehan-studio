@@ -1,47 +1,41 @@
 import { describe, expect, it } from "vitest";
-import {
-  buildFlagshipShowcaseTemplates,
-  buildInstantSceneFromPrompt,
-  runMathSafeZoneLinter,
-  runRetentionGate,
-} from "../src/index.js";
+import { buildFilm, buildFlagshipShowcaseTemplates, runMathSafeZoneLinter, runRetentionGate } from "../src/index.js";
 
 describe("@mehan-studio/pipeline — Guided DirectorBrief, Cast-Free Object Cinema & Lakeside Showcase", () => {
-  it("stages cast-free object_only 16:9 cinema scenes with narrator voice, 3-depth biome set-dressing, and 0 lint errors", () => {
-    const scene = buildInstantSceneFromPrompt({
-      episodeSlug: "lakeside-object-cinema",
-      prompt:
-        "Di tepi danau saat senja, mesin cuci tua berselimut lumut membuka pintunya menampilkan cahaya hangat dan tanaman pakis.",
-      preferredStyleId: "cinema-3d",
-      canvasFormat: "16:9",
+  it("compiles a cast-free object_only 16:9 film from an idea alone: narrator voice, a flagged landmark subject, 0 spatial errors", () => {
+    const r = buildFilm({
+      slug: "lakeside-object-cinema",
+      idea: "Di tepi danau saat senja, mesin cuci tua berselimut lumut membuka pintunya menampilkan cahaya hangat dan tanaman pakis.",
+      styleId: "cinema-3d",
+      aspect: "16:9",
       castMode: "object_only",
-      episodeLang: "id",
-      lightMood: "golden_hour",
+      lang: "id",
       captionStyle: "cinema_clean",
-      durationTarget: "standard",
+      duration: "standard",
     });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const scene = r.film.scene;
 
     expect(scene.cast).toEqual([]);
     expect(scene.canvasFormat).toBe("16:9");
     expect(scene.episodeLang).toBe("id");
     expect(scene.captionStyle).toBe("cinema_clean");
     expect(scene.styleId).toBe("cinema-3d");
-    expect(scene.beats.length).toBeGreaterThanOrEqual(2);
+    expect(scene.beats.length).toBeGreaterThanOrEqual(1);
 
     for (const beat of scene.beats) {
       expect(beat.speaker).toBe("narrator");
       expect(beat.actions).toEqual([]);
     }
 
-    const activeProps =
-      scene.scenes.length > 0 ? scene.scenes.flatMap((s) => s.props) : scene.props;
-    expect(activeProps.length).toBeGreaterThanOrEqual(3);
-
     const spatial = runMathSafeZoneLinter(scene);
     const retention = runRetentionGate(scene);
     expect(spatial.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
     expect(spatial.ok).toBe(true);
-    expect(retention.ok).toBe(true);
+    // An idea draft is factual but has no sources yet: that, and only that, is flagged.
+    expect(retention.diagnostics.filter((d) => d.severity === "error").map((d) => d.code)).toEqual(["FACTUAL_SOURCES_REQUIRED"]);
+    expect(r.film.report.standIns.length).toBeGreaterThan(0);
   });
 
   it("ships alamehan-sand-locomotive as the sole reference-parity Gold Master starter film with Alamehan + Alamehan NPC, WorldKit S-curve splines, coupled boxcars, localized X-Ray, animated HUD, and 0 lint errors", () => {

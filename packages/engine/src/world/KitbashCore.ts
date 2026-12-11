@@ -232,7 +232,7 @@ export function getActWallBoxes(environment: SceneDocumentV1["environment"]): TH
 
 /**
  * Machine-readable semantic ground/water/road/platform zones for every environment builder,
- * consumed by `SocketSolver`, `UniversalPromptDirector`, and `MathSafeZoneLinter` so props
+ * consumed by `SocketSolver`, the Director and `MathSafeZoneLinter` so props
  * never land on asphalt lanes, wooden piers, or off platform ledges.
  */
 export function getEnvironmentStageZones(

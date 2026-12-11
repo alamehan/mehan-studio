@@ -1,11 +1,12 @@
 ---
 name: mstudio-router
-description: Orchestrate end-to-end gold-grade 3D short-film creation in Mehan Studio across the unified 6-stage pipeline (BYOAI & AI Agent parity).
+description: Make or revise a 3D short film in Mehan Studio through the Film Intent v3 contract and the Film Compiler (one path for every film).
 ---
 
 # mstudio-router
 
-1. Inspect `channel-brand.json` plus `episodes/<slug>/.active-context.json` and `episodes/<slug>/selection.json` via MCP `list_episodes`.
-2. Execute the unified 6-stage pipeline in isolated files: Stage 1 `01-story-brief.json` (`save_story_brief`) -> Stage 2 `02-world-kit.json` (`save_world_kit`) -> Stage 3 Asset Bank / Sculta (`compile_sculta_asset`) -> Stage 4 `scene.json` (`patch_scene`) -> Stage 5 `align_episode` (`1.18x`) -> Stage 6 `lint_episode` + 2s Shot Stills / `render_contact_sheet` -> `score_episode` -> `render_episode`.
-3. Preserve every path listed in `scene.json` `userLockedPaths` unless the creator explicitly asks to unlock a manual camera or prop adjustment.
-4. Run `mstudio lint <slug>` (or MCP `lint_episode`, `0` tokens, `<50ms`) before generating a single contact sheet or `60fps` MP4 export.
+1. Inspect `channel-brand.json` and the films in `episodes/` (MCP `list_episodes`).
+2. Get the story prompt with `mstudio intent prompt "<idea>" [--lang en|id] [--aspect 9:16|16:9] [--duration short15s|standard|full60s]` (or `--step story|world|cast_props` for three small prompts), answer it with one `mehan.film_intent/v3` JSON object, and save the answer.
+3. Apply it with `mstudio intent apply <reply.json> [--slug <film>]`: the intake repairs small mistakes, the Film Compiler directs every location, shot, light and score, and writes `00-film-intent.json`, `00-film-ir.json`, `scene.json` and the history. Read `warnings` and `standIns` in the result and tell the Owner about each one.
+4. To revise, edit the intent (lines, locations, cast, props, duration) and apply it again with the same `--slug`; never hand-write camera positions, timings or colours. Preserve every path in `scene.json` `userLockedPaths` unless the Owner asks to unlock it.
+5. Run `mstudio lint <slug>` (or MCP `lint_episode`) before a contact sheet or an export.

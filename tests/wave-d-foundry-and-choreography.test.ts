@@ -7,8 +7,8 @@ import {
   registerExternalGlbBytes,
 } from "@mehan-studio/engine";
 import {
+  buildFilm,
   buildFlagshipShowcaseTemplates,
-  buildUniversalSceneFromPrompt,
   compileDeclarativeFoundryPayloadToBankRecords,
   compileExternalGlbBytesToBankRecord,
   resolveSceneReferencedSand3dPackEntriesSync,
@@ -151,15 +151,42 @@ describe("Wave D — External AI Foundry Importer, Anti-Teleport Entrances & Sem
     expect(settledDrop.scaleMul[1]).toBeCloseTo(1, 4);
   });
 
-  it("assigns contextual idle loops, staggered entrances, and valid lint-clean flagship choreography", () => {
-    const directed = buildUniversalSceneFromPrompt({
-      episodeSlug: "harbor-telescope-test",
-      prompt: "At sunset harbor, a brass telescope beside a lantern watches a wooden sailboat on the sea.",
-      durationTarget: "short15s",
+  it("compiles prop choreography (beat prop actions, idle loops in an abstract world) and keeps the flagship lint-clean", () => {
+    const harbourIntent = (setting: "outdoor" | "abstract", place: string) => ({
+      schema: "mehan.film_intent/v3",
+      title: "The harbour telescope",
+      hook: "A brass telescope watches the sea.",
+      logline: "At sunset, a telescope beside a lantern watches a sailboat come home.",
+      aspect: "16:9",
+      duration: "short15s",
+      locations: [{ id: "harbour", place, setting, scale: "street", timeOfDay: "dusk", weather: "clear", mood: "calm" }],
+      cast: [],
+      props: [
+        { id: "telescope", name: "brass telescope", importance: "hero" },
+        { id: "lantern", name: "lantern" },
+        { id: "sailboat", name: "wooden sailboat" },
+      ],
+      beats: [
+        { id: "b01", narration: "At sunset, a brass telescope beside a lantern watches a wooden sailboat on the sea.", visual: "The telescope turns to the sea.", function: "establish", focus: "telescope" },
+        { id: "b02", narration: "The sailboat glides home.", visual: "The boat glides past the pier.", function: "action", focus: "sailboat" },
+        { id: "b03", narration: "Night falls on the harbour.", visual: "The lantern glows.", function: "outro", focus: "lantern" },
+      ],
     });
-    const allProps = [...directed.props, ...directed.scenes.flatMap((s) => s.props)];
-    expect(allProps.some((p) => p.idleMotion !== undefined && p.idleMotion !== "none")).toBe(true);
-    expect(directed.beats.some((b) => b.propActions.length > 0)).toBe(true);
+    const propsOf = (scene: { props: Array<{ idleMotion?: string }>; scenes: Array<{ props: Array<{ idleMotion?: string }> }> }) => [
+      ...scene.props,
+      ...scene.scenes.flatMap((s) => s.props),
+    ];
+
+    const harbour = buildFilm({ slug: "harbor-telescope-test", intent: harbourIntent("outdoor", "a harbour at sunset") });
+    expect(harbour.ok).toBe(true);
+    if (!harbour.ok) return;
+    expect(harbour.film.scene.beats.some((b) => b.propActions.length > 0)).toBe(true);
+
+    // The compiler gives idle loops to the props of an abstract world (they float and turn).
+    const abstract = buildFilm({ slug: "abstract-telescope-test", intent: harbourIntent("abstract", "a dream of the sea") });
+    expect(abstract.ok).toBe(true);
+    if (!abstract.ok) return;
+    expect(propsOf(abstract.film.scene).some((p) => p.idleMotion !== undefined && p.idleMotion !== "none")).toBe(true);
 
     const flagship = buildFlagshipShowcaseTemplates({ includeRecordedWavPaths: true })[0]!;
     const refs = resolveSceneReferencedSand3dPackEntriesSync(process.cwd(), flagship.scene);

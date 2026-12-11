@@ -12,7 +12,6 @@ import {
   runPreviewStylesCommand,
   runRenderCommand,
   runScoreCommand,
-  runUpgradeCommand,
   startMinimalDevServer,
   startTurboNode,
 } from "./commands/episodeCommands.js";
@@ -159,13 +158,6 @@ async function main(): Promise<void> {
       if (!report.ok) process.exit(1);
       return;
     }
-    case "upgrade": {
-      const bundlePath = readFlag(argv, "--bundle");
-      console.log(
-        JSON.stringify(await runUpgradeCommand(workspaceDir, { bundlePath }), null, 2),
-      );
-      return;
-    }
     case "dev": {
       const port = Number(readFlag(argv, "--port") ?? "4321");
       const { url } = await startMinimalDevServer({ workspaceDir, port });
@@ -250,7 +242,7 @@ async function main(): Promise<void> {
     }
     default: {
       console.log(
-        "Mehan Studio CLI (`mstudio` / `short`)\nCommands: init, dev, doctor, intent, catalog, align, bake, patch-scene, lint, score, film-qa, contact-sheet, preview-styles, render, upgrade, mcp",
+        "Mehan Studio CLI (`mstudio` / `short`)\nCommands: init, dev, doctor, intent, catalog, align, bake, patch-scene, lint, score, film-qa, contact-sheet, preview-styles, render, node, mcp",
       );
     }
   }

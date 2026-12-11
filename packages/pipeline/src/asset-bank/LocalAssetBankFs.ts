@@ -89,7 +89,7 @@ export function loadWorkspaceAssetBankSync(workspaceRoot: string): LoadedWorkspa
 
 /**
  * Atomically saves a pinned `LocalAssetBankEntry`, its `.glb` binary, and optional `specs/<id>.authoring.json`
- * into `<workspaceRoot>/custom-library/asset-bank/` (preserved across `mstudio upgrade`).
+ * into `<workspaceRoot>/custom-library/asset-bank/` (the Owner's library, never overwritten).
  */
 export function saveEntryToWorkspaceAssetBankSync(
   workspaceRoot: string,

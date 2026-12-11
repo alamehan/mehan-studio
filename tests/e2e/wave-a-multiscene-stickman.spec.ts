@@ -3,35 +3,53 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  alignEpisodeBeats,
-  buildUniversalSceneFromPrompt,
-  synthesizeDeterministicDraftSpeech,
-} from "@mehan-studio/pipeline";
+import { alignEpisodeBeats, buildFilm, synthesizeDeterministicDraftSpeech } from "@mehan-studio/pipeline";
 import { resolveEffectiveSceneActs, SceneDocumentV1Schema } from "@mehan-studio/schema";
 import { expect, test } from "@playwright/test";
 import * as esbuild from "esbuild";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-test("Wave A Gate: Multi-Scene (4 Locations) + 3D Stickman + Sand3D Assets out-of-order pixel determinism & visual QA", async ({
+/** A compiled 4-location film: bedroom, city street, forest park and a sunset coast. */
+const FOUR_PLACES = {
+  schema: "mehan.film_intent/v3",
+  title: "A day with two friends",
+  hook: "Two friends, one day, four places.",
+  logline: "From a cozy bedroom through the city and a park to the sea at sunset.",
+  aspect: "16:9",
+  duration: "standard",
+  locations: [
+    { id: "bedroom", place: "a cozy morning bedroom", setting: "indoor", scale: "room", timeOfDay: "morning", weather: "clear", mood: "warm" },
+    { id: "street", place: "a city street with a bus stop and street lamps", setting: "outdoor", scale: "street", timeOfDay: "noon", weather: "clear", mood: "warm" },
+    { id: "park", place: "a quiet forest park with a pond", setting: "outdoor", scale: "landscape", timeOfDay: "afternoon", weather: "clear", mood: "calm" },
+    { id: "coast", place: "a sunset coast with a lighthouse", setting: "outdoor", scale: "landscape", timeOfDay: "golden_hour", weather: "clear", mood: "calm" },
+  ],
+  cast: [
+    { id: "raka", name: "Raka", look: "main" },
+    { id: "friend", name: "Friend", look: "alamehan_npc" },
+  ],
+  props: [
+    { id: "chair", name: "chair", importance: "support" },
+    { id: "bicycle", name: "vintage bicycle", importance: "hero" },
+    { id: "guitar", name: "acoustic guitar", importance: "support" },
+    { id: "sailboat", name: "wooden sailboat", importance: "support" },
+  ],
+  beats: [
+    { id: "b01", narration: "In the cozy morning bedroom, two friends wake beside a chair.", visual: "Two friends wake up.", location: "bedroom", function: "establish", focus: "chair" },
+    { id: "b02", narration: "Out on the city street, they walk past a vintage bicycle.", visual: "The friends walk past a bicycle.", location: "street", function: "action", focus: "bicycle" },
+    { id: "b03", narration: "In the quiet forest park, Raka plays an acoustic guitar beside a pond.", visual: "Raka plays the guitar.", location: "park", function: "explain", focus: "guitar" },
+    { id: "b04", narration: "At golden sunset by the sea, a lighthouse guides a wooden sailboat home.", visual: "A sailboat on the sunset sea.", location: "coast", function: "outro", focus: "sailboat" },
+  ],
+};
+
+test("Wave A Gate: compiled 4-location film, out-of-order pixel determinism & visual QA", async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop-chromium", "Desktop WebGL harness runs once");
 
-  const rawScene = buildUniversalSceneFromPrompt({
-    episodeSlug: "wave-a-multiscene-proof",
-    prompt: [
-      "In the cozy morning bedroom, two friends wake beside a bed, a Sand3D chair, and a wooden door.",
-      "Out on the city street, they walk past a vintage bicycle and a bus stop under street lamps.",
-      "In the quiet forest park, Raka sits on a park bench playing an acoustic guitar beside a pond.",
-      "At golden sunset by the sea, a coastal lighthouse guides a wooden sailboat across the horizon.",
-    ].join(" "),
-  });
-  const scene = SceneDocumentV1Schema.parse({
-    ...rawScene,
-    canvasFormat: "16:9",
-  });
+  const built = buildFilm({ slug: "wave-a-multiscene-proof", intent: FOUR_PLACES });
+  if (!built.ok) throw new Error("The 4-location film did not compile.");
+  const scene = SceneDocumentV1Schema.parse(built.film.scene);
   const beatAudios = new Map(
     scene.beats.map((b) => [
       b.id,
@@ -128,7 +146,7 @@ test("Wave A Gate: Multi-Scene (4 Locations) + 3D Stickman + Sand3D Assets out-o
           secondPassMap[idx] = digestCanvas();
         }
 
-        // Also capture Illustrated-2D & Ink-Storybook variants on Scene 3 (seated park bench Stickman!)
+        // Also capture Illustrated-2D & Ink-Storybook variants on Scene 3 (the park)
         const seatedTime = arg.sampleTimes[2] ?? arg.sampleTimes[0]!;
         stage.setStyle("illustrated-2d");
         stage.renderAt(seatedTime);

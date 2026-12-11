@@ -24,6 +24,7 @@ import {
   findCatalogProp,
   registerCustomCatalogProps,
   registerCustomMotionLibraries,
+  type CatalogPropEntry,
 } from "@mehan-studio/assets-core";
 import { getRawGlbBytesForAssetSync } from "@mehan-studio/engine";
 import {
@@ -33,7 +34,11 @@ import {
   autoSnapAuthoringToGround,
   buildFlagshipShowcaseTemplates,
   buildHeroAssetWithScultaSync,
-  buildInstantSceneFromPrompt,
+  buildFilm,
+  type CompiledFilm,
+  filmOptionsFromBody,
+  intakeReportOf,
+  slugFromTitle,
   intakeFilmIntent,
   buildMigrationTableFromStrictSpec,
   classifyExternalAiJsonPayload,
@@ -48,7 +53,6 @@ import {
   convertSand3dUsdaToGlb,
   DeclarativeFoundrySpecSchema,
   decodeWavToStereo,
-  directFilm,
   ensureSand3dVaultAssetBakedAsync,
   extractJsonFromAiReply,
   extractSand3dPackAssetGlbSync,
@@ -1220,6 +1224,7 @@ export async function startStudioServer(options: {
         }
 
         if (req.method === "POST" && pathname === "/__studio/api/episode/create") {
+          // A plain idea with no AI: a draft intent, compiled like every other film.
           const body = await readJsonBody(req);
           const rawSlug = String(body.slug ?? "")
             .trim()
@@ -1229,118 +1234,21 @@ export async function startStudioServer(options: {
           const slug = rawSlug || `film-${Date.now().toString(36)}`;
           const epDir = safeEpisodeDir(workspaceDir, slug);
           if (!epDir) return sendJson(res, 403, { error: "Forbidden episode slug." });
-
           mkdirSync(epDir, { recursive: true });
-          const prompt = String(body.prompt ?? "A 60fps 3D short story about a breakthrough experiment.");
-          const preferredStyleId =
-            typeof body.styleId === "string" && body.styleId.length > 0 ? body.styleId : undefined;
-          const requestedFormat: "9:16" | "16:9" | "1:1" | undefined =
-            body.canvasFormat === "9:16" || body.canvasFormat === "16:9" || body.canvasFormat === "1:1"
-              ? body.canvasFormat
-              : undefined;
-          const durationTarget: "test8s" | "short15s" | "standard" | "full60s" | undefined =
-            body.durationTarget === "test8s" ||
-            body.durationTarget === "short15s" ||
-            body.durationTarget === "standard" ||
-            body.durationTarget === "full60s"
-              ? body.durationTarget
-              : undefined;
-          const requestedAssetPolicy: AssetAssemblyPolicy | undefined =
-            body.assetPolicy === "local_only" ||
-            body.assetPolicy === "smart_hybrid" ||
-            body.assetPolicy === "custom_code"
-              ? body.assetPolicy
-              : undefined;
-          const requestedCastMode: "alamehan" | "stickman" | "mannequin" | "object_only" | undefined =
-            body.castMode === "alamehan" ||
-            body.castMode === "stickman" ||
-            body.castMode === "mannequin" ||
-            body.castMode === "object_only"
-              ? body.castMode
-              : "alamehan";
-          const requestedEpisodeLang: "en" | "id" | undefined =
-            body.episodeLang === "en" || body.episodeLang === "id" ? body.episodeLang : undefined;
-          const validMoods = new Set([
-            "daylight",
-            "golden_hour",
-            "studio_bright",
-            "tense_lab",
-            "practical_night",
-            "overcast_storm",
-            "dusk",
-            "foggy_blue",
-            "ember",
-          ]);
-          const requestedLightMood =
-            typeof body.lightMood === "string" && validMoods.has(body.lightMood)
-              ? (body.lightMood as SceneDocumentV1["environment"]["lightMood"])
-              : undefined;
-          const requestedCaptionStyle: SceneDocumentV1["captionStyle"] | undefined =
-            body.captionStyle === "auto" ||
-            body.captionStyle === "cinema_clean" ||
-            body.captionStyle === "karaoke_pill" ||
-            body.captionStyle === "none"
-              ? body.captionStyle
-              : undefined;
-          const localBank = loadWorkspaceAssetBankSync(workspaceDir);
-          registerCustomCatalogProps(localBank.manifest.entries.map((e) => e.catalogEntry));
-
-          const channelBrandPath = path.join(workspaceDir, "channel-brand.json");
-          const defaultPolicy: AssetAssemblyPolicy = existsSync(channelBrandPath)
-            ? (ChannelBrandSchema.parse(JSON.parse(readFileSync(channelBrandPath, "utf8")))
-                .defaultAssetPolicy ?? "smart_hybrid")
-            : "smart_hybrid";
-          const effectivePolicy = requestedAssetPolicy ?? defaultPolicy;
-
-          const shardMatchedCatalog = searchSand3dPackVaultSync(workspaceDir, {
-            query: prompt,
-            stageRole: "prop",
-            limit: 32,
-          }).items;
-          if (shardMatchedCatalog.length > 0) {
-            registerCustomCatalogProps(shardMatchedCatalog);
-          }
-
-          const baseBuilt = buildInstantSceneFromPrompt({
-            episodeSlug: slug,
-            prompt,
-            preferredStyleId,
-            assetPolicy: effectivePolicy,
-            extraLocalCatalogProps: [
-              ...localBank.manifest.entries.map((e) => e.catalogEntry),
-              ...shardMatchedCatalog,
-            ],
-            durationTarget,
-            castMode: requestedCastMode,
-            episodeLang: requestedEpisodeLang,
-            canvasFormat: requestedFormat,
-            lightMood: requestedLightMood,
-            captionStyle: requestedCaptionStyle,
-            multiScene: typeof body.multiScene === "boolean" ? body.multiScene : undefined,
-          });
-          const rawScene = requestedFormat
-            ? { ...baseBuilt, canvasFormat: requestedFormat }
-            : baseBuilt;
-          const { scene: newScene } = await synthesizeEpisodeHumanVoices(epDir, rawScene);
-          await prehydrateSceneSand3dPropsOnDisk(workspaceDir, newScene);
-          atomicWriteUtf8Sync(path.join(epDir, "scene.json"), `${JSON.stringify(newScene, null, 2)}\n`);
-          const histDir = path.join(epDir, ".history");
-          mkdirSync(histDir, { recursive: true });
-          atomicWriteUtf8Sync(path.join(histDir, "01.json"), `${JSON.stringify(newScene, null, 2)}\n`);
-          atomicWriteUtf8Sync(
-            path.join(histDir, "meta.json"),
-            `${JSON.stringify({ cursor: 1, count: 1 }, null, 2)}\n`,
-          );
-          const wordMap = ensureWordMapForEpisode(epDir, newScene, true);
-          return sendJson(res, 200, {
-            ok: true,
+          const idea = String(body.prompt ?? "").slice(0, 4000);
+          const opts = filmOptionsFromBody(body);
+          const built = buildFilm({
             slug,
-            scene: newScene,
-            baseSha256: computeSceneSha256(newScene),
-            historyMeta: { cursor: 1, count: 1 },
-            wordMap,
-            lintSummary: computeLintSummary(newScene, wordMap, workspaceDir),
+            idea,
+            ...opts,
+            assetPolicy: opts.assetPolicy ?? workspaceDefaultAssetPolicy(workspaceDir),
+            extraLocalCatalogProps: workspaceCatalogFor(workspaceDir, idea),
           });
+          if (!built.ok) {
+            return sendJson(res, 400, { ok: false, error: built.intake.errors[0] ?? "The idea could not become a film.", intake: intakeReportOf(built.intake) });
+          }
+          const saved = await persistCompiledFilm(workspaceDir, epDir, slug, built.film, false);
+          return sendJson(res, 200, { ok: true, slug, ...saved, ir: built.film.ir, report: built.film.report, warnings: built.film.report.warnings });
         }
 
         if (req.method === "POST" && pathname === "/__studio/api/crew/build") {
@@ -1351,45 +1259,7 @@ export async function startStudioServer(options: {
             return sendJson(res, 403, { error: "Forbidden episode slug." });
           }
           const promptText = String(body.prompt ?? "").trim();
-          const requestedAssetPolicy: AssetAssemblyPolicy | undefined =
-            body.assetPolicy === "local_only" ||
-            body.assetPolicy === "smart_hybrid" ||
-            body.assetPolicy === "custom_code"
-              ? body.assetPolicy
-              : undefined;
-          const requestedCastMode: "stickman" | "mannequin" | "object_only" | undefined =
-            body.castMode === "stickman" ||
-            body.castMode === "mannequin" ||
-            body.castMode === "object_only"
-              ? body.castMode
-              : undefined;
-          const requestedEpisodeLang: "en" | "id" | undefined =
-            body.episodeLang === "en" || body.episodeLang === "id" ? body.episodeLang : undefined;
-          const validMoods = new Set([
-            "daylight",
-            "golden_hour",
-            "studio_bright",
-            "tense_lab",
-            "practical_night",
-            "overcast_storm",
-            "dusk",
-            "foggy_blue",
-            "ember",
-          ]);
-          const requestedLightMood =
-            typeof body.lightMood === "string" && validMoods.has(body.lightMood)
-              ? (body.lightMood as SceneDocumentV1["environment"]["lightMood"])
-              : undefined;
-          const requestedCaptionStyle: SceneDocumentV1["captionStyle"] | undefined =
-            body.captionStyle === "auto" ||
-            body.captionStyle === "cinema_clean" ||
-            body.captionStyle === "karaoke_pill" ||
-            body.captionStyle === "none"
-              ? body.captionStyle
-              : undefined;
-          const localBank = loadWorkspaceAssetBankSync(workspaceDir);
-          registerCustomCatalogProps(localBank.manifest.entries.map((e) => e.catalogEntry));
-
+          const opts = filmOptionsFromBody(body);
           const pipelineStageParsed = PipelineStageIdSchema.safeParse(body.pipelineStage);
           const pipelineStage: PipelineStageId | undefined = pipelineStageParsed.success
             ? pipelineStageParsed.data
@@ -1401,79 +1271,40 @@ export async function startStudioServer(options: {
             prompt: promptText,
             autopilot: Boolean(body.autopilot),
             ...(pipelineStage ? { pipelineStage } : {}),
-            assetPolicy: requestedAssetPolicy,
+            assetPolicy: opts.assetPolicy,
           });
 
-          // When running standalone without a live Antigravity daemon, ALSO immediately stage
-          // the requested story on the 3D canvas while respecting any `userLockedPaths`!
-          if (
-            result.mode === "job_queue_fallback" &&
-            promptText.length > 0 &&
-            existsSync(path.join(epDir, "scene.json"))
-          ) {
-            const current = SceneDocumentV1Schema.parse(
-              JSON.parse(readFileSync(path.join(epDir, "scene.json"), "utf8")),
-            );
-            const effectivePolicy: AssetAssemblyPolicy =
-              requestedAssetPolicy ?? current.assetPolicy ?? "smart_hybrid";
-            const durationTarget: "test8s" | "short15s" | "standard" | "full60s" | undefined =
-              body.durationTarget === "test8s" ||
-              body.durationTarget === "short15s" ||
-              body.durationTarget === "standard" ||
-              body.durationTarget === "full60s"
-                ? body.durationTarget
-                : undefined;
-            const crewShardMatchedCatalog = searchSand3dPackVaultSync(workspaceDir, {
-              query: promptText,
-              stageRole: "prop",
-              limit: 32,
-            }).items;
-            if (crewShardMatchedCatalog.length > 0) {
-              registerCustomCatalogProps(crewShardMatchedCatalog);
-            }
-            let nextDoc = buildInstantSceneFromPrompt({
-              episodeSlug: slug,
-              prompt: promptText,
-              assetPolicy: effectivePolicy,
-              extraLocalCatalogProps: [
-                ...localBank.manifest.entries.map((e) => e.catalogEntry),
-                ...crewShardMatchedCatalog,
-              ],
-              durationTarget,
-              castMode: requestedCastMode,
-              episodeLang: requestedEpisodeLang,
-              lightMood: requestedLightMood,
-              captionStyle: requestedCaptionStyle,
-              multiScene: typeof body.multiScene === "boolean" ? body.multiScene : undefined,
-              baseScene: current,
+          // Without a live agent, re-build the film here: its stored intent is compiled again with
+          // the new options (an older film without one is drafted from the prompt). Manual locks
+          // are re-applied on top.
+          if (result.mode === "job_queue_fallback" && existsSync(path.join(epDir, "scene.json"))) {
+            const current = SceneDocumentV1Schema.parse(JSON.parse(readFileSync(path.join(epDir, "scene.json"), "utf8")));
+            const intentPath = path.join(epDir, "00-film-intent.json");
+            const storedIntent = existsSync(intentPath) ? JSON.parse(readFileSync(intentPath, "utf8")) : undefined;
+            const idea = promptText || current.title || slug;
+            const built = buildFilm({
+              slug,
+              storedIntent,
+              idea,
+              ...opts,
+              assetPolicy: opts.assetPolicy ?? current.assetPolicy ?? "smart_hybrid",
+              extraLocalCatalogProps: workspaceCatalogFor(workspaceDir, idea),
             });
+            if (!built.ok) {
+              return sendJson(res, 400, { ok: false, error: built.intake.errors[0] ?? "The film could not be re-built.", intake: intakeReportOf(built.intake) });
+            }
+            let nextDoc = SceneDocumentV1Schema.parse({ ...built.film.scene, episodeSlug: slug });
             for (const locked of current.userLockedPaths) {
-              const segs = normalizeScenePath(locked);
-              const lockedVal = readValueAtSegments(current, segs);
-              if (lockedVal !== undefined) {
-                try {
-                  nextDoc = patchSceneDocument(
-                    nextDoc,
-                    [{ path: locked, value: lockedVal }],
-                    { unlock: true },
-                  ).document;
-                } catch {
-                  // Keep base locked field safe if structure differed
-                }
+              const lockedVal = readValueAtSegments(current, normalizeScenePath(locked));
+              if (lockedVal === undefined) continue;
+              try {
+                nextDoc = patchSceneDocument(nextDoc, [{ path: locked, value: lockedVal }], { unlock: true }).document;
+              } catch {
+                built.film.report.warnings.push(`The manual edit at ${locked} no longer fits the re-built film and was not kept.`);
               }
             }
-            const { scene: voicedCrewDoc } = await synthesizeEpisodeHumanVoices(epDir, nextDoc);
-            await prehydrateSceneSand3dPropsOnDisk(workspaceDir, voicedCrewDoc);
-            const historyMeta = pushUndoSnapshotAndWriteScene(epDir, voicedCrewDoc);
-            const wordMap = ensureWordMapForEpisode(epDir, voicedCrewDoc, true);
-            return sendJson(res, 200, {
-              ...result,
-              scene: voicedCrewDoc,
-              baseSha256: computeSceneSha256(voicedCrewDoc),
-              historyMeta,
-              wordMap,
-              lintSummary: computeLintSummary(voicedCrewDoc, wordMap, workspaceDir),
-            });
+            const saved = await persistCompiledFilm(workspaceDir, epDir, slug, { ...built.film, scene: nextDoc }, true);
+            return sendJson(res, 200, { ...result, ok: true, ...saved, ir: built.film.ir, report: built.film.report, warnings: built.film.report.warnings });
           }
 
           return sendJson(res, 200, result);
@@ -1948,45 +1779,27 @@ export async function startStudioServer(options: {
         }
 
         if (req.method === "POST" && pathname === "/__studio/api/intent/apply") {
-          // Film Intent from any AI path → validated intent → film written to the episode folder.
+          // Film Intent from any AI path → Film Compiler → film written to the episode folder.
           const body = await readJsonBody(req);
-          const pick = <V extends string>(v: unknown, allowed: readonly V[]): V | undefined =>
-            typeof v === "string" && (allowed as readonly string[]).includes(v) ? (v as V) : undefined;
           const reply: unknown = typeof body.reply === "string" ? body.reply : body.intent;
           if (reply === undefined || reply === null || reply === "") {
             return sendJson(res, 400, { ok: false, error: "Paste the AI reply first." });
           }
-          const lang = pick(body.lang, ["en", "id"] as const);
-          const aspect = pick(body.aspect, ["16:9", "9:16", "1:1"] as const);
-          const duration = pick(body.duration, ["test8s", "short15s", "standard", "full60s"] as const);
+          const opts = filmOptionsFromBody(body);
           const intake = intakeFilmIntent(reply, {
-            ...(lang ? { lang } : {}),
-            ...(aspect ? { aspect } : {}),
-            ...(duration ? { duration } : {}),
+            ...(opts.lang ? { lang: opts.lang } : {}),
+            ...(opts.aspect ? { aspect: opts.aspect } : {}),
+            ...(opts.duration ? { duration: opts.duration } : {}),
             ...(typeof body.idea === "string" ? { idea: body.idea.slice(0, 2000) } : {}),
           });
-          const intakeReport = {
-            source: intake.source,
-            fixes: intake.fixes,
-            ambiguities: intake.ambiguities,
-            errors: intake.errors,
-            needsRepair: intake.needsRepair,
-            repairPrompt: intake.repairPrompt,
-          };
-          if (!intake.ok || !intake.intent) return sendJson(res, 200, { ok: false, intake: intakeReport });
+          if (!intake.ok || !intake.intent) return sendJson(res, 200, { ok: false, intake: intakeReportOf(intake) });
 
           const requested = typeof body.slug === "string" ? body.slug.trim() : "";
           const requestedDir = requested ? safeEpisodeDir(workspaceDir, requested) : null;
           const replacing = Boolean(requestedDir && existsSync(path.join(requestedDir, "scene.json")));
           let slug = requested;
           if (!replacing) {
-            const base =
-              intake.intent.title
-                .toLowerCase()
-                .normalize("NFKD")
-                .replace(/[^a-z0-9]+/g, "-")
-                .replace(/^-+|-+$/g, "")
-                .slice(0, 48) || "film";
+            const base = slugFromTitle(intake.intent.title);
             slug = base;
             for (let n = 2; safeEpisodeDir(workspaceDir, slug) && existsSync(safeEpisodeDir(workspaceDir, slug)!); n += 1) {
               slug = `${base}-${n}`;
@@ -1995,57 +1808,28 @@ export async function startStudioServer(options: {
           const epDir = safeEpisodeDir(workspaceDir, slug);
           if (!epDir) return sendJson(res, 403, { ok: false, error: "Forbidden episode slug." });
           mkdirSync(epDir, { recursive: true });
-
-          const localBank = loadWorkspaceAssetBankSync(workspaceDir);
-          const channelBrandPath = path.join(workspaceDir, "channel-brand.json");
-          const assetPolicy: AssetAssemblyPolicy =
-            pick(body.assetPolicy, ["local_only", "smart_hybrid", "custom_code"] as const) ??
-            (existsSync(channelBrandPath)
-              ? (ChannelBrandSchema.parse(JSON.parse(readFileSync(channelBrandPath, "utf8"))).defaultAssetPolicy ??
-                "smart_hybrid")
-              : "smart_hybrid");
           const baseScene = replacing
             ? SceneDocumentV1Schema.parse(JSON.parse(readFileSync(path.join(epDir, "scene.json"), "utf8")))
             : undefined;
-          const film = directFilm(intake.intent, {
+          const built = buildFilm({
             slug,
-            assetPolicy,
-            extraLocalCatalogProps: localBank.manifest.entries.map((e) => e.catalogEntry),
-            ...(typeof body.styleId === "string" && body.styleId ? { preferredStyleId: body.styleId } : {}),
+            intent: intake.intent,
+            ...opts,
+            assetPolicy: opts.assetPolicy ?? workspaceDefaultAssetPolicy(workspaceDir),
+            extraLocalCatalogProps: workspaceCatalogFor(workspaceDir),
             ...(baseScene ? { baseScene } : {}),
           });
-          const built = SceneDocumentV1Schema.parse({ ...film.scene, episodeSlug: slug });
-          const { scene } = await synthesizeEpisodeHumanVoices(epDir, built);
-          await prehydrateSceneSand3dPropsOnDisk(workspaceDir, scene);
-
-          const writeJson = (name: string, value: unknown) =>
-            atomicWriteUtf8Sync(path.join(epDir, name), `${JSON.stringify(value, null, 2)}\n`);
-          writeJson("00-film-intent.json", intake.intent);
-          writeJson("01-story-brief.json", { ...film.storyBrief, episodeSlug: slug });
-          writeJson("02-world-kit.json", film.worldKit);
-          let historyMeta: UndoMeta;
-          if (replacing) {
-            historyMeta = pushUndoSnapshotAndWriteScene(epDir, scene);
-          } else {
-            writeJson("scene.json", scene);
-            const histDir = path.join(epDir, ".history");
-            mkdirSync(histDir, { recursive: true });
-            atomicWriteUtf8Sync(path.join(histDir, "01.json"), `${JSON.stringify(scene, null, 2)}\n`);
-            atomicWriteUtf8Sync(path.join(histDir, "meta.json"), `${JSON.stringify({ cursor: 1, count: 1 }, null, 2)}\n`);
-            historyMeta = { cursor: 1, count: 1 } as UndoMeta;
-          }
-          const wordMap = ensureWordMapForEpisode(epDir, scene, true);
+          if (!built.ok) return sendJson(res, 200, { ok: false, intake: intakeReportOf(built.intake) });
+          const saved = await persistCompiledFilm(workspaceDir, epDir, slug, built.film, replacing);
           return sendJson(res, 200, {
             ok: true,
             slug,
-            intake: intakeReport,
-            intent: intake.intent,
-            warnings: film.warnings,
-            scene,
-            baseSha256: computeSceneSha256(scene),
-            historyMeta,
-            wordMap,
-            lintSummary: computeLintSummary(scene, wordMap, workspaceDir),
+            intake: intakeReportOf(intake),
+            intent: built.film.intent,
+            ir: built.film.ir,
+            report: built.film.report,
+            warnings: built.film.report.warnings,
+            ...saved,
           });
         }
 
@@ -3020,4 +2804,53 @@ export async function startStudioServer(options: {
           server.close(() => resolve());
         }),
   };
+}
+
+// ───────────────────────── Film service glue (one path for every film) ─────────────────────────
+
+function workspaceDefaultAssetPolicy(workspaceDir: string): AssetAssemblyPolicy {
+  const channelBrandPath = path.join(workspaceDir, "channel-brand.json");
+  return existsSync(channelBrandPath)
+    ? (ChannelBrandSchema.parse(JSON.parse(readFileSync(channelBrandPath, "utf8"))).defaultAssetPolicy ?? "smart_hybrid")
+    : "smart_hybrid";
+}
+
+/** The Owner's asset bank, plus vault models that match the idea, registered for the compiler. */
+function workspaceCatalogFor(workspaceDir: string, idea?: string): CatalogPropEntry[] {
+  const bank = loadWorkspaceAssetBankSync(workspaceDir).manifest.entries.map((e) => e.catalogEntry);
+  const vault = idea ? searchSand3dPackVaultSync(workspaceDir, { query: idea, stageRole: "prop", limit: 32 }).items : [];
+  const all = [...bank, ...vault];
+  if (all.length > 0) registerCustomCatalogProps(all);
+  return all;
+}
+
+/** Write a compiled film into its episode folder: intent, IR, brief, world kit, voices, scene, history. */
+async function persistCompiledFilm(
+  workspaceDir: string,
+  epDir: string,
+  slug: string,
+  film: CompiledFilm,
+  replacing: boolean,
+): Promise<{ scene: SceneDocumentV1; baseSha256: string; historyMeta: UndoMeta; wordMap: EpisodeWordMap; lintSummary: ReturnType<typeof computeLintSummary> }> {
+  const built = SceneDocumentV1Schema.parse({ ...film.scene, episodeSlug: slug });
+  const { scene } = await synthesizeEpisodeHumanVoices(epDir, built);
+  await prehydrateSceneSand3dPropsOnDisk(workspaceDir, scene);
+  const writeJson = (name: string, value: unknown) => atomicWriteUtf8Sync(path.join(epDir, name), `${JSON.stringify(value, null, 2)}\n`);
+  writeJson("00-film-intent.json", film.intent);
+  writeJson("00-film-ir.json", film.ir);
+  writeJson("01-story-brief.json", { ...film.storyBrief, episodeSlug: slug });
+  writeJson("02-world-kit.json", film.worldKit);
+  let historyMeta: UndoMeta;
+  if (replacing) {
+    historyMeta = pushUndoSnapshotAndWriteScene(epDir, scene);
+  } else {
+    writeJson("scene.json", scene);
+    const histDir = path.join(epDir, ".history");
+    mkdirSync(histDir, { recursive: true });
+    atomicWriteUtf8Sync(path.join(histDir, "01.json"), `${JSON.stringify(scene, null, 2)}\n`);
+    atomicWriteUtf8Sync(path.join(histDir, "meta.json"), `${JSON.stringify({ cursor: 1, count: 1 }, null, 2)}\n`);
+    historyMeta = { cursor: 1, count: 1 } as UndoMeta;
+  }
+  const wordMap = ensureWordMapForEpisode(epDir, scene, true);
+  return { scene, baseSha256: computeSceneSha256(scene), historyMeta, wordMap, lintSummary: computeLintSummary(scene, wordMap, workspaceDir) };
 }

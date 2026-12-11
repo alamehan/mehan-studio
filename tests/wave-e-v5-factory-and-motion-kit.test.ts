@@ -4,8 +4,6 @@ import path from "node:path";
 import {
   clearCustomCatalogProps,
   clearCustomMotionClips,
-  registerCustomCatalogProps,
-  registerCustomMotionLibraries,
   STARTER_MOTION_CLIPS,
 } from "@mehan-studio/assets-core";
 import {
@@ -21,7 +19,6 @@ import {
   autoSnapAuthoringToGround,
   buildMigrationTableFromStrictSpec,
   buildPrefilledPromptText,
-  buildUniversalSceneFromPrompt,
   compileAuthoringToStrictSpec,
   compileDeclarativeFoundryPayloadToBankRecords,
   compileDeclarativeFoundrySpecToBankRecord,
@@ -463,7 +460,7 @@ describe("Wave E — Asset & Motion Factory v5.0 Native Studio Integration (Phas
     pool.disposeAll();
   });
 
-  it("Phase 4: keeps PromptKitRegistry complete & token-clean and wires custom motion-bank clips in UniversalPromptDirector", () => {
+  it("Phase 4: keeps PromptKitRegistry complete & token-clean and pre-fills the motion prompt's joint table", () => {
     expect(PROMPT_KIT_CARDS.length).toBe(7);
     for (const card of PROMPT_KIT_CARDS) {
       expect(card.basePrompt.length).toBeGreaterThan(1500);
@@ -479,78 +476,5 @@ describe("Wave E — Asset & Motion Factory v5.0 Native Studio Integration (Phas
     expect(prefilledPrompt5).toContain("INPUT JOINT TABLE (AUTO-FILLED FROM MEHAN STUDIO)");
     expect(prefilledPrompt5).toContain("brew_lever_hinge");
     expect(prefilledPrompt5).toContain("Pull an espresso shot");
-
-    // Register a custom mechanism prop + signature `asset` motion clip and verify Director picks `clip`
-    const espressoProp = compileDeclarativeFoundrySpecToBankRecord({
-      id: "espresso",
-      titleEn: "Espresso Machine",
-      titleId: "Mesin Espresso",
-      category: "artifact",
-      tags: ["espresso", "coffee"],
-      rig: { contract: "mehan-rig/v1", kind: "mechanism" },
-      rootNodes: [
-        {
-          name: "body",
-          translation: [0, 0.15, 0],
-          shape: { kind: "box", size: [0.28, 0.3, 0.25] },
-          material: { role: "metal", tintHex: "#DC2626" },
-        },
-        {
-          name: "lever_pivot",
-          translation: [0, 0.25, 0.13],
-          joint: { id: "lever_hinge", type: "revolute", axis: [1, 0, 0], min: 0, max: 1.2, initial: 0 },
-          children: [
-            {
-              name: "lever_rod",
-              translation: [0, 0.08, 0],
-              shape: { kind: "cylinder", radiusTop: 0.01, radiusBottom: 0.01, height: 0.16, radialSegments: 10 },
-              material: { role: "metal", tintHex: "#CBD5E1" },
-            },
-          ],
-        },
-      ],
-    });
-    registerCustomCatalogProps([espressoProp.entry.catalogEntry]);
-    const customLibs = parseMotionLibraryPayload({
-      kind: "mehan.motion-library/v1",
-      id: "espresso-custom-lib",
-      titleEn: "Espresso Motions",
-      titleId: "Gerak Espresso",
-      clips: [
-        {
-          id: "espresso-brew-shot",
-          titleEn: "Brew Espresso Shot",
-          titleId: "Seduh Espresso",
-          scope: "asset",
-          requires: { assetId: "espresso" },
-          intent: "action",
-          tags: ["espresso", "brew", "coffee"],
-          durationSec: 1.8,
-          loop: false,
-          tracks: [
-            {
-              target: "joint:lever_hinge",
-              channel: "norm",
-              keys: [
-                [0, 0, "easeInOut"],
-                [0.7, 1, "linear"],
-                [1.8, 0, "linear"],
-              ],
-            },
-          ],
-        },
-      ],
-    });
-    registerCustomMotionLibraries(customLibs);
-
-    const scene = buildUniversalSceneFromPrompt({
-      episodeSlug: "espresso-clip-film",
-      prompt: "In a cozy morning kitchen, brew a fresh espresso coffee on the desk.",
-      durationTarget: "short15s",
-      assetPolicy: "local_only",
-      extraLocalCatalogProps: [espressoProp.entry.catalogEntry],
-    });
-    const allPropActions = scene.beats.flatMap((b) => b.propActions);
-    expect(allPropActions.some((pa) => pa.clip === "espresso-brew-shot")).toBe(true);
   });
 });

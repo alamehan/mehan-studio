@@ -4,6 +4,8 @@ import { FilmIrV2Schema, SceneDocumentV1Schema } from "@mehan-studio/schema";
 import { describe, expect, it } from "vitest";
 import { compileFilm, hashFilmIr } from "../src/compiler/FilmCompiler.js";
 import { intakeFilmIntent } from "../src/intent/FilmIntentIntake.js";
+import { buildFlagshipShowcaseTemplates } from "../src/showcase/flagshipEpisodes.js";
+import { buildFlagshipFilmIntent } from "../src/showcase/flagshipIntent.js";
 
 const corpus = JSON.parse(readFileSync(resolve(__dirname, "../../../benchmarks/film-intents-v1.json"), "utf8")).intents as Record<string, unknown>;
 
@@ -33,6 +35,20 @@ describe("Film Compiler (F1 gate: the v1 briefs compile)", () => {
       });
     }
   }
+
+  it("flagship (9th brief): the reference film compiles from its intent with its lines, cast and three locations", () => {
+    const intent = buildFlagshipFilmIntent();
+    const reference = buildFlagshipShowcaseTemplates()[0]!.scene;
+    expect(intent.beats.map((b) => b.narration)).toEqual(reference.beats.map((b) => b.rawScript));
+    const film = compileFilm(intent, { slug: "flagship" });
+    expect(SceneDocumentV1Schema.safeParse(film.scene).success).toBe(true);
+    expect(film.ir.locations.map((l) => l.id)).toEqual(["dry-hill", "wet-hill", "summit"]);
+    expect(film.ir.locations.every((l) => l.actIds.length === 1)).toBe(true);
+    expect(film.ir.locations[1]!.weather).toBe("rain");
+    expect(film.ir.cast.map((c) => c.character.kind)).toEqual(["main", "npc"]);
+    expect(film.ir.audio.musicPack).toBe("kinetic-pulse-01");
+    expect(film.scene.beats.find((b) => b.id === "b02")!.speaker).toBe(`actor:${film.ir.cast[1]!.id}`);
+  });
 
   it("is deterministic: the same intent gives the same IR hash; a changed line changes it", () => {
     const intent = intakeFilmIntent(corpus["kitchen-day"]).intent!;

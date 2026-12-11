@@ -1,5 +1,5 @@
-import { createHash, randomUUID } from "node:crypto";
-import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import type http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -40,7 +40,6 @@ import {
   saveEpisodeSceneWithHistory,
   scaffoldBuyerWorkspace,
 } from "../workspace/episodeFs.js";
-import { extractTgzBuffer } from "../workspace/tgzArchive.js";
 
 const hereDir = path.dirname(fileURLToPath(import.meta.url));
 const cliPkgRoot = existsSync(path.join(hereDir, "..", "packages", "cli", "package.json"))
@@ -411,171 +410,6 @@ export function runPollStudioJobsCommand(
   };
 }
 
-export interface UpgradeCommandOptions {
-  templateDir?: string;
-  bundlePath?: string;
-}
-
-async function loadUpgradeBundleBuffer(bundlePathOrUrl: string): Promise<Buffer> {
-  if (/^https?:\/\//i.test(bundlePathOrUrl)) {
-    const resp = await fetch(bundlePathOrUrl);
-    if (!resp.ok) {
-      throw new Error(`Failed to fetch Mehan Studio upgrade bundle (${resp.status} ${resp.statusText})`);
-    }
-    return Buffer.from(await resp.arrayBuffer());
-  }
-  return readFileSync(path.resolve(bundlePathOrUrl));
-}
-
-/**
- * Updates `.mehan-studio/packages/` + `.mehan-studio/bin/` (when `--bundle <tgz-or-url>` is supplied)
- * plus `.agents/`, root `AGENTS.md`, `episodes/AGENTS.md`, and `mcp_config.json` inside a buyer workspace
- * while guaranteeing `0` modified bytes inside `episodes/<slug>/**`, `custom-library/**`, and `channel-brand.json`.
- */
-export async function runUpgradeCommand(
-  workspaceDir: string,
-  optionsOrTemplateDir?: string | UpgradeCommandOptions,
-) {
-  const absWs = path.resolve(workspaceDir);
-  const opts: UpgradeCommandOptions =
-    typeof optionsOrTemplateDir === "string"
-      ? { templateDir: optionsOrTemplateDir }
-      : (optionsOrTemplateDir ?? {});
-
-  const refreshTargets = [
-    "AGENTS.md",
-    "mcp_config.json",
-    path.join("episodes", "AGENTS.md"),
-    ".agents",
-  ];
-
-  if (opts.bundlePath) {
-    const tgzBuf = await loadUpgradeBundleBuffer(opts.bundlePath);
-    const bundleSha256 = createHash("sha256").update(tgzBuf).digest("hex");
-    const entries = extractTgzBuffer(tgzBuf);
-
-    const manifestEntry = entries.find((e) => e.path === "bundle-manifest.json");
-    const manifestJson = manifestEntry
-      ? (JSON.parse(manifestEntry.data.toString("utf8")) as { version?: string })
-      : {};
-    const nextVersion = manifestJson.version ?? "0.0.0";
-
-    const vendorRoot = path.join(absWs, ".mehan-studio");
-    rmSync(path.join(vendorRoot, "packages"), { recursive: true, force: true });
-    rmSync(path.join(vendorRoot, "starter-workspace"), { recursive: true, force: true });
-    rmSync(path.join(absWs, ".agents"), { recursive: true, force: true });
-
-    for (const entry of entries) {
-      if (
-        entry.path.startsWith("packages/") ||
-        entry.path.startsWith("bin/") ||
-        entry.path.startsWith("starter-workspace/") ||
-        entry.path === "package.json" ||
-        entry.path === "THIRD_PARTY_NOTICES.md" ||
-        entry.path === "brand.config.json" ||
-        entry.path === "bundle-manifest.json"
-      ) {
-        const dst = path.resolve(vendorRoot, entry.path);
-        if (!dst.startsWith(`${vendorRoot}${path.sep}`)) {
-          throw new Error(`Refusing tar-slip bundle path: ${entry.path}`);
-        }
-        mkdirSync(path.dirname(dst), { recursive: true });
-        writeFileSync(dst, entry.data);
-        if (entry.path.startsWith("bin/") && entry.path.endsWith(".mjs")) {
-          try {
-            chmodSync(dst, 0o755);
-          } catch {
-            // Ignore chmod on Windows filesystems
-          }
-        }
-      }
-
-      if (entry.path.startsWith("starter-workspace/")) {
-        const rel = entry.path.slice("starter-workspace/".length);
-        const isAllowedRefresh =
-          rel === "AGENTS.md" ||
-          rel === "mcp_config.json" ||
-          rel === "episodes/AGENTS.md" ||
-          rel.startsWith(".agents/");
-        if (isAllowedRefresh) {
-          const dst = path.resolve(absWs, rel);
-          if (!dst.startsWith(`${absWs}${path.sep}`)) {
-            throw new Error(`Refusing tar-slip starter path: ${entry.path}`);
-          }
-          mkdirSync(path.dirname(dst), { recursive: true });
-          writeFileSync(dst, entry.data);
-        }
-      }
-    }
-
-    mkdirSync(vendorRoot, { recursive: true });
-    writeFileSync(
-      path.join(vendorRoot, "bundle-meta.json"),
-      `${JSON.stringify(
-        {
-          schemaVersion: 1,
-          version: nextVersion,
-          bundleSha256,
-          upgradedAtIso: new Date().toISOString(),
-        },
-        null,
-        2,
-      )}\n`,
-      "utf8",
-    );
-
-    // Ensure node_modules/.bin/{mstudio,short} shims exist even when buyer runs zero-install offline
-    const dotBinDir = path.join(absWs, "node_modules", ".bin");
-    mkdirSync(dotBinDir, { recursive: true });
-    const posixShim = [
-      "#!/bin/sh",
-      'basedir=$(dirname "$(echo "$0" | sed -e \'s,\\\\,/,g\')")',
-      'exec node "$basedir/../../.mehan-studio/bin/mstudio.mjs" "$@"',
-      "",
-    ].join("\n");
-    const winCmdShim = [
-      "@ECHO off",
-      'node "%~dp0\\..\\..\\.mehan-studio\\bin\\mstudio.mjs" %*',
-      "",
-    ].join("\r\n");
-    for (const binName of ["mstudio", "short"]) {
-      const posixPath = path.join(dotBinDir, binName);
-      const cmdPath = path.join(dotBinDir, `${binName}.cmd`);
-      writeFileSync(posixPath, posixShim, "utf8");
-      try {
-        chmodSync(posixPath, 0o755);
-      } catch {
-        // Ignore chmod on Windows filesystems
-      }
-      writeFileSync(cmdPath, winCmdShim, "utf8");
-    }
-
-    return {
-      upgradedWorkspace: absWs,
-      upgradedVersion: nextVersion,
-      bundleSha256,
-      refreshedPaths: refreshTargets,
-    };
-  }
-
-  const templateDir = opts.templateDir ?? resolveStarterTemplateDir(absWs);
-  for (const rel of refreshTargets) {
-    const src = path.join(templateDir, rel);
-    const dst = path.join(absWs, rel);
-    if (existsSync(src)) {
-      mkdirSync(path.dirname(dst), { recursive: true });
-      cpSync(src, dst, { recursive: true, force: true });
-    }
-  }
-
-  return { upgradedWorkspace: absWs, refreshedPaths: refreshTargets };
-}
-
-/**
- * `mstudio node`: the local Studio plus Turbo, so the web app (GitHub Pages) can hand this PC its
- * Final renders. Prints a pairing link that carries the per-boot key in the URL fragment (never
- * sent to any server).
- */
 export async function startTurboNode(options: {
   workspaceDir: string;
   port?: number;

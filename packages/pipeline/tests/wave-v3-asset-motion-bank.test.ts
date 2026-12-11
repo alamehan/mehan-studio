@@ -18,11 +18,11 @@ import {
   MehanRig,
   registerExternalGlbBytes,
 } from "@mehan-studio/engine";
-import { BeatSchema, PropSpecSchema } from "@mehan-studio/schema";
+import { BeatSchema, PropSpecSchema, type SceneDocumentV1 } from "@mehan-studio/schema";
 import { defaultStyleRegistry } from "@mehan-studio/styles";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  buildUniversalSceneFromPrompt,
+  buildFilm,
   compileSand3dBundleToBankRecord,
   convertSand3dUsdaToGlb,
   deriveEffectiveSoundPlan,
@@ -30,6 +30,42 @@ import {
   removeEntryFromWorkspaceAssetBankSync,
   saveEntryToWorkspaceAssetBankSync,
 } from "../src/index.js";
+
+/** A one-location Film Intent v3 with the given props, compiled to a scene. */
+function compileOneRoomFilm(
+  slug: string,
+  props: Array<{ id: string; name: string; importance?: string }>,
+  narration: [string, string],
+  assetPolicy: "local_only" | "smart_hybrid",
+  cast: Array<{ id: string; name: string; look: string }> = [],
+): SceneDocumentV1 {
+  const r = buildFilm({
+    slug,
+    assetPolicy,
+    intent: {
+      schema: "mehan.film_intent/v3",
+      title: slug,
+      hook: narration[0],
+      logline: narration.join(" "),
+      aspect: "16:9",
+      duration: "short15s",
+      locations: [{ id: "room", place: "a cosy study", setting: "indoor", scale: "room", timeOfDay: "morning", weather: "clear", mood: "warm" }],
+      cast,
+      props,
+      beats: [
+        { id: "b01", narration: narration[0], visual: narration[0], function: "establish", focus: props[0]!.id },
+        { id: "b02", narration: narration[1], visual: narration[1], function: "outro" },
+      ],
+    },
+  });
+  expect(r.ok).toBe(true);
+  if (!r.ok) throw new Error("the film did not compile");
+  return r.film.scene;
+}
+
+function allPropsOf(scene: SceneDocumentV1) {
+  return [...scene.props, ...scene.scenes.flatMap((s) => s.props)];
+}
 
 describe("Iteration V3 — 75-Prop Local Asset Bank, 64+16 Zero-Token Motion Bank & 3-Mode Policy", () => {
   afterEach(() => {
@@ -224,15 +260,16 @@ describe("Iteration V3 — 75-Prop Local Asset Bank, 64+16 Zero-Token Motion Ban
       );
     }
 
-    const scene = buildUniversalSceneFromPrompt({
-      episodeSlug: "object-foley-check",
-      prompt: "A golden trophy rises on the desk.",
-      assetPolicy: "local_only",
-    });
+    const scene = compileOneRoomFilm(
+      "object-foley-check",
+      [{ id: "trophy", name: "golden trophy", importance: "hero" }],
+      ["A golden trophy rises on the desk.", "It shines."],
+      "local_only",
+    );
     scene.beats[0]!.propActions = [
       {
         at: { kind: "sec", sec: 0.85 },
-        propId: scene.props[0]!.id,
+        propId: allPropsOf(scene)[0]!.id,
         motion: "drop_bounce",
         durationSec: 0.68,
       },
@@ -372,39 +409,40 @@ def Xform "ViolinAsset"
       registerCustomCatalogProps(reloaded.manifest.entries.map((e) => e.catalogEntry));
       registerExternalGlbBytes("bank-classic-violin", glbBytes);
 
-      const localOnlyScene = buildUniversalSceneFromPrompt({
-        episodeSlug: "local-only-policy-test",
-        prompt: "A creator plays a violin beside a helicopter and a sofa.",
-        assetPolicy: "local_only",
-      });
+      const violinProps = [
+        { id: "violin", name: "violin", importance: "hero" },
+        { id: "helicopter", name: "helicopter" },
+        { id: "sofa", name: "sofa" },
+      ];
+      const violinLines: [string, string] = ["A creator plays a violin beside a helicopter and a sofa.", "The music fills the room."];
+      const creator = [{ id: "creator", name: "Creator", look: "main" }];
+      const localOnlyScene = compileOneRoomFilm("local-only-policy-test", violinProps, violinLines, "local_only", creator);
+      const localOnlyProps = allPropsOf(localOnlyScene);
       expect(localOnlyScene.assetPolicy).toBe("local_only");
       // ZERO online `sand3d` queries allowed under `local_only` (even for "helicopter")!
-      expect(localOnlyScene.props.every((p) => p.source.type === "catalog")).toBe(true);
+      expect(localOnlyProps.every((p) => p.source.type === "catalog")).toBe(true);
       expect(
-        localOnlyScene.props.some(
+        localOnlyProps.some(
           (p) => p.source.type === "catalog" && p.source.assetId === "bank-classic-violin",
         ),
       ).toBe(true);
       expect(
-        localOnlyScene.props.some(
+        localOnlyProps.some(
           (p) => p.source.type === "catalog" && p.source.assetId === "living-sofa",
         ),
       ).toBe(true);
 
       // Under `smart_hybrid`, "violin" & "sofa" come from Local Bank while "helicopter" queries 100K Sand3D Hub!
-      const hybridScene = buildUniversalSceneFromPrompt({
-        episodeSlug: "smart-hybrid-policy-test",
-        prompt: "A creator plays a violin beside a helicopter and a sofa.",
-        assetPolicy: "smart_hybrid",
-      });
+      const hybridScene = compileOneRoomFilm("smart-hybrid-policy-test", violinProps, violinLines, "smart_hybrid", creator);
+      const hybridProps = allPropsOf(hybridScene);
       expect(hybridScene.assetPolicy).toBe("smart_hybrid");
       expect(
-        hybridScene.props.some(
+        hybridProps.some(
           (p) => p.source.type === "catalog" && p.source.assetId === "bank-classic-violin",
         ),
       ).toBe(true);
       expect(
-        hybridScene.props.some(
+        hybridProps.some(
           (p) => p.source.type === "sand3d" && p.source.query === "helicopter",
         ),
       ).toBe(true);
