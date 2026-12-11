@@ -9,21 +9,30 @@ export interface ShotStill {
   dataUrl: string;
 }
 
+/** Stills survive a tab switch: kept per film for as long as its scene document is unchanged. */
+const stillsCache = new Map<string, { scene: SceneDocumentV1; stills: ShotStill[] }>();
+
+function cachedStills(filmKey: string | null, scene: SceneDocumentV1 | null): ShotStill[] {
+  if (!filmKey || !scene) return [];
+  const hit = stillsCache.get(filmKey);
+  return hit && hit.scene === scene ? hit.stills : [];
+}
+
 /**
  * One frame of every shot, rendered off screen with the same engine as the film (Draft quality),
  * shortly after each cut. Stills appear one by one; a new film clears them.
  */
 export function useShotStills(filmKey: string | null, scene: SceneDocumentV1 | null, wordMap: EpisodeWordMap | null) {
-  const [stills, setStills] = useState<ShotStill[]>([]);
+  const [stills, setStills] = useState<ShotStill[]>(() => cachedStills(filmKey, scene));
   const [rendering, setRendering] = useState(false);
   const [total, setTotal] = useState(0);
   const runId = useRef(0);
 
   useEffect(() => {
     runId.current += 1;
-    setStills([]);
+    setStills(cachedStills(filmKey, scene));
     setRendering(false);
-  }, [filmKey]);
+  }, [filmKey, scene]);
 
   const render = useCallback(async (): Promise<number> => {
     if (!scene || !wordMap) return 0;
@@ -63,11 +72,12 @@ export function useShotStills(filmKey: string | null, scene: SceneDocumentV1 | n
       } finally {
         runtime.dispose();
       }
+      if (filmKey) stillsCache.set(filmKey, { scene, stills: captured });
       return captured.length;
     } finally {
       if (id === runId.current) setRendering(false);
     }
-  }, [scene, wordMap]);
+  }, [filmKey, scene, wordMap]);
 
   return { stills, rendering, total, render };
 }

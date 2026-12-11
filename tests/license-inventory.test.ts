@@ -59,7 +59,7 @@ describe("licence inventory (personal mode: reports, never blocks)", () => {
     mkdirSync(dist, { recursive: true });
     writeFileSync(
       path.join(dist, "app.js"),
-      'fetch("https://huggingface.co/x/resolve/main/model.onnx");const u=`https://cdn.jsdelivr.net/npm/a@1/`;const s="http://www.w3.org/2000/svg";',
+      'fetch("https://huggingface.co/x/resolve/main/model.onnx");const u=`https://cdn.jsdelivr.net/npm/a@1/`;const s="http://www.w3.org/2000/svg";new URL(p,"https://static.app.local");',
     );
     expect(scanRuntimeHosts(path.join(root, "dist-web"))).toEqual(["cdn.jsdelivr.net", "huggingface.co"]);
     expect(buildLicenseInventory(root).distWebScanned).toBe(true);

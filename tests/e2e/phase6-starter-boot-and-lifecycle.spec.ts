@@ -13,6 +13,7 @@ import {
 import { startStudioServer } from "@mehan-studio/studio";
 import { expect, test } from "@playwright/test";
 import { measureStarterWorkspaceIdleTokens } from "../../scripts/build-skill-pack.ts";
+import { gotoStudio } from "./support/gotoStudio.js";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -52,13 +53,13 @@ test("Phase 6 Gate: <1,500-token idle skill footprint, <3.0s offline 60fps lakes
     const running = await startStudioServer({ workspaceDir: tmpWorkspace, port: 0 });
     try {
       // 1x Chromium/SwiftShader WebGL GPU warm-up pass before timed boot measurement
-      await page.goto(running.url);
+      await gotoStudio(page, running.url);
       await expect(page.getByTestId("stage-container")).toHaveAttribute(
         "data-webgl-mount-count",
         "1",
       );
 
-      await page.goto(running.url);
+      await gotoStudio(page, running.url);
       await expect(page.getByTestId("stage-container")).toHaveAttribute(
         "data-webgl-mount-count",
         "1",

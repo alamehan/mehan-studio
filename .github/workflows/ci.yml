@@ -1,0 +1,65 @@
+# Checks every pull request and every branch push before it reaches main (and the Pages site):
+# the gates, the static web build with its licence inventory, and the golden path end to end on
+# a desktop and a phone viewport. No secrets are used here.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches-ignore: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build packages
+        run: pnpm build
+
+      - name: Gates (design-system lock, types, lint, unit tests)
+        run: |
+          pnpm sync:ds --check
+          pnpm typecheck
+          pnpm lint
+          pnpm test
+
+      - name: Build the web app
+        run: pnpm build:web
+
+      - name: Licence inventory (packages, models, dist-web runtime hosts)
+        run: pnpm check:licenses
+
+      - name: Install the Playwright browser
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Golden path and Director's Desk (desktop and phone)
+        run: pnpm exec playwright test tests/e2e/golden-path.spec.ts tests/e2e/p6-directors-desk.spec.ts
+
+      - name: Keep the E2E report and metrics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: test-results/
+          retention-days: 14
+          if-no-files-found: ignore

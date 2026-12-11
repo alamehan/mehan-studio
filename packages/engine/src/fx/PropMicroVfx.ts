@@ -62,7 +62,7 @@ function hash01(i: number, seed: number): number {
 }
 
 /**
- * Stateless, seek-deterministic SegmentZero-grade physical micro-VFX pool:
+ * Stateless, seek-deterministic reference-grade physical micro-VFX pool:
  * - `wheel_sparks`: bright golden-amber directional spark streaks flying off spinning wheels
  * - `sand_stream`: glowing golden falling sand-jet granules pouring onto wheel-rail contact patches
  * - `impact_dust`: soft cream-tan expanding ground dust cloudlets at heavy landing/ram impacts
@@ -132,7 +132,7 @@ export class PropMicroVfxSystem {
     for (let i = 0; i < 16; i += 1) this.dustMeshes.push(makePuff(this.dustBaseColor, i, 41));
     for (let i = 0; i < 40; i += 1) this.steamMeshes.push(makePuff(this.steamBaseColor, i, 73));
 
-    // 3b. Horizontal Speed-Blur Smear Lines (`speed_lines` for high-speed SegmentZero chase shots!)
+    // 3b. Horizontal Speed-Blur Smear Lines (`speed_lines` for high-speed reference-short chase shots!)
     const speedLineCount = 44;
     this.speedLinePositions = new Float32Array(speedLineCount * 6);
     this.speedLineGeo = pool.track(new THREE.BufferGeometry());

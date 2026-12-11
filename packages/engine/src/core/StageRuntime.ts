@@ -1026,7 +1026,7 @@ export class StageRuntime {
       builtCat?.updateAt?.(this.currentTimeSec);
       customMounted?.definition.update?.(this.currentTimeSec, customMounted.ctx, customMounted.root);
 
-      // SegmentZero-style Translucent Cyan X-Ray Blueprint Reveal (`propSpec.xray` + dynamic `propActions[].xray` + localized `bounds`)
+      // reference-style Translucent Cyan X-Ray Blueprint Reveal (`propSpec.xray` + dynamic `propActions[].xray` + localized `bounds`)
       if (builtCat?.setXrayMode) {
         let activeXray: PropXrayConfig | undefined = propSpec.xray?.enabled
           ? propSpec.xray
@@ -1764,7 +1764,7 @@ export class StageRuntime {
           shadowLight = obj as THREE.DirectionalLight;
           baseShadowOffset = shadowLight.position.clone();
         }
-        // Sculpt dramatic SegmentZero low-angle key-vs-fill lighting contrast (`~4.2:1` warm key vs cool shadow!)
+        // Sculpt dramatic reference-short low-angle key-vs-fill lighting contrast (`~4.2:1` warm key vs cool shadow!)
         if (!lightPlan && desiredKeyFill && desiredKeyFill >= 2.5 && scene.styleId !== "whitebox-lab") {
           const boost = Math.min(1.45, 0.95 + (desiredKeyFill - 2.0) * 0.14);
           if ((obj as THREE.DirectionalLight).isDirectionalLight && obj.castShadow) {

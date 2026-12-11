@@ -9,7 +9,7 @@ import {
 import type { EpisodeWordMap, SceneDocumentV1 } from "@mehan-studio/schema";
 import { isStaticWebStudioMode, studioPostJson } from "../security/studioRpcClient.js";
 
-const SHOWCASE_SLUGS = new Set(["alamehan-sand-locomotive", "lakeside-to-horizon"]);
+const SHOWCASE_SLUGS = new Set(["alamehan-sand-locomotive"]);
 
 /**
  * In-memory custom voice store (holds live mic takes & browser-synthesized neural WAVs in static web mode,

@@ -44,7 +44,7 @@ export interface PoseEvalInput {
   lookAtWorldPos?: THREE.Vector3;
   isSeated?: boolean;
   /**
-   * Optional SegmentZero-style 2.5D facial expression override (auto-inferred from `activeClip` if omitted).
+   * Optional reference-style 2.5D facial expression override (auto-inferred from `activeClip` if omitted).
    */
   expression?: FaceExpression;
   /**
@@ -315,7 +315,7 @@ export class MehanRig {
       // =========================================================================
       // EDITORIAL 3D STICKMAN / ALAMEHAN PROTAGONIST (`~3.75 Head-Heights`)
       // - `alamehan`: Signature Cobalt Blue (#2563eb) clean creator jacket, sculpted dark hair quiff,
-      //   dark inner tee lapel, and SegmentZero-grade 2.5D Expressive Face Overlay!
+      //   dark inner tee lapel, and reference-grade 2.5D Expressive Face Overlay!
       // =========================================================================
       const isAlamehanStyle = this.rigStyle === "alamehan";
       this.baseHipsY = 0.88;
@@ -499,7 +499,7 @@ export class MehanRig {
         this.head.add(hairCap, hairQuiff);
       }
 
-      // Mount SegmentZero-grade 2.5D Expressive Face Overlay cleanly on front cranium
+      // Mount reference-grade 2.5D Expressive Face Overlay cleanly on front cranium
       this.faceOverlay = new ExpressiveFaceOverlay({
         rx: 0.174,
         ry: 0.159,

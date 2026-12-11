@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { runInitCommand } from "@mehan-studio/cli";
 import { startStudioServer } from "@mehan-studio/studio";
 import { expect, test } from "@playwright/test";
+import { gotoStudio } from "./support/gotoStudio.js";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const shotsDir = path.join(repoRoot, ".ops", "phase5-ui-shots");
@@ -27,7 +28,7 @@ test("Phase 5 Gate A: Closure CSRF isolation, HTTP 403/409 security boundaries, 
       expect(csrfMatch).not.toBeNull();
       const serverBootToken = csrfMatch![1]!;
 
-      await page.goto(running.url);
+      await gotoStudio(page, running.url);
       await expect(page.getByTestId("stage-container")).toBeVisible({ timeout: 20_000 });
       await expect(page.getByTestId("history-cursor-badge")).toHaveText("1/1");
 
@@ -161,7 +162,7 @@ test("Phase 5 Gate A: Closure CSRF isolation, HTTP 403/409 security boundaries, 
     // 5. Restart Studio Server on the SAME workspace and prove Undo cursor survives restart!
     const restarted = await startStudioServer({ workspaceDir: tmpWorkspace, port: 0 });
     try {
-      await page.goto(restarted.url);
+      await gotoStudio(page, restarted.url);
       await expect(page.getByTestId("history-cursor-badge")).toHaveText("2/2");
       await expect(page.getByTestId("camera-locked-badge")).toBeVisible();
 
@@ -193,7 +194,7 @@ test("Phase 5 Gate B: Bilingual 5-tab & BYOAI live salvage matrix (Desktop 1366x
     const running = await startStudioServer({ workspaceDir: tmpWorkspace, port: 0 });
 
     try {
-      await page.goto(running.url);
+      await gotoStudio(page, running.url);
       await expect(page.getByTestId("panel-studio")).toBeVisible({ timeout: 20_000 });
 
       const assertZeroHorizontalOverflow = async (label: string) => {
@@ -428,7 +429,7 @@ test("Phase 5 Gate C: tfscene:1 2.5D motion EmptyState hero renders cleanly on b
     rmSync(path.join(blankWorkspace, "episodes"), { recursive: true, force: true });
     mkdirSync(path.join(blankWorkspace, "episodes"), { recursive: true });
     try {
-      await page.goto(running.url);
+      await gotoStudio(page, running.url);
       await expect(page.getByTestId("panel-studio-empty")).toBeVisible();
       await page.screenshot({
         path: path.join(shotsDir, "desktop-en-light-empty-state.png"),

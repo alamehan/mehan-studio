@@ -135,6 +135,7 @@ test("P5: start on a phone, edit on a laptop, render on the PC", async ({ browse
     await l.getByTestId(`sync-pull-${SHOWCASE}`).click();
     await expect(l.getByTestId(`sync-pull-${SHOWCASE}`)).toBeVisible();
     await closeDialog(l);
+    await l.getByTestId("tab-studio").click();
     await l.getByTestId("inspector-tab-stage").click();
     await l.getByTestId("studio-style-select").click();
     await l.getByTestId("studio-style-select-opt-ink-storybook").click();
@@ -152,6 +153,7 @@ test("P5: start on a phone, edit on a laptop, render on the PC", async ({ browse
     await p.getByTestId(`sync-pull-${SHOWCASE}`).click();
     await expect(p.getByTestId("sync-remote-list")).toContainText(/synced|tersinkron/, { timeout: 15_000 });
     await closeDialog(p);
+    await p.getByTestId("tab-studio").click();
     await p.getByTestId("inspector-tab-stage").click();
     await expect(p.getByTestId("studio-style-select")).toContainText(/ink/i);
 

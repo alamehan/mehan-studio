@@ -34,15 +34,17 @@ jobs:
       - name: Build packages
         run: pnpm build
 
-      - name: Gates (design-system lock, licenses, types, tests)
+      - name: Gates (design-system lock, types, tests)
         run: |
           pnpm sync:ds --check
-          pnpm check:licenses
           pnpm typecheck
           pnpm test
 
       - name: Build the web app
         run: pnpm build:web
+
+      - name: Licence inventory (packages, models, dist-web runtime hosts)
+        run: pnpm check:licenses
 
       - uses: actions/configure-pages@v5
 

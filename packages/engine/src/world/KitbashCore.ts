@@ -1590,7 +1590,7 @@ export function buildEnvironmentWorld(options: {
     }
 
     case "valley_corridor": {
-      // SegmentZero-grade 120m Persistent Country Valley Corridor:
+      // reference-grade 120m Persistent Country Valley Corridor:
       // Gravel road down X=0, timber bridge across shimmering stream at Z=-14, lush meadow banks,
       // instanced grass + wildflowers, layered pines & golden autumn birches, distant hillside village & mountains!
       const isCinema = stylePack.manifest.id === "cinema-3d";
@@ -1790,7 +1790,7 @@ export function buildEnvironmentWorld(options: {
     }
 
     case "railway_pass": {
-      // SegmentZero-grade 360m Living Alpine Double-Track Railway Corridor:
+      // reference-grade 360m Living Alpine Double-Track Railway Corridor:
       // Textured meadow rolling hills, gravel ballast embankments, weathered timber ties & twin steel rails,
       // plank-built Timber Depot Station Cabin w/ shingle roof, glowing windows, crates & barrels,
       // catenary sagging telegraph wires, 68 lush multi-puff wind-swaying autumn/pine trees, boulders & meadow grass!
@@ -1980,7 +1980,7 @@ export function buildEnvironmentWorld(options: {
         root.add(tiesInst, platesInst);
       }
 
-      // 3. Full SegmentZero Plank-Built Timber Station Depot & Cabin (`x = -5.4..-11.8, z = -5..+7`)
+      // 3. Full reference-short Plank-Built Timber Station Depot & Cabin (`x = -5.4..-11.8, z = -5..+7`)
       const depotDeck = new THREE.Mesh(
         pool.track(new THREE.BoxGeometry(3.8, 0.42, 12.6)),
         platformMat,

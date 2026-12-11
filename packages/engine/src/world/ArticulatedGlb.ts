@@ -1800,7 +1800,7 @@ export function instantiateArticulatedGlb(options: {
       edgeLines.name = "xray_box_wireframe";
       edgeLines.renderOrder = 5;
 
-      // Subtle glowing inner glass grid frames for SegmentZero blueprint feel
+      // Subtle glowing inner glass grid frames for reference-short blueprint feel
       const innerEdges = new THREE.LineSegments(edgesGeo, edgeMat);
       innerEdges.scale.set(0.985, 0.985, 0.985);
       innerEdges.renderOrder = 5;
@@ -2049,7 +2049,7 @@ export function instantiateArticulatedGlb(options: {
           m.mesh.material = toonMat;
           m.mesh.receiveShadow = false; // Prevents jagged self-shadow acne on smooth comic skin/hair!
 
-          // Attach crisp inverted-hull backface ink contour shell (true 2.5D SegmentZero silhouette!)
+          // Attach crisp inverted-hull backface ink contour shell (true 2.5D reference-short silhouette!)
           if (!m.mesh.userData.__inkHullAttached) {
             const inkShell = new THREE.Mesh(m.mesh.geometry, hullMat);
             inkShell.name = `${m.mesh.name}_ink_hull`;

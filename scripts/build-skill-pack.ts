@@ -1,5 +1,4 @@
 import {
-  cpSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -299,7 +298,7 @@ ${stepsList}
     );
   }
 
-  // 4. Pre-bake the ~60s 6-Scene Gold Master Starter Film (`lakeside-to-horizon`) with real Kokoro-82M human voices + word-map
+  // 4. Pre-bake the flagship starter film (`alamehan-sand-locomotive`) with its voices and word map
   await buildFlagshipStarterEpisodes(repoRoot, starterDir);
 
   const estimatedAlwaysOnTokens = Math.ceil(alwaysOnBytes / 4);

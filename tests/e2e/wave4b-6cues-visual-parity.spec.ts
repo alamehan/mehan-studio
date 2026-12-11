@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { startStudioServer } from "@mehan-studio/studio";
 import { expect, test } from "@playwright/test";
+import { gotoStudio } from "./support/gotoStudio.js";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const qaShotsDir = path.join(repoRoot, ".ops", "overhaul-qa-shots");
@@ -19,7 +20,7 @@ test("Wave 4B Gate: Full-res 1080x1920 4x-MSAA default, 6-Cues visual metrics (c
 
   const running = await startStudioServer({ workspaceDir: repoRoot, port: 0 });
   try {
-    await page.goto(running.url);
+    await gotoStudio(page, running.url);
     await expect(page.getByTestId("panel-studio")).toBeVisible();
     await page.getByTestId("project-switcher-select").click();
     await page.getByTestId("project-switcher-select-opt-alamehan-sand-locomotive").click();

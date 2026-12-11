@@ -1724,7 +1724,7 @@ export const UPSTREAM_SFX_CUES: readonly CatalogSfxEntry[] = [
   { id: "glass-shatter", category: "destruction", durationSec: 0.85, license: "PROCEDURAL-CLEANROOM", tags: ["glass", "break", "shards"] },
   { id: "tire-screech", category: "vehicle", durationSec: 0.95, license: "PROCEDURAL-CLEANROOM", tags: ["car", "drift", "brake"] },
   { id: "impact-heavy", category: "impact", durationSec: 0.65, license: "PROCEDURAL-CLEANROOM", tags: ["crash", "hit", "physics"] },
-  // SegmentZero Mechanical, Weather & Infographic UI Foley Pack
+  // reference-short Mechanical, Weather & Infographic UI Foley Pack
   { id: "steam-chug", category: "vehicle", durationSec: 0.9, license: "PROCEDURAL-CLEANROOM", tags: ["train", "locomotive", "steam", "chug", "railway"] },
   { id: "wheel-screech", category: "vehicle", durationSec: 0.85, license: "PROCEDURAL-CLEANROOM", tags: ["rail", "train", "slip", "metal", "sparks", "friction"] },
   { id: "sand-hiss", category: "foley", durationSec: 0.8, license: "PROCEDURAL-CLEANROOM", tags: ["sand", "grit", "spray", "air", "valve", "traction"] },

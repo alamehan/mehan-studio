@@ -175,4 +175,23 @@ Phases run in order, each on its own branch; all gates pass, then a fast-forward
 
 ## 14. Status
 
-- **F0:** in progress.
+- **F0 Safety net:** done (2026-12-12).
+  - PR CI (`.github/workflows/ci.yml`): gates, web build, licence inventory on `dist-web/`, golden path and Desk E2E on desktop and phone. Pages runs the inventory after the web build.
+  - Golden path (`tests/e2e/golden-path.spec.ts`) passes on desktop and phone: Desk → paste plan → build → stills → Studio and back (nothing lost) → Final MP4 at 30 fps → probe.
+  - Quick wins: the app opens on the Desk; the film switcher and New film live in the Studio only; export reports done / cancelled / failed, has Cancel and a 30/60 fps choice; Desk progress and stills survive tab switches; local-only badges hidden on the web.
+  - Personal licence mode, ecosystem removed, Biome (lint) and knip, [repo inventory](REPO-INVENTORY.md), coverage matrix data (`benchmarks/coverage-briefs-v2.json`, 30 + 6 briefs).
+  - E2E: desktop 23/24 (the legacy `wave4b` visual gate fails as before F0), phone golden path and Desk 3/3.
+
+### Baseline (F0, this PC, headless Chromium)
+
+| Metric | Desktop | Phone viewport | Target |
+|---|---|---|---|
+| Initial download (`pnpm measure:web`) | 740 KB gz, 9 files; GLB bundle 1.8 MB gz after | same | ≤1 MB |
+| Desk visible after load | 0.85 s | 0.61 s | ≤3 s / ≤6 s |
+| Build film from a pasted plan | 1.1 s | 3.4 s | |
+| Build → all stills | 5.2 s | 4.4 s | |
+| Studio playback | 33 fps | 46 fps | ≥55 / ≥30 |
+| Final export, 17.6 s film @ 30 fps | 223 s (≈12.7 min per 60 s) | 199 s | ≤8 min per 60 s |
+| A/V delta in the MP4 | 9 ms | 9 ms | ≤40 ms |
+
+Found: a `test8s` plan still yields a 17.6 s film (duration is not honoured; F1's IR v2 fixes it).

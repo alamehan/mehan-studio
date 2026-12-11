@@ -192,7 +192,8 @@ export function scanRuntimeHosts(distDir: string): string[] {
       const text = readFileSync(full, "utf8");
       for (const m of text.matchAll(/https:\/\/([a-z0-9.-]+\.[a-z]{2,})(?=[/"'`:?#\s]|\$\{)/gi)) {
         const host = m[1]!.toLowerCase();
-        if (host === "www.w3.org" || host.endsWith("example.com")) continue;
+        // .local hosts are parse bases for new URL(), never fetched.
+        if (host === "www.w3.org" || host.endsWith("example.com") || host.endsWith(".local")) continue;
         hosts.add(host);
       }
     }

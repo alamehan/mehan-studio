@@ -135,7 +135,7 @@ export interface CompiledWorldKitResult {
 
 /**
  * Compiles a declarative `WorldKitV1` (`02-world-kit.json`) JSON specification into a complete,
- * SegmentZero-grade 3D miniature world:
+ * reference-grade 3D miniature world:
  * - Sculpted undulating meadow/ridge terrain automatically flattened/elevated cleanly beneath 3D S-Curve splines
  * - 3D S-Curve climbing railways & roads with pitched sleepers, twin curved rails, gravel ballast & fallen autumn leaves
  * - Painterly radial-normal foliage clouds (zero low-poly triangles!) with gentle wind sway
@@ -431,7 +431,7 @@ export function compileWorldKitToGroup(options: {
   // Distance to the nearest grade spline and the sculpted ground height (shared with the camera's obstacles).
   const { querySplineCorridor, heightAt: evalTerrainHeight } = worldKitGround(worldKit, sampledSplines);
 
-  // 1. Optional Interior Room Finish (e.g. SegmentZero Nobel Lab checkered floor + striped wallpaper + doorway!)
+  // 1. Optional Interior Room Finish (e.g. reference-short Nobel Lab checkered floor + striped wallpaper + doorway!)
   if (worldKit.interiorFinish?.enabled) {
     const inf = worldKit.interiorFinish;
     const [rw, rh, rd] = inf.roomSize;
@@ -709,7 +709,7 @@ export function compileWorldKitToGroup(options: {
         group.add(railMesh);
       }
 
-      // Optional scattered wet autumn leaves over rail ties (SegmentZero slippery rail storytelling!)
+      // Optional scattered wet autumn leaves over rail ties (reference-short slippery rail storytelling!)
       if (sp.fallenLeaves) {
         const leafCount = quality === "draft" ? 90 : 210;
         const leafGeo = pool.track(new THREE.CircleGeometry(0.11, 5));

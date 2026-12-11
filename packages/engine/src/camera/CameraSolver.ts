@@ -149,7 +149,7 @@ function solveRawKeyframePose(
       targetYOffset = height * 0.56;
       break;
     case "follow_spline": {
-      // SegmentZero Long-Take tracking camera riding smoothly alongside a spline vehicle/actor
+      // reference-short Long-Take tracking camera riding smoothly alongside a spline vehicle/actor
       const tang = solved?.travelTangent;
       const travelYaw = tang ? Math.atan2(tang[0], tang[2]) : baseYawRad;
       resolvedOrbitRad = travelYaw + ((kf.framing.orbitDeg || 64) * Math.PI) / 180;
@@ -163,7 +163,7 @@ function solveRawKeyframePose(
       break;
     }
     case "telephoto_chase": {
-      // SegmentZero signature telephoto lens (`FOV 23°` default): compresses valley + train scale dramatically!
+      // reference-short signature telephoto lens (`FOV 23°` default): compresses valley + train scale dramatically!
       resolvedFovDeg = isDefaultFov ? 23 : Math.min(30, kf.framing.fovDeg);
       const tang = solved?.travelTangent;
       const travelYaw = tang ? Math.atan2(tang[0], tang[2]) : baseYawRad;

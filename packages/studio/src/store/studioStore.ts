@@ -90,6 +90,9 @@ interface PatchOrUndoResponse {
   lintSummary?: LintSummaryState;
 }
 
+/** What an MP4 export ended with. */
+export type ExportOutcome = "done" | "cancelled" | "failed" | "skipped";
+
 export interface StudioStoreState {
   loading: boolean;
   locale: StudioLocale;
@@ -135,7 +138,11 @@ export interface StudioStoreState {
   crewAssetPolicy: AssetAssemblyPolicy;
   crewCastMode: CastModeChoice;
   crewActiveStep: number;
-  byoaiOpen: boolean;
+  /** Director's Desk progress, kept in the store so a tab switch never resets it. */
+  deskBuiltSlug: string | null;
+  deskExportedSlug: string | null;
+  setDeskBuiltSlug: (slug: string | null) => void;
+  setDeskExportedSlug: (slug: string | null) => void;
   newFilmOpen: boolean;
   /** A Director's Desk step to scroll to and focus once the Desk shows (the New Film front door). */
   deskFocus: "idea" | "plan" | "review" | "export" | "stage-scene" | null;
@@ -162,7 +169,8 @@ export interface StudioStoreState {
   setCrewDurationTarget: (target: PromptDurationTarget) => void;
   setCrewAssetPolicy: (policy: AssetAssemblyPolicy) => void;
   setCrewCastMode: (mode: CastModeChoice) => void;
-  setByoaiOpen: (open: boolean) => void;
+  /** Opens the Director's Desk on the scene stage file, ready for an AI JSON reply. */
+  openJsonHandover: () => void;
   setNewFilmOpen: (open: boolean) => void;
   setDeskFocus: (step: StudioStoreState["deskFocus"]) => void;
   openSand3dLibrary: (targetPropId?: string | null) => void;
@@ -252,7 +260,11 @@ export interface StudioStoreState {
   }>;
   removeLocalBankAsset: (assetId: string) => Promise<void>;
   removeCustomMotionLibrary: (libraryId: string) => Promise<void>;
-  exportMp4InBrowser: () => Promise<void>;
+  /** Frame rate of the Final export (Draft always renders at 30 fps). */
+  exportFps: 30 | 60;
+  setExportFps: (fps: 30 | 60) => void;
+  /** Resolves with what happened, so callers never mark a failed or cancelled export as done. */
+  exportMp4InBrowser: () => Promise<ExportOutcome>;
   /** Stops a running export at the next frame; exporting again resumes from there. */
   cancelMp4Export: () => void;
   selectEntity: (entityId: string | null) => Promise<void>;
@@ -284,7 +296,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
   theme: "light",
   atmosphere: "porcelain",
   accent: "blueberry",
-  activeTab: "studio",
+  activeTab: "pipeline",
 
   episodes: [],
   activeSlug: "",
@@ -321,7 +333,10 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
   crewAssetPolicy: "smart_hybrid",
   crewCastMode: "alamehan",
   crewActiveStep: 0,
-  byoaiOpen: false,
+  deskBuiltSlug: null,
+  deskExportedSlug: null,
+  setDeskBuiltSlug: (deskBuiltSlug) => set({ deskBuiltSlug }),
+  setDeskExportedSlug: (deskExportedSlug) => set({ deskExportedSlug }),
   newFilmOpen: false,
   deskFocus: null,
   sand3dTargetPropId: null,
@@ -437,14 +452,10 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
   setCrewDurationTarget: (crewDurationTarget) => set({ crewDurationTarget }),
   setCrewAssetPolicy: (crewAssetPolicy) => set({ crewAssetPolicy }),
   setCrewCastMode: (crewCastMode) => set({ crewCastMode }),
-  setByoaiOpen: (byoaiOpen) => {
+  openJsonHandover: () => {
     // One front door: a JSON hand-over opens the Director's Desk on the scene stage file.
-    if (byoaiOpen) {
-      stageAudioPlayer.stop();
-      set({ activeTab: "pipeline", byoaiOpen: false, isPlaying: false, deskFocus: "stage-scene" });
-    } else {
-      set({ byoaiOpen: false });
-    }
+    stageAudioPlayer.stop();
+    set({ activeTab: "pipeline", isPlaying: false, deskFocus: "stage-scene" });
   },
   setNewFilmOpen: (newFilmOpen) => set({ newFilmOpen }),
   setDeskFocus: (deskFocus) => set({ deskFocus }),
@@ -880,9 +891,12 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
     activeExportAbort?.abort(new Error("export-cancelled"));
   },
 
+  exportFps: 30,
+  setExportFps: (fps) => set({ exportFps: fps }),
+
   exportMp4InBrowser: async () => {
-    const { scene, wordMap, userChoseDraftExport, isExportingMp4, locale } = get();
-    if (!scene || !wordMap || isExportingMp4) return;
+    const { scene, wordMap, userChoseDraftExport, isExportingMp4, locale, exportFps: finalFps } = get();
+    if (!scene || !wordMap || isExportingMp4) return "skipped";
     const abort = new AbortController();
     activeExportAbort = abort;
     const effectiveExportQuality: StyleQualityTier = userChoseDraftExport ? "draft" : "ultra";
@@ -890,7 +904,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
     set({ isPlaying: false, isExportingMp4: true, exportProgressPct: 1 });
     try {
       const { exportEpisodeMp4InBrowser } = await import("../export/BrowserMp4Exporter.js");
-      const exportFps = effectiveExportQuality === "draft" ? 30 : 60;
+      const exportFps = effectiveExportQuality === "draft" ? 30 : finalFps;
       const out = await exportEpisodeMp4InBrowser({
         scene,
         wordMap,
@@ -913,6 +927,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
               ? `Video ${out.fileName} (${mb} MB, ${exportFps}fps) berhasil diunduh${resumed ? " (dilanjutkan dari render sebelumnya)" : ""}.`
               : `Downloaded ${out.fileName} (${mb} MB, ${exportFps}fps MP4)${resumed ? ", resumed from the earlier render" : ""}.`,
       });
+      return "done";
     } catch (err) {
       const cancelled = abort.signal.aborted;
       set({
@@ -926,6 +941,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
             ? err.message
             : String(err),
       });
+      return cancelled ? "cancelled" : "failed";
     } finally {
       if (activeExportAbort === abort) activeExportAbort = null;
     }

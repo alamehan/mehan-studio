@@ -189,7 +189,7 @@ function createTextPlaqueTexture(
 }
 
 /**
- * Builds a diegetic SegmentZero-style 3D Signboard (`"SAND CREEK"`, `"GRADE 6%"`) with crisp
+ * Builds a diegetic reference-style 3D Signboard (`"SAND CREEK"`, `"GRADE 6%"`) with crisp
  * mipmapped canvas lettering and optional hanging timber frame or wrought-iron posts.
  */
 export function buildDiegeticSignboard3D(

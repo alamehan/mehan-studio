@@ -13,7 +13,6 @@ import {
   extractSand3dPackRecordGlbSync,
   findSand3dPackEntryByOriginSync,
   getSand3dPackVaultStatsSync,
-  readSand3dPackTocFromFileSync,
   SAND3D_VAULT_DOMAINS,
   searchSand3dPackVaultSync,
   writeSand3dGlobalIndexFileSync,

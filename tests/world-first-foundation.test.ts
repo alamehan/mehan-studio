@@ -4,7 +4,6 @@ import {
   inferExpressionFromClip,
 } from "@mehan-studio/engine";
 import {
-  alignEpisodeBeats,
   buildHeroAssetWithScultaSync,
   buildUniversalSceneFromPrompt,
   resolveExternalScultaCli,
@@ -17,7 +16,7 @@ import {
 import { defaultStyleRegistry } from "@mehan-studio/styles";
 import { describe, expect, it } from "vitest";
 
-describe("Foundational World-First & SegmentZero Cinema Overhaul", () => {
+describe("Foundational World-First & reference-short Cinema Overhaul", () => {
   it("schema & style pack expose outlineStrength, world splines, x-ray, expressions, and alamehan rig", () => {
     const cinemaPack = defaultStyleRegistry.get("cinema-3d");
     expect(cinemaPack).toBeDefined();
@@ -167,7 +166,7 @@ describe("Foundational World-First & SegmentZero Cinema Overhaul", () => {
     expect(railZones.zones.some((z) => z.kind === "sidewalk")).toBe(true);
   });
 
-  it("ExpressiveFaceOverlay maps dramatic acting clips cleanly to SegmentZero expressions", () => {
+  it("ExpressiveFaceOverlay maps dramatic acting clips cleanly to reference-short expressions", () => {
     expect(inferExpressionFromClip("gasp")).toBe("shock");
     expect(inferExpressionFromClip("celebrate")).toBe("happy");
     expect(inferExpressionFromClip("frustrated")).toBe("angry");

@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { runInitCommand } from "@mehan-studio/cli";
 import { startStudioServer } from "@mehan-studio/studio";
 import { expect, test } from "@playwright/test";
+import { gotoStudio } from "./support/gotoStudio.js";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const shotsDir = path.join(repoRoot, ".ops", "wave-v3-shots");
@@ -70,7 +71,7 @@ test("Iteration V3 E2E: 75-Prop Local Bank, 64+16 3D Audition Stage, Permanent P
       expect(csrfMatch).not.toBeNull();
       const csrfToken = csrfMatch![1]!;
 
-      await page.goto(running.url);
+      await gotoStudio(page, running.url);
       await expect(page.getByTestId("panel-studio")).toBeVisible();
 
       // 1. Navigate to Assets (`Bank Aset`) Showcase Tab & verify 0px horizontal overflow

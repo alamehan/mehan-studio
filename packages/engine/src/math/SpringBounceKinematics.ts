@@ -1,5 +1,5 @@
 /**
- * Deterministic SegmentZero-grade Spring Squash-and-Stretch & Vehicle Chug-Bounce Kinematics.
+ * Deterministic reference-grade Spring Squash-and-Stretch & Vehicle Chug-Bounce Kinematics.
  * Pure stateless math evaluated at any `timeSec` / `localSec` (`0` hidden frame history -> 100% seek-deterministic!).
  */
 
@@ -83,7 +83,7 @@ export function evaluateVehicleChugBounce(
 }
 
 /**
- * Elastic spring pop-in scale curve (`0 -> 1.15 -> 0.96 -> 1.0`) for bold SegmentZero pop-captions & HUD callouts.
+ * Elastic spring pop-in scale curve (`0 -> 1.15 -> 0.96 -> 1.0`) for bold reference-short pop-captions & HUD callouts.
  */
 export function evaluateHudSpringPop(localSec: number, popDurationSec = 0.22): number {
   const t = Math.max(0, localSec);

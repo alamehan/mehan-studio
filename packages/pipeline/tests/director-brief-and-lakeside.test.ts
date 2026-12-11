@@ -44,7 +44,7 @@ describe("@mehan-studio/pipeline — Guided DirectorBrief, Cast-Free Object Cine
     expect(retention.ok).toBe(true);
   });
 
-  it("ships alamehan-sand-locomotive as the sole SegmentZero-parity Gold Master starter film with Alamehan + Alamehan NPC, WorldKit S-curve splines, coupled boxcars, localized X-Ray, animated HUD, and 0 lint errors", () => {
+  it("ships alamehan-sand-locomotive as the sole reference-parity Gold Master starter film with Alamehan + Alamehan NPC, WorldKit S-curve splines, coupled boxcars, localized X-Ray, animated HUD, and 0 lint errors", () => {
     const templates = buildFlagshipShowcaseTemplates({ includeRecordedWavPaths: true });
     expect(templates).toHaveLength(1);
     const flagship = templates[0]!;

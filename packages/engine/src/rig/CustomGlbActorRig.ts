@@ -67,7 +67,7 @@ const RECOLORABLE_TRIM_REGEX =
 
 /**
  * First-class film actor wrapper around any custom `mehan-rig/v1` `.glb` humanoid character
- * (e.g. `bank-alamehan-character`), granting full SegmentZero-grade acting continuity:
+ * (e.g. `bank-alamehan-character`), granting full reference-grade acting continuity:
  * - Curved 2.5D Expressive Face Overlay mounted on `head_pitch_pivot` (10 vivid emotion states + real audio viseme mouth)
  * - Universal `0.25s` joint-space crossfading across ALL clips (`64 presets <-> motion-bank clips <-> walkTo`)
  * - Automatic `0.28s` return to alive `idle` / `sit` after non-looping clips finish (`0%` frozen statue!)
@@ -136,7 +136,7 @@ export class CustomGlbActorRig implements StageCastActor {
       }
     }
 
-    // Apply SegmentZero 2.5D Luminous Gouache Toon Shading + Crisp Inverted-Hull Ink Silhouette
+    // Apply reference-short 2.5D Luminous Gouache Toon Shading + Crisp Inverted-Hull Ink Silhouette
     if (options.stylePack.manifest.id !== "whitebox-lab" && this.built.applyCharacterGouacheToonAndInk) {
       this.built.applyCharacterGouacheToonAndInk({
         inkColorHex: 0x161b26,
@@ -239,7 +239,7 @@ export class CustomGlbActorRig implements StageCastActor {
       const accGrp = new THREE.Group();
       accGrp.name = `actor_accessory_${acc}`;
       if (acc === "cap") {
-        // Stylized SegmentZero engineer/conductor peaked cap
+        // Stylized reference-short engineer/conductor peaked cap
         const crown = new THREE.Mesh(
           options.pool.track(new THREE.CylinderGeometry(0.188 * scaleK, 0.176 * scaleK, 0.105 * scaleK, 22)),
           accMat,
@@ -467,7 +467,7 @@ export class CustomGlbActorRig implements StageCastActor {
           )
         : activeBundle;
 
-    // Layer volume-preserving SegmentZero Spring Squash-&-Stretch Bounce on every gesture transition!
+    // Layer volume-preserving reference-short Spring Squash-&-Stretch Bounce on every gesture transition!
     const springEnergy = input.activeClip === "idle" || input.activeClip === "sit" ? 0.45 : 1.0;
     const spring = evaluateActorSpringImpulse(
       input.clipLocalSec,
@@ -525,7 +525,7 @@ export class CustomGlbActorRig implements StageCastActor {
       });
     }
 
-    // Keep legacy static face meshes hidden and update 2.5D SegmentZero-grade Expressive Face Overlay
+    // Keep legacy static face meshes hidden and update 2.5D reference-grade Expressive Face Overlay
     if (this.faceOverlay) {
       for (const n of this.hiddenStaticFaceNodes) {
         n.visible = false;

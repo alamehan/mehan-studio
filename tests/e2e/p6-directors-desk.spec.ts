@@ -37,7 +37,10 @@ test("P6: one front door, idea to reviewed film on the Director's Desk", async (
   test.setTimeout(240_000);
   await open(page);
 
-  // 1. New Film → the Desk, idea field ready.
+  // 1. The app opens on the Desk; the Studio's New Film leads back to its step 1, idea field ready.
+  await expect(page.getByTestId("directors-desk")).toBeVisible();
+  await expect(page.getByTestId("new-film-btn")).toHaveCount(0);
+  await page.getByTestId("tab-studio").click();
   await page.getByTestId("new-film-btn").click();
   await expect(page.getByTestId("new-film-pipeline-preview").locator("li")).toHaveCount(4);
   await page.getByTestId("new-film-open-desk").click();

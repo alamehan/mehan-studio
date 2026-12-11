@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
 import { buildHeroAssetWithScultaSync, sanitizeLocalBankAssetId } from "@mehan-studio/pipeline";

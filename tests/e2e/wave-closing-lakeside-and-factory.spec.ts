@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { runInitCommand } from "@mehan-studio/cli";
 import { startStudioServer } from "@mehan-studio/studio";
 import { expect, test } from "@playwright/test";
+import { gotoStudio } from "./support/gotoStudio.js";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const shotsDir = path.join(repoRoot, ".ops", "closing-qa-shots");
@@ -35,7 +36,7 @@ test("Closing Master Gate: 100% offline Sovereign Sand3D Lakeside Sunset (16:9 C
     runInitCommand(tmpWorkspace);
     const running = await startStudioServer({ workspaceDir: tmpWorkspace, port: 0 });
     try {
-    await page.goto(`${running.url}/?slug=alamehan-sand-locomotive`);
+    await gotoStudio(page, `${running.url}/?slug=alamehan-sand-locomotive`);
     await expect(page.getByTestId("stage-container")).toBeVisible({ timeout: 30_000 });
 
     const assertZeroHorizontalOverflow = async (label: string) => {

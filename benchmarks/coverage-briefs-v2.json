@@ -1,0 +1,609 @@
+{
+  "schemaVersion": 1,
+  "description": "Film briefs that together cover every cell of the MASTER-PLAN \u00a79 matrix (30 coverage briefs + 6 reference-topic briefs). F9's corpus bench runs each through the web path.",
+  "axes": {
+    "location": [
+      "interior",
+      "exterior",
+      "micro",
+      "underwater",
+      "space",
+      "cross-section"
+    ],
+    "scale": [
+      "macro",
+      "room",
+      "street",
+      "village",
+      "valley",
+      "planet"
+    ],
+    "weather": [
+      "clear",
+      "overcast",
+      "rain",
+      "storm",
+      "snow",
+      "blizzard",
+      "fog",
+      "wind-leaves",
+      "heat"
+    ],
+    "time": [
+      "dawn",
+      "morning",
+      "noon",
+      "golden-hour",
+      "dusk",
+      "night",
+      "interior-practicals"
+    ],
+    "era": [
+      "prehistoric",
+      "classical",
+      "1800s",
+      "world-wars",
+      "modern",
+      "future"
+    ],
+    "subject": [
+      "mechanism",
+      "chemistry-physics",
+      "history-war",
+      "nature",
+      "everyday",
+      "transport",
+      "body"
+    ],
+    "cast": [
+      "none",
+      "one",
+      "group",
+      "crowd",
+      "animals",
+      "faces-on-objects"
+    ]
+  },
+  "briefs": [
+    {
+      "id": "why-bread-rises",
+      "title": "Why does bread rise in a warm kitchen?",
+      "aspect": "9:16",
+      "kind": "coverage",
+      "axes": {
+        "location": "interior",
+        "scale": "room",
+        "weather": "clear",
+        "time": "morning",
+        "era": "modern",
+        "subject": "chemistry-physics",
+        "cast": "one"
+      }
+    },
+    {
+      "id": "how-a-lock-works",
+      "title": "How does a pin tumbler lock open?",
+      "aspect": "16:9",
+      "kind": "coverage",
+      "axes": {
+        "location": "cross-section",
+        "scale": "macro",
+        "weather": "clear",
+        "time": "interior-practicals",
+        "era": "modern",
+        "subject": "mechanism",
+        "cast": "faces-on-objects"
+      }
+    },
+    {
+      "id": "blood-cell-journey",
+      "title": "The journey of one red blood cell",
+      "aspect": "9:16",
+      "kind": "coverage",
+      "axes": {
+        "location": "micro",
+        "scale": "macro",
+        "weather": "clear",
+        "time": "interior-practicals",
+        "era": "modern",
+        "subject": "body",
+        "cast": "faces-on-objects"
+      }
+    },
+    {
+      "id": "coral-reef-day",
+      "title": "A day on a coral reef",
+      "aspect": "16:9",
+      "kind": "coverage",
+      "axes": {
+        "location": "underwater",
+        "scale": "valley",
+        "weather": "clear",
+        "time": "noon",
+        "era": "modern",
+        "subject": "nature",
+        "cast": "animals"
+      }
+    },
+    {
+      "id": "iss-sunrise",
+      "title": "Sixteen sunrises a day on the space station",
+      "aspect": "9:16",
+      "kind": "coverage",
+      "axes": {
+        "location": "space",
+        "scale": "planet",
+        "weather": "clear",
+        "time": "dawn",
+        "era": "modern",
+        "subject": "transport",
+        "cast": "group"
+      }
+    },
+    {
+      "id": "steam-train-pass",
+      "title": "How a steam train climbs a mountain pass",
+      "aspect": "16:9",
+      "kind": "coverage",
+      "axes": {
+        "location": "exterior",
+        "scale": "valley",
+        "weather": "overcast",
+        "time": "morning",
+        "era": "1800s",
+        "subject": "transport",
+        "cast": "group"
+      }
+    },
+    {
+      "id": "pyramid-builders",
+      "title": "How were the pyramids built?",
+      "aspect": "9:16",
+      "kind": "coverage",
+      "axes": {
+        "location": "exterior",
+        "scale": "village",
+        "weather": "heat",
+        "time": "noon",
+        "era": "classical",
+        "subject": "history-war",
+        "cast": "crowd"
+      }
+    },
+    {
+      "id": "mammoth-hunt",
+      "title": "Surviving the ice age",
+      "aspect": "16:9",
+      "kind": "coverage",
+      "axes": {
+        "location": "exterior",
+        "scale": "valley",
+        "weather": "blizzard",
+        "time": "dusk",
+        "era": "prehistoric",
+        "subject": "nature",
+        "cast": "animals"
+      }
+    },
+    {
+      "id": "trench-winter",
+      "title": "Christmas in the trenches, 1914",
+      "aspect": "9:16",
+      "kind": "coverage",
+      "axes": {
+        "location": "exterior",
+        "scale": "street",
+        "weather": "snow",
+        "time": "night",
+        "era": "world-wars",
+        "subject": "history-war",
+        "cast": "crowd"
+      }
+    },
+    {
+      "id": "lighthouse-storm",
+      "title": "Why lighthouses survive the storm",
+      "aspect": "16:9",
+      "kind": "coverage",
+      "axes": {
+        "location": "exterior",
+        "scale": "village",
+        "weather": "storm",
+        "time": "night",
+        "era": "1800s",
+        "subject": "mechanism",
+        "cast": "one"
+      }
+    },
+    {
+      "id": "rainy-city-umbrella",
+      "title": "Why umbrellas turn inside out",
+      "aspect": "9:16",
+      "kind": "coverage",
+      "axes": {
+        "location": "exterior",
+        "scale": "street",
+        "weather": "rain",
+        "time": "dusk",
+        "era": "modern",
+        "subject": "chemistry-physics",
+        "cast": "one"
+      }
+    },
+    {
+      "id": "autumn-leaves",
+      "title": "Why leaves change colour in autumn",
+      "aspect": "16:9",
+      "kind": "coverage",
+      "axes": {
+        "location": "exterior",
+        "scale": "valley",
+        "weather": "wind-leaves",
+        "time": "golden-hour",
+        "era": "modern",
+        "subject": "nature",
+        "cast": "none"
+      }
+    },
+    {
+      "id": "fog-harbour",
+      "title": "How ships found their way in fog",
+      "aspect": "9:16",
+      "kind": "coverage",
+      "axes": {
+        "location": "exterior",
+        "scale": "village",
+        "weather": "fog",
+        "time": "dawn",
+        "era": "1800s",
+        "subject": "transport",
+        "cast": "group"
+      }
+    },
+    {
+      "id": "mars-colony",
+      "title": "A morning in a Mars colony",
+      "aspect": "16:9",
+      "kind": "coverage",
+      "axes": {
+        "location": "exterior",
+        "scale": "planet",
+        "weather": "wind-leaves",
+        "time": "morning",
+        "era": "future",
+        "subject": "everyday",
+        "cast": "group"
+      }
+    },
+    {
+      "id": "roman-aqueduct",
+      "title": "How Roman aqueducts carried water",
+      "aspect": "9:16",
+      "kind": "coverage",
+      "axes": {
+        "location": "cross-section",
+        "scale": "valley",
+        "weather": "clear",
+        "time": "noon",
+        "era": "classical",
+        "subject": "mechanism",
+        "cast": "crowd"
+      }
+    },
+    {
+      "id": "heart-pump",
+      "title": "How your heart pumps 7,000 litres a day",
+      "aspect": "16:9",
+      "kind": "coverage",
+      "axes": {
+        "location": "cross-section",
+        "scale": "macro",
+        "weather": "clear",
+        "time": "interior-practicals",
+        "era": "modern",
+        "subject": "body",
+        "cast": "none"
+      }
+    },
+    {
+      "id": "ant-colony",
+      "title": "Inside an ant colony",
+      "aspect": "9:16",
+      "kind": "coverage",
+      "axes": {
+        "location": "cross-section",
+        "scale": "macro",
+        "weather": "overcast",
+        "time": "noon",
+        "era": "modern",
+        "subject": "nature",
+        "cast": "animals"
+      }
+    },
+    {
+      "id": "candle-flame",
+      "title": "What is inside a candle flame?",
+      "aspect": "16:9",
+      "kind": "coverage",
+      "axes": {
+        "location": "interior",
+        "scale": "macro",
+        "weather": "clear",
+        "time": "night",
+        "era": "modern",
+        "subject": "chemistry-physics",
+        "cast": "none"
+      }
+    },
+    {
+      "id": "market-morning",
+      "title": "A village market wakes up",
+      "aspect": "9:16",
+      "kind": "coverage",
+      "axes": {
+        "location": "exterior",
+        "scale": "village",
+        "weather": "clear",
+        "time": "dawn",
+        "era": "modern",
+        "subject": "everyday",
+        "cast": "crowd"
+      }
+    },
+    {
+      "id": "snow-day-school",
+      "title": "Why snowflakes are always six-sided",
+      "aspect": "16:9",
+      "kind": "coverage",
+      "axes": {
+        "location": "exterior",
+        "scale": "street",
+        "weather": "snow",
+        "time": "morning",
+        "era": "modern",
+        "subject": "chemistry-physics",
+        "cast": "group"
+      }
+    },
+    {
+      "id": "desert-mirage",
+      "title": "Why mirages appear in the desert",
+      "aspect": "9:16",
+      "kind": "coverage",
+      "axes": {
+        "location": "exterior",
+        "scale": "valley",
+        "weather": "heat",
+        "time": "noon",
+        "era": "modern",
+        "subject": "chemistry-physics",
+        "cast": "animals"
+      }
+    },
+    {
+      "id": "submarine-dive",
+      "title": "How a submarine dives and surfaces",
+      "aspect": "16:9",
+      "kind": "coverage",
+      "axes": {
+        "location": "underwater",
+        "scale": "valley",
+        "weather": "overcast",
+        "time": "night",
+        "era": "world-wars",
+        "subject": "transport",
+        "cast": "group"
+      }
+    },
+    {
+      "id": "future-maglev",
+      "title": "Riding a maglev train in 2080",
+      "aspect": "9:16",
+      "kind": "coverage",
+      "axes": {
+        "location": "exterior",
+        "scale": "street",
+        "weather": "rain",
+        "time": "night",
+        "era": "future",
+        "subject": "transport",
+        "cast": "crowd"
+      }
+    },
+    {
+      "id": "cave-fire",
+      "title": "The first campfire",
+      "aspect": "16:9",
+      "kind": "coverage",
+      "axes": {
+        "location": "exterior",
+        "scale": "valley",
+        "weather": "clear",
+        "time": "night",
+        "era": "prehistoric",
+        "subject": "everyday",
+        "cast": "group"
+      }
+    },
+    {
+      "id": "clock-tower",
+      "title": "Inside a clock tower",
+      "aspect": "9:16",
+      "kind": "coverage",
+      "axes": {
+        "location": "interior",
+        "scale": "village",
+        "weather": "fog",
+        "time": "golden-hour",
+        "era": "1800s",
+        "subject": "mechanism",
+        "cast": "faces-on-objects"
+      }
+    },
+    {
+      "id": "bee-dance",
+      "title": "How bees tell each other where flowers are",
+      "aspect": "16:9",
+      "kind": "coverage",
+      "axes": {
+        "location": "exterior",
+        "scale": "macro",
+        "weather": "clear",
+        "time": "morning",
+        "era": "modern",
+        "subject": "nature",
+        "cast": "animals"
+      }
+    },
+    {
+      "id": "moon-landing",
+      "title": "The last minutes before the Moon landing",
+      "aspect": "9:16",
+      "kind": "coverage",
+      "axes": {
+        "location": "space",
+        "scale": "planet",
+        "weather": "clear",
+        "time": "interior-practicals",
+        "era": "modern",
+        "subject": "history-war",
+        "cast": "group"
+      }
+    },
+    {
+      "id": "printing-press",
+      "title": "The machine that spread books",
+      "aspect": "16:9",
+      "kind": "coverage",
+      "axes": {
+        "location": "interior",
+        "scale": "room",
+        "weather": "overcast",
+        "time": "interior-practicals",
+        "era": "classical",
+        "subject": "mechanism",
+        "cast": "one"
+      }
+    },
+    {
+      "id": "storm-chaser",
+      "title": "Chasing a tornado",
+      "aspect": "9:16",
+      "kind": "coverage",
+      "axes": {
+        "location": "exterior",
+        "scale": "valley",
+        "weather": "storm",
+        "time": "golden-hour",
+        "era": "modern",
+        "subject": "nature",
+        "cast": "one"
+      }
+    },
+    {
+      "id": "robot-kitchen",
+      "title": "A robot cooks breakfast",
+      "aspect": "16:9",
+      "kind": "coverage",
+      "axes": {
+        "location": "interior",
+        "scale": "room",
+        "weather": "clear",
+        "time": "morning",
+        "era": "future",
+        "subject": "everyday",
+        "cast": "faces-on-objects"
+      }
+    },
+    {
+      "id": "ref-locomotive-valley",
+      "title": "How a locomotive crosses a valley bridge",
+      "aspect": "9:16",
+      "kind": "reference-topic",
+      "axes": {
+        "location": "exterior",
+        "scale": "valley",
+        "weather": "clear",
+        "time": "golden-hour",
+        "era": "1800s",
+        "subject": "transport",
+        "cast": "group"
+      }
+    },
+    {
+      "id": "ref-war-supply-line",
+      "title": "How armies kept their supply lines moving",
+      "aspect": "16:9",
+      "kind": "reference-topic",
+      "axes": {
+        "location": "exterior",
+        "scale": "street",
+        "weather": "rain",
+        "time": "dusk",
+        "era": "world-wars",
+        "subject": "history-war",
+        "cast": "crowd"
+      }
+    },
+    {
+      "id": "ref-engine-xray",
+      "title": "What happens inside an engine cylinder",
+      "aspect": "9:16",
+      "kind": "reference-topic",
+      "axes": {
+        "location": "cross-section",
+        "scale": "macro",
+        "weather": "clear",
+        "time": "interior-practicals",
+        "era": "modern",
+        "subject": "mechanism",
+        "cast": "faces-on-objects"
+      }
+    },
+    {
+      "id": "ref-blizzard-expedition",
+      "title": "A polar expedition caught in a blizzard",
+      "aspect": "16:9",
+      "kind": "reference-topic",
+      "axes": {
+        "location": "exterior",
+        "scale": "valley",
+        "weather": "blizzard",
+        "time": "night",
+        "era": "1800s",
+        "subject": "history-war",
+        "cast": "group"
+      }
+    },
+    {
+      "id": "ref-ancient-city",
+      "title": "A day in an ancient harbour city",
+      "aspect": "9:16",
+      "kind": "reference-topic",
+      "axes": {
+        "location": "exterior",
+        "scale": "village",
+        "weather": "heat",
+        "time": "morning",
+        "era": "classical",
+        "subject": "everyday",
+        "cast": "crowd"
+      }
+    },
+    {
+      "id": "ref-planet-scale",
+      "title": "How big is the Earth compared to the Sun?",
+      "aspect": "16:9",
+      "kind": "reference-topic",
+      "axes": {
+        "location": "space",
+        "scale": "planet",
+        "weather": "clear",
+        "time": "noon",
+        "era": "future",
+        "subject": "chemistry-physics",
+        "cast": "none"
+      }
+    }
+  ]
+}

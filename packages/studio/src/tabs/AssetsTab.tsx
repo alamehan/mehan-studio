@@ -3,25 +3,18 @@ import {
   CHARACTER_MOTION_CATEGORIES,
   CHARACTER_MOTION_PRESETS,
   type CharacterMotionCategory,
-  type CharacterMotionPreset,
   findCatalogProp,
   findMotionClipById,
   getAllAvailableCatalogProps,
-  getAllAvailableMotionClips,
   getCompatibleMotionClipsForAsset,
   isHumanoidAssetMetadata,
   OBJECT_ACTION_MOTIONS,
   OBJECT_IDLE_MOTIONS,
-  type ObjectActionMotionDescriptor,
-  type ObjectIdleMotionDescriptor,
   registerCustomCatalogProps,
   resolveCharacterMotionClipId,
   STARTER_MOTION_CLIPS,
-  UPSTREAM_COSTUMES,
 } from "@mehan-studio/assets-core";
 import {
-  applyRetargetedCharacterPresetToGlb,
-  type ArticulatedGlbInstance,
   type ArticulatedJointSpec,
   type BuiltCatalogProp,
   buildCatalogPropObject,
@@ -3577,7 +3570,7 @@ export function AssetsTab() {
                     ))}
                   </div>
 
-                  {/* Live 2.5D SegmentZero Comic Face Expressions, Lip-Sync, Jacket Accent & Accessories */}
+                  {/* Live 2.5D reference-short Comic Face Expressions, Lip-Sync, Jacket Accent & Accessories */}
                   <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 8 }}>
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
                       <span className="ms-label" style={{ margin: 0 }}>

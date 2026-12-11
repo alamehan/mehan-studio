@@ -4,6 +4,7 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { runInitCommand } from "../../packages/cli/dist/commands/episodeCommands.js";
 import { startStudioServer } from "../../packages/studio/dist/server/studioRpcPlugin.js";
+import { gotoStudio } from "./support/gotoStudio.js";
 
 const FENCED_V5_HUMANOID_REPLY = [
   "BLUEPRINT",
@@ -192,7 +193,7 @@ test("Wave E E2E: v5.0 Fenced Authoring Import, Surgical Patch, Motion Library I
 
   try {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(running.url);
+    await gotoStudio(page, running.url);
     await expect(page.getByTestId("stage-container")).toBeVisible({ timeout: 20_000 });
 
     await page.getByTestId("tab-assets").click();

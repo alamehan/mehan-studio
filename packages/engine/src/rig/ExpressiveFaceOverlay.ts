@@ -34,7 +34,7 @@ export function inferExpressionFromClip(clipId: string): FaceExpression {
 
 /**
  * Builds a head-conforming curved ellipsoid surface patch mapped to `[0..1, 0..1]` UV
- * so the 2.5D SegmentZero-style vector face hugs the character's cranium smoothly from every angle.
+ * so the 2.5D reference-style vector face hugs the character's cranium smoothly from every angle.
  */
 function createCurvedFacePatchGeometry(
   rx: number,
@@ -96,7 +96,7 @@ function createCurvedFacePatchGeometry(
 }
 
 /**
- * Bold 512x512 HiDPI 2.5D SegmentZero-grade dynamic comic vector face rig mounted flush on a
+ * Bold 512x512 HiDPI 2.5D reference-grade dynamic comic vector face rig mounted flush on a
  * cranium-conforming ellipsoid patch. Features big high-contrast white sclera, thick dark ink
  * contours, squash-and-stretch expressive pupils, eyelid cuts matching skin tone, teeth/tongue
  * lip-sync visemes, and animated emotion accents (sweat drop, sparkle, anger vein).
@@ -233,7 +233,7 @@ export class ExpressiveFaceOverlay {
       ctx.fill();
     }
 
-    // 2. Bold High-Contrast SegmentZero Eyes (large, thick-inked, readable from wide shots!)
+    // 2. Bold High-Contrast reference-short Eyes (large, thick-inked, readable from wide shots!)
     const drawCrispEye = (cx: number, side: -1 | 1) => {
       ctx.save();
       ctx.translate(cx, eyeY);
@@ -275,7 +275,7 @@ export class ExpressiveFaceOverlay {
         ctx.arc(pupilOffX, pupilOffY, pupilR, 0, Math.PI * 2);
         ctx.fill();
 
-        // Crisp double catchlight gleam (anime/SegmentZero liveliness!)
+        // Crisp double catchlight gleam (anime/reference-short liveliness!)
         ctx.fillStyle = "#ffffff";
         ctx.beginPath();
         ctx.arc(
@@ -389,7 +389,7 @@ export class ExpressiveFaceOverlay {
       ctx.ellipse(256, mouthY + mh * 0.62, mw * 0.56, Math.max(7, mh * 0.34), 0, 0, Math.PI * 2);
       ctx.fill();
     } else if (expr === "laugh") {
-      // Big beaming SegmentZero D-laugh mouth
+      // Big beaming reference-short D-laugh mouth
       ctx.fillStyle = "#5c1420";
       ctx.beginPath();
       ctx.moveTo(190, mouthY - 12);

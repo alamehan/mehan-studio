@@ -2949,7 +2949,7 @@ export function buildAllCleanroomGlbAssets(repoRoot: string): BuiltGlbSummary[] 
     });
   }
 
-  // Also include promoted SegmentZero-grade built-in Hero & Character `.glb` assets from `tools/asset-foundry/external-glb/`
+  // Also include promoted reference-grade built-in Hero & Character `.glb` assets from `tools/asset-foundry/external-glb/`
   const PROMOTED_HERO_GLB_IDS = [
     "alamehan-character",
     "alamehan-npc",

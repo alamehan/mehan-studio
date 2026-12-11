@@ -7,6 +7,7 @@ import { runInitCommand } from "@mehan-studio/cli";
 import type { EpisodeWordMap } from "@mehan-studio/schema";
 import { startStudioServer } from "@mehan-studio/studio";
 import { expect, test } from "@playwright/test";
+import { gotoStudio } from "./support/gotoStudio.js";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const shotsDir = path.join(repoRoot, ".ops", "p3-render-qa");
@@ -30,7 +31,7 @@ test("P3: browser export pauses, resumes from stored parts and yields a complete
     const running = await startStudioServer({ workspaceDir: tmpWs, port: 0 });
     try {
       await page.setViewportSize({ width: 1366, height: 900 });
-      await page.goto(running.url);
+      await gotoStudio(page, running.url);
       await expect(page.getByTestId("panel-studio")).toBeVisible();
       await page.getByTestId("project-switcher-select").click();
       await page.getByTestId(`project-switcher-select-opt-${slug}`).click();

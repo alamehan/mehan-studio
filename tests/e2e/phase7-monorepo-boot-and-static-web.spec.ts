@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { startStudioServer } from "@mehan-studio/studio";
 import { expect, test } from "@playwright/test";
+import { gotoStudio } from "./support/gotoStudio.js";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const qaShotsDir = path.join(repoRoot, ".ops", "overhaul-qa-shots");
@@ -40,7 +41,7 @@ test("Overhaul Gate: Monorepo-root zero-blank boot (4 Showcase Films) + Pure Sta
   // PART A: Boot Studio directly on the monorepo root (reproducing `pnpm mstudio dev` at root!)
   const running = await startStudioServer({ workspaceDir: repoRoot, port: 0 });
   try {
-    await page.goto(running.url);
+    await gotoStudio(page, running.url);
     await expect(page.getByTestId("panel-studio")).toBeVisible();
     await expect(page.getByTestId("panel-studio-empty")).toHaveCount(0);
 
@@ -132,7 +133,7 @@ test("Overhaul Gate: Monorepo-root zero-blank boot (4 Showcase Films) + Pure Sta
   const staticPort = (staticServer.address() as AddressInfo).port;
 
   try {
-    await page.goto(`http://127.0.0.1:${staticPort}/mehan-studio/`);
+    await gotoStudio(page, `http://127.0.0.1:${staticPort}/mehan-studio/`);
     await expect(page.getByTestId("panel-studio")).toBeVisible();
     const staticSwitcher = page.getByTestId("project-switcher-select");
     await expect(staticSwitcher).toBeVisible();

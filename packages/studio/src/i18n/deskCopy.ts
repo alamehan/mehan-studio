@@ -29,6 +29,8 @@ export interface DeskCopy {
     final: string;
     finalHelp: string;
     exporting: (pct: number) => string;
+    cancel: string;
+    fpsLabel: string;
     saveProject: string;
     saveProjectHelp: string;
     anywhere: string;
@@ -77,6 +79,8 @@ export const DESK_COPY: Record<StudioLocale, DeskCopy> = {
       final: "Export Final MP4",
       finalHelp: "Same film on every device; a phone just takes longer. If it stops, exporting again continues where it left off.",
       exporting: (pct) => `Exporting… ${pct}%`,
+      cancel: "Cancel",
+      fpsLabel: "Frame rate",
       saveProject: "Save project file (.mehan)",
       saveProjectHelp: "One file with the whole film: open it on another device or keep it as a backup.",
       anywhere: "Sync and Turbo",
@@ -121,6 +125,8 @@ export const DESK_COPY: Record<StudioLocale, DeskCopy> = {
       final: "Ekspor MP4 Final",
       finalHelp: "Film yang sama di semua perangkat; HP hanya butuh waktu lebih lama. Kalau terhenti, ekspor lagi akan melanjutkan dari posisi terakhir.",
       exporting: (pct) => `Mengekspor… ${pct}%`,
+      cancel: "Batal",
+      fpsLabel: "Frame rate",
       saveProject: "Simpan file proyek (.mehan)",
       saveProjectHelp: "Satu file berisi seluruh film: buka di perangkat lain atau simpan sebagai cadangan.",
       anywhere: "Sinkron dan Turbo",

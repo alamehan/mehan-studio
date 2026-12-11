@@ -23,7 +23,7 @@ The Owner's personal 3D animated-film studio: a static web app on GitHub Pages (
 
 ## 4. Commands
 - `pnpm build` / `pnpm build:web` — packages and the static web app.
-- `pnpm sync:ds --check` · `pnpm check:licenses` · `pnpm typecheck` · `pnpm test` — gates.
+- `pnpm sync:ds --check` · `pnpm check:licenses` · `pnpm typecheck` · `pnpm lint` · `pnpm test` — gates; `pnpm measure:web` and `pnpm inventory:code` report size and unused code.
 - `pnpm test:e2e` — Playwright (the golden path runs against `dist-web/`).
 - `pnpm sync:sand3d` — bake `Sandflow/sand3d-*` into the local vault.
 - `pnpm bench:corpus` — film bench.

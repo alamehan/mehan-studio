@@ -868,7 +868,7 @@ export function renderHudCanvasAt(options: {
     ctx2d.stroke();
   }
 
-  // SegmentZero bold extra-black 1–3 word pop-captions (thick dark comic ink outline + bouncy gold active word!)
+  // reference-short bold extra-black 1–3 word pop-captions (thick dark comic ink outline + bouncy gold active word!)
   ctx2d.font = `${resolvedCaptionMode === "cinema_clean" ? 900 : 700} ${fontSizePx}px "${theme.fontFamily}", sans-serif`;
   ctx2d.textBaseline = "middle";
   if (resolvedCaptionMode === "cinema_clean") {

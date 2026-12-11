@@ -1,6 +1,6 @@
 import { buildContextualStagePrompt } from "@mehan-studio/pipeline/browser";
-import { Button, Collapsible, Switch } from "@mehan-studio/ui";
-import { AlertTriangle, Camera, CheckCircle2, Clapperboard, Copy, Download, FileDown, Globe2, Layers, RefreshCw } from "lucide-react";
+import { Button, Collapsible, Segmented, Switch } from "@mehan-studio/ui";
+import { AlertTriangle, Camera, CheckCircle2, Clapperboard, Copy, Download, FileDown, Globe2, Layers, RefreshCw, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { DESK_COPY, type DeskStepId } from "../i18n/deskCopy.js";
 import { downloadProjectFile } from "../storage/projectFileActions.js";
@@ -27,6 +27,13 @@ export function DirectorsDesk({ onOpenInfo }: { onOpenInfo?: () => void }) {
   const isExportingMp4 = useStudioStore((s) => s.isExportingMp4);
   const exportProgressPct = useStudioStore((s) => s.exportProgressPct);
   const exportMp4InBrowser = useStudioStore((s) => s.exportMp4InBrowser);
+  const cancelMp4Export = useStudioStore((s) => s.cancelMp4Export);
+  const exportFps = useStudioStore((s) => s.exportFps);
+  const setExportFps = useStudioStore((s) => s.setExportFps);
+  const builtSlug = useStudioStore((s) => s.deskBuiltSlug);
+  const setBuiltSlug = useStudioStore((s) => s.setDeskBuiltSlug);
+  const exportedSlug = useStudioStore((s) => s.deskExportedSlug);
+  const setExportedSlug = useStudioStore((s) => s.setDeskExportedSlug);
   const autopilot = useStudioStore((s) => s.autopilot);
   const setAutopilot = useStudioStore((s) => s.setAutopilot);
   const setActiveTab = useStudioStore((s) => s.setActiveTab);
@@ -38,8 +45,6 @@ export function DirectorsDesk({ onOpenInfo }: { onOpenInfo?: () => void }) {
   const isId = locale === "id";
 
   const [current, setCurrent] = useState<DeskStepId>("idea");
-  const [builtSlug, setBuiltSlug] = useState<string | null>(null);
-  const [exported, setExported] = useState(false);
   const [pendingAutopilot, setPendingAutopilot] = useState<string | null>(null);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [advancedStage, setAdvancedStage] = useState<"story" | "scene">("story");
@@ -83,7 +88,7 @@ export function DirectorsDesk({ onOpenInfo }: { onOpenInfo?: () => void }) {
 
   const onBuilt = (slug: string) => {
     setBuiltSlug(slug);
-    setExported(false);
+    setExportedSlug(null);
     if (autopilot) setPendingAutopilot(slug);
     else goTo("review");
   };
@@ -94,7 +99,7 @@ export function DirectorsDesk({ onOpenInfo }: { onOpenInfo?: () => void }) {
     idea: Boolean(builtSlug),
     plan: Boolean(builtSlug),
     review: hasFilm && stills.length > 0 && !rendering,
-    export: exported,
+    export: hasFilm && exportedSlug === activeSlug,
   };
 
   const handleRenderStills = async () => {
@@ -105,9 +110,11 @@ export function DirectorsDesk({ onOpenInfo }: { onOpenInfo?: () => void }) {
     }
   };
 
+  // Only a finished download marks the step done; a failure or a cancel leaves it open.
   const handleExport = async () => {
-    await exportMp4InBrowser();
-    setExported(true);
+    const slug = activeSlug;
+    const outcome = await exportMp4InBrowser();
+    if (outcome === "done") setExportedSlug(slug);
   };
 
   const copyRepair = async (keyframeId: string, label: string, timeSec: number) => {
@@ -261,6 +268,23 @@ export function DirectorsDesk({ onOpenInfo }: { onOpenInfo?: () => void }) {
                     <Download size={13} aria-hidden="true" />
                     <span>{isExportingMp4 ? copy.export.exporting(exportProgressPct) : copy.export.final}</span>
                   </Button>
+                  {isExportingMp4 ? (
+                    <Button variant="ghost" size="sm" onClick={cancelMp4Export} data-testid="desk-export-cancel">
+                      <X size={13} aria-hidden="true" />
+                      <span>{copy.export.cancel}</span>
+                    </Button>
+                  ) : (
+                    <Segmented<"30" | "60">
+                      ariaLabel={copy.export.fpsLabel}
+                      value={String(exportFps) as "30" | "60"}
+                      onChange={(v) => setExportFps(v === "60" ? 60 : 30)}
+                      testIdPrefix="desk-export-fps"
+                      options={[
+                        { value: "30", label: "30 fps" },
+                        { value: "60", label: "60 fps" },
+                      ]}
+                    />
+                  )}
                 </div>
                 <span className="ms-help">{copy.export.finalHelp}</span>
               </div>

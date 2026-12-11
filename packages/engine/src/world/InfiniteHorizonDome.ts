@@ -92,7 +92,7 @@ function resolveHorizonPalette(
     skyIntensity = 1.32;
     fogDensity = 0.0082;
   } else {
-    // Vibrant SegmentZero clear storybook daylight
+    // Vibrant reference-short clear storybook daylight
     sunElev = 32 + Math.sin(Math.max(0.15, Math.min(0.85, timeOfDay01)) * Math.PI) * 14;
     sunAzim = 114;
     zenithHex = 0x2a76dc;
@@ -192,7 +192,7 @@ void main() {
   vec3 skyCol = mix(uHorizonColor, uMidSkyColor, tMid);
   skyCol = mix(skyCol, uZenithColor, tZen);
 
-  // 2. Soft Mie sun halo & solar disc (keeps SegmentZero bright sunny warmth)
+  // 2. Soft Mie sun halo & solar disc (keeps reference-short bright sunny warmth)
   float sunDot = max(0.0, dot(dir, normalize(uSunDir)));
   float sunHalo = pow(sunDot, 7.0) * 0.26 + pow(sunDot, 42.0) * 0.42;
   float sunDisc = smoothstep(0.9984, 0.9994, sunDot) * 1.15;
@@ -293,7 +293,7 @@ export class InfiniteHorizonDome {
     const fogColor = new THREE.Color(palette.horizonHex);
     this.matchingFog = new THREE.FogExp2(fogColor.getHex(), palette.fogDensity);
 
-    // Stylized SegmentZero drifting 3D fluffy cloud ring (single InstancedMesh, < 0.1ms GPU cost)
+    // Stylized reference-short drifting 3D fluffy cloud ring (single InstancedMesh, < 0.1ms GPU cost)
     const dimClouds = options.plan?.sky ? options.plan.sky.intensity < 1 : options.lightMood === "practical_night";
     if (palette.showClouds) {
       let rngIdx = 1;

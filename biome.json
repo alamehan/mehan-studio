@@ -1,0 +1,40 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": {
+    "includes": [
+      "packages/*/src/**",
+      "packages/*/tests/**",
+      "scripts/**",
+      "tools/**",
+      "tests/**",
+      "!**/dist",
+      "!**/*.schema.json",
+      "!packages/engine/src/world/generatedGlbBundle.ts",
+      "!packages/ui/vendor"
+    ]
+  },
+  "formatter": { "enabled": false },
+  "assist": { "enabled": false },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "recommended": false,
+      "correctness": {
+        "noUnusedImports": "error",
+        "noUnusedVariables": "warn",
+        "noUnreachable": "error",
+        "noConstantCondition": "warn",
+        "noSwitchDeclarations": "error",
+        "useExhaustiveDependencies": "off"
+      },
+      "suspicious": {
+        "noDebugger": "error",
+        "noDuplicateObjectKeys": "error",
+        "noDuplicateCase": "error",
+        "noSelfCompare": "error",
+        "noFallthroughSwitchClause": "warn"
+      }
+    }
+  }
+}

@@ -395,7 +395,7 @@ function makeCoupledFreightConsist(options: {
 }
 
 /**
- * Sole SegmentZero-Parity Gold Master Starter Film (`alamehan-sand-locomotive`):
+ * Sole reference-parity Gold Master Starter Film (`alamehan-sand-locomotive`):
  * Widescreen (`16:9`, auto-safe `9:16`) `cinema-3d` short featuring Alamehan + Alamehan NPC (Vance),
  * 3D S-curve climbing `WorldKitV1` railway pass, coupled 4-car freight consists, articulated cab lever,
  * localized holographic cyan X-Ray boiler box, painterly radial-normal foliage, diegetic 3D signboards,

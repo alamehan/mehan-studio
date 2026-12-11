@@ -25,7 +25,7 @@ import {
 import { defaultStyleRegistry } from "@mehan-studio/styles";
 import { describe, expect, it } from "vitest";
 
-describe("SegmentZero True Parity & 6-Stage Unified Pipeline Foundation", () => {
+describe("reference-short True Parity & 6-Stage Unified Pipeline Foundation", () => {
   it("validates StoryBriefV1 & WorldKitV1, compiles WorldKit to Three.js meshes with radial-normal foliage, and verifies promoted built-in assets & legacy aliases", () => {
     const tpl = buildFlagshipShowcaseTemplates()[0]!;
     const brief = StoryBriefV1Schema.parse(tpl.storyBrief);

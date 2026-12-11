@@ -151,21 +151,8 @@ export interface StudioCopy {
     toggleLeftPanel: string;
     toggleRightPanel: string;
   };
-  byoai: {
-    drawerTitle: string;
-    step1Title: string;
-    step1Desc: string;
-    copyPromptBtn: string;
-    copiedBadge: string;
-    step2Title: string;
-    step2Desc: string;
-    pastePlaceholder: string;
-    applySalvageBtn: string;
-    copyRepairBtn: string;
+  common: {
     closeBtn: string;
-    salvageOkBadge: (beats: number) => string;
-    salvageFailBadge: string;
-    pipelineDetailsLabel: string;
   };
   films: {
     heading: string;
@@ -422,22 +409,8 @@ export const STUDIO_COPY: Record<StudioLocale, StudioCopy> = {
       toggleLeftPanel: "Toggle Cast & Props Panel",
       toggleRightPanel: "Toggle Visual Co-Director Panel",
     },
-    byoai: {
-      drawerTitle: "Use Any Free Web AI (BYOAI)",
-      step1Title: "1. Copy starter prompt",
-      step1Desc: "Paste into Claude, ChatGPT, or Gemini Web — zero API keys needed.",
-      copyPromptBtn: "Copy AI Prompt",
-      copiedBadge: "Copied!",
-      step2Title: "2. Paste AI reply back here",
-      step2Desc:
-        "Auto-salvage strips markdown fences, fixes quotes, protects locked camera cuts, and keeps valid story beats.",
-      pastePlaceholder: "Paste the AI response (even with markdown fences or extra commentary)...",
-      applySalvageBtn: "Salvage & Apply to Stage",
-      copyRepairBtn: "Copy 1-Click Repair Prompt",
+    common: {
       closeBtn: "Close",
-      salvageOkBadge: (beats) => `Applied · ${beats} beats`,
-      salvageFailBadge: "Needs Repair",
-      pipelineDetailsLabel: "Salvage steps applied",
     },
     films: {
       heading: "Your Film Episodes",
@@ -709,22 +682,8 @@ export const STUDIO_COPY: Record<StudioLocale, StudioCopy> = {
       toggleLeftPanel: "Buka/Tutup Panel Aktor & Properti",
       toggleRightPanel: "Buka/Tutup Panel Co-Director Visual",
     },
-    byoai: {
-      drawerTitle: "Pakai Web AI Gratis (BYOAI)",
-      step1Title: "1. Salin prompt siap pakai",
-      step1Desc: "Tempel ke Claude, ChatGPT, atau Gemini Web — tanpa kunci API.",
-      copyPromptBtn: "Salin Prompt AI",
-      copiedBadge: "Tersalin!",
-      step2Title: "2. Tempel balasan AI di sini",
-      step2Desc:
-        "Penyelamat otomatis membersihkan pagar markdown, merapikan kutip, menjaga kunci kamera, dan menerapkan adegan valid.",
-      pastePlaceholder: "Tempel balasan AI di sini (boleh beserta teks pembuka atau pagar kode)...",
-      applySalvageBtn: "Selamatkan & Terapkan ke Panggung",
-      copyRepairBtn: "Salin Prompt Perbaikan 1-Klik",
+    common: {
       closeBtn: "Tutup",
-      salvageOkBadge: (beats) => `Diterapkan · ${beats} adegan`,
-      salvageFailBadge: "Perlu Perbaikan",
-      pipelineDetailsLabel: "Langkah pembersihan otomatis",
     },
     films: {
       heading: "Koleksi Episode Film",

@@ -12,6 +12,7 @@ import {
 import type { EpisodeWordMap, SceneDocumentV1 } from "@mehan-studio/schema";
 import { startStudioServer } from "@mehan-studio/studio";
 import { expect, test } from "@playwright/test";
+import { gotoStudio } from "./support/gotoStudio.js";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const waveCShotsDir = path.join(repoRoot, ".ops", "wave-c-shots");
@@ -44,7 +45,7 @@ test("Wave C Gate 1: Complete ~60s 6-Scene Stickman + Sovereign Sand3D Gold Mast
       readFileSync(path.join(storyDir, "word-map.json"), "utf8"),
     ) as EpisodeWordMap;
 
-    // 1a. Verify 3-act SegmentZero railway pass with unified Alamehan + Alamehan NPC cast & coupled Sculta trains
+    // 1a. Verify 3-act reference-short railway pass with unified Alamehan + Alamehan NPC cast & coupled Sculta trains
     expect(storyScene.scenes).toHaveLength(3);
     expect(
       storyScene.cast.every((c) => c.rigStyle === "alamehan" || c.rigStyle === "alamehan_npc"),
@@ -144,7 +145,7 @@ test("Wave C Gate 2: Universal 4-Workflow Studio UI Proof (5-Scene Strip, Zero-B
     const running = await startStudioServer({ workspaceDir: tmpWs, port: 0 });
     try {
       await page.setViewportSize({ width: 1366, height: 900 });
-      await page.goto(running.url);
+      await gotoStudio(page, running.url);
       await expect(page.getByTestId("panel-studio")).toBeVisible();
 
       // Inspect all 3 act pills on the Multi-Scene Strip

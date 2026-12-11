@@ -32,7 +32,6 @@ import {
   Lock,
   Moon,
   Plus,
-  ShieldCheck,
   Sparkles,
   Sun,
   Upload,
@@ -55,9 +54,6 @@ import { formatHumanEpisodeName, StudioTab } from "./tabs/StudioTab.js";
 import { downloadProjectFile } from "./storage/projectFileActions.js";
 
 const AnywherePanel = lazy(async () => ({ default: (await import("./storage/AnywherePanel.js")).AnywherePanel }));
-const ByoaiDrawer = lazy(async () => ({
-  default: (await import("./handoff/ByoaiDrawer.js")).ByoaiDrawer,
-}));
 
 export function App() {
   ensureStudioCraftCss();
@@ -81,8 +77,7 @@ export function App() {
   const cancelMp4Export = useStudioStore((s) => s.cancelMp4Export);
   const newFilmOpen = useStudioStore((s) => s.newFilmOpen);
   const setNewFilmOpen = useStudioStore((s) => s.setNewFilmOpen);
-  const byoaiOpen = useStudioStore((s) => s.byoaiOpen);
-  const setByoaiOpen = useStudioStore((s) => s.setByoaiOpen);
+  const openJsonHandover = useStudioStore((s) => s.openJsonHandover);
   const createNewEpisode = useStudioStore((s) => s.createNewEpisode);
   const stylePacks = useStudioStore((s) => s.stylePacks);
   const channelBrand = useStudioStore((s) => s.channelBrand);
@@ -292,14 +287,14 @@ export function App() {
           <button
             type="button"
             className="ms-brand-link"
-            onClick={() => setActiveTab("studio")}
+            onClick={() => setActiveTab("pipeline")}
             aria-label="Mehan Studio"
           >
             <MehanStudioMark size={28} />
             <span className="ms-brand-name">Mehan Studio</span>
           </button>
 
-          {activeTab === "studio" || activeTab === "pipeline" ? (
+          {activeTab === "studio" ? (
             <>
               {episodes.length > 0 ? (
                 <div style={{ width: 204, flexShrink: 0 }} className="ms-hide-mobile">
@@ -450,16 +445,10 @@ export function App() {
         <AssetsTab />
       )}
 
-      {byoaiOpen ? (
-        <Suspense fallback={null}>
-          <ByoaiDrawer />
-        </Suspense>
-      ) : null}
-
       <Dialog
         open={newFilmOpen}
         title={t.newFilmModal.title}
-        closeLabel={t.byoai.closeBtn}
+        closeLabel={t.common.closeBtn}
         onClose={() => setNewFilmOpen(false)}
         testId="new-film-dialog"
       >
@@ -683,7 +672,7 @@ export function App() {
               size="sm"
               onClick={() => {
                 setNewFilmOpen(false);
-                setByoaiOpen(true);
+                openJsonHandover();
               }}
               data-testid="modal-open-byoai-btn"
             >
@@ -751,7 +740,7 @@ export function App() {
       <Dialog
         open={infoOpen}
         title={t.topbar.infoTitle}
-        closeLabel={t.byoai.closeBtn}
+        closeLabel={t.common.closeBtn}
         onClose={() => setInfoOpen(false)}
         testId="studio-info-dialog"
       >
@@ -836,24 +825,24 @@ export function App() {
           <div className="ms-section-divider" />
 
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-            <span className="ms-badge is-success">
-              <Lock size={11} />
-              <span>127.0.0.1 Localhost</span>
-            </span>
-            <span className="ms-badge is-success">
-              <ShieldCheck size={11} />
-              <span>{isId ? "Lisensi Komersial Aman" : "Commercial-Safe Licenses"}</span>
-            </span>
-            <span className="ms-badge is-primary">
-              <Cpu size={11} />
-              <span>
-                {agyStatus.connected
-                  ? "Antigravity Bridge"
-                  : isId
-                    ? "Mesin Lokal Mandiri"
-                    : "Standalone Local Engine"}
-              </span>
-            </span>
+            {isStaticWebStudioMode ? null : (
+              <>
+                <span className="ms-badge is-success">
+                  <Lock size={11} />
+                  <span>127.0.0.1 Localhost</span>
+                </span>
+                <span className="ms-badge is-primary">
+                  <Cpu size={11} />
+                  <span>
+                    {agyStatus.connected
+                      ? "Antigravity Bridge"
+                      : isId
+                        ? "Mesin Lokal Mandiri"
+                        : "Standalone Local Engine"}
+                  </span>
+                </span>
+              </>
+            )}
             {deviceProfile ? (
               <span
                 className="ms-badge is-primary"

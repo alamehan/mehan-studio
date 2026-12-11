@@ -6,6 +6,7 @@ import { runInitCommand } from "@mehan-studio/cli";
 import type { SceneDocumentV1 } from "@mehan-studio/schema";
 import { startStudioServer } from "@mehan-studio/studio";
 import { expect, test } from "@playwright/test";
+import { gotoStudio } from "./support/gotoStudio.js";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const qaShotsDir = path.join(repoRoot, ".ops", "overhaul-qa-shots");
@@ -25,7 +26,7 @@ test("Wave 4A Gate: De-biased universal prompt staging, automatic Kokoro-82M hum
 
     try {
       await page.setViewportSize({ width: 1440, height: 900 });
-      await page.goto(running.url);
+      await gotoStudio(page, running.url);
       await expect(page.getByTestId("stage-container")).toBeVisible();
 
       // Up-to-date server must NOT show stale server-build mismatch warning

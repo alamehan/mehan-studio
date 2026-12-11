@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-**Mehan Studio** (`@mehan-studio/*`) is commercial software distributed under the Mehan Studio Single-Seat Engine License and incorporates or adapts permissive open-source software, fonts, and open/public-domain (`CC0-1.0` / `CC-BY-4.0`) assets listed below. This ledger is maintained statically in source control and never mutated at runtime.
+**Mehan Studio** (`@mehan-studio/*`) is a personal project (see [LICENSE](./LICENSE)) that uses or adapts the open-source software, fonts, models and assets listed below; each keeps its own licence. `pnpm check:licenses` prints the full package inventory, including GPL and non-commercial items, which personal use allows.
 
 ---
 
@@ -45,4 +45,4 @@
 - **Curated Public-Domain Audio & 3D Packs** — Sourced exclusively from verified `CC0-1.0` collections (`Poly Haven`, `Quaternius`, `Kenney`, `KayKit`, `BigSoundBank`) and clean-room procedural geometry generators.
 
 ## 5. Optional Unshipped Local Workstation Vault Toolchain (`custom-library/sand3d-vault/toolchain/`)
-- **Never Bundled or Distributed in `release/*.tgz`:** Creators who optionally bootstrap an isolated Python `.venv` inside git-ignored `custom-library/sand3d-vault/toolchain/.venv` to mirror Columnar Parquet DNA (`pyarrow` / `urllib3` / `zstandard`, `Apache-2.0` / `MIT` / `BSD-3-Clause`) or compile `Sandflow/sand3d-*` (`CC-BY-4.0`) Python programs (`sand3d`, `Apache-2.0`) into `.glb` assets via `scripts/sand3d-local-compiler.py` invoke their own locally installed `bpy` (Blender Python Module, `GPL-3.0-or-later`) strictly as a separate OS child process over `stdio` JSON-RPC IPC (`0` linking and `0` binary redistribution inside Mehan Studio packages or commercial release bundles).
+- **Local only, never committed:** Creators who optionally bootstrap an isolated Python `.venv` inside git-ignored `custom-library/sand3d-vault/toolchain/.venv` to mirror Columnar Parquet DNA (`pyarrow` / `urllib3` / `zstandard`, `Apache-2.0` / `MIT` / `BSD-3-Clause`) or compile `Sandflow/sand3d-*` (`CC-BY-4.0`) Python programs (`sand3d`, `Apache-2.0`) into `.glb` assets via `scripts/sand3d-local-compiler.py` invoke their own locally installed `bpy` (Blender Python Module, `GPL-3.0-or-later`) strictly as a separate OS child process over `stdio` JSON-RPC IPC (`0` linking and `0` binary redistribution inside Mehan Studio packages or commercial release bundles).

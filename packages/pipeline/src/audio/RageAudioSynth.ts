@@ -476,7 +476,7 @@ export function synthesizeSfxCue(options: {
         break;
       }
       case "ui-pop": {
-        // Crisp SegmentZero wooden/marimba infographic badge pop (rising pitch 390 Hz -> 820 Hz)
+        // Crisp reference-short wooden/marimba infographic badge pop (rising pitch 390 Hz -> 820 Hz)
         const popHz = 390 + (1 - Math.exp(-t * 44)) * 430;
         sweepPhase += popHz * dt;
         const tone = Math.sin(2 * Math.PI * sweepPhase) * Math.exp(-t * 26) * 0.44;

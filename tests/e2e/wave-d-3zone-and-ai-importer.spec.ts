@@ -4,6 +4,7 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { runInitCommand } from "../../packages/cli/dist/commands/episodeCommands.js";
 import { startStudioServer } from "../../packages/studio/dist/server/studioRpcPlugin.js";
+import { gotoStudio } from "./support/gotoStudio.js";
 
 const SAMPLE_AI_ASSET_JSON = JSON.stringify(
   {
@@ -55,7 +56,7 @@ test("Wave D E2E: 3-Zone 100dvh Asset Library, + Import AI Asset Modal, Auto-Swe
   const running = await startStudioServer({ workspaceDir: tmpWorkspace, port: 0 });
 
   try {
-    await page.goto(running.url);
+    await gotoStudio(page, running.url);
     await expect(page.getByTestId("stage-container")).toBeVisible({ timeout: 15_000 });
 
     await page.getByTestId("tab-assets").click();

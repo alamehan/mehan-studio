@@ -92,7 +92,7 @@ function drawWrappedCircle(
 
 /**
  * Generates crisp, tileable, mipmapped `512×512` procedural stylized PBR texture sets
- * (`map`, `bumpMap`, `roughnessMap`) tuned for SegmentZero-grade storybook readability:
+ * (`map`, `bumpMap`, `roughnessMap`) tuned for reference-grade storybook readability:
  * painterly meadow grass, crushed railway gravel ballast, individual timber planks with seams & nails,
  * overlapping cabin roof shingles, and subtle brushed painted steel.
  */

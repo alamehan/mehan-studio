@@ -242,7 +242,7 @@ export function StudioTab() {
   const selectEntity = useStudioStore((s) => s.selectEntity);
   const patchScene = useStudioStore((s) => s.patchScene);
   const setNewFilmOpen = useStudioStore((s) => s.setNewFilmOpen);
-  const setByoaiOpen = useStudioStore((s) => s.setByoaiOpen);
+  const openJsonHandover = useStudioStore((s) => s.openJsonHandover);
   const openSand3dLibrary = useStudioStore((s) => s.openSand3dLibrary);
   const localAssetBank = useStudioStore((s) => s.localAssetBank);
   const sand3dHydrationTick = useStudioStore((s) => s.sand3dHydrationTick);
@@ -1517,7 +1517,7 @@ export function StudioTab() {
                       <Button
                         variant="secondary"
                         size="sm"
-                        onClick={() => setByoaiOpen(true)}
+                        onClick={openJsonHandover}
                         data-testid="open-byoai-btn"
                       >
                         <FileJson size={13} />
