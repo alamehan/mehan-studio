@@ -182,6 +182,16 @@ Phases run in order, each on its own branch; all gates pass, then a fast-forward
   - Personal licence mode, ecosystem removed, Biome (lint) and knip, [repo inventory](REPO-INVENTORY.md), coverage matrix data (`benchmarks/coverage-briefs-v2.json`, 30 + 6 briefs).
   - E2E: desktop 23/24 (the legacy `wave4b` visual gate fails as before F0), phone golden path and Desk 3/3.
 
+- **F1 One core:** done in code (2026-12-12); E2E confirmation pending (see below).
+  - Film Intent v3 (`mehan.film_intent/v3`): several locations, a main character (`look: "main"`), optional music mood, larger limits; v1 briefs and v2 intents (older films, `.mehan` files) migrate on read.
+  - Film Compiler and Film IR v2 (`compileFilm`): locations with their acts, set and light; cast with a character ref; assets with their source and a stand-in flag; shots with word-accurate events; audio; the length decision; a 64-bit hash for the pre-production lock. Every stand-in and warning is in the report.
+  - Duration is honoured: the narration is fitted to the chosen length (speech up to 1.25×), otherwise a visible warning says how many words to cut.
+  - One film service (`buildFilm`) for the local node, the static web app and the CLI: AI intents, plain ideas (a draft intent: places, clauses and the catalog models the idea names) and re-builds of a stored intent all go through the compiler. The legacy prompt builder (`UniversalPromptDirector`, 2,074 lines) is gone.
+  - Gate: the 8 v1 intents (9:16 and 16:9) and the flagship as an intent compile to a valid scene and IR; old films open (stored v2 intents migrate, the hand-staged flagship scene is unchanged).
+  - Cleanup: CLI `upgrade` command, unused worker and three unused dependencies removed; starter skills teach the intent contract.
+  - Layout: moving `packages/studio` to `apps/web` is deferred to F3, which rewrites the screens anyway; moving it now would change Vite, Playwright, CI and Pages paths twice.
+  - E2E (desktop, before the draft fix): 20/24; the three regressions (multi-place ideas, named objects, a spec reading too early) are fixed in unit tests; the re-run was stopped by low memory on this PC. `wave4b` still fails as before F0.
+
 ### Baseline (F0, this PC, headless Chromium)
 
 | Metric | Desktop | Phone viewport | Target |
@@ -194,6 +204,6 @@ Phases run in order, each on its own branch; all gates pass, then a fast-forward
 | Final export, 17.6 s film @ 30 fps | 223 s (≈12.7 min per 60 s) | 199 s | ≤8 min per 60 s |
 | A/V delta in the MP4 | 9 ms | 9 ms | ≤40 ms |
 
-Found: a `test8s` plan still yields a 17.6 s film (duration is not honoured; F1's IR v2 fixes it).
+Found: a `test8s` plan still yields a 17.6 s film (duration is not honoured). Fixed in F1: the narration is fitted to the duration, or a warning says what to cut.
 
 CI runners have no GPU (SwiftShader): the golden path there exports Draft 540p, about 1 s per frame (≈9 min for the 17.6 s film), and playback measures 1 fps. Final 1080p is checked on the PC run.
