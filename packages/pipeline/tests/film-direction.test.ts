@@ -1,6 +1,6 @@
 import { type FilmIntentV2, FilmIntentV2Schema, SceneDocumentV1Schema } from "@mehan-studio/schema";
 import { describe, expect, it } from "vitest";
-import { buildFilmFromIntent } from "../src/intent/FilmIntentBridge.js";
+import { directFilm } from "../src/director/DirectorBrain.js";
 
 const make = (over: Partial<FilmIntentV2> & { beatCount?: number } = {}): FilmIntentV2 => {
   const n = over.beatCount ?? 6;
@@ -25,21 +25,20 @@ const make = (over: Partial<FilmIntentV2> & { beatCount?: number } = {}): FilmIn
   });
 };
 
-describe("buildFilmFromIntent", () => {
+describe("directFilm (skeleton + Director, no legacy builder)", () => {
   it("keeps one scene beat per intent beat with the exact spoken lines", () => {
     const intent = make();
-    const { scene, warnings } = buildFilmFromIntent(intent, { slug: "Snow Film" });
+    const { scene } = directFilm(intent, { slug: "Snow Film" });
     expect(SceneDocumentV1Schema.safeParse(scene).success).toBe(true);
     expect(scene.beats.map((b) => b.rawScript)).toEqual(intent.beats.map((b) => b.narration));
     expect(scene.episodeSlug).toBe("snow-film");
     expect(scene.canvasFormat).toBe("9:16");
-    // The interim builder stages one actor; extra characters are voiced by the narrator (P2 stages them).
-    expect(warnings.every((w) => w.startsWith("No on-screen character"))).toBe(true);
-    expect(scene.cast[0]!.displayName).toBe("Guide");
+    // Every intent character is staged.
+    expect(scene.cast.map((c) => c.displayName)).toEqual(["Guide", "Kid"]);
   });
 
   it("takes the world look from the intent, not from the narration", () => {
-    const { scene, worldKit } = buildFilmFromIntent(make(), { slug: "snow" });
+    const { scene, worldKit } = directFilm(make(), { slug: "snow" });
     expect(scene.environment.builder).toBe("open_horizon");
     expect(scene.environment.lightMood).toBe("overcast_storm");
     expect(scene.environment.weather).toBe("snow");
@@ -48,7 +47,7 @@ describe("buildFilmFromIntent", () => {
   });
 
   it("maps character speakers onto the scene cast", () => {
-    const { scene } = buildFilmFromIntent(make(), { slug: "snow" });
+    const { scene } = directFilm(make(), { slug: "snow" });
     const castIds = new Set(scene.cast.map((c) => c.id));
     for (const b of scene.beats) {
       if (b.speaker !== "narrator") expect(castIds.has(b.speaker.slice(6))).toBe(true);
@@ -56,19 +55,27 @@ describe("buildFilmFromIntent", () => {
     expect(scene.beats[3]!.speaker).toMatch(/^actor:/);
   });
 
-  it("combines more than 16 beats without losing any line", () => {
+  it("keeps every beat of a long film (no 16-line cap)", () => {
     const intent = make({ beatCount: 20, duration: "full60s" });
-    const { scene, warnings } = buildFilmFromIntent(intent, { slug: "snow" });
-    expect(scene.beats.length).toBe(16);
-    expect(scene.beats.map((b) => b.rawScript).join(" ")).toBe(intent.beats.map((b) => b.narration).join(" "));
-    expect(warnings[0]).toContain("combined");
+    const { scene } = directFilm(intent, { slug: "snow" });
+    expect(scene.beats.length).toBe(20);
+    expect(scene.cameraTrack.length).toBe(20);
+    expect(scene.beats.map((b) => b.rawScript)).toEqual(intent.beats.map((b) => b.narration));
+  });
+
+  it("scores the film from its mood", () => {
+    expect(directFilm(make(), { slug: "snow" }).scene.music.stemPackId).toBe("kinetic-pulse-01");
+    const calm = make({
+      world: { place: "a quiet garden", setting: "outdoor", scale: "room", timeOfDay: "morning", weather: "clear", mood: "calm" },
+    });
+    expect(directFilm(calm, { slug: "garden" }).scene.music.stemPackId).toBe("storybook-warm-01");
   });
 
   it("builds an indoor night film for an indoor intent", () => {
     const intent = make({
       world: { place: "a 1700s study lit by candles", setting: "indoor", scale: "room", timeOfDay: "night", weather: "clear", mood: "warm" },
     });
-    const { scene } = buildFilmFromIntent(intent, { slug: "candle" });
+    const { scene } = directFilm(intent, { slug: "candle" });
     expect(scene.environment.builder).toBe("interior_room");
     expect(scene.environment.lightMood).toBe("ember");
     expect(scene.environment.weather).toBeUndefined();

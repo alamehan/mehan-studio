@@ -34,4 +34,3 @@ export {
   repairTrailingCommasAndTruncation,
   stripMarkdownAndProse,
 } from "./JsonReplyRepair.js";
-export { buildFilmFromIntent, type FilmFromIntent, type FilmFromIntentOptions } from "./FilmIntentBridge.js";

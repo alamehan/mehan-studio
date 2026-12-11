@@ -15,7 +15,7 @@ import {
   type StoryBriefV1,
   type WorldKitV1,
 } from "@mehan-studio/schema";
-import { buildFilmFromIntent, type FilmFromIntentOptions } from "../intent/FilmIntentBridge.js";
+import { createFilmSkeleton } from "../compiler/FilmSkeleton.js";
 import { environmentZoneBreach, zoneAssetKey } from "../lint/EnvironmentZoneRules.js";
 import { buildPacedWordMap, evaluateFraming } from "../qa/FramingGate.js";
 import { isLightSourceName, resolveLightPlan } from "./LookResolver.js";
@@ -37,7 +37,26 @@ export interface DirectedFilm {
   focusByBeat: Record<string, string>;
 }
 
-export type DirectFilmOptions = FilmFromIntentOptions;
+export interface DirectFilmOptions {
+  slug: string;
+  preferredStyleId?: string;
+  assetPolicy?: "local_only" | "smart_hybrid" | "custom_code";
+  /** The film's previous scene, when it is re-directed (its manual locks are reported, not kept). */
+  baseScene?: SceneDocumentV1;
+  /** User asset-bank props the Director may cast (browser bank or local vault). */
+  extraLocalCatalogProps?: readonly CatalogPropEntry[];
+}
+
+/** The Director could not produce a valid film; the message says why. Never silently replaced. */
+export class FilmDirectionError extends Error {
+  constructor(
+    message: string,
+    readonly warnings: readonly string[],
+  ) {
+    super(message);
+    this.name = "FilmDirectionError";
+  }
+}
 
 type Shot = Extract<CameraKeyframe["framing"], { kind: "preset" }>["shot"];
 type Scale = FilmIntentV2["world"]["scale"];
@@ -710,9 +729,13 @@ function hudFor(b: IntentBeat, aspect: FilmIntentV2["aspect"], startSec: number)
 // ───────────────────────── Compiler ─────────────────────────
 
 export function directFilm(intent: FilmIntentV2, opts: DirectFilmOptions): DirectedFilm {
-  const base = buildFilmFromIntent(intent, opts);
-  const warnings = [...base.warnings.filter((w) => !/builder|combined|on-screen character/i.test(w))];
-  const scene = structuredClone(base.scene) as SceneDocumentV1;
+  const base = createFilmSkeleton(intent, {
+    slug: opts.slug,
+    ...(opts.preferredStyleId ? { preferredStyleId: opts.preferredStyleId } : {}),
+    ...(opts.assetPolicy ? { assetPolicy: opts.assetPolicy } : {}),
+  });
+  const warnings: string[] = [];
+  const scene = base.scene;
   const seed = hashString(`${base.storyBrief.episodeSlug}:${intent.title}`);
   const taken = new Set<string>();
 
@@ -1026,8 +1049,7 @@ export function directFilm(intent: FilmIntentV2, opts: DirectFilmOptions): Direc
   const parsed = SceneDocumentV1Schema.safeParse(scene);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
-    warnings.push(`Director output was invalid (${issue?.path.join(".")}: ${issue?.message}); kept the basic film.`);
-    return { scene: base.scene, storyBrief: base.storyBrief, worldKit: base.worldKit, warnings, focusByBeat: {} };
+    throw new FilmDirectionError(`The directed film is invalid at ${issue?.path.join(".") || "(root)"}: ${issue?.message ?? "unknown"}.`, warnings);
   }
   return { scene: parsed.data, storyBrief: base.storyBrief, worldKit: base.worldKit, warnings, focusByBeat };
 }

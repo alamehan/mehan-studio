@@ -3,14 +3,14 @@ import { resolve } from "node:path";
 import type { SceneDocumentV1 } from "@mehan-studio/schema";
 import { describe, expect, it } from "vitest";
 import { intakeFilmIntent } from "../src/intent/FilmIntentIntake.js";
-import { buildFilmFromIntent } from "../src/intent/FilmIntentBridge.js";
+import { directFilm } from "../src/director/DirectorBrain.js";
 import { buildPacedWordMap, evaluateFraming } from "../src/qa/FramingGate.js";
 
 const intents = JSON.parse(readFileSync(resolve(__dirname, "../../../benchmarks/film-intents-v1.json"), "utf8")).intents as Record<string, unknown>;
 
 function baseScene(): SceneDocumentV1 {
   const intent = intakeFilmIntent(intents["kitchen-day"]).intent!;
-  return buildFilmFromIntent(intent, { slug: "gate" }).scene;
+  return directFilm(intent, { slug: "gate" }).scene;
 }
 
 function withManualCamera(scene: SceneDocumentV1, position: [number, number, number], target: [number, number, number]): SceneDocumentV1 {
@@ -43,7 +43,14 @@ describe("framing gate", () => {
   });
 
   it("fails when the film drops what the intent asked for", () => {
-    const r = evaluateFraming(baseScene(), { requiredEntityIds: ["dough-bowl"] });
+    const scene = baseScene();
+    expect(evaluateFraming(scene, { requiredEntityIds: ["dough-bowl"] }).issues.some((i) => i.code === "INTENT_PROP_MISSING")).toBe(false);
+    const dropped = {
+      ...scene,
+      props: scene.props.filter((p) => p.id !== "dough-bowl"),
+      scenes: scene.scenes.map((a) => ({ ...a, props: a.props.filter((p) => p.id !== "dough-bowl") })),
+    };
+    const r = evaluateFraming(dropped, { requiredEntityIds: ["dough-bowl"] });
     expect(r.issues.some((i) => i.code === "INTENT_PROP_MISSING")).toBe(true);
   });
 

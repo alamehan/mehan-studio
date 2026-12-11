@@ -193,7 +193,7 @@ export {
 
 export * from "./intent/index.js";
 
-export { type DirectedFilm, type DirectFilmOptions, directFilm } from "./director/DirectorBrain.js";
+export { type DirectedFilm, type DirectFilmOptions, directFilm, FilmDirectionError } from "./director/DirectorBrain.js";
 export { buildPacedWordMap, evaluateFraming, type FramingReport } from "./qa/FramingGate.js";
 
 export { isLightSourceName, mixHex, resolveLightPlan } from "./director/LookResolver.js";
