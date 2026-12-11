@@ -47,7 +47,7 @@ describe("Director Brain", () => {
   ) as unknown;
   for (const [id, raw] of [...Object.entries(corpus), ["flagship", flagshipBrief] as const]) {
     for (const aspect of ["16:9", "9:16", "1:1"] as const) {
-      it(`stages ${id} at ${aspect} with no lint error`, () => {
+      it(`stages ${id} at ${aspect} with no lint error or framing fail`, () => {
         const intake = intakeFilmIntent(id === "flagship" ? JSON.stringify(raw) : { ...(raw as object), aspect }, { aspect });
         const film = directFilm(intake.intent!, { slug: id });
         const errors = [
@@ -55,6 +55,9 @@ describe("Director Brain", () => {
           ...runRetentionGate(film.scene).diagnostics,
         ].filter((d) => d.severity === "error");
         expect(errors.map((d) => `${d.code}: ${d.message}`)).toEqual([]);
+        // No shot stands in or looks through the set's buildings and trees, or hides behind them.
+        const framing = evaluateFraming(film.scene, { focusByBeat: film.focusByBeat });
+        expect(framing.issues.filter((i) => i.severity === "fail").map((i) => `${i.beatId} ${i.code}: ${i.message}`)).toEqual([]);
       });
     }
   }

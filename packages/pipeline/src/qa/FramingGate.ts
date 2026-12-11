@@ -1,5 +1,6 @@
 import {
   evaluateCameraAt,
+  getActSceneryBoxes,
   getActWallBoxes,
   roomInteriorBounds,
   type SolvedEntityPlacement,
@@ -31,7 +32,8 @@ export type FramingIssueCode =
   | "INTENT_PROP_MISSING"
   | "STATIC_CAMERA"
   | "CENTRED_FRAMING"
-  | "EDGE_CUT_PERSON";
+  | "EDGE_CUT_PERSON"
+  | "FOREGROUND_OCCLUDER";
 
 export interface FramingIssue {
   severity: "fail" | "warn";
@@ -164,6 +166,23 @@ function projectBox(box: THREE.Box3, cam: THREE.PerspectiveCamera): { visible01:
   return { visible01: Math.min(1, (ix * iy) / area), height01: (maxY - minY) / 2, center: [(minX + maxX) / 2, (minY + maxY) / 2] };
 }
 
+/** Share of the frame a box covers (0..1), clipped to the screen. */
+function frameCoverage01(box: THREE.Box3, cam: THREE.PerspectiveCamera): number {
+  const pts: THREE.Vector3[] = [];
+  for (const x of [box.min.x, box.max.x])
+    for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) pts.push(new THREE.Vector3(x, y, z));
+  const camSpace = pts.map((p) => p.clone().applyMatrix4(cam.matrixWorldInverse));
+  if (camSpace.every((p) => p.z > -cam.near)) return 0;
+  const ndc = camSpace.map((p) => {
+    const q = p.clone();
+    if (q.z > -cam.near) q.z = -cam.near;
+    return q.applyMatrix4(cam.projectionMatrix);
+  });
+  const ix = Math.max(0, Math.min(1, Math.max(...ndc.map((p) => p.x))) - Math.max(-1, Math.min(...ndc.map((p) => p.x))));
+  const iy = Math.max(0, Math.min(1, Math.max(...ndc.map((p) => p.y))) - Math.max(-1, Math.min(...ndc.map((p) => p.y))));
+  return (ix * iy) / 4;
+}
+
 function isRelated(a: SolvedEntityPlacement, b: SolvedEntityPlacement): boolean {
   return a.carrierId === b.id || b.carrierId === a.id || a.mode === "hold" || b.mode === "hold";
 }
@@ -235,6 +254,8 @@ export function evaluateFraming(scene: SceneDocumentV1, opts: FramingGateOptions
       const { activeAct, actLocalSec } = resolveActiveSceneActAtTime(scene, wordMap, t);
       const layout = solveActPlacements(scene, activeAct, actLocalSec);
       const walls = getActWallBoxes(activeAct.environment);
+      // The set's own buildings and trees, near enough to matter (as the fitted solver reads them).
+      const scenery = getActSceneryBoxes(activeAct.environment);
       const room = roomInteriorBounds(walls);
       const pose = evaluateCameraAt({ scene, wordMap, layout, timeSec: t, wallBoxes: walls });
       poses.push(pose.position.clone(), pose.target.clone());
@@ -266,6 +287,9 @@ export function evaluateFraming(scene: SceneDocumentV1, opts: FramingGateOptions
         if (w.containsPoint(pose.position)) {
           add({ severity: "fail", code: "CAMERA_INSIDE_GEOMETRY", beatId: beat.beatId, timeSec: t, message: "Camera is inside a wall." });
         }
+      }
+      if (scenery.some((b) => b.containsPoint(pose.position))) {
+        add({ severity: "fail", code: "CAMERA_INSIDE_GEOMETRY", beatId: beat.beatId, timeSec: t, message: "Camera is inside the set's scenery (a building or a tree)." });
       }
       const p0 = pose.position;
       if (room && (p0.x <= room.minX || p0.x >= room.maxX || p0.z <= room.minZ || p0.z >= room.maxZ)) {
@@ -321,8 +345,24 @@ export function evaluateFraming(scene: SceneDocumentV1, opts: FramingGateOptions
         ([id, e]) => id !== subjectId && e.visible !== false && !isRelated(e, subject) && segmentHitsBox(pose.position, centre, e.worldBox),
       );
       const wallBlock = walls.some((w) => segmentHitsBox(pose.position, centre, w));
-      if (blocker || wallBlock) {
-        add({ severity: "fail", code: "LINE_OF_SIGHT_BLOCKED", beatId: beat.beatId, timeSec: t, message: `View of '${subjectId}' is blocked by ${blocker ? `'${blocker[0]}'` : "a wall"}.` });
+      const subjectDist = pose.position.distanceTo(centre);
+      const nearScenery = scenery.filter((b) => b.distanceToPoint(centre) < 32 && b.distanceToPoint(pose.position) < subjectDist);
+      const sceneryBlock = nearScenery.some((b) => !b.containsPoint(centre) && segmentHitsBox(pose.position, centre, b));
+      if (blocker || wallBlock || sceneryBlock) {
+        const by = blocker ? `'${blocker[0]}'` : wallBlock ? "a wall" : "the set's scenery (a building or a tree)";
+        add({ severity: "fail", code: "LINE_OF_SIGHT_BLOCKED", beatId: beat.beatId, timeSec: t, message: `View of '${subjectId}' is blocked by ${by}.` });
+      } else {
+        // A tree or building between the lens and the subject that swallows much of the frame.
+        const cover = nearScenery.reduce((m, b) => Math.max(m, frameCoverage01(b, cam)), 0);
+        if (cover > 0.25) {
+          add({
+            severity: cover > 0.45 ? "fail" : "warn",
+            code: "FOREGROUND_OCCLUDER",
+            beatId: beat.beatId,
+            timeSec: t,
+            message: `Foreground scenery covers ${Math.round(cover * 100)}% of the frame in front of '${subjectId}'.`,
+          });
+        }
       }
 
       // Optional: the beat's intended focus must be in frame at mid-beat.

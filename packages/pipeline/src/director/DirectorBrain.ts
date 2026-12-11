@@ -1011,7 +1011,9 @@ export function directFilm(intent: FilmIntentV2, opts: DirectFilmOptions): Direc
       ).filter((x) => x.beatId === b.id);
       const fails = mine.filter((x) => x.severity === "fail").length;
       // Hard defects first; then composition (a person sliced by the frame edge, a small subject).
-      const cost = fails * 100 + mine.filter((x) => x.code === "EDGE_CUT_PERSON" || x.code === "SUBJECT_TOO_SMALL").length;
+      const cost =
+        fails * 100 +
+        mine.filter((x) => x.code === "EDGE_CUT_PERSON" || x.code === "SUBJECT_TOO_SMALL" || x.code === "FOREGROUND_OCCLUDER").length;
       if (!best || cost < best.cost) best = { kf, fails, cost };
       if (cost === 0) break;
     }

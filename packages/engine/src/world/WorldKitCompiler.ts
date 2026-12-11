@@ -321,21 +321,91 @@ export function planWorldKitFoliage(
 }
 
 /** Boxes of the scatter the camera must keep out of and not look through. */
+/**
+ * The world kit's ground: distance to the nearest grade spline and the sculpted terrain height.
+ * The compiler builds the terrain, trees, bushes and rocks on it; the camera's obstacle boxes
+ * stand on the same ground, so a hillside tree is avoided where it is actually drawn.
+ */
+export function worldKitGround(
+  worldKit: WorldKitV1,
+  sampledSplines: ReturnType<typeof sampleGradeSplines> = sampleGradeSplines(worldKit),
+): {
+  querySplineCorridor: (x: number, z: number) => { minDist: number; splineY: number; widthM: number };
+  heightAt: (x: number, z: number) => number;
+} {
+  const querySplineCorridor = (x: number, z: number): { minDist: number; splineY: number; widthM: number } => {
+    let minDist = Infinity;
+    let splineY = 0;
+    let widthM = 2.0;
+    for (const entry of sampledSplines) {
+      for (let i = 0; i < entry.samples.length; i += 1) {
+        const pt = entry.samples[i]!;
+        const d = Math.hypot(x - pt.x, z - pt.z);
+        if (d < minDist) {
+          minDist = d;
+          splineY = pt.y;
+          widthM = entry.spec.widthM;
+        }
+      }
+    }
+    return { minDist, splineY, widthM };
+  };
+  const terrainSpec = worldKit.terrain;
+  const heightAt = (x: number, z: number): number => {
+    if (!terrainSpec) return 0;
+    const freq = terrainSpec.hillFrequency;
+    const amp = terrainSpec.hillAmplitudeM;
+    const rawHill =
+      Math.sin(x * freq + z * freq * 0.55) * amp * 0.55 +
+      Math.cos(z * freq * 0.85 - x * freq * 0.4) * amp * 0.45 +
+      amp * 0.35;
+
+    if (sampledSplines.length > 0) {
+      const { minDist, splineY, widthM } = querySplineCorridor(x, z);
+      const flatBand = widthM * 1.15 + 1.4;
+      const blendBand = flatBand + terrainSpec.valleyClearHalfWidthM + 7.5;
+      if (minDist <= flatBand) {
+        return splineY - 0.04;
+      }
+      if (minDist < blendBand) {
+        const u = (minDist - flatBand) / (blendBand - flatBand);
+        const s = u * u * (3 - 2 * u);
+        return splineY - 0.04 + s * Math.max(0, rawHill);
+      }
+      return splineY + Math.max(0.2, rawHill);
+    }
+
+    const distCenter = Math.hypot(x, z);
+    const clear = Math.min(1, Math.max(0, (distCenter - terrainSpec.valleyClearHalfWidthM) / 18));
+    return clear * clear * Math.max(0, rawHill);
+  };
+  return { querySplineCorridor, heightAt };
+}
+
 export function worldKitFoliageObstacleBoxes(worldKit: WorldKitV1, avoid: readonly FoliageAvoidZone[] = []): THREE.Box3[] {
   const plan = planWorldKitFoliage(worldKit, "ultra", avoid);
   if (!plan) return [];
+  const { heightAt } = worldKitGround(worldKit);
+  const conifer = worldKit.foliage?.palette === "alpine_pine";
+  // Broadleaf canopy: five puffs reaching 0.82 + 1.08 sideways and 3.82 + 0.92 up; pine: a 1.25 m cone
+  // whose top tier ends at 3.9 + 0.6.
+  const treeHalf = conifer ? 1.3 : 1.9;
+  const treeTop = conifer ? 4.5 : 4.8;
   const out: THREE.Box3[] = [];
   for (const t of plan.trees) {
-    const r = 1.05 * t.sc;
-    out.push(new THREE.Box3(new THREE.Vector3(t.x - r, 0, t.z - r), new THREE.Vector3(t.x + r, 4.8 * t.sc, t.z + r)));
+    const y = heightAt(t.x, t.z);
+    const r = treeHalf * t.sc;
+    out.push(new THREE.Box3(new THREE.Vector3(t.x - r, y, t.z - r), new THREE.Vector3(t.x + r, y + treeTop * t.sc, t.z + r)));
   }
   for (const b of plan.bushes) {
-    const r = 0.62 * b.sc;
-    out.push(new THREE.Box3(new THREE.Vector3(b.x - r, 0, b.z - r), new THREE.Vector3(b.x + r, 1.05 * b.sc, b.z + r)));
+    const y = heightAt(b.x, b.z);
+    const r = 0.75 * b.sc;
+    out.push(new THREE.Box3(new THREE.Vector3(b.x - r, y, b.z - r), new THREE.Vector3(b.x + r, y + 0.85 * b.sc, b.z + r)));
   }
   for (const k of plan.rocks) {
+    const y = heightAt(k.x, k.z);
     const r = 0.85 * k.sc;
-    out.push(new THREE.Box3(new THREE.Vector3(k.x - r, 0, k.z - r), new THREE.Vector3(k.x + r, 1.0 * k.sc, k.z + r)));
+    out.push(new THREE.Box3(new THREE.Vector3(k.x - r, y, k.z - r), new THREE.Vector3(k.x + r, y + 1.0 * k.sc, k.z + r)));
   }
   return out;
 }
@@ -358,24 +428,8 @@ export function compileWorldKitToGroup(options: {
   // Pre-build 3D CatmullRomCurves for all declared `gradeSplines`
   const sampledSplines = sampleGradeSplines(worldKit);
 
-  // Helper to evaluate distance & height to nearest spline corridor (smoothly grades hills onto climbing tracks!)
-  const querySplineCorridor = (x: number, z: number): { minDist: number; splineY: number; widthM: number } => {
-    let minDist = Infinity;
-    let splineY = 0;
-    let widthM = 2.0;
-    for (const entry of sampledSplines) {
-      for (let i = 0; i < entry.samples.length; i += 1) {
-        const pt = entry.samples[i]!;
-        const d = Math.hypot(x - pt.x, z - pt.z);
-        if (d < minDist) {
-          minDist = d;
-          splineY = pt.y;
-          widthM = entry.spec.widthM;
-        }
-      }
-    }
-    return { minDist, splineY, widthM };
-  };
+  // Distance to the nearest grade spline and the sculpted ground height (shared with the camera's obstacles).
+  const { querySplineCorridor, heightAt: evalTerrainHeight } = worldKitGround(worldKit, sampledSplines);
 
   // 1. Optional Interior Room Finish (e.g. SegmentZero Nobel Lab checkered floor + striped wallpaper + doorway!)
   if (worldKit.interiorFinish?.enabled) {
@@ -483,34 +537,6 @@ export function compileWorldKitToGroup(options: {
 
   // 2. Sculpted Storybook Terrain (`terrain`) seamlessly embracing 3D S-Curve climbing tracks!
   const terrainSpec = worldKit.terrain;
-  const evalTerrainHeight = (x: number, z: number): number => {
-    if (!terrainSpec) return 0;
-    const freq = terrainSpec.hillFrequency;
-    const amp = terrainSpec.hillAmplitudeM;
-    const rawHill =
-      Math.sin(x * freq + z * freq * 0.55) * amp * 0.55 +
-      Math.cos(z * freq * 0.85 - x * freq * 0.4) * amp * 0.45 +
-      amp * 0.35;
-
-    if (sampledSplines.length > 0) {
-      const { minDist, splineY, widthM } = querySplineCorridor(x, z);
-      const flatBand = widthM * 1.15 + 1.4;
-      const blendBand = flatBand + terrainSpec.valleyClearHalfWidthM + 7.5;
-      if (minDist <= flatBand) {
-        return splineY - 0.04;
-      }
-      if (minDist < blendBand) {
-        const u = (minDist - flatBand) / (blendBand - flatBand);
-        const s = u * u * (3 - 2 * u);
-        return splineY - 0.04 + s * Math.max(0, rawHill);
-      }
-      return splineY + Math.max(0.2, rawHill);
-    }
-
-    const distCenter = Math.hypot(x, z);
-    const clear = Math.min(1, Math.max(0, (distCenter - terrainSpec.valleyClearHalfWidthM) / 18));
-    return clear * clear * Math.max(0, rawHill);
-  };
 
   if (terrainSpec) {
     const segs = quality === "draft" ? 44 : 76;

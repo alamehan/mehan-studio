@@ -196,7 +196,7 @@ export {
   interiorDressingObstacleBoxes,
   planInteriorDressing,
 } from "./world/InteriorDresser.js";
-export { foliageAvoidZones, getActSceneryBoxes, getEnvironmentStructureBoxes } from "./world/KitbashCore.js";
+export { foliageAvoidZones, getActSceneryBoxes, getEnvironmentSceneryBoxes, getEnvironmentStructureBoxes } from "./world/KitbashCore.js";
 export { interiorFinishWallBoxes, planWorldKitFoliage, worldKitFoliageObstacleBoxes } from "./world/WorldKitCompiler.js";
 export {
   catalogGlbLibrary,

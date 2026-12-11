@@ -129,6 +129,74 @@ export function getEnvironmentStructureBoxes(builder: SceneDocumentV1["environme
   return [];
 }
 
+/** Railway pass: 68 trees down both hillsides (sc = scale, i = index, side = -1 west / +1 east). */
+export function railwayTreeLayout(): Array<{ x: number; y: number; z: number; sc: number; i: number; side: number }> {
+  const out: Array<{ x: number; y: number; z: number; sc: number; i: number; side: number }> = [];
+  for (let i = 0; i < 68; i += 1) {
+    const side = i % 2 === 0 ? -1 : 1;
+    const row = Math.floor(i / 2);
+    const tz = 30 - row * 3.8 + (((i * 19) % 7) - 3) * 0.45;
+    const minSideDist = side < 0 && tz > -9 && tz < 11 ? 14.5 : 10.8;
+    const tx = side * (minSideDist + ((i * 7) % 11) * 2.15);
+    // Valley floor height at (tx, tz) so hillside trees sit grounded
+    const clear = Math.min(1, Math.max(0, (Math.abs(tx) - 8.5) / 26));
+    const ty =
+      clear *
+      clear *
+      (6.5 + Math.sin((tz + 20) * 0.055 + tx * 0.028) * 3.8 + Math.cos((tz + 20) * 0.11 - tx * 0.045) * 2.2);
+    out.push({ x: tx, y: ty, z: tz, sc: 0.85 + ((i * 13) % 7) * 0.12, i, side });
+  }
+  return out;
+}
+
+/** Valley corridor: tiered pines on both sides, leaving the road crossing clear. */
+export function valleyTreeLayout(): Array<{ x: number; z: number; sc: number; i: number }> {
+  const out: Array<{ x: number; z: number; sc: number; i: number }> = [];
+  for (let ti = 0; ti < 28; ti += 1) {
+    const side = ti % 2 === 0 ? -1 : 1;
+    const row = Math.floor(ti / 2);
+    const tz = 18 - row * 5.8;
+    if (Math.abs(tz + 14.3) < 3.6) continue;
+    out.push({ x: side * (6.2 + ((ti * 7) % 9) * 1.35), z: tz, sc: 0.85 + ((ti * 5) % 7) * 0.11, i: ti });
+  }
+  return out;
+}
+
+/** Forest clearing: nine trees in an arc behind the clearing. */
+export function forestTreeLayout(): Array<{ x: number; z: number; i: number }> {
+  const out: Array<{ x: number; z: number; i: number }> = [];
+  for (let i = 0; i < 9; i += 1) {
+    const ang = -Math.PI * 0.85 + (i / 8) * Math.PI * 0.85 * 2;
+    const rad = 7.5 + (i % 3) * 2.8;
+    out.push({ x: Math.sin(ang) * rad, z: -Math.abs(Math.cos(ang) * rad) - 3.5, i });
+  }
+  return out;
+}
+
+const treeBox = (x: number, y0: number, z: number, half: number, top: number) =>
+  new THREE.Box3(new THREE.Vector3(x - half, y0, z - half), new THREE.Vector3(x + half, top, z + half));
+
+const builderSceneryCache = new Map<string, THREE.Box3[]>();
+/**
+ * Everything a set's builder puts up that the camera must not stand in or look through:
+ * its buildings and its own trees (the world kit's foliage is added by `getActSceneryBoxes`).
+ */
+export function getEnvironmentSceneryBoxes(builder: SceneDocumentV1["environment"]["builder"]): THREE.Box3[] {
+  const hit = builderSceneryCache.get(builder);
+  if (hit) return hit;
+  const boxes = [...getEnvironmentStructureBoxes(builder)];
+  if (builder === "railway_pass") {
+    // Canopy puffs reach 0.78 + 1.05 radius sideways and 3.82 + 0.88 up (times the tree's scale).
+    for (const t of railwayTreeLayout()) boxes.push(treeBox(t.x, t.y, t.z, 1.85 * t.sc, t.y + (1.05 + 4.7) * t.sc));
+  } else if (builder === "valley_corridor") {
+    for (const t of valleyTreeLayout()) boxes.push(treeBox(t.x, 0, t.z, 1.45 * t.sc, 5.75 * t.sc));
+  } else if (builder === "forest_clearing") {
+    for (const t of forestTreeLayout()) boxes.push(treeBox(t.x, 0, t.z, 1.75, 5.3));
+  }
+  builderSceneryCache.set(builder, boxes);
+  return boxes;
+}
+
 /** Builder ground where scattered trees, bushes and rocks may not stand (water, lanes, piers). */
 export function foliageAvoidZones(builder: SceneDocumentV1["environment"]["builder"]): FoliageAvoidZone[] {
   return getEnvironmentStageZones(builder)
@@ -142,7 +210,7 @@ const sceneryCache = new WeakMap<object, THREE.Box3[]>();
  * Unlike walls, it does not make a place indoor.
  */
 export function getActSceneryBoxes(environment: SceneDocumentV1["environment"]): THREE.Box3[] {
-  const structures = getEnvironmentStructureBoxes(environment.builder);
+  const structures = getEnvironmentSceneryBoxes(environment.builder);
   const kit = environment.worldKit;
   if (!kit?.foliage?.enabled) return structures;
   let boxes = sceneryCache.get(kit);
@@ -1496,11 +1564,7 @@ export function buildEnvironmentWorld(options: {
       const canopyLightMat = pool.track(
         stylePack.createMaterial("fabric", { tintHex: environment.weather === "autumn_leaves" ? 0xd9862b : environment.weather === "snow" ? 0x7d9688 : 0x256c3a }, styleParams),
       );
-      for (let i = 0; i < 9; i += 1) {
-        const ang = -Math.PI * 0.85 + (i / 8) * Math.PI * 0.85 * 2;
-        const rad = 7.5 + (i % 3) * 2.8;
-        const tx = Math.sin(ang) * rad;
-        const tz = -Math.abs(Math.cos(ang) * rad) - 3.5;
+      for (const { x: tx, z: tz, i } of forestTreeLayout()) {
         const trunk = new THREE.Mesh(trunkGeo, trunkMat);
         trunk.position.set(tx, 1.7, tz);
         const crown = new THREE.Mesh(crownGeo, i % 2 === 0 ? canopyMat : canopyLightMat);
@@ -1660,13 +1724,7 @@ export function buildEnvironmentWorld(options: {
       const tier1Geo = pool.track(new THREE.ConeGeometry(1.45, 2.6, 8));
       const tier2Geo = pool.track(new THREE.ConeGeometry(1.08, 2.1, 8));
       const tier3Geo = pool.track(new THREE.ConeGeometry(0.72, 1.5, 8));
-      for (let ti = 0; ti < 28; ti += 1) {
-        const side = ti % 2 === 0 ? -1 : 1;
-        const row = Math.floor(ti / 2);
-        const tz = 18 - row * 5.8;
-        if (Math.abs(tz + 14.3) < 3.6) continue;
-        const tx = side * (6.2 + ((ti * 7) % 9) * 1.35);
-        const sc = 0.85 + ((ti * 5) % 7) * 0.11;
+      for (const { x: tx, z: tz, sc, i: ti } of valleyTreeLayout()) {
         const treeGroup = new THREE.Group();
         treeGroup.position.set(tx, 0, tz);
         treeGroup.scale.setScalar(sc);
@@ -2154,25 +2212,10 @@ export function buildEnvironmentWorld(options: {
       const trunkGeo = pool.track(new THREE.CylinderGeometry(0.16, 0.28, 2.2, 10));
       const puffGeo = createPainterlyFoliageGeometry(pool, 1.0);
 
-      const treeSpecs: Array<{ x: number; y: number; z: number; sc: number; colIdx: number }> = [];
-      for (let i = 0; i < 68; i += 1) {
-        const side = i % 2 === 0 ? -1 : 1;
-        const row = Math.floor(i / 2);
-        const tz = 30 - row * 3.8 + (((i * 19) % 7) - 3) * 0.45;
-        const minSideDist = side < 0 && tz > -9 && tz < 11 ? 14.5 : 10.8;
-        const tx = side * (minSideDist + ((i * 7) % 11) * 2.15);
-        // Estimate valley floor height at (tx, tz) so hillside trees sit grounded
-        const clear = Math.min(1, Math.max(0, (Math.abs(tx) - 8.5) / 26));
-        const ty =
-          clear *
-          clear *
-          (6.5 +
-            Math.sin((tz + 20) * 0.055 + tx * 0.028) * 3.8 +
-            Math.cos((tz + 20) * 0.11 - tx * 0.045) * 2.2);
-        const sc = 0.85 + ((i * 13) % 7) * 0.12;
-        const colIdx = (i * 3 + (side > 0 ? 1 : 0)) % foliageMats.length;
-        treeSpecs.push({ x: tx, y: ty, z: tz, sc, colIdx });
-      }
+      const treeSpecs = railwayTreeLayout().map((t) => ({
+        ...t,
+        colIdx: (t.i * 3 + (t.side > 0 ? 1 : 0)) % foliageMats.length,
+      }));
 
       const trunksInst = new THREE.InstancedMesh(trunkGeo, poleMat, treeSpecs.length);
       trunksInst.castShadow = true;
