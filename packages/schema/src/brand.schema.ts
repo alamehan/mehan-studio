@@ -10,13 +10,6 @@ export const BrandConfigSchema = z.object({
   defaultPort: z.number().int().min(1024).max(65535).default(4321),
   defaultStyleId: z.string().regex(/^[a-z0-9-]+$/).default("cinema-3d"),
   defaultCanvasFormat: z.enum(["9:16", "16:9", "1:1"]).default("16:9"),
-  federation: z.object({
-    ecosystem: z.string(),
-    pillar: z.number().int().positive(),
-    upstreamDesignSystem: z.string(),
-    upstreamSkills: z.string(),
-    showcaseHub: z.string(),
-  }),
 });
 
 export type BrandConfig = z.infer<typeof BrandConfigSchema>;

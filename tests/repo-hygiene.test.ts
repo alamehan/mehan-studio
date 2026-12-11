@@ -3,20 +3,14 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { buildExpectedGeminiMirror } from "../scripts/build-skill-pack.js";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-describe("Monorepo Charter & Mirror Hygiene", () => {
-  it("locks GEMINI.md 1:1 to AGENTS.md and keeps AGENTS.md within <800 token budget", () => {
+describe("Repo hygiene", () => {
+  it("keeps AGENTS.md within an 800-token budget", () => {
     const agentsPath = path.join(repoRoot, "AGENTS.md");
-    const geminiPath = path.join(repoRoot, "GEMINI.md");
     expect(existsSync(agentsPath)).toBe(true);
-    expect(existsSync(geminiPath)).toBe(true);
-
     const agentsText = readFileSync(agentsPath, "utf8").replace(/\r\n/g, "\n");
-    const geminiText = readFileSync(geminiPath, "utf8").replace(/\r\n/g, "\n");
-    expect(geminiText).toBe(buildExpectedGeminiMirror(agentsText));
 
     const estimatedTokens = Math.ceil(Buffer.byteLength(agentsText, "utf8") / 4);
     expect(estimatedTokens).toBeLessThan(800);
@@ -40,7 +34,7 @@ describe("Monorepo Charter & Mirror Hygiene", () => {
     const textExtRx = /\.(md|ts|tsx|mjs|cjs|js|json|yaml|yml|css|svg)$/i;
     const trackedFiles = trackedOut
       .split("\0")
-      .filter((rel) => rel.length > 0 && textExtRx.test(rel) && rel !== "tests/agents-mirror.test.ts");
+      .filter((rel) => rel.length > 0 && textExtRx.test(rel) && rel !== "tests/repo-hygiene.test.ts");
 
     expect(trackedFiles.length).toBeGreaterThan(50);
     for (const rel of trackedFiles) {

@@ -37,7 +37,6 @@
   },
   "devDependencies": {
     "@types/node": "catalog:",
-    "create-mehan-studio": "workspace:*",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

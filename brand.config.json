@@ -6,12 +6,5 @@
   "cliAlias": "short",
   "defaultPort": 4321,
   "defaultStyleId": "cinema-3d",
-  "defaultCanvasFormat": "9:16",
-  "federation": {
-    "ecosystem": "@alamehan",
-    "pillar": 4,
-    "upstreamDesignSystem": "mehan-design-system",
-    "upstreamSkills": "mehan-skills",
-    "showcaseHub": "portfolio-v5"
-  }
+  "defaultCanvasFormat": "9:16"
 }

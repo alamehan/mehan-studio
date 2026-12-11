@@ -29,27 +29,12 @@ interface BrandConfig {
   defaultPort: number;
   defaultStyleId: string;
   defaultCanvasFormat: string;
-  federation: {
-    ecosystem: string;
-    pillar: number;
-    upstreamDesignSystem: string;
-    upstreamSkills: string;
-    showcaseHub: string;
-  };
 }
 
 interface SkillPackManifest {
   schemaVersion: 1;
   rules: Array<{ id: string; description: string; body: string }>;
   skills: Array<{ id: string; description: string; steps: string[] }>;
-}
-
-const GENERATED_MIRROR_HEADER =
-  "<!-- GENERATED FROM AGENTS.md BY `pnpm build:skills` — DO NOT HAND-EDIT -->\n\n";
-
-export function buildExpectedGeminiMirror(agentsMdContent: string): string {
-  const normalized = agentsMdContent.replace(/\r\n/g, "\n").trimEnd();
-  return `${GENERATED_MIRROR_HEADER}${normalized}\n`;
 }
 
 async function buildFlagshipStarterEpisodes(repoRoot: string, starterDir: string): Promise<void> {
@@ -147,62 +132,7 @@ async function buildFlagshipStarterEpisodes(repoRoot: string, starterDir: string
   }
 }
 
-function buildFederationManifest(repoRoot: string, brand: BrandConfig): void {
-  const dsLockPath = path.join(repoRoot, "packages", "ui", "vendor", "ds-sync.lock.json");
-  const dsLock = existsSync(dsLockPath)
-    ? (JSON.parse(readFileSync(dsLockPath, "utf8")) as {
-        bundleHash?: string;
-        bundleSha256?: string;
-      })
-    : {};
-
-  const rootPkg = JSON.parse(readFileSync(path.join(repoRoot, "package.json"), "utf8")) as {
-    version: string;
-    description: string;
-  };
-
-  const federationDoc = {
-    schemaVersion: 1,
-    ecosystem: brand.federation.ecosystem,
-    pillar: brand.federation.pillar,
-    repoId: brand.brandId,
-    displayName: brand.displayName,
-    version: rootPkg.version,
-    summaryEn:
-      "Local-first Declarative 3D Short-Film Engine, Pluggable Visual Style System & Interactive Physics Studio.",
-    summaryId:
-      "Mesin Film Pendek 3D Deklaratif Lokal, Sistem Gaya Visual Pluggable & Studio Simulasi Fisika Interaktif.",
-    licensePosture: "Commercial Single-Seat Engine License (0 GPL/LGPL/AGPL)",
-    upstreamLocks: {
-      designSystemRepo: brand.federation.upstreamDesignSystem,
-      designSystemBundleSha256: dsLock.bundleHash ?? dsLock.bundleSha256 ?? "unverified",
-      skillsRepo: brand.federation.upstreamSkills,
-      showcaseHubRepo: brand.federation.showcaseHub,
-    },
-    entrypoints: {
-      cliBin: brand.cliBin,
-      cliAlias: brand.cliAlias,
-      studioPort: brand.defaultPort,
-      releaseBundleGlob: "release/mehan-studio-bundle-v*.tgz",
-    },
-    launchStylePacks: [
-      "cinema-3d",
-      "illustrated-2d",
-      "ink-storybook",
-      "pixel-diorama",
-      "whitebox-lab",
-    ],
-  };
-
-  writeFileSync(
-    path.join(repoRoot, "federation.manifest.json"),
-    `${JSON.stringify(federationDoc, null, 2)}\n`,
-    "utf8",
-  );
-}
-
 export async function buildSkillPack(repoRoot: string): Promise<{
-  geminiMirrorPath: string;
   starterWorkspaceDir: string;
   alwaysOnBytes: number;
   estimatedAlwaysOnTokens: number;
@@ -213,16 +143,7 @@ export async function buildSkillPack(repoRoot: string): Promise<{
   const manifest = JSON.parse(
     readFileSync(path.join(repoRoot, "skills-src", "manifest.json"), "utf8"),
   ) as SkillPackManifest;
-  const agentsMd = readFileSync(path.join(repoRoot, "AGENTS.md"), "utf8");
-
-  // 1. Sync root GEMINI.md 1:1 from AGENTS.md
-  const geminiMirrorPath = path.join(repoRoot, "GEMINI.md");
-  writeFileSync(geminiMirrorPath, buildExpectedGeminiMirror(agentsMd), "utf8");
-
-  // 2. Sync Portfolio V5 Federation Metadata Hook
-  buildFederationManifest(repoRoot, brand);
-
-  // 3. Generate templates/starter-workspace
+  // Generate templates/starter-workspace
   const starterDir = path.join(repoRoot, "templates", "starter-workspace");
   mkdirSync(path.join(starterDir, "custom-library", "props"), { recursive: true });
   mkdirSync(path.join(starterDir, "custom-library", "styles"), { recursive: true });
@@ -389,7 +310,6 @@ ${stepsList}
   }
 
   return {
-    geminiMirrorPath,
     starterWorkspaceDir: starterDir,
     alwaysOnBytes,
     estimatedAlwaysOnTokens,
@@ -430,6 +350,6 @@ if (isDirectCli) {
   const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const out = await buildSkillPack(repoRoot);
   console.log(
-    `[build:skills] Synced GEMINI.md, federation.manifest.json & starter-workspace (${out.alwaysOnBytes} idle bytes, ~${out.estimatedAlwaysOnTokens} tokens)`,
+    `[build:skills] Synced starter-workspace (${out.alwaysOnBytes} idle bytes, ~${out.estimatedAlwaysOnTokens} tokens)`,
   );
 }

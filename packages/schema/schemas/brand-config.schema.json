@@ -42,36 +42,6 @@
         "16:9",
         "1:1"
       ]
-    },
-    "federation": {
-      "type": "object",
-      "properties": {
-        "ecosystem": {
-          "type": "string"
-        },
-        "pillar": {
-          "type": "integer",
-          "exclusiveMinimum": 0,
-          "maximum": 9007199254740991
-        },
-        "upstreamDesignSystem": {
-          "type": "string"
-        },
-        "upstreamSkills": {
-          "type": "string"
-        },
-        "showcaseHub": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "ecosystem",
-        "pillar",
-        "upstreamDesignSystem",
-        "upstreamSkills",
-        "showcaseHub"
-      ],
-      "additionalProperties": false
     }
   },
   "required": [
@@ -81,8 +51,7 @@
     "cliBin",
     "defaultPort",
     "defaultStyleId",
-    "defaultCanvasFormat",
-    "federation"
+    "defaultCanvasFormat"
   ],
   "additionalProperties": false
 }

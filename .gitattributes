@@ -1,5 +1,5 @@
 # Line endings: the repo stores LF and every checkout uses LF, on Windows too.
-# The build regenerates schemas, templates, GEMINI.md and the GLB bundle with LF; a CRLF
+# The build regenerates schemas, templates and the GLB bundle with LF; a CRLF
 # checkout made each of them look modified after every build.
 * text=auto eol=lf
 

@@ -1,28 +1,29 @@
-# AGENTS.md — Mehan Studio Monorepo Charter
+# AGENTS.md — Mehan Studio
 
-> **Single Source of Truth:** Read [README.md](README.md), [docs/MASTER-CHARTER.md](docs/MASTER-CHARTER.md), and [docs/EXECUTION-BLUEPRINT.md](docs/EXECUTION-BLUEPRINT.md). `GEMINI.md` mirrors `AGENTS.md` via `pnpm build:skills` (never hand-edit `GEMINI.md`).
+> **Source of truth:** [docs/MASTER-PLAN.md](docs/MASTER-PLAN.md) (v2 plan, decisions and phase status). History lives in [docs/archive/](docs/archive/).
 
-## 1. Canonical Pipelines (`Zero Raw Bypass`)
-- **Brand Authority:** [brand.config.json](brand.config.json) (`brandId: "mehan-studio"`, `@mehan-studio/*`, CLI `mstudio` / `short`, port `4321`).
-- **Design System Lock:** `@mehan-studio/ui` vendors Mehan DS tokens & WOFF2 fonts (`pnpm sync:ds --check` verifies `packages/ui/vendor/ds-sync.lock.json` offline; `pnpm sync:ds` refreshes from sibling `../mehan-design-system`).
-- **Generated Outputs (Never Hand-Edit):**
-  - `GEMINI.md`, `federation.manifest.json`, `templates/starter-workspace/**` <- `pnpm build:skills`
-  - `packages/schema/schemas/*.schema.json` <- `pnpm --filter @mehan-studio/schema build`
-  - `packages/assets-core/catalog-index.json`, `packages/assets-core/glb/*.glb`, `packages/engine/src/world/generatedGlbBundle.ts` <- `pnpm build:assets` (git-ignored user vaults live in `custom-library/{sand3d-vault,asset-bank,motion-bank}/`)
-  - `packages/styles/previews/*.webp` <- `pnpm mstudio preview-styles`
-  - `assets/readme-header-{light,dark}.svg` <- `pnpm build:banners`
-  - `dist-web/` <- `pnpm build:web`
-  - `release/mehan-studio-bundle-v*.tgz` <- `pnpm pack:release` (`0` `*.ts`, `sourcemap: false`)
+## 1. What this is
+The Owner's personal 3D animated-film studio: a static web app on GitHub Pages (primary) plus an optional local node on the Owner's PC (`mstudio node`, Turbo mode). Personal use only.
 
-## 2. Non-Negotiable Invariants
-- **Single Substrate:** Pin `three` (`>=0.179.0`) and `jolt-physics` (`MIT`) once in `pnpm-workspace.yaml` `catalog:`.
-- **Legal Firewall (`pnpm check:licenses`):** Shipped runtime & `release/*.tgz` are permissive only (`MIT`, `Apache-2.0`, `MPL-2.0`, `BSD`, `ISC`, `OFL-1.1`, `CC0-1.0`, `CC-BY-4.0`) with zero bundled `GPL`, `LGPL` (`@mediabunny/aac-encoder`), `AGPL` (`@theatre/studio`), `SUL`, `PolyForm-NC`, `CC-BY-NC` voices (`phonon-40m`, `OmniVoice`, `id_ID-news_tts`), or Mixamo `Xbot.glb` (optional local `.venv` in git-ignored `custom-library/sand3d-vault/toolchain/` runs strictly as an external `stdio` helper).
-- **Privacy & Sequencing:** `/extras/`, `/session-logs/`, `/_vendor-ref/`, `/references/`, and `custom-library/{sand3d-vault,asset-bank,motion-bank}/` stay git-ignored and excluded from `release/*.tgz` (`0` machine paths in tracked files). Ship `v1.0` (`Phases 0-7`) before `v1.5` (`Phase 8`).
+## 2. Rules
+- **Owner communication:** concise Bahasa Indonesia; code, comments, docs and commit messages in English. Commits carry only the Owner's git identity, never AI attribution.
+- **Design system:** every UI uses `@mehan-studio/ui` (vendored Mehan DS; `pnpm sync:ds --check` verifies `packages/ui/vendor/ds-sync.lock.json`).
+- **One substrate:** `three` and `jolt-physics` are pinned once in the `pnpm-workspace.yaml` catalog.
+- **Licences (personal mode):** licences never block quality choices (GPL, non-commercial models and Sand3D are allowed). `pnpm check:licenses` is an inventory of packages, model weights and the runtime hosts of `dist-web/`; attribution is a user setting.
+- **Privacy:** `extras/`, `session-logs/`, `_vendor-ref/`, `references/` and `custom-library/{sand3d-vault,asset-bank,motion-bank}/` stay git-ignored and are never committed; tracked files carry no machine paths.
+- **No silent fallback:** a stand-in asset, a draft voice or a failed export is always visible to the user.
 
-## 3. Verification & Release Commands
-- `pnpm build` / `pnpm build:web` — Build packages, skills, and static `dist-web/`.
-- `pnpm sync:sand3d` — Sync/bake `Sandflow/sand3d-*` into `custom-library/sand3d-vault/`.
-- `pnpm sync:ds --check` & `pnpm check:licenses` — Verify DS lock and license gate.
-- `pnpm typecheck` & `pnpm test` — Strict TS check and Vitest unit/schema/AST/vault/release gates.
-- `pnpm test:e2e` & `pnpm mstudio score <slug>` — Playwright E2E and 6-Cues QA scorecard.
-- `pnpm pack:release` — Pack source-free tarball in `release/`.
+## 3. Generated outputs (never hand-edit)
+- `templates/starter-workspace/**` ← `pnpm build:skills`
+- `packages/schema/schemas/*.schema.json` ← `pnpm --filter @mehan-studio/schema build`
+- `packages/assets-core/catalog-index.json`, `packages/assets-core/glb/*.glb`, `packages/engine/src/world/generatedGlbBundle.ts` ← `pnpm build:assets`
+- `packages/styles/previews/*.webp` ← `pnpm mstudio preview-styles`
+- `assets/readme-header-{light,dark}.svg` ← `pnpm build:banners`
+- `dist-web/` ← `pnpm build:web`
+
+## 4. Commands
+- `pnpm build` / `pnpm build:web` — packages and the static web app.
+- `pnpm sync:ds --check` · `pnpm check:licenses` · `pnpm typecheck` · `pnpm test` — gates.
+- `pnpm test:e2e` — Playwright (the golden path runs against `dist-web/`).
+- `pnpm sync:sand3d` — bake `Sandflow/sand3d-*` into the local vault.
+- `pnpm bench:corpus` — film bench.
