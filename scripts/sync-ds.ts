@@ -189,14 +189,45 @@ export function verifyDsVendorLock(vendorDir: string): { ok: boolean; bundleHash
   return { ok: errors.length === 0, bundleHash: lock.bundleHash, errors };
 }
 
+/**
+ * Folders the sibling repos may sit next to: the repo itself and, for a git worktree (whose
+ * `.git` is a file pointing into the main checkout's `.git/worktrees/<name>`), the main checkout.
+ */
+export function siblingBases(repoRoot: string): string[] {
+  const bases = [path.resolve(repoRoot, "..")];
+  const dotGit = path.join(repoRoot, ".git");
+  try {
+    if (existsSync(dotGit) && statSync(dotGit).isFile()) {
+      const m = /^gitdir:\s*(.+)$/m.exec(readFileSync(dotGit, "utf8"));
+      if (m) {
+        const gitDir = path.resolve(repoRoot, m[1]!.trim());
+        // <main>/.git/worktrees/<name> -> <main>
+        if (path.basename(path.dirname(gitDir)) === "worktrees") bases.push(path.resolve(gitDir, "..", "..", "..", ".."));
+      }
+    }
+  } catch {
+    // not a worktree we can read; the repo's own parent is enough
+  }
+  return [...new Set(bases)];
+}
+
+function firstExisting(candidates: readonly string[], marker: string): string {
+  return candidates.find((dir) => existsSync(path.join(dir, marker))) ?? candidates[0]!;
+}
+
 export function syncDsFromUpstream(options: {
   repoRoot: string;
   primaryUpstreamDir?: string;
   fallbackUpstreamDir?: string;
 }): DsSyncLockManifest {
   const vendorDir = path.join(options.repoRoot, "packages", "ui", "vendor");
-  const primaryDir = options.primaryUpstreamDir ?? path.resolve(options.repoRoot, "..", "mehan-design-system");
-  const fallbackDir = options.fallbackUpstreamDir ?? path.resolve(options.repoRoot, "..", "portfolio-v5", "design-system");
+  const bases = siblingBases(options.repoRoot);
+  const primaryDir =
+    options.primaryUpstreamDir ??
+    firstExisting(bases.map((b) => path.join(b, "mehan-design-system")), path.join("release", "mehan-portable.css"));
+  const fallbackDir =
+    options.fallbackUpstreamDir ??
+    firstExisting(bases.map((b) => path.join(b, "portfolio-v5", "design-system")), "design-system.css");
 
   const portableCss = path.join(primaryDir, "release", "mehan-portable.css");
   const w3cTokens = path.join(primaryDir, "release", "mehan-tokens.w3c.json");
@@ -206,6 +237,13 @@ export function syncDsFromUpstream(options: {
   const fallbackTokens = path.join(fallbackDir, "tokens.json");
 
   let upstreamSource: "mehan-design-system" | "portfolio-v5";
+
+  if (!(existsSync(portableCss) && existsSync(fontsSrcDir)) && !(existsSync(fallbackCss) && existsSync(fallbackTokens))) {
+    // Checked before anything is removed: a failed sync must leave the vendored copy intact.
+    throw new Error(
+      "Neither ../mehan-design-system nor ../portfolio-v5/design-system was found (next to this repo or its main checkout). Pass --from <dir>, or use `pnpm sync:ds --check` for offline lock verification.",
+    );
+  }
 
   rmSync(vendorDir, { recursive: true, force: true });
   mkdirSync(path.join(vendorDir, "fonts"), { recursive: true });
@@ -267,7 +305,9 @@ if (isDirectCli) {
     }
     console.log(`[sync:ds --check] PASS (${res.bundleHash.slice(0, 12)})`);
   } else {
-    const manifest = syncDsFromUpstream({ repoRoot });
+    const fromIdx = process.argv.indexOf("--from");
+    const from = fromIdx > 0 ? process.argv[fromIdx + 1] : undefined;
+    const manifest = syncDsFromUpstream({ repoRoot, ...(from ? { primaryUpstreamDir: path.resolve(from) } : {}) });
     console.log(
       `[sync:ds] Synced ${Object.keys(manifest.files).length} files from ${manifest.upstreamSource} (${manifest.bundleHash.slice(0, 12)})`,
     );

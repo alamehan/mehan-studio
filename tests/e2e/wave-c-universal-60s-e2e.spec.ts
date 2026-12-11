@@ -99,6 +99,10 @@ test("Wave C Gate 1: Complete ~60s 6-Scene Stickman + Sovereign Sand3D Gold Mast
       episodeSlug: storySlug,
       fps: 60,
       quality: "ultra",
+      // One sample per frame: this gate proves the flagship's length, 1080p60 container and memory
+      // cap. Motion-blur accumulation (8 sub-frames, about 8x the time) has its own gate in
+      // p3-final-render-resume.spec.ts.
+      subframes: 1,
     });
     expect(renderRes.probe.ok).toBe(true);
     expect(renderRes.probe.widthPx).toBe(1920);
@@ -223,9 +227,11 @@ test("Wave C Gate 2: Universal 4-Workflow Studio UI Proof (5-Scene Strip, Zero-B
         await page.getByTestId("story-prompt-rebuild-collapsible-trigger").click();
       }
       await page.getByTestId("open-byoai-btn").click();
-      await expect(page.getByTestId("byoai-drawer")).toBeVisible();
-      await page.getByTestId("byoai-copy-prompt-btn").click();
-      await expect(page.getByTestId("byoai-copied-badge")).toBeVisible();
+      await expect(page.getByTestId("directors-desk")).toBeVisible();
+      await expect(page.getByTestId("pipeline-stage-card-scene")).toHaveAttribute("aria-selected", "true");
+      await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: new URL(running.url).origin });
+      await page.getByTestId("pipeline-copy-prompt-btn").click();
+      await expect(page.getByTestId("pipeline-copy-prompt-btn")).toContainText(/Copied|Disalin/);
 
       const byoaiMultiSceneReply = [
         "Berikut susunan film 2 adegan untukmu:",
@@ -366,15 +372,13 @@ test("Wave C Gate 2: Universal 4-Workflow Studio UI Proof (5-Scene Strip, Zero-B
         "```",
       ].join("\n");
 
-      await page.getByTestId("byoai-paste-textarea").fill(byoaiMultiSceneReply);
-      await page.getByTestId("byoai-salvage-apply-btn").click();
-      await expect(page.getByTestId("byoai-salvage-report")).toHaveAttribute(
-        "data-salvage-ok",
-        "true",
-        { timeout: 30_000 },
-      );
-      await page.getByTestId("drawer-close-btn").click();
-      await expect(page.getByTestId("byoai-drawer")).toHaveCount(0);
+      await page.getByTestId("pipeline-paste-textarea").fill(byoaiMultiSceneReply);
+      await page.getByTestId("pipeline-import-reply-btn").click();
+      const salvaged = page.getByTestId("pipeline-import-success");
+      await expect(salvaged).toBeVisible({ timeout: 30_000 });
+      await expect(salvaged).toHaveAttribute("data-salvage-layers", /L3\.5:auto-heal-catalog-assets/);
+      await page.getByTestId("tab-studio").click();
+      await expect(page.getByTestId("panel-studio")).toBeVisible();
 
       // -----------------------------------------------------------------------
       // WORKFLOW 4: Easy Manual Scene Addition, Character & Style Adjustment + Browser MP4 Export

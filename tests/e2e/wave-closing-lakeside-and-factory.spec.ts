@@ -135,16 +135,18 @@ test("Closing Master Gate: 100% offline Sovereign Sand3D Lakeside Sunset (16:9 C
     await assertZeroHorizontalOverflow(`${projectTag}-id-light-lakeside`);
 
     if (projectTag === "desktop") {
+      const actPills = page.locator('[data-testid^="scene-act-pill-"]');
+      const actsBefore = await actPills.count();
       await page.getByTestId("add-scene-act-btn").click();
-      await expect(page.getByTestId("scene-act-pill-s07")).toBeVisible({ timeout: 25_000 });
+      await expect(actPills).toHaveCount(actsBefore + 1, { timeout: 25_000 });
       await page.getByTestId("inspector-tab-stage").click();
       await page.getByTestId("remove-scene-act-btn").click();
-      await expect(page.getByTestId("scene-act-pill-s07")).toHaveCount(0);
+      await expect(actPills).toHaveCount(actsBefore);
 
       // Open Guided `+ New Film` Factory Dialog, select Object-Only mode & expand Advanced Options
       await page.getByTestId("new-film-btn").click();
       await expect(page.getByTestId("new-film-dialog")).toBeVisible();
-      await expect(page.getByTestId("new-film-pipeline-preview").locator("li")).toHaveCount(6);
+      await expect(page.getByTestId("new-film-pipeline-preview").locator("li")).toHaveCount(4);
       await page.getByTestId("new-film-cast-mode-object_only").click();
       await page.getByTestId("new-film-director-details-trigger").click();
       await expect(page.getByTestId("new-film-light-mood-select")).toBeVisible();

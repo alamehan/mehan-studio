@@ -1,5 +1,5 @@
 import { getAllAvailableCatalogProps } from "@mehan-studio/assets-core";
-import { ensureCatalogGlbLibrary, registerExternalGlbBytes, StageRuntime } from "@mehan-studio/engine";
+import { registerExternalGlbBytes } from "@mehan-studio/engine";
 import {
   buildContextualStagePrompt,
   buildStageRepairPrompt,
@@ -9,34 +9,29 @@ import {
 import {
   type EpisodeWordMap,
   type PipelineStageId,
-  resolveTimeAnchor,
   type SceneDocumentV1,
   type StoryBriefV1,
   type WorldKitV1,
 } from "@mehan-studio/schema";
 import { Button, Segmented, Textarea, TextField } from "@mehan-studio/ui";
 import {
-  AlertTriangle,
   Bot,
   Box,
   Camera,
   Check,
-  CheckCircle2,
   Clapperboard,
   Copy,
   Download,
   FileText,
   Globe2,
   Mic,
-  RefreshCw,
-  Sparkles,
   Upload,
   Wrench,
 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { studioGetJson, studioPostJson } from "../security/studioRpcClient.js";
+import { salvageByoaiResponse } from "../handoff/byoaiSalvage.js";
 import { useStudioStore } from "../store/studioStore.js";
-import { IdeaToFilmPanel } from "./IdeaToFilmPanel.js";
 
 interface PipelineApiState {
   ok: boolean;
@@ -50,12 +45,6 @@ interface PipelineApiState {
   stages: Record<PipelineStageId, "ready" | "inferred" | "partial" | "pending">;
 }
 
-interface ShotStillThumb {
-  keyframeId: string;
-  timeSec: number;
-  label: string;
-  dataUrl: string;
-}
 
 const STAGE_META: readonly {
   id: PipelineStageId;
@@ -131,26 +120,28 @@ function decodeBase64ToBytes(b64: string): Uint8Array {
   return out;
 }
 
-export function PipelineTab() {
+/**
+ * The six stage files behind a film (story, world, cast, scene, voice, checks), for agents and
+ * power users: one stage at a time, by agent or by pasting an AI answer. Shown under "Advanced"
+ * on the Director's Desk; review and export are the Desk's steps 3 and 4.
+ */
+export function PipelineStagesPanel({
+  onGoToStep,
+  initialStage = "story",
+}: { onGoToStep?: (step: "review" | "export") => void; initialStage?: PipelineStageId } = {}) {
   const locale = useStudioStore((s) => s.locale);
   const activeSlug = useStudioStore((s) => s.activeSlug);
   const scene = useStudioStore((s) => s.scene);
-  const wordMap = useStudioStore((s) => s.wordMap);
-  const lintSummary = useStudioStore((s) => s.lintSummary);
   const localAssetBank = useStudioStore((s) => s.localAssetBank);
-  const isExportingMp4 = useStudioStore((s) => s.isExportingMp4);
-  const exportProgressPct = useStudioStore((s) => s.exportProgressPct);
-  const agyStatus = useStudioStore((s) => s.agyStatus);
   const setActiveTab = useStudioStore((s) => s.setActiveTab);
-  const setPlayheadSec = useStudioStore((s) => s.setPlayheadSec);
   const loadState = useStudioStore((s) => s.loadState);
   const patchScene = useStudioStore((s) => s.patchScene);
   const synthesizeNeuralVoice = useStudioStore((s) => s.synthesizeNeuralVoice);
-  const exportMp4InBrowser = useStudioStore((s) => s.exportMp4InBrowser);
   const showToast = useStudioStore((s) => s.showToast);
 
   const isId = locale === "id";
-  const [selectedStage, setSelectedStage] = useState<PipelineStageId>("story");
+  const [selectedStage, setSelectedStage] = useState<PipelineStageId>(initialStage);
+  useEffect(() => setSelectedStage(initialStage), [initialStage]);
   const [pipelineState, setPipelineState] = useState<PipelineApiState | null>(null);
   const [ideaDraft, setIdeaDraft] = useState("");
   const [pasteText, setPasteText] = useState("");
@@ -162,10 +153,9 @@ export function PipelineTab() {
   const [importError, setImportError] = useState<string | null>(null);
   const [lastPreviewPng, setLastPreviewPng] = useState<string | null>(null);
   const [lastSuccessMsg, setLastSuccessMsg] = useState<string | null>(null);
+  const [lastSalvageLayers, setLastSalvageLayers] = useState<string[]>([]);
 
   // Stage 6 — 2-Second Browser Shot Stills Strip
-  const [shotStills, setShotStills] = useState<ShotStillThumb[]>([]);
-  const [renderingStills, setRenderingStills] = useState(false);
 
   const fetchPipelineState = useCallback(async () => {
     if (!activeSlug) return;
@@ -181,7 +171,6 @@ export function PipelineTab() {
 
   useEffect(() => {
     void fetchPipelineState();
-    setShotStills([]);
     setImportError(null);
     setLastSuccessMsg(null);
   }, [fetchPipelineState, activeSlug]);
@@ -221,6 +210,29 @@ export function PipelineTab() {
     setImportError(null);
     setLastSuccessMsg(null);
     setLastPreviewPng(null);
+    let rawText = pasteText;
+    let salvageNote = "";
+    // A scene reply, or anything unrecognised pasted on the scene stage (a partial patch, a
+    // truncated or chatty reply), goes through the BYOAI salvage against the current film.
+    const salvageAsScene =
+      detectedPaste?.kind === "scene_document" || (selectedStage === "scene" && detectedPaste?.kind === "unknown");
+    if (salvageAsScene && scene) {
+      const report = salvageByoaiResponse(pasteText, scene);
+      if (!report.ok || !report.salvagedScene) {
+        setImportError(report.warnings.join(" ") || (isId ? "Scene JSON tidak bisa dipulihkan." : "The scene JSON could not be recovered."));
+        setImporting(false);
+        return;
+      }
+      rawText = JSON.stringify(report.salvagedScene);
+      setLastSalvageLayers(report.appliedLayers);
+      if (report.droppedBeatIds.length > 0) {
+        salvageNote = isId
+          ? ` · ${report.droppedBeatIds.length} beat tidak valid dilewati`
+          : ` · ${report.droppedBeatIds.length} invalid beat(s) skipped`;
+      }
+    } else {
+      setLastSalvageLayers([]);
+    }
     try {
       const resp = await studioPostJson<{
         ok: boolean;
@@ -235,7 +247,7 @@ export function PipelineTab() {
       }>("/__studio/api/pipeline/import-stage", {
         slug: activeSlug,
         expectedStage: selectedStage,
-        rawText: pasteText,
+        rawText,
         ...(scultaAssetId.trim() ? { assetId: scultaAssetId.trim(), titleEn: scultaAssetId.trim() } : {}),
       });
       if (resp.assetId && resp.glbBase64) {
@@ -244,7 +256,7 @@ export function PipelineTab() {
       if (resp.previewPngDataUri) {
         setLastPreviewPng(resp.previewPngDataUri);
       }
-      setLastSuccessMsg(resp.summary);
+      setLastSuccessMsg(resp.summary + salvageNote);
       setPasteText("");
       await loadState(activeSlug);
       await fetchPipelineState();
@@ -292,148 +304,13 @@ export function PipelineTab() {
     }
   };
 
-  const handleRenderShotStills = async () => {
-    if (!scene || !wordMap) return;
-    setRenderingStills(true);
-    setShotStills([]);
-    // Yield 1 animation frame so the UI updates to "Rendering..." immediately and never blocks click events
-    await new Promise((resolve) => window.setTimeout(resolve, 16));
-    try {
-      const isPortrait = scene.canvasFormat === "9:16";
-      const w = isPortrait ? 320 : 512;
-      const h = isPortrait ? 568 : 288;
-      const offscreen = document.createElement("canvas");
-      offscreen.width = w;
-      offscreen.height = h;
-      await ensureCatalogGlbLibrary();
-      const runtime = new StageRuntime({ canvas: offscreen, quality: "draft" });
-      try {
-        runtime.loadEpisode({ scene, wordMap });
-        runtime.resize(w, h);
-        const captured: ShotStillThumb[] = [];
-        for (const kf of scene.cameraTrack) {
-          const tSec = Math.min(
-            Math.max(0, wordMap.totalDurationSec - 0.1),
-            resolveTimeAnchor(kf.at, wordMap).sec + 0.45,
-          );
-          runtime.renderAt(tSec);
-          const dataUrl = offscreen.toDataURL("image/jpeg", 0.84);
-          const shotLabel =
-            kf.framing.kind === "preset"
-              ? `${kf.framing.shot} -> ${kf.framing.subjectId}`
-              : `manual (${kf.framing.fovDeg}°)`;
-          captured.push({
-            keyframeId: kf.id,
-            timeSec: tSec,
-            label: shotLabel,
-            dataUrl,
-          });
-          setShotStills([...captured]);
-          await new Promise((resolve) => window.setTimeout(resolve, 0));
-        }
-        showToast(
-          isId
-            ? `${captured.length} shot keyframe selesai dirender untuk review cepat!`
-            : `Rendered ${captured.length} keyframe shot stills for instant review!`,
-        );
-      } finally {
-        runtime.dispose();
-      }
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : String(err));
-    } finally {
-      setRenderingStills(false);
-    }
-  };
-
   const activeMeta = STAGE_META.find((s) => s.id === selectedStage) ?? STAGE_META[0]!;
   const currentSpeed = scene?.speechSpeed ?? 1.18;
 
   return (
-    <div
-      data-testid="pipeline-dashboard"
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        gap: 16,
-        padding: "18px 22px 28px",
-        maxWidth: 1320,
-        margin: "0 auto",
-        width: "100%",
-        height: "100%",
-        overflowY: "auto",
-      }}
-    >
-      {/* Top Hero Header */}
-      <div
-        style={{
-          display: "flex",
-          flexWrap: "wrap",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 12,
-          padding: "14px 18px",
-          borderRadius: 14,
-          border: "1px solid var(--ms-border)",
-          background: "var(--ms-surface-1)",
-        }}
-      >
-        <div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <Sparkles size={16} style={{ color: "var(--ms-accent)" }} />
-            <h2 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: "var(--ms-ink)" }}>
-              {isId
-                ? "Pipeline Produksi Terpadu (BYOAI <-> AI Agent)"
-                : "Unified 6-Stage Production Pipeline (BYOAI <-> AI Agent)"}
-            </h2>
-          </div>
-          <p style={{ margin: "4px 0 0", fontSize: 12.5, color: "var(--ms-ink-muted)" }}>
-            {isId
-              ? "Satu alur utuh dari Ide hingga MP4 1080p60. Tiap tahap bisa dikerjakan mandiri via Copy/Paste AI luar (ChatGPT/Claude/Gemini) maupun langsung dijalankan oleh AI Agent."
-              : "One seamless flow from Idea to 1080p60 MP4. Every stage supports 100% BYOAI Copy/Paste handover OR direct AI Agent execution over the exact same files."}
-          </p>
-        </div>
-
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <span
-            style={{
-              fontSize: 11.5,
-              fontWeight: 600,
-              padding: "4px 10px",
-              borderRadius: 999,
-              border: "1px solid var(--ms-border)",
-              background: "var(--ms-surface-2)",
-              color: agyStatus.connected ? "var(--ms-success, #16a34a)" : "var(--ms-ink-muted)",
-            }}
-          >
-            {agyStatus.connected
-              ? isId
-                ? "● AI Agent Terhubung + BYOAI Siap"
-                : "● AI Agent Live + BYOAI Ready"
-              : isId
-                ? "● Mode BYOAI & Antrean Agent Siap"
-                : "● BYOAI & Local Queue Ready"}
-          </span>
-          <Button size="sm" variant="secondary" onClick={() => setActiveTab("studio")}>
-            <Clapperboard size={13} />
-            <span>{isId ? "Buka Stage 3D" : "Open 3D Stage"}</span>
-          </Button>
-        </div>
-      </div>
-
-      {/* Idea → Film: one Film Intent contract for every AI path */}
-      <IdeaToFilmPanel />
-
+    <div data-testid="pipeline-dashboard" className="ms-field" style={{ gap: 14 }}>
       {/* 6-Stage Interactive Stepper Rail */}
-      <div
-        role="tablist"
-        aria-label="Production Pipeline Stages"
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))",
-          gap: 10,
-        }}
-      >
+      <div role="tablist" aria-label={isId ? "Tahap produksi" : "Production stages"} className="ms-desk-stage-rail">
         {STAGE_META.map((st) => {
           const status = pipelineState?.stages[st.id] ?? "pending";
           const isSelected = selectedStage === st.id;
@@ -455,10 +332,11 @@ export function PipelineTab() {
                 padding: "12px 13px",
                 borderRadius: 12,
                 cursor: "pointer",
-                border: isSelected
-                  ? "1.5px solid var(--ms-accent)"
-                  : "1px solid var(--ms-border)",
-                background: isSelected ? "var(--ms-accent-soft, rgba(37,99,235,0.08))" : "var(--ms-surface-1)",
+                border: 0,
+                boxShadow: isSelected ? "var(--mds-selected-ring), var(--mds-shadow-raised)" : "var(--mds-shadow-raised)",
+                background: isSelected ? "var(--mds-primary-soft)" : "var(--mds-surface)",
+                color: "var(--mds-ink)",
+                font: "inherit",
                 transition: "border-color 140ms ease, background 140ms ease",
                 display: "flex",
                 flexDirection: "column",
@@ -470,30 +348,13 @@ export function PipelineTab() {
                   style={{
                     fontSize: 11,
                     fontWeight: 700,
-                    fontFamily: "var(--ms-font-mono, monospace)",
-                    color: isSelected ? "var(--ms-accent)" : "var(--ms-ink-muted)",
+                    fontFamily: "var(--mds-font-mono)",
+                    color: isSelected ? "var(--mds-primary-text)" : "var(--mds-ink-2)",
                   }}
                 >
                   {st.num}
                 </span>
-                <span
-                  style={{
-                    fontSize: 10.5,
-                    fontWeight: 600,
-                    padding: "2px 7px",
-                    borderRadius: 999,
-                    background: isReady
-                      ? "rgba(22, 163, 74, 0.14)"
-                      : status === "inferred" || status === "partial"
-                        ? "rgba(234, 179, 8, 0.16)"
-                        : "var(--ms-surface-2)",
-                    color: isReady
-                      ? "#15803d"
-                      : status === "inferred" || status === "partial"
-                        ? "#a16207"
-                        : "var(--ms-ink-muted)",
-                  }}
-                >
+                <span className={`ms-badge ${isReady ? "is-success" : status === "inferred" || status === "partial" ? "is-warning" : ""}`}>
                   {isReady
                     ? isId
                       ? "✓ Siap"
@@ -511,11 +372,11 @@ export function PipelineTab() {
                           : "Pending"}
                 </span>
               </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 6, color: "var(--ms-ink)", fontWeight: 650, fontSize: 13 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 6, color: "var(--mds-ink)", fontWeight: 650, fontSize: 13 }}>
                 {st.icon}
                 <span>{isId ? st.titleId : st.titleEn}</span>
               </div>
-              <span style={{ fontSize: 11, color: "var(--ms-ink-muted)", fontFamily: "var(--ms-font-mono, monospace)" }}>
+              <span style={{ fontSize: 11, color: "var(--mds-ink-2)", fontFamily: "var(--mds-font-mono)" }}>
                 {isId ? st.subId : st.subEn}
               </span>
             </button>
@@ -524,22 +385,15 @@ export function PipelineTab() {
       </div>
 
       {/* Active Stage Workspace Panel */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: selectedStage === "qa" ? "1fr" : "minmax(320px, 1.05fr) minmax(340px, 1.25fr)",
-          gap: 16,
-          alignItems: "start",
-        }}
-      >
+      <div className="ms-desk-stage-grid">
         {/* Left Card: Context & Prompt / Agent Dispatch (Stages 1-5) */}
         {selectedStage !== "qa" ? (
           <section
             style={{
               padding: 18,
               borderRadius: 14,
-              border: "1px solid var(--ms-border)",
-              background: "var(--ms-surface-1)",
+              border: "1px solid var(--mds-line)",
+              background: "var(--mds-surface)",
               display: "flex",
               flexDirection: "column",
               gap: 12,
@@ -547,8 +401,8 @@ export function PipelineTab() {
           >
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <span style={{ color: "var(--ms-accent)" }}>{activeMeta.icon}</span>
-                <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: "var(--ms-ink)" }}>
+                <span style={{ color: "var(--mds-primary-text)" }}>{activeMeta.icon}</span>
+                <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: "var(--mds-ink)" }}>
                   {activeMeta.num} · {isId ? activeMeta.titleId : activeMeta.titleEn}
                 </h3>
               </div>
@@ -578,16 +432,16 @@ export function PipelineTab() {
               style={{
                 padding: "10px 12px",
                 borderRadius: 10,
-                background: "var(--ms-surface-2)",
+                background: "var(--mds-surface-subtle)",
                 fontSize: 12,
-                color: "var(--ms-ink-muted)",
+                color: "var(--mds-ink-2)",
                 lineHeight: 1.5,
               }}
             >
               {selectedStage === "story" ? (
                 pipelineState?.storyBrief ? (
                   <>
-                    <strong style={{ color: "var(--ms-ink)" }}>{pipelineState.storyBrief.title}</strong> —{" "}
+                    <strong style={{ color: "var(--mds-ink)" }}>{pipelineState.storyBrief.title}</strong> —{" "}
                     {pipelineState.storyBrief.beats.length} beats · {pipelineState.storyBrief.canvasFormat} ·{" "}
                     {pipelineState.storyBrief.speechSpeed}×
                   </>
@@ -601,7 +455,7 @@ export function PipelineTab() {
               ) : selectedStage === "world" ? (
                 pipelineState?.worldKit ? (
                   <>
-                    <strong style={{ color: "var(--ms-ink)" }}>{pipelineState.worldKit.title}</strong> —{" "}
+                    <strong style={{ color: "var(--mds-ink)" }}>{pipelineState.worldKit.title}</strong> —{" "}
                     {pipelineState.worldKit.gradeSplines.length} splines ·{" "}
                     {pipelineState.worldKit.signboards.length} 3D signboards ·{" "}
                     {pipelineState.worldKit.weather} · {pipelineState.worldKit.keyFillRatio}:1 lighting
@@ -683,8 +537,8 @@ export function PipelineTab() {
             </div>
 
             {/* Collapsible Prompt Preview (Simple on surface, Powerful on demand!) */}
-            <details style={{ fontSize: 12, color: "var(--ms-ink-muted)" }}>
-              <summary style={{ cursor: "pointer", fontWeight: 600, color: "var(--ms-ink)" }}>
+            <details style={{ fontSize: 12, color: "var(--mds-ink-2)" }}>
+              <summary style={{ cursor: "pointer", fontWeight: 600, color: "var(--mds-ink)" }}>
                 {isId ? "Lihat isi prompt kontekstual" : "Inspect contextual prompt"}
               </summary>
               <pre
@@ -692,12 +546,12 @@ export function PipelineTab() {
                   marginTop: 8,
                   padding: 10,
                   borderRadius: 10,
-                  background: "var(--ms-surface-2)",
+                  background: "var(--mds-surface-subtle)",
                   maxHeight: 240,
                   overflow: "auto",
                   whiteSpace: "pre-wrap",
                   fontSize: 11,
-                  fontFamily: "var(--ms-font-mono, monospace)",
+                  fontFamily: "var(--mds-font-mono)",
                 }}
               >
                 {contextualPrompt}
@@ -712,19 +566,19 @@ export function PipelineTab() {
             style={{
               padding: 18,
               borderRadius: 14,
-              border: "1px solid var(--ms-border)",
-              background: "var(--ms-surface-1)",
+              border: "1px solid var(--mds-line)",
+              background: "var(--mds-surface)",
               display: "flex",
               flexDirection: "column",
               gap: 14,
             }}
           >
-            <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: "var(--ms-ink)" }}>
+            <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: "var(--mds-ink)" }}>
               {isId ? "Kontrol Tempo Narasi & Sintesis Suara Neural" : "Narration Pace & Neural Voice Synthesis"}
             </h3>
 
             <div>
-              <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6, color: "var(--ms-ink-muted)" }}>
+              <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6, color: "var(--mds-ink-2)" }}>
                 {isId ? "Kecepatan Bicara (speechSpeed)" : "Narration Tempo (speechSpeed)"}
               </div>
               <Segmented
@@ -777,207 +631,57 @@ export function PipelineTab() {
             </div>
           </section>
         ) : selectedStage === "qa" ? (
-          <section
-            style={{
-              padding: 18,
-              borderRadius: 14,
-              border: "1px solid var(--ms-border)",
-              background: "var(--ms-surface-1)",
-              display: "flex",
-              flexDirection: "column",
-              gap: 14,
-            }}
-          >
-            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-              <div>
-                <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: "var(--ms-ink)" }}>
-                  06 · {isId ? "Gate 'Stills First' (2 Detik) -> Render 1080p60" : "'Stills First' Gate (2s) -> 1080p60 Render"}
-                </h3>
-                <p style={{ margin: "3px 0 0", fontSize: 12, color: "var(--ms-ink-muted)" }}>
-                  {isId
-                    ? "Cek seluruh sudut kamera, ekspresi wajah, X-Ray, dan HUD dalam 2 detik sebelum render MP4 penuh. Jika ada 1 shot kurang pas, salin Repair Prompt khusus shot itu tanpa membongkar ulang tahap lain!"
-                    : "Inspect every camera angle, facial expression, X-Ray box, and HUD in 2 seconds before rendering MP4. Fix any single shot via its isolated Shot Repair Prompt!"}
-                </p>
-              </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <Button
-                  variant="secondary"
-                  data-testid="pipeline-render-stills-btn"
-                  disabled={renderingStills || !scene}
-                  onClick={() => void handleRenderShotStills()}
-                >
-                  <RefreshCw size={14} />
-                  <span>
-                    {renderingStills
-                      ? isId
-                        ? "Merender Stills..."
-                        : "Rendering Stills..."
-                      : isId
-                        ? "Render Shot Stills (2 dtk)"
-                        : "Render Shot Stills (2s)"}
-                  </span>
-                </Button>
-                <Button
-                  variant="primary"
-                  disabled={isExportingMp4 || !scene}
-                  onClick={() => void exportMp4InBrowser()}
-                >
-                  <Download size={14} />
-                  <span>
-                    {isExportingMp4
-                      ? `${exportProgressPct}%`
-                      : isId
-                        ? "Export MP4 1080p60"
-                        : "Export 1080p60 MP4"}
-                  </span>
-                </Button>
-              </div>
+          <section className="ms-desk-card" data-testid="pipeline-qa-pointer">
+            <h3 style={{ margin: 0, font: "750 15px/1.3 var(--mds-font-display)", color: "var(--mds-ink)" }}>
+              {isId ? "06 · Tinjau dan ekspor" : "06 · Review and export"}
+            </h3>
+            <p className="ms-desk-text">
+              {isId
+                ? "Still setiap shot, perbaikan per shot, dan MP4 final ada di langkah 3 dan 4 Meja Sutradara."
+                : "Shot stills, per-shot fixes and the final MP4 are steps 3 and 4 of the Director's Desk."}
+            </p>
+            <div className="ms-desk-actions">
+              <Button variant="secondary" size="sm" onClick={() => onGoToStep?.("review")}>
+                <Camera size={13} aria-hidden="true" />
+                <span>{isId ? "Ke Tinjau" : "Go to Review"}</span>
+              </Button>
+              <Button variant="secondary" size="sm" onClick={() => onGoToStep?.("export")}>
+                <Download size={13} aria-hidden="true" />
+                <span>{isId ? "Ke Ekspor" : "Go to Export"}</span>
+              </Button>
             </div>
-
-            {/* Lint Status Strip */}
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 8,
-                padding: "8px 12px",
-                borderRadius: 10,
-                background: lintSummary.ok ? "rgba(22, 163, 74, 0.10)" : "rgba(234, 179, 8, 0.14)",
-                color: lintSummary.ok ? "#15803d" : "#a16207",
-                fontSize: 12.5,
-                fontWeight: 600,
-              }}
-            >
-              {lintSummary.ok ? <CheckCircle2 size={15} /> : <AlertTriangle size={15} />}
-              <span>
-                {lintSummary.ok
-                  ? isId
-                    ? `Safe-Zone & Retention Gate Lulus (0 error · ${scene?.cameraTrack.length ?? 0} shot · ${scene?.beats.length ?? 0} beat)`
-                    : `Safe-Zone & Retention Gate Passed (0 errors · ${scene?.cameraTrack.length ?? 0} shots · ${scene?.beats.length ?? 0} beats)`
-                  : `${lintSummary.errorCount} error(s), ${lintSummary.warnCount} warning(s)`}
-              </span>
-            </div>
-
-            {/* Shot Stills Grid */}
-            {shotStills.length > 0 ? (
-              <div
-                data-testid="pipeline-shot-stills-grid"
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))",
-                  gap: 12,
-                }}
-              >
-                {shotStills.map((shot, idx) => (
-                  <div
-                    key={shot.keyframeId}
-                    style={{
-                      borderRadius: 12,
-                      overflow: "hidden",
-                      border: "1px solid var(--ms-border)",
-                      background: "var(--ms-surface-2)",
-                      display: "flex",
-                      flexDirection: "column",
-                    }}
-                  >
-                    <img
-                      src={shot.dataUrl}
-                      alt={`Shot ${idx + 1} (${shot.keyframeId})`}
-                      style={{ width: "100%", display: "block", aspectRatio: scene?.canvasFormat === "9:16" ? "9 / 16" : "16 / 9", objectFit: "cover" }}
-                    />
-                    <div style={{ padding: "8px 10px", display: "flex", flexDirection: "column", gap: 6 }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11.5, fontWeight: 700, color: "var(--ms-ink)" }}>
-                        <span>#{idx + 1} · {shot.keyframeId}</span>
-                        <span style={{ fontFamily: "var(--ms-font-mono, monospace)", color: "var(--ms-ink-muted)" }}>
-                          {shot.timeSec.toFixed(1)}s
-                        </span>
-                      </div>
-                      <div style={{ fontSize: 11, color: "var(--ms-ink-muted)" }}>{shot.label}</div>
-                      <div style={{ display: "flex", gap: 6, marginTop: 2 }}>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => {
-                            setPlayheadSec(shot.timeSec);
-                            setActiveTab("studio");
-                          }}
-                        >
-                          <span>{isId ? "Buka di Stage" : "Jump to Shot"}</span>
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => {
-                            const rep = buildContextualStagePrompt("qa", {
-                              episodeSlug: activeSlug,
-                              locale,
-                              targetShotId: shot.keyframeId,
-                              shotCritiqueNote: `Refine camera framing/expression on ${shot.keyframeId} (${shot.label}) at ${shot.timeSec.toFixed(1)}s`,
-                            });
-                            void copyText(
-                              `shot-${shot.keyframeId}`,
-                              rep,
-                              isId ? `Prompt perbaikan ${shot.keyframeId} disalin!` : `Repair prompt for ${shot.keyframeId} copied!`,
-                            );
-                          }}
-                        >
-                          <Wrench size={12} />
-                          <span>{isId ? "Perbaiki Shot" : "Repair Shot"}</span>
-                        </Button>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div
-                style={{
-                  padding: "32px 18px",
-                  borderRadius: 12,
-                  border: "1px dashed var(--ms-border)",
-                  textAlign: "center",
-                  color: "var(--ms-ink-muted)",
-                  fontSize: 12.5,
-                }}
-              >
-                {isId
-                  ? 'Klik "Render Shot Stills (2 dtk)" di atas untuk melihat seluruh adegan kamera dalam 1 lembar kontak HD sebelum ekspor MP4.'
-                  : 'Click "Render Shot Stills (2s)" above to preview every camera keyframe in one instant HD contact sheet before exporting MP4.'}
-              </div>
-            )}
           </section>
         ) : (
           <section
             style={{
               padding: 18,
               borderRadius: 14,
-              border: "1px solid var(--ms-border)",
-              background: "var(--ms-surface-1)",
+              border: "1px solid var(--mds-line)",
+              background: "var(--mds-surface)",
               display: "flex",
               flexDirection: "column",
               gap: 12,
             }}
           >
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-              <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: "var(--ms-ink)" }}>
+              <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: "var(--mds-ink)" }}>
                 {isId ? "Bawa Balik Balasan AI (JSON / Sculta-Pipe)" : "Bring Back AI Reply (JSON / Sculta-Pipe)"}
               </h3>
               {detectedPaste ? (
-                <span
-                  style={{
-                    fontSize: 11,
-                    fontWeight: 600,
-                    padding: "2px 8px",
-                    borderRadius: 999,
-                    background:
-                      detectedPaste.kind === "unknown"
-                        ? "rgba(239, 68, 68, 0.14)"
-                        : "rgba(37, 99, 235, 0.12)",
-                    color: detectedPaste.kind === "unknown" ? "#dc2626" : "var(--ms-accent)",
-                  }}
-                >
-                  {detectedPaste.summary}
-                </span>
+                detectedPaste.kind === "unknown" && selectedStage === "scene" ? (
+                  <span className="ms-badge is-primary" data-testid="pipeline-paste-kind">
+                    {isId
+                      ? "Bukan scene lengkap: akan dipulihkan dan digabung ke film ini."
+                      : "Not a full scene: it will be repaired and merged into this film."}
+                  </span>
+                ) : (
+                  <span
+                    className={`ms-badge ${detectedPaste.kind === "unknown" ? "is-danger" : "is-primary"}`}
+                    data-testid="pipeline-paste-kind"
+                  >
+                    {detectedPaste.summary}
+                  </span>
+                )
               ) : null}
             </div>
 
@@ -991,6 +695,7 @@ export function PipelineTab() {
             ) : null}
 
             <Textarea
+              testId="pipeline-paste-textarea"
               label={
                 isId
                   ? "Paste JSON tahap (01-story-brief / 02-world-kit / Foundry / scene.json) atau kode Sculta-Pipe di sini"
@@ -1043,30 +748,18 @@ export function PipelineTab() {
             </div>
 
             {importError ? (
-              <div
-                style={{
-                  padding: "9px 12px",
-                  borderRadius: 10,
-                  background: "rgba(239, 68, 68, 0.12)",
-                  color: "#dc2626",
-                  fontSize: 12,
-                  whiteSpace: "pre-wrap",
-                }}
-              >
+              <div role="alert" className="ms-desk-callout" style={{ whiteSpace: "pre-wrap" }}>
                 {importError}
               </div>
             ) : null}
 
             {lastSuccessMsg ? (
               <div
-                style={{
-                  padding: "9px 12px",
-                  borderRadius: 10,
-                  background: "rgba(22, 163, 74, 0.12)",
-                  color: "#15803d",
-                  fontSize: 12,
-                  fontWeight: 600,
-                }}
+                role="status"
+                className="ms-badge is-success"
+                style={{ alignSelf: "flex-start", whiteSpace: "normal", padding: "6px 10px" }}
+                data-testid="pipeline-import-success"
+                data-salvage-layers={lastSalvageLayers.join(" ")}
               >
                 ✓ {lastSuccessMsg}
               </div>
@@ -1079,7 +772,7 @@ export function PipelineTab() {
                 style={{
                   width: 240,
                   borderRadius: 10,
-                  border: "1px solid var(--ms-border)",
+                  border: "1px solid var(--mds-line)",
                 }}
               />
             ) : null}

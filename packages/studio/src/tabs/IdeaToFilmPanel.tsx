@@ -12,7 +12,7 @@ import {
 } from "@mehan-studio/pipeline/browser";
 import type { FilmIntentV2 } from "@mehan-studio/schema";
 import { Button, Collapsible, Segmented, Select, Switch, Textarea, TextField } from "@mehan-studio/ui";
-import { AlertTriangle, Bot, Check, Copy, KeyRound, Sparkles, Square, Wand2 } from "lucide-react";
+import { AlertTriangle, Bot, Check, Copy, KeyRound, Lightbulb, Sparkles, Square, Wand2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AI_PROVIDERS,
@@ -27,7 +27,9 @@ import {
 } from "../ai/aiProviders.js";
 import { generateFilmIntentWithApi, type IntentGenerationProgress } from "../ai/intentGeneration.js";
 import { isStaticWebStudioMode, studioPostJson } from "../security/studioRpcClient.js";
+import { DESK_COPY } from "../i18n/deskCopy.js";
 import { useStudioStore } from "../store/studioStore.js";
+import { DeskStepHead } from "./deskParts.js";
 
 /**
  * Idea → Film. One contract (Film Intent v2) for every AI path:
@@ -58,22 +60,6 @@ interface ApplyResponse {
   warnings?: string[];
 }
 
-const card: React.CSSProperties = {
-  display: "flex",
-  flexDirection: "column",
-  gap: 14,
-  padding: "16px 18px",
-  borderRadius: 14,
-  border: "1px solid var(--ms-border)",
-  background: "var(--ms-surface-1)",
-  minWidth: 0,
-};
-
-const row: React.CSSProperties = { display: "flex", flexWrap: "wrap", gap: 10, alignItems: "flex-end" };
-const field: React.CSSProperties = { display: "flex", flexDirection: "column", gap: 6, minWidth: 0 };
-const label: React.CSSProperties = { fontSize: 11.5, fontWeight: 600, color: "var(--ms-ink-muted)" };
-const muted: React.CSSProperties = { margin: 0, fontSize: 12.5, color: "var(--ms-ink-muted)", lineHeight: 1.5 };
-
 async function copyText(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
@@ -94,11 +80,18 @@ function parseLoose(text: string): unknown {
   }
 }
 
-export function IdeaToFilmPanel() {
+export interface IdeaToFilmProps {
+  /** Called with the film's slug once a plan was turned into a film. */
+  onBuilt?: (slug: string) => void;
+  /** Steps 1 and 2 are marked done once a film was built from this panel. */
+  builtSlug?: string | null;
+}
+
+/** Steps 1 (Idea) and 2 (Plan with AI) of the Director's Desk. */
+export function IdeaToFilmPanel({ onBuilt, builtSlug }: IdeaToFilmProps = {}) {
   const locale = useStudioStore((s) => s.locale);
   const activeSlug = useStudioStore((s) => s.activeSlug);
   const loadState = useStudioStore((s) => s.loadState);
-  const setActiveTab = useStudioStore((s) => s.setActiveTab);
   const showToast = useStudioStore((s) => s.showToast);
   const isId = locale === "id";
   const tr = (en: string, id: string) => (isId ? id : en);
@@ -188,6 +181,7 @@ export function IdeaToFilmPanel() {
       setWarnings(res.warnings ?? []);
       await loadState(res.slug);
       showToast(tr(`Film "${res.slug}" is ready.`, `Film "${res.slug}" siap.`));
+      onBuilt?.(res.slug);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -287,444 +281,410 @@ export function IdeaToFilmPanel() {
 
   const agentIdea = (idea.trim() || tr("your idea", "ide kamu")).replace(/"/g, "'");
 
+  const desk = DESK_COPY[locale];
+  const plain = { display: "inline-flex", gap: 6, alignItems: "center" } as const;
+
   return (
-    <section data-testid="idea-to-film" style={card} aria-labelledby="idea-to-film-title">
-      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <Wand2 size={16} style={{ color: "var(--ms-accent)" }} />
-          <h3 id="idea-to-film-title" style={{ margin: 0, fontSize: 16, fontWeight: 700, color: "var(--ms-ink)" }}>
-            {tr("Idea → Film", "Ide → Film")}
-          </h3>
+    <>
+      <section className="ms-desk-card" id="desk-step-idea" data-testid="desk-step-idea" aria-labelledby="desk-step-idea-title">
+        <DeskStepHead
+          n={1}
+          stepOf={desk.stepOf(1)}
+          title={desk.steps[0]!.title}
+          titleId="desk-step-idea-title"
+          icon={<Lightbulb size={17} aria-hidden="true" />}
+          done={builtSlug ? desk.done : null}
+        />
+        <Textarea
+          label={tr("What is the film about?", "Filmnya tentang apa?")}
+          value={idea}
+          onChange={(e) => setIdea(e.target.value)}
+          rows={3}
+          maxLength={2000}
+          placeholder={tr("e.g. Why does ice float on water?", "Mis. Kenapa es bisa mengapung di air?")}
+          testId="itf-idea"
+        />
+        <div className="ms-desk-row">
+          <div className="ms-field">
+            <span className="ms-label">{tr("Language", "Bahasa")}</span>
+            <Segmented
+              ariaLabel={tr("Film language", "Bahasa film")}
+              value={lang}
+              onChange={setLang}
+              options={[
+                { value: "en", label: "EN", ariaLabel: "English" },
+                { value: "id", label: "ID", ariaLabel: "Bahasa Indonesia" },
+              ]}
+              testIdPrefix="itf-lang"
+            />
+          </div>
+          <div className="ms-field">
+            <span className="ms-label">{tr("Frame", "Bingkai")}</span>
+            <Segmented
+              ariaLabel={tr("Aspect ratio", "Rasio")}
+              value={aspect}
+              onChange={setAspect}
+              options={[
+                { value: "16:9", label: "16:9", ariaLabel: tr("16:9 landscape", "16:9 mendatar") },
+                { value: "9:16", label: "9:16", ariaLabel: tr("9:16 portrait", "9:16 tegak") },
+                { value: "1:1", label: "1:1", ariaLabel: tr("1:1 square", "1:1 persegi") },
+              ]}
+              testIdPrefix="itf-aspect"
+            />
+          </div>
+          <div className="ms-field" style={{ minWidth: 150 }}>
+            <span className="ms-label">{tr("Length", "Durasi")}</span>
+            <Select ariaLabel={tr("Film length", "Durasi film")} value={duration} onChange={setDuration} options={durationOptions} compact testId="itf-duration" />
+          </div>
         </div>
-        <p style={muted}>
+      </section>
+
+      <section className="ms-desk-card" id="desk-step-plan" data-testid="desk-step-plan" aria-labelledby="desk-step-plan-title">
+        <DeskStepHead
+          n={2}
+          stepOf={desk.stepOf(2)}
+          title={desk.steps[1]!.title}
+          titleId="desk-step-plan-title"
+          icon={<Wand2 size={17} aria-hidden="true" />}
+          done={builtSlug ? desk.done : null}
+        />
+        <p>
           {tr(
-            "Write the idea. Any AI writes the plan (story, world, cast); Mehan Studio directs, lights and frames every shot.",
-            "Tulis idenya. AI mana pun menulis rencananya (cerita, dunia, tokoh); Mehan Studio yang menyutradarai, menata cahaya, dan membingkai setiap shot.",
+            "Any AI writes the plan: story, world and cast. Mehan Studio checks it, fixes what it can and builds the film.",
+            "AI mana pun menulis rencananya: cerita, dunia, dan tokoh. Mehan Studio memeriksanya, memperbaiki yang bisa, lalu membangun filmnya.",
           )}
         </p>
-      </div>
-
-      <Textarea
-        label={tr("Idea", "Ide")}
-        value={idea}
-        onChange={(e) => setIdea(e.target.value)}
-        rows={3}
-        maxLength={2000}
-        placeholder={tr("e.g. Why does ice float on water?", "Mis. Kenapa es bisa mengapung di air?")}
-        testId="itf-idea"
-      />
-
-      <div style={row}>
-        <div style={field}>
-          <span style={label}>{tr("Language", "Bahasa")}</span>
-          <Segmented
-            ariaLabel={tr("Film language", "Bahasa film")}
-            value={lang}
-            onChange={setLang}
-            options={[
-              { value: "en", label: "EN" },
-              { value: "id", label: "ID" },
-            ]}
-            testIdPrefix="itf-lang"
-          />
-        </div>
-        <div style={field}>
-          <span style={label}>{tr("Frame", "Bingkai")}</span>
-          <Segmented
-            ariaLabel={tr("Aspect ratio", "Rasio")}
-            value={aspect}
-            onChange={setAspect}
-            options={[
-              { value: "16:9", label: "16:9" },
-              { value: "9:16", label: "9:16" },
-              { value: "1:1", label: "1:1" },
-            ]}
-            testIdPrefix="itf-aspect"
-          />
-        </div>
-        <div style={{ ...field, minWidth: 150 }}>
-          <span style={label}>{tr("Length", "Durasi")}</span>
-          <Select ariaLabel={tr("Film length", "Durasi film")} value={duration} onChange={setDuration} options={durationOptions} compact testId="itf-duration" />
-        </div>
-        <div style={field}>
-          <span style={label}>{tr("How the AI answers", "Cara AI menjawab")}</span>
-          <Segmented
-            ariaLabel={tr("Prompt mode", "Mode prompt")}
-            value={mode}
-            onChange={(m) => {
-              setMode(m);
-              setStepIndex(0);
-            }}
-            options={[
-              { value: "express", label: tr("Express", "Ekspres") },
-              { value: "step", label: tr("Step by step", "Bertahap") },
-            ]}
-            testIdPrefix="itf-mode"
-          />
-        </div>
-      </div>
-
-      <div style={field}>
-        <span style={label}>{tr("AI path", "Jalur AI")}</span>
-        <Segmented
-          ariaLabel={tr("AI path", "Jalur AI")}
-          value={path}
-          onChange={(p) => {
-            setPath(p);
-            setReport(null);
-            setError(null);
-            setWarnings([]);
-          }}
-          options={[
-            { value: "copy", label: <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><Copy size={13} />{tr("Copy prompt", "Salin prompt")}</span>, ariaLabel: tr("Copy prompt to any AI", "Salin prompt ke AI mana pun") },
-            { value: "api", label: <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><KeyRound size={13} />{tr("My API key", "API key saya")}</span>, ariaLabel: tr("Use my API key", "Pakai API key saya") },
-            { value: "agent", label: <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><Bot size={13} />{tr("AI agent", "AI agent")}</span>, ariaLabel: tr("Use an AI agent", "Pakai AI agent") },
-          ]}
-          testIdPrefix="itf-path"
-        />
-      </div>
-
-      {path === "copy" && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 12 }} data-testid="itf-copy">
-          {mode === "step" && (
+        <div className="ms-desk-row">
+          <div className="ms-field">
+            <span className="ms-label">{tr("Which AI", "AI yang dipakai")}</span>
             <Segmented
-              ariaLabel={tr("Step", "Langkah")}
-              value={INTENT_STEPS[stepIndex]!}
-              onChange={(s) => setStepIndex(INTENT_STEPS.indexOf(s))}
-              options={INTENT_STEPS.map((s, i) => ({
-                value: s,
-                label: `${i + 1}. ${stepLabel(s)}${stepReplies[i]?.trim() ? " ✓" : ""}`,
-              }))}
-              testIdPrefix="itf-step"
-            />
-          )}
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
-            <Button
-              variant="primary"
-              size="sm"
-              disabled={!currentPrompt}
-              onClick={() => void handleCopy(currentPrompt, "prompt")}
-              data-testid="itf-copy-prompt"
-            >
-              {copied === "prompt" ? <Check size={13} /> : <Copy size={13} />}
-              <span>
-                {copied === "prompt"
-                  ? tr("Copied", "Tersalin")
-                  : mode === "step"
-                    ? tr(`Copy prompt ${stepIndex + 1} of 3`, `Salin prompt ${stepIndex + 1} dari 3`)
-                    : tr("Copy prompt", "Salin prompt")}
-              </span>
-            </Button>
-            <span style={{ ...muted, fontSize: 12 }}>
-              {currentPrompt
-                ? tr(
-                    `Paste it into ChatGPT, Claude, Gemini, DeepSeek… (~${Math.ceil(currentPrompt.length / 4)} tokens)`,
-                    `Tempel ke ChatGPT, Claude, Gemini, DeepSeek… (~${Math.ceil(currentPrompt.length / 4)} token)`,
-                  )
-                : tr("Write the idea first.", "Tulis idenya dulu.")}
-            </span>
-          </div>
-          {mode === "express" ? (
-            <Textarea
-              label={tr("AI answer", "Jawaban AI")}
-              value={reply}
-              onChange={(e) => setReply(e.target.value)}
-              rows={6}
-              mono
-              placeholder={tr("Paste the whole answer here, text around the JSON is fine.", "Tempel seluruh jawabannya di sini, teks di sekitar JSON tidak masalah.")}
-              testId="itf-reply"
-            />
-          ) : (
-            <Textarea
-              label={tr(`Answer to step ${stepIndex + 1}`, `Jawaban langkah ${stepIndex + 1}`)}
-              value={stepReplies[stepIndex] ?? ""}
-              onChange={(e) => {
-                const next = [...stepReplies];
-                next[stepIndex] = e.target.value;
-                setStepReplies(next);
+              ariaLabel={tr("AI path", "Jalur AI")}
+              value={path}
+              onChange={(p) => {
+                setPath(p);
+                setReport(null);
+                setError(null);
+                setWarnings([]);
               }}
-              rows={6}
-              mono
-              placeholder={tr("Paste the answer, then go to the next step.", "Tempel jawabannya, lalu lanjut ke langkah berikutnya.")}
-              testId="itf-step-reply"
+              options={[
+                { value: "copy", label: <span style={plain}><Copy size={13} aria-hidden="true" />{tr("Any chat AI", "AI chat apa pun")}</span>, ariaLabel: tr("Copy the prompt to any chat AI", "Salin prompt ke AI chat apa pun") },
+                { value: "api", label: <span style={plain}><KeyRound size={13} aria-hidden="true" />{tr("My API key", "API key saya")}</span>, ariaLabel: tr("Use my API key", "Pakai API key saya") },
+                { value: "agent", label: <span style={plain}><Bot size={13} aria-hidden="true" />{tr("AI agent", "AI agent")}</span>, ariaLabel: tr("Use an AI agent", "Pakai AI agent") },
+              ]}
+              testIdPrefix="itf-path"
             />
-          )}
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-            {mode === "step" && stepIndex < INTENT_STEPS.length - 1 && (
-              <Button variant="secondary" size="sm" disabled={!stepReplies[stepIndex]?.trim()} onClick={() => setStepIndex(stepIndex + 1)}>
-                <span>{tr("Next step", "Langkah berikutnya")}</span>
-              </Button>
-            )}
-            <Button
-              variant="primary"
-              size="sm"
-              disabled={busy || (mode === "express" ? !reply.trim() : !stepReplies.some((r) => r.trim()))}
-              onClick={handleBuildFromPaste}
-              data-testid="itf-build"
-            >
-              <Sparkles size={13} />
-              <span>{busy ? tr("Building…", "Membangun…") : tr("Build film", "Bangun film")}</span>
-            </Button>
           </div>
-        </div>
-      )}
-
-      {path === "api" && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 12 }} data-testid="itf-api">
-          <div style={row}>
-            <div style={{ ...field, minWidth: 180 }}>
-              <span style={label}>{tr("Provider", "Penyedia")}</span>
-              <Select
-                ariaLabel={tr("AI provider", "Penyedia AI")}
-                value={provider}
-                onChange={(p) => {
-                  setProvider(p);
-                  setModels([]);
-                  setModel(AI_PROVIDERS.find((x) => x.id === p)!.defaultModel);
+          {path !== "agent" && (
+            <div className="ms-field">
+              <span className="ms-label">{tr("How the AI answers", "Cara AI menjawab")}</span>
+              <Segmented
+                ariaLabel={tr("Prompt mode", "Mode prompt")}
+                value={mode}
+                onChange={(m) => {
+                  setMode(m);
+                  setStepIndex(0);
                 }}
-                options={AI_PROVIDERS.map((p) => ({ value: p.id, label: p.label, description: p.note }))}
-                compact
-                testId="itf-provider"
+                options={[
+                  { value: "express", label: tr("Express", "Ekspres"), ariaLabel: tr("Express: one prompt for the whole plan", "Ekspres: satu prompt untuk seluruh rencana") },
+                  { value: "step", label: tr("Step by step", "Bertahap"), ariaLabel: tr("Step by step: three short prompts", "Bertahap: tiga prompt pendek") },
+                ]}
+                testIdPrefix="itf-mode"
               />
             </div>
-            <div style={{ ...field, flex: "1 1 220px" }}>
-              <TextField
-                label={tr("API key", "API key")}
-                type="password"
-                autoComplete="off"
-                spellCheck={false}
-                value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
-                placeholder={provider === "openai_compatible" ? tr("Optional for a local model", "Opsional untuk model lokal") : ""}
-                helpText={
-                  providerInfo.keyUrl
-                    ? tr(`Free key: ${providerInfo.keyUrl}`, `Key gratis: ${providerInfo.keyUrl}`)
-                    : undefined
-                }
-                testId="itf-key"
+          )}
+        </div>
+
+        {path === "copy" && (
+          <div className="ms-field" style={{ gap: 12 }} data-testid="itf-copy">
+            {mode === "step" && (
+              <Segmented
+                ariaLabel={tr("Step", "Langkah")}
+                value={INTENT_STEPS[stepIndex]!}
+                onChange={(st) => setStepIndex(INTENT_STEPS.indexOf(st))}
+                options={INTENT_STEPS.map((st, i) => ({
+                  value: st,
+                  label: `${i + 1}. ${stepLabel(st)}${stepReplies[i]?.trim() ? " ✓" : ""}`,
+                }))}
+                testIdPrefix="itf-step"
               />
+            )}
+            <div className="ms-desk-actions">
+              <Button variant="primary" size="sm" disabled={!currentPrompt} onClick={() => void handleCopy(currentPrompt, "prompt")} data-testid="itf-copy-prompt">
+                {copied === "prompt" ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+                <span>
+                  {copied === "prompt"
+                    ? tr("Copied", "Tersalin")
+                    : mode === "step"
+                      ? tr(`Copy prompt ${stepIndex + 1} of 3`, `Salin prompt ${stepIndex + 1} dari 3`)
+                      : tr("Copy prompt", "Salin prompt")}
+                </span>
+              </Button>
+              <span className="ms-help">
+                {currentPrompt
+                  ? tr(
+                      `Paste it into ChatGPT, Claude, Gemini, DeepSeek… (~${Math.ceil(currentPrompt.length / 4)} tokens)`,
+                      `Tempel ke ChatGPT, Claude, Gemini, DeepSeek… (~${Math.ceil(currentPrompt.length / 4)} token)`,
+                    )
+                  : tr("Write the idea in step 1 first.", "Tulis idenya di langkah 1 dulu.")}
+              </span>
+            </div>
+            {mode === "express" ? (
+              <Textarea
+                label={tr("AI answer", "Jawaban AI")}
+                value={reply}
+                onChange={(e) => setReply(e.target.value)}
+                rows={6}
+                mono
+                placeholder={tr("Paste the whole answer here, text around the JSON is fine.", "Tempel seluruh jawabannya di sini, teks di sekitar JSON tidak masalah.")}
+                testId="itf-reply"
+              />
+            ) : (
+              <Textarea
+                label={tr(`Answer to step ${stepIndex + 1}`, `Jawaban langkah ${stepIndex + 1}`)}
+                value={stepReplies[stepIndex] ?? ""}
+                onChange={(e) => {
+                  const next = [...stepReplies];
+                  next[stepIndex] = e.target.value;
+                  setStepReplies(next);
+                }}
+                rows={6}
+                mono
+                placeholder={tr("Paste the answer, then go to the next step.", "Tempel jawabannya, lalu lanjut ke langkah berikutnya.")}
+                testId="itf-step-reply"
+              />
+            )}
+            <div className="ms-desk-actions">
+              {mode === "step" && stepIndex < INTENT_STEPS.length - 1 && (
+                <Button variant="secondary" size="sm" disabled={!stepReplies[stepIndex]?.trim()} onClick={() => setStepIndex(stepIndex + 1)}>
+                  <span>{tr("Next step", "Langkah berikutnya")}</span>
+                </Button>
+              )}
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={busy || (mode === "express" ? !reply.trim() : !stepReplies.some((r) => r.trim()))}
+                onClick={handleBuildFromPaste}
+                data-testid="itf-build"
+              >
+                <Sparkles size={13} aria-hidden="true" />
+                <span>{busy ? tr("Building…", "Membangun…") : tr("Build film", "Bangun film")}</span>
+              </Button>
             </div>
           </div>
-          {provider === "openai_compatible" && (
-            <TextField
-              label={tr("Server address", "Alamat server")}
-              value={baseUrl}
-              onChange={(e) => setBaseUrl(e.target.value)}
-              placeholder="https://api.groq.com/openai/v1"
-              testId="itf-base-url"
-            />
-          )}
-          <div style={row}>
-            <div style={{ ...field, flex: "1 1 240px" }}>
-              {models.length > 0 ? (
-                <>
-                  <span style={label}>{tr("Model", "Model")}</span>
-                  <Select
-                    ariaLabel={tr("Model", "Model")}
-                    value={model}
-                    onChange={setModel}
-                    options={models.slice(0, 80).map((m) => ({ value: m.id, label: m.free ? `${m.label} · free` : m.label }))}
-                    compact
-                    testId="itf-model"
-                  />
-                </>
-              ) : (
-                <TextField label={tr("Model", "Model")} value={model} onChange={(e) => setModel(e.target.value)} testId="itf-model-text" />
+        )}
+
+        {path === "api" && (
+          <div className="ms-field" style={{ gap: 12 }} data-testid="itf-api">
+            <div className="ms-desk-row">
+              <div className="ms-field" style={{ minWidth: 180 }}>
+                <span className="ms-label">{tr("Provider", "Penyedia")}</span>
+                <Select
+                  ariaLabel={tr("AI provider", "Penyedia AI")}
+                  value={provider}
+                  onChange={(p) => {
+                    setProvider(p);
+                    setModels([]);
+                    setModel(AI_PROVIDERS.find((x) => x.id === p)!.defaultModel);
+                  }}
+                  options={AI_PROVIDERS.map((p) => ({ value: p.id, label: p.label, description: p.note }))}
+                  compact
+                  testId="itf-provider"
+                />
+              </div>
+              <div className="ms-field" style={{ flex: "1 1 220px" }}>
+                <TextField
+                  label={tr("API key", "API key")}
+                  type="password"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={apiKey}
+                  onChange={(e) => setApiKey(e.target.value)}
+                  placeholder={provider === "openai_compatible" ? tr("Optional for a local model", "Opsional untuk model lokal") : ""}
+                  helpText={providerInfo.keyUrl ? tr(`Free key: ${providerInfo.keyUrl}`, `Key gratis: ${providerInfo.keyUrl}`) : undefined}
+                  testId="itf-key"
+                />
+              </div>
+            </div>
+            {provider === "openai_compatible" && (
+              <TextField
+                label={tr("Server address", "Alamat server")}
+                value={baseUrl}
+                onChange={(e) => setBaseUrl(e.target.value)}
+                placeholder="https://api.groq.com/openai/v1"
+                testId="itf-base-url"
+              />
+            )}
+            <div className="ms-desk-row">
+              <div className="ms-field" style={{ flex: "1 1 240px" }}>
+                {models.length > 0 ? (
+                  <>
+                    <span className="ms-label">{tr("Model", "Model")}</span>
+                    <Select
+                      ariaLabel={tr("Model", "Model")}
+                      value={model}
+                      onChange={setModel}
+                      options={models.slice(0, 80).map((m) => ({ value: m.id, label: m.free ? `${m.label} · free` : m.label }))}
+                      compact
+                      testId="itf-model"
+                    />
+                  </>
+                ) : (
+                  <TextField label={tr("Model", "Model")} value={model} onChange={(e) => setModel(e.target.value)} testId="itf-model-text" />
+                )}
+              </div>
+              <Button variant="secondary" size="sm" disabled={!apiKey && provider !== "openai_compatible"} onClick={() => void handleLoadModels()}>
+                <span>{tr("Load models", "Muat model")}</span>
+              </Button>
+            </div>
+            <div className="ms-desk-actions">
+              <label className="ms-desk-actions" style={{ gap: 8, color: "var(--mds-ink)", fontSize: 12.5 }}>
+                <Switch checked={remember} onChange={setRemember} ariaLabel={tr("Remember the key on this device", "Ingat key di perangkat ini")} testId="itf-remember" />
+                {tr("Remember on this device", "Ingat di perangkat ini")}
+              </label>
+              {saved?.apiKey && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    forgetAiKey();
+                    setApiKey("");
+                    showToast(tr("Key removed from this device.", "Key dihapus dari perangkat ini."));
+                  }}
+                >
+                  <span>{tr(`Forget key ${maskKey(saved.apiKey)}`, `Hapus key ${maskKey(saved.apiKey)}`)}</span>
+                </Button>
               )}
             </div>
-            <Button variant="secondary" size="sm" disabled={!apiKey && provider !== "openai_compatible"} onClick={() => void handleLoadModels()}>
-              <span>{tr("Load models", "Muat model")}</span>
-            </Button>
-          </div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center" }}>
-            <label style={{ display: "inline-flex", gap: 8, alignItems: "center", fontSize: 12.5, color: "var(--ms-ink)" }}>
-              <Switch checked={remember} onChange={setRemember} ariaLabel={tr("Remember the key on this device", "Ingat key di perangkat ini")} testId="itf-remember" />
-              {tr("Remember on this device", "Ingat di perangkat ini")}
-            </label>
-            {saved?.apiKey && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  forgetAiKey();
-                  setApiKey("");
-                  showToast(tr("Key removed from this device.", "Key dihapus dari perangkat ini."));
-                }}
-              >
-                <span>{tr(`Forget key ${maskKey(saved.apiKey)}`, `Hapus key ${maskKey(saved.apiKey)}`)}</span>
+            <p className="ms-help">
+              {tr(
+                "Your key stays in this browser only. It is sent straight to the provider, never to Mehan Studio, and never saved in project files.",
+                "Key kamu hanya tersimpan di browser ini. Key dikirim langsung ke penyedia, tidak pernah ke Mehan Studio, dan tidak pernah ikut tersimpan di file proyek.",
+              )}
+            </p>
+            <div className="ms-desk-actions">
+              <Button variant="primary" size="sm" disabled={busy || !idea.trim() || !model.trim()} onClick={() => void handleGenerate()} data-testid="itf-generate">
+                <Sparkles size={13} aria-hidden="true" />
+                <span>{tr("Write plan & build film", "Tulis rencana & bangun film")}</span>
               </Button>
-            )}
-          </div>
-          <p style={{ ...muted, fontSize: 11.5 }}>
-            {tr(
-              "Your key stays in this browser only. It is sent straight to the provider, never to Mehan Studio, and never saved in project files.",
-              "Key kamu hanya tersimpan di browser ini. Key dikirim langsung ke penyedia, tidak pernah ke Mehan Studio, dan tidak pernah ikut tersimpan di file proyek.",
-            )}
-          </p>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
-            <Button
-              variant="primary"
-              size="sm"
-              disabled={busy || !idea.trim() || !model.trim()}
-              onClick={() => void handleGenerate()}
-              data-testid="itf-generate"
-            >
-              <Sparkles size={13} />
-              <span>{tr("Write plan & build film", "Tulis rencana & bangun film")}</span>
-            </Button>
-            {progress && progress.phase !== "done" && (
-              <>
-                <span role="status" style={{ ...muted, fontSize: 12 }}>
-                  {progressText}
-                </span>
-                <Button variant="ghost" size="sm" onClick={() => abortRef.current?.abort()}>
-                  <Square size={12} />
-                  <span>{tr("Stop", "Berhenti")}</span>
-                </Button>
-              </>
-            )}
-          </div>
-        </div>
-      )}
-
-      {path === "agent" && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 10 }} data-testid="itf-agent">
-          <p style={muted}>
-            {isStaticWebStudioMode
-              ? tr(
-                  "Agents work on the local studio (pnpm dev) where they can write files. On this web version, use Copy prompt or My API key.",
-                  "Agent bekerja di studio lokal (pnpm dev) yang bisa menulis file. Di versi web ini, pakai Salin prompt atau API key saya.",
-                )
-              : tr(
-                  "Ask your agent (Claude Code, Codex, Gemini CLI…) to run these in the workspace, or to use the MCP tools film_intent_prompt and apply_film_intent.",
-                  "Minta agent kamu (Claude Code, Codex, Gemini CLI…) menjalankan perintah ini di workspace, atau memakai tool MCP film_intent_prompt dan apply_film_intent.",
-                )}
-          </p>
-          {[
-            `pnpm mstudio intent prompt "${agentIdea}" --lang ${lang} --aspect ${aspect} --duration ${duration}`,
-            `pnpm mstudio intent apply reply.json${target === "current" && activeSlug ? ` --slug ${activeSlug}` : ""}`,
-          ].map((cmd, i) => (
-            <div key={cmd} style={{ display: "flex", gap: 8, alignItems: "center", minWidth: 0 }}>
-              <code
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  overflowX: "auto",
-                  whiteSpace: "nowrap",
-                  fontSize: 12,
-                  padding: "8px 10px",
-                  borderRadius: 8,
-                  background: "var(--ms-surface-2)",
-                  border: "1px solid var(--ms-border)",
-                  color: "var(--ms-ink)",
-                }}
-              >
-                {cmd}
-              </code>
-              <Button variant="secondary" size="sm" aria-label={tr("Copy command", "Salin perintah")} onClick={() => void handleCopy(cmd, `cmd${i}`)}>
-                {copied === `cmd${i}` ? <Check size={13} /> : <Copy size={13} />}
-              </Button>
+              {progress && progress.phase !== "done" && (
+                <>
+                  <span role="status" className="ms-help">
+                    {progressText}
+                  </span>
+                  <Button variant="ghost" size="sm" onClick={() => abortRef.current?.abort()}>
+                    <Square size={12} aria-hidden="true" />
+                    <span>{tr("Stop", "Berhenti")}</span>
+                  </Button>
+                </>
+              )}
             </div>
-          ))}
-        </div>
-      )}
+          </div>
+        )}
 
-      {activeSlug && path !== "agent" && (
-        <div style={field}>
-          <span style={label}>{tr("Result goes to", "Hasilnya masuk ke")}</span>
-          <Segmented
-            ariaLabel={tr("Where to put the film", "Tujuan film")}
-            value={target}
-            onChange={setTarget}
-            options={[
-              { value: "new", label: tr("A new film", "Film baru") },
-              { value: "current", label: tr(`Replace "${activeSlug}" (undo-able)`, `Ganti "${activeSlug}" (bisa di-undo)`) },
-            ]}
-            testIdPrefix="itf-target"
-          />
-        </div>
-      )}
-
-      {error && (
-        <div
-          role="alert"
-          style={{
-            display: "flex",
-            gap: 8,
-            alignItems: "flex-start",
-            padding: "10px 12px",
-            borderRadius: 10,
-            border: "1px solid var(--ms-danger, #dc2626)",
-            color: "var(--ms-ink)",
-            fontSize: 12.5,
-          }}
-          data-testid="itf-error"
-        >
-          <AlertTriangle size={14} style={{ color: "var(--ms-danger, #dc2626)", flexShrink: 0, marginTop: 2 }} />
-          <span>{error}</span>
-        </div>
-      )}
-
-      {report && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }} data-testid="itf-report">
-          {report.errors.length === 0 && !error && (
-            <p style={{ ...muted, color: "var(--ms-ink)" }}>
-              <Check size={13} style={{ verticalAlign: "-2px", color: "var(--ms-success, #16a34a)" }} />{" "}
-              {report.source === "story_brief_v1"
-                ? tr("Read an older Story Brief and upgraded it.", "Membaca Story Brief lama dan memperbaruinya.")
-                : tr("Plan accepted.", "Rencana diterima.")}
-              {warnings.length > 0 ? ` ${warnings.join(" ")}` : ""}
+        {path === "agent" && (
+          <div className="ms-field" style={{ gap: 10 }} data-testid="itf-agent">
+            <p>
+              {isStaticWebStudioMode
+                ? tr(
+                    "Agents work on the local studio (pnpm dev) where they can write files. On this web version, use Any chat AI or My API key.",
+                    "Agent bekerja di studio lokal (pnpm dev) yang bisa menulis file. Di versi web ini, pakai AI chat apa pun atau API key saya.",
+                  )
+                : tr(
+                    "Ask your agent (Claude Code, Codex, Gemini CLI…) to run these in the workspace, or to use the MCP tools film_intent_prompt and apply_film_intent.",
+                    "Minta agent kamu (Claude Code, Codex, Gemini CLI…) menjalankan perintah ini di workspace, atau memakai tool MCP film_intent_prompt dan apply_film_intent.",
+                  )}
             </p>
-          )}
-          {report.ambiguities.length > 0 && (
-            <p style={{ ...muted, color: "var(--ms-ink)" }}>
-              {tr("Missing from the answer: ", "Belum ada di jawaban: ")}
-              {report.ambiguities.join("; ")}.
-            </p>
-          )}
-          {report.errors.length > 0 && (
-            <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: "var(--ms-ink)" }}>
-              {report.errors.slice(0, 8).map((e) => (
-                <li key={e}>{e}</li>
-              ))}
-            </ul>
-          )}
-          {report.fixes.length > 0 && (
-            <Collapsible
-              title={tr("Fixed automatically", "Diperbaiki otomatis")}
-              badge={<span style={{ fontSize: 11, color: "var(--ms-ink-muted)" }}>{report.fixes.length}</span>}
-              testId="itf-fixes"
-            >
-              <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12, color: "var(--ms-ink-muted)", lineHeight: 1.6 }}>
-                {report.fixes.slice(0, 60).map((f, i) => (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: fixes may repeat the same text at different paths
-                  <li key={i}>
-                    <code style={{ fontSize: 11 }}>{f.path}</code> — {f.message}
-                  </li>
+            {[
+              `pnpm mstudio intent prompt "${agentIdea}" --lang ${lang} --aspect ${aspect} --duration ${duration}`,
+              `pnpm mstudio intent apply reply.json${target === "current" && activeSlug ? ` --slug ${activeSlug}` : ""}`,
+            ].map((cmd, i) => (
+              <div key={cmd} className="ms-desk-actions" style={{ flexWrap: "nowrap" }}>
+                {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable command must be reachable by keyboard */}
+                <code className="ms-desk-code" tabIndex={0}>
+                  {cmd}
+                </code>
+                <Button variant="secondary" size="sm" aria-label={tr("Copy command", "Salin perintah")} onClick={() => void handleCopy(cmd, `cmd${i}`)}>
+                  {copied === `cmd${i}` ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {activeSlug && path !== "agent" && (
+          <div className="ms-field">
+            <span className="ms-label">{tr("Result goes to", "Hasilnya masuk ke")}</span>
+            <Segmented
+              ariaLabel={tr("Where to put the film", "Tujuan film")}
+              value={target}
+              onChange={setTarget}
+              options={[
+                { value: "new", label: tr("A new film", "Film baru") },
+                { value: "current", label: tr("This film", "Film ini"), ariaLabel: tr(`Replace "${activeSlug}" (undo-able)`, `Ganti "${activeSlug}" (bisa di-undo)`) },
+              ]}
+              testIdPrefix="itf-target"
+            />
+            {target === "current" && (
+              <span className="ms-help">{tr(`Replaces "${activeSlug}". You can undo it.`, `Mengganti "${activeSlug}". Bisa di-undo.`)}</span>
+            )}
+          </div>
+        )}
+
+        {error && (
+          <div role="alert" className="ms-desk-callout" data-testid="itf-error">
+            <AlertTriangle size={14} aria-hidden="true" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        {report && (
+          <div className="ms-field" style={{ gap: 8 }} data-testid="itf-report">
+            {report.errors.length === 0 && !error && (
+              <p style={{ color: "var(--mds-ink)" }}>
+                <Check size={13} aria-hidden="true" style={{ verticalAlign: "-2px", color: "var(--mds-success)" }} />{" "}
+                {report.source === "story_brief_v1"
+                  ? tr("Read an older Story Brief and upgraded it.", "Membaca Story Brief lama dan memperbaruinya.")
+                  : tr("Plan accepted.", "Rencana diterima.")}
+                {warnings.length > 0 ? ` ${warnings.join(" ")}` : ""}
+              </p>
+            )}
+            {report.ambiguities.length > 0 && (
+              <p style={{ color: "var(--mds-ink)" }}>
+                {tr("Missing from the answer: ", "Belum ada di jawaban: ")}
+                {report.ambiguities.join("; ")}.
+              </p>
+            )}
+            {report.errors.length > 0 && (
+              <ul className="ms-desk-text" style={{ paddingLeft: 18, color: "var(--mds-ink)" }}>
+                {report.errors.slice(0, 8).map((e) => (
+                  <li key={e}>{e}</li>
                 ))}
               </ul>
-            </Collapsible>
-          )}
-          {report.repairPrompt && (
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
-              <Button variant="secondary" size="sm" onClick={() => void handleCopy(report.repairPrompt!, "repair")} data-testid="itf-copy-repair">
-                {copied === "repair" ? <Check size={13} /> : <Copy size={13} />}
-                <span>{copied === "repair" ? tr("Copied", "Tersalin") : tr("Copy fix prompt", "Salin prompt perbaikan")}</span>
-              </Button>
-              <span style={{ ...muted, fontSize: 12 }}>
-                {tr("Send it to the same AI, then paste the new answer above.", "Kirim ke AI yang sama, lalu tempel jawaban barunya di atas.")}
-              </span>
-            </div>
-          )}
-          {!error && report.errors.length === 0 && (
-            <div>
-              <Button variant="secondary" size="sm" onClick={() => setActiveTab("studio")}>
-                <span>{tr("Open the 3D stage", "Buka panggung 3D")}</span>
-              </Button>
-            </div>
-          )}
-        </div>
-      )}
-    </section>
+            )}
+            {report.fixes.length > 0 && (
+              <Collapsible title={tr("Fixed automatically", "Diperbaiki otomatis")} badge={<span className="ms-badge">{report.fixes.length}</span>} testId="itf-fixes">
+                <ul className="ms-desk-text" style={{ paddingLeft: 18, fontSize: 12 }}>
+                  {report.fixes.slice(0, 60).map((f, i) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: fixes may repeat the same text at different paths
+                    <li key={i}>
+                      <code className="ms-mono" style={{ fontSize: 11 }}>{f.path}</code> — {f.message}
+                    </li>
+                  ))}
+                </ul>
+              </Collapsible>
+            )}
+            {report.repairPrompt && (
+              <div className="ms-desk-actions">
+                <Button variant="secondary" size="sm" onClick={() => void handleCopy(report.repairPrompt!, "repair")} data-testid="itf-copy-repair">
+                  {copied === "repair" ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+                  <span>{copied === "repair" ? tr("Copied", "Tersalin") : tr("Copy fix prompt", "Salin prompt perbaikan")}</span>
+                </Button>
+                <span className="ms-help">{tr("Send it to the same AI, then paste the new answer above.", "Kirim ke AI yang sama, lalu tempel jawaban barunya di atas.")}</span>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+    </>
   );
 }

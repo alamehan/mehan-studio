@@ -231,7 +231,7 @@ GitHub Pages (static, free) — Mehan Studio web app
     - **Crushed shadows** in candle and lab night: these are mostly the black floor tiles, a material rather than tone.
     - **High-key white studio:** 0.72–0.74, against a cap of 0.72.
   - **Final render speed:** about 44 ms per sub-frame at 1080p on a PC, including encoding. A 60 s film takes about 20 minutes on a PC, and longer on a phone; resume makes that safe.
-  - **Legacy E2E** `wave-c` Gate 2 asserts the pre-P1 BYOAI drawer. It is rewritten with the P6 Director's Desk UX. The scene-list part was fixed to read the film's own acts.
+  - **Legacy E2E** `wave-c` Gate 2 asserts the pre-P1 BYOAI drawer. It is rewritten with the P6 Director's Desk UX (done in P6). The scene-list part was fixed to read the film's own acts.
 
 ### P4 status (2026-12-11): delivered, with known gaps
 
@@ -297,6 +297,32 @@ GitHub Pages (static, free) — Mehan Studio web app
     3. The phone sees "newer in repo" and pulls, updating in place to the new style.
     4. The laptop pairs with a real `mstudio node` server through a pairing link, renders the film there and downloads the MP4.
 - **Not verifiable here:** this checkout has no GitHub remote, so the live Pages deploy and the real GitHub API are exercised only through the workflow and the API stand-in. The first push to GitHub will run them for real.
+- **Workflow replay:** the workflow's steps were run on a fresh clone without the git-ignored vaults: install with the frozen lockfile, build, DS lock, licenses, typecheck, tests (286) and `build:web`. All pass. The replay found that `build:web` broke under a path with a space (fixed in `24fe2f2`).
+
+
+### P6 status (2026-12-11): delivered
+
+- **Director's Desk** (the Pipeline tab, renamed "Director's Desk" / "Meja Sutradara"): one page that reads top to bottom on a phone and a desktop.
+  - **Four human steps** on a step rail: Idea → Plan with AI → Review → Export. Each step is a card; the rail shows done steps and the current one (`aria-current="step"`).
+  - **Idea and Plan** are the idea-to-film panel, split in two and rebuilt on DS classes. AI paths: any chat AI (copy, paste), my API key, AI agent. Modes: Express or step by step.
+  - **Autopilot** (on by default): once a film is built, every shot's still renders and Review opens.
+  - **Review:** the film line, the gate badge (lint), one still per shot with Jump (opens the Studio at that moment) and Repair (copies a targeted QA prompt).
+  - **Export:** Final MP4 with progress, the `.mehan` project file, and a shortcut to Sync & Turbo.
+  - **Stage files** (the six stage cards, prompts and pastes) stay one fold away for agents and power users. Their checks stage points to Review and Export.
+- **One front door:** New Film opens with "Start on the Director's Desk", which lands on step 1 with the idea field focused. Templates stay below as the quick start. The Studio's JSON hand-over opens the Desk on the scene stage file.
+- **Scene paste salvage restored:** since P1 a scene pasted in the stage files skipped the BYOAI salvage. It now runs again (fences and prose stripped, quotes and trailing commas repaired, unknown catalog assets auto-healed, locked paths kept) before the backend validates and saves, in local and static mode.
+- **Mehan DS v1.2.0:** vendored bundle synced (`5e5a7702c028`). `sync:ds` now finds the sibling DS repo from a git worktree too, and checks the source exists before it clears `vendor/` (a failed sync used to leave it empty).
+- **DS doctor** (`packages/studio/tests/ds-doctor.test.ts`): every CSS custom property the Studio reads is defined, and UI chrome sets no raw colours in inline styles. It found and fixed the last undefined `--ms-*` tokens in the Asset Library. Upstreaming these rules to the DS repo is a follow-up there.
+- **Gate (`tests/e2e/p6-directors-desk.spec.ts`, static web app as Pages serves it), desktop 1366×900 and phone 375×812:**
+  - **Flow:** New Film → Desk step 1 → idea + pasted plan → film built → Autopilot renders every still and opens Review → `.mehan` downloads → stage files fold → Studio. Passes on both.
+  - **Audit:** the Desk (stage files open), the Studio and the Asset Library in light and dark, EN and ID: 0 axe WCAG 2.1 AA violations, 0 horizontal overflow, 0 choice controls with options hidden off their edge. Passes on both. It found and fixed a status-pill contrast failure and a Fit button whose name did not contain its visible text.
+- **Legacy E2E repaired** (they failed before P6 too, confirmed on a checkout of the P5 commit):
+  - Phase 5 Gates A and B and Wave C Gate 2 now follow the Desk flow instead of the retired BYOAI drawer, and select the starter film's own first actor.
+  - The closing gate adds and removes a scene on whatever film is open instead of a fixed scene id.
+  - Wave C Gate 1 renders the flagship with one sample per frame: since P3 an `ultra` render accumulates 8 sub-frames, about 8× the time. Motion blur has its own gate.
+  - Phase 4 Gate 1 and the Phase 6 cold boot pass when run alone. Locally Playwright used two workers, which lose time to each other's renders. It now uses one, as CI already did.
+- **Phone layout bug found and fixed:** a long one-line status badge (an unrecognised paste) made the page 428 px wide on a 375 px phone. Mobile Chrome then zoomed the layout out and the bottom of the Desk could not be scrolled into reach. `.ms-badge` now wraps inside its container when it does not fit. On the scene stage an unrecognised paste now reads "will be repaired and merged" instead of a red parse error. The P6 gate pastes one and checks the page width.
+- **Fix from P5:** a comment in `scripts/build-web.ts` held an example drive path and broke the tracked-files hygiene test. Reworded.
 
 ---
 

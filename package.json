@@ -28,6 +28,7 @@
     "pack:release": "node scripts/pack-release.ts"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@mehan-studio/assets-core": "workspace:*",
     "@mehan-studio/cli": "workspace:*",
     "@mehan-studio/engine": "workspace:*",
@@ -37,10 +38,10 @@
     "@mehan-studio/studio": "workspace:*",
     "@mehan-studio/styles": "workspace:*",
     "@mehan-studio/ui": "workspace:*",
-    "create-mehan-studio": "workspace:*",
     "@playwright/test": "catalog:",
     "@types/node": "catalog:",
     "@types/three": "catalog:",
+    "create-mehan-studio": "workspace:*",
     "esbuild": "catalog:",
     "jolt-physics": "catalog:",
     "mediabunny": "catalog:",

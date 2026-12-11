@@ -4,7 +4,9 @@ export default defineConfig({
   testDir: "./tests/e2e",
   timeout: 60_000,
   fullyParallel: false,
-  workers: process.env.CI ? 1 : 2,
+  // One worker, locally as in CI: several gates time cold boots and renders, and two workers
+  // rendering at once steal each other's CPU and GPU.
+  workers: 1,
   retries: 0,
   reporter: "list",
   use: {

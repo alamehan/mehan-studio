@@ -137,6 +137,8 @@ export interface StudioStoreState {
   crewActiveStep: number;
   byoaiOpen: boolean;
   newFilmOpen: boolean;
+  /** A Director's Desk step to scroll to and focus once the Desk shows (the New Film front door). */
+  deskFocus: "idea" | "plan" | "review" | "export" | "stage-scene" | null;
   sand3dTargetPropId: string | null;
   sand3dHydrationTick: number;
   serverBuildMismatch: boolean;
@@ -162,6 +164,7 @@ export interface StudioStoreState {
   setCrewCastMode: (mode: CastModeChoice) => void;
   setByoaiOpen: (open: boolean) => void;
   setNewFilmOpen: (open: boolean) => void;
+  setDeskFocus: (step: StudioStoreState["deskFocus"]) => void;
   openSand3dLibrary: (targetPropId?: string | null) => void;
   closeSand3dLibrary: () => void;
   bumpSand3dHydrationTick: () => void;
@@ -320,6 +323,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
   crewActiveStep: 0,
   byoaiOpen: false,
   newFilmOpen: false,
+  deskFocus: null,
   sand3dTargetPropId: null,
   sand3dHydrationTick: 0,
   serverBuildMismatch: false,
@@ -434,15 +438,16 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
   setCrewAssetPolicy: (crewAssetPolicy) => set({ crewAssetPolicy }),
   setCrewCastMode: (crewCastMode) => set({ crewCastMode }),
   setByoaiOpen: (byoaiOpen) => {
-    // Unified single front door: route BYOAI handover straight into the 6-Stage Pipeline Dashboard!
+    // One front door: a JSON hand-over opens the Director's Desk on the scene stage file.
     if (byoaiOpen) {
       stageAudioPlayer.stop();
-      set({ activeTab: "pipeline", byoaiOpen: false, isPlaying: false });
+      set({ activeTab: "pipeline", byoaiOpen: false, isPlaying: false, deskFocus: "stage-scene" });
     } else {
       set({ byoaiOpen: false });
     }
   },
   setNewFilmOpen: (newFilmOpen) => set({ newFilmOpen }),
+  setDeskFocus: (deskFocus) => set({ deskFocus }),
   openSand3dLibrary: (targetPropId = null) => {
     stageAudioPlayer.stop();
     if (typeof window !== "undefined") {

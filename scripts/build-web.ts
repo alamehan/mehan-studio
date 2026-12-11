@@ -21,7 +21,7 @@ execFileSync(
     "build",
     "--base=./",
     // Relative to the studio package: Windows runs this through a shell that does not quote
-    // arguments, so an absolute path with a space (C:\Users\Jane Doe\...) would split in two.
+    // arguments, so an absolute path with a space (a user folder like "Jane Doe") would split in two.
     `--outDir=${path.relative(studioRoot, outDir).split(path.sep).join("/")}`,
     "--emptyOutDir",
   ],

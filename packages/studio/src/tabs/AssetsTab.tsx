@@ -3421,10 +3421,10 @@ export function AssetsTab() {
                     type="button"
                     className="ms-stage-hud-btn"
                     onClick={() => applyCameraPreset("3/4")}
-                    aria-label={isId ? "Pas Layar (Fit)" : "Fit to View"}
+                    aria-label={isId ? "Pas layar" : "Fit to view"}
                     data-testid="audition-zoom-fit-btn"
                   >
-                    Fit
+                    {isId ? "Pas" : "Fit"}
                   </button>
                   <button
                     type="button"
@@ -3623,8 +3623,8 @@ export function AssetsTab() {
                               cursor: "pointer",
                               border:
                                 auditionAccentColor === sw.hex
-                                  ? "2.5px solid var(--ms-ink)"
-                                  : "1.5px solid var(--ms-border)",
+                                  ? "2.5px solid var(--mds-ink)"
+                                  : "1.5px solid var(--mds-line)",
                             }}
                           />
                         ))}

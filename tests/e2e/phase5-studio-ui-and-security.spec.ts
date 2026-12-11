@@ -136,9 +136,11 @@ test("Phase 5 Gate A: Closure CSRF isolation, HTTP 403/409 security boundaries, 
       expect(diskSceneAfterDrag.userLockedPaths).toContain("cameraTrack.0.framing");
 
       // 4. Object Selection + Sketch Annotation Pad -> Writes selection.json & .active-context.json
+      //    (the starter film's own first actor, whatever the starter film is)
+      const firstActorId = (diskSceneAfterDrag.cast as Array<{ id: string }>)[0]!.id;
       await page.getByTestId("inspector-tab-stage").click();
-      await page.getByTestId("entity-actor-milo").click();
-      await expect(page.getByTestId("entity-actor-milo")).toHaveClass(/is-active/);
+      await page.getByTestId(`entity-actor-${firstActorId}`).click();
+      await expect(page.getByTestId(`entity-actor-${firstActorId}`)).toHaveClass(/is-active/);
 
       await page.getByTestId("toggle-annotate-btn").click();
       await expect(page.getByTestId("annotation-pad-overlay")).toBeVisible();
@@ -150,7 +152,7 @@ test("Phase 5 Gate A: Closure CSRF isolation, HTTP 403/409 security boundaries, 
 
       expect(existsSync(path.join(epDir, "selection.json"))).toBe(true);
       const savedSel = JSON.parse(readFileSync(path.join(epDir, "selection.json"), "utf8"));
-      expect(savedSel.annotations[0].hitObjectIds).toEqual(["milo"]);
+      expect(savedSel.annotations[0].hitObjectIds).toEqual([firstActorId]);
       expect(savedSel.annotations[0].note).toContain("moss washer");
     } finally {
       await running.close();
@@ -192,7 +194,7 @@ test("Phase 5 Gate B: Bilingual 5-tab & BYOAI live salvage matrix (Desktop 1366x
 
     try {
       await page.goto(running.url);
-      await expect(page.getByTestId("panel-studio")).toBeVisible();
+      await expect(page.getByTestId("panel-studio")).toBeVisible({ timeout: 20_000 });
 
       const assertZeroHorizontalOverflow = async (label: string) => {
         const metrics = await page.evaluate(() => ({
@@ -274,8 +276,10 @@ test("Phase 5 Gate B: Bilingual 5-tab & BYOAI live salvage matrix (Desktop 1366x
       await page.getByTestId("inspector-tab-story").click();
 
       if (projectTag === "desktop") {
+        const actPills = page.locator('[data-testid^="scene-act-pill-"]');
+        const actsBefore = await actPills.count();
         await page.getByTestId("add-scene-act-btn").click();
-        await expect(page.getByTestId("scene-act-pill-s07")).toBeVisible({ timeout: 30_000 });
+        await expect(actPills).toHaveCount(actsBefore + 1, { timeout: 30_000 });
         await page.getByTestId("scene-act-pill-s01").click();
       }
       await page.evaluate(() => window.scrollTo(0, 0));
@@ -359,13 +363,16 @@ test("Phase 5 Gate B: Bilingual 5-tab & BYOAI live salvage matrix (Desktop 1366x
       await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
       await assertZeroHorizontalOverflow(`${projectTag}-id-light-studio`);
 
-      // Open BYOAI Drawer in ID Light & exercise live markdown-fenced paste salvage
+      // JSON hand-over in ID Light: the Director's Desk opens on the scene stage file, and a
+      // markdown-fenced partial reply with trailing commas is salvaged onto the film.
       await page.getByTestId("inspector-tab-story").click();
       if (!(await page.getByTestId("open-byoai-btn").isVisible())) {
         await page.getByTestId("story-prompt-rebuild-collapsible-trigger").click();
       }
       await page.getByTestId("open-byoai-btn").click();
-      await expect(page.getByTestId("byoai-drawer")).toBeVisible();
+      await expect(page.getByTestId("directors-desk")).toBeVisible();
+      await expect(page.getByTestId("pipeline-paste-textarea")).toBeVisible();
+      await expect(page.getByTestId("pipeline-stage-card-scene")).toHaveAttribute("aria-selected", "true");
       await assertZeroHorizontalOverflow(`${projectTag}-id-light-byoai`);
 
       const fencedPaste = [
@@ -385,20 +392,21 @@ test("Phase 5 Gate B: Bilingual 5-tab & BYOAI live salvage matrix (Desktop 1366x
         "```",
       ].join("\n");
 
-      await page.getByTestId("byoai-paste-textarea").fill(fencedPaste);
-      await page.getByTestId("byoai-salvage-apply-btn").click();
-      await expect(page.getByTestId("byoai-salvage-report")).toHaveAttribute(
-        "data-salvage-ok",
-        "true",
-      );
+      await page.getByTestId("pipeline-paste-textarea").fill(fencedPaste);
+      await page.getByTestId("pipeline-import-reply-btn").click();
+      const salvaged = page.getByTestId("pipeline-import-success");
+      await expect(salvaged).toBeVisible({ timeout: 20_000 });
+      await expect(salvaged).toHaveAttribute("data-salvage-layers", /L1:strip-fences-and-prose/);
+      await expect(salvaged).toHaveAttribute("data-salvage-layers", /L3:repair-commas-and-truncation/);
+      await assertZeroHorizontalOverflow(`${projectTag}-id-light-byoai-applied`);
 
       await page.screenshot({
         path: path.join(shotsDir, `${projectTag}-id-light-byoai.png`),
         fullPage: false,
       });
 
-      await page.getByTestId("drawer-close-btn").click();
-      await expect(page.getByTestId("byoai-drawer")).toHaveCount(0);
+      await page.getByTestId("tab-studio").click();
+      await expect(page.getByTestId("panel-studio")).toBeVisible();
     } finally {
       await running.close();
     }

@@ -49,8 +49,10 @@ import {
   useStudioStore,
 } from "./store/studioStore.js";
 import { AssetsTab } from "./tabs/AssetsTab.js";
-import { PipelineTab } from "./tabs/PipelineTab.js";
+import { DirectorsDesk } from "./tabs/DirectorsDesk.js";
+import { DESK_COPY } from "./i18n/deskCopy.js";
 import { formatHumanEpisodeName, StudioTab } from "./tabs/StudioTab.js";
+import { downloadProjectFile } from "./storage/projectFileActions.js";
 
 const AnywherePanel = lazy(async () => ({ default: (await import("./storage/AnywherePanel.js")).AnywherePanel }));
 const ByoaiDrawer = lazy(async () => ({
@@ -66,6 +68,7 @@ export function App() {
   const setTheme = useStudioStore((s) => s.setTheme);
   const activeTab = useStudioStore((s) => s.activeTab);
   const setActiveTab = useStudioStore((s) => s.setActiveTab);
+  const setDeskFocus = useStudioStore((s) => s.setDeskFocus);
   const loadState = useStudioStore((s) => s.loadState);
   const deviceProfile = useStudioStore((s) => s.deviceProfile);
   const applyDeviceProfile = useStudioStore((s) => s.applyDeviceProfile);
@@ -162,7 +165,7 @@ export function App() {
   const tabItems: readonly { id: StudioTabId; label: string; icon: ReactNode }[] = [
     {
       id: "pipeline",
-      label: isId ? "Pipeline" : "Pipeline",
+      label: DESK_COPY[locale].tab,
       icon: <Workflow size={14} />,
     },
     { id: "studio", label: t.tabs.studio, icon: <Clapperboard size={14} /> },
@@ -227,26 +230,7 @@ export function App() {
 
   const handleExportProjectFile = async () => {
     if (!activeSlug) return;
-    if (!isStaticWebStudioMode) {
-      showToast(
-        isId
-          ? "Mode lokal: film sudah tersimpan sebagai folder di workspace."
-          : "Local mode: the film already lives as a folder in your workspace.",
-      );
-      return;
-    }
-    try {
-      const { exportStaticProjectFile } = await import("./security/browserStaticBackend.js");
-      const { fileName, bytes } = await exportStaticProjectFile(activeSlug);
-      const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/octet-stream" }));
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = fileName;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : String(err));
-    }
+    await downloadProjectFile(activeSlug, isId, showToast);
   };
 
   const handleImportProjectFile = () => {
@@ -435,7 +419,7 @@ export function App() {
           style={{
             padding: "6px 14px",
             background: "var(--mds-warning-soft, #fef3c7)",
-            color: "var(--mds-warning-text, #92400e)",
+            color: "var(--mds-warning, #92400e)",
             fontSize: 12,
             fontWeight: 600,
             textAlign: "center",
@@ -459,7 +443,7 @@ export function App() {
       ) : null}
 
       {activeTab === "pipeline" ? (
-        <PipelineTab />
+        <DirectorsDesk onOpenInfo={() => setInfoOpen(true)} />
       ) : activeTab === "studio" ? (
         <StudioTab />
       ) : (
@@ -479,6 +463,23 @@ export function App() {
         onClose={() => setNewFilmOpen(false)}
         testId="new-film-dialog"
       >
+        <div className="ms-field" style={{ gap: 8 }}>
+          <Button
+            variant="primary"
+            onClick={() => {
+              setNewFilmOpen(false);
+              setActiveTab("pipeline");
+              setDeskFocus("idea");
+            }}
+            data-testid="new-film-open-desk"
+          >
+            <Workflow size={14} aria-hidden="true" />
+            <span>{DESK_COPY[locale].frontDoor}</span>
+          </Button>
+          <span className="ms-help">{DESK_COPY[locale].frontDoorHelp}</span>
+        </div>
+        <div className="ms-section-divider" />
+        <span className="ms-eyebrow">{DESK_COPY[locale].quickStart}</span>
         <div className="ms-field">
           <span className="ms-label">{t.newFilmModal.quickBriefLabel}</span>
           <div className="ms-quick-chips">
@@ -693,9 +694,9 @@ export function App() {
         </Collapsible>
 
         <ol className="ms-crew-steps" data-testid="new-film-pipeline-preview">
-          {t.crew.steps.map((stepLabel) => (
-            <li key={stepLabel} className="ms-crew-step is-active">
-              <span>{stepLabel}</span>
+          {DESK_COPY[locale].steps.map((st, i) => (
+            <li key={st.id} className="ms-crew-step is-active">
+              <span>{`${i + 1}. ${st.title}`}</span>
             </li>
           ))}
         </ol>
@@ -770,6 +771,12 @@ export function App() {
           </div>
         </div>
 
+        {isStaticWebStudioMode ? (
+          <Suspense fallback={null}>
+            <AnywherePanel isId={isId} />
+          </Suspense>
+        ) : null}
+
         <Collapsible
           title={
             isId
@@ -825,15 +832,6 @@ export function App() {
               <span>{isId ? "Impor Film" : "Import Film"}</span>
             </Button>
           </div>
-
-          {isStaticWebStudioMode ? (
-            <>
-              <div className="ms-section-divider" />
-              <Suspense fallback={null}>
-                <AnywherePanel isId={isId} />
-              </Suspense>
-            </>
-          ) : null}
 
           <div className="ms-section-divider" />
 

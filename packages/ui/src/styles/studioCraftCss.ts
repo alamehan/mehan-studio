@@ -631,7 +631,10 @@ body.ms-modal-open svg * {
   font: 650 11px/1.2 var(--mds-font-ui);
   background: var(--mds-well);
   color: var(--mds-ink-2);
-  white-space: nowrap;
+  /* One line when it fits; a long status wraps inside its container instead of widening the page. */
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 .ms-badge.is-primary {
   background: var(--mds-primary-soft);
@@ -2103,6 +2106,260 @@ body.ms-modal-open svg * {
 @keyframes ms-slide-in {
   from { transform: translateX(24px); opacity: 0.6; }
   to { transform: translateX(0); opacity: 1; }
+}
+
+.ms-visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ── Director's Desk: four human steps from an idea to a film ───────────────── */
+.ms-desk {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px 22px 40px;
+}
+.ms-desk-inner {
+  max-width: 1080px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.ms-desk-head h2 {
+  font: 800 24px/1.2 var(--mds-font-display);
+  letter-spacing: -0.025em;
+  color: var(--mds-ink);
+  margin: 0 0 6px;
+}
+.ms-desk-head p {
+  font: 400 14px/1.5 var(--mds-font-ui);
+  color: var(--mds-ink-2);
+  margin: 0;
+  max-width: 68ch;
+}
+.ms-desk-rail {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.ms-desk-rail-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: var(--mds-r-lg);
+  background: var(--mds-surface);
+  box-shadow: var(--mds-shadow-raised);
+  color: var(--mds-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ms-desk-rail-item:hover {
+  background: var(--mds-hover);
+}
+.ms-desk-rail-item:focus-visible {
+  outline: none;
+  box-shadow: var(--mds-focus-ring);
+}
+.ms-desk-rail-item[aria-current="step"] {
+  box-shadow: var(--mds-selected-ring), var(--mds-shadow-raised);
+}
+.ms-desk-num {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--mds-r-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: 750 12.5px/1 var(--mds-font-ui);
+  background: var(--mds-well);
+  color: var(--mds-ink-2);
+}
+.ms-desk-rail-item[aria-current="step"] .ms-desk-num {
+  background: var(--mds-primary-fill);
+  color: var(--mds-on-primary);
+}
+.ms-desk-rail-item.is-done .ms-desk-num {
+  background: var(--mds-success-soft);
+  color: var(--mds-success);
+}
+.ms-desk-rail-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ms-desk-rail-title {
+  font: 700 13px/1.25 var(--mds-font-ui);
+  color: var(--mds-ink);
+}
+.ms-desk-rail-hint {
+  font: 400 11.5px/1.3 var(--mds-font-ui);
+  color: var(--mds-ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ms-desk-card {
+  background: var(--mds-surface);
+  border-radius: var(--mds-r-xl);
+  box-shadow: var(--mds-shadow-panel);
+  padding: 18px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  scroll-margin-top: 12px;
+}
+.ms-desk-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.ms-desk-card-head h3 {
+  margin: 2px 0 0;
+  font: 750 17px/1.3 var(--mds-font-display);
+  letter-spacing: -0.015em;
+  color: var(--mds-ink);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ms-desk-card p,
+.ms-desk-text {
+  margin: 0;
+  font: 400 13px/1.5 var(--mds-font-ui);
+  color: var(--mds-ink-2);
+}
+.ms-desk-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+  min-width: 0;
+}
+.ms-desk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+.ms-desk-callout {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border-radius: var(--mds-r-md);
+  background: var(--mds-danger-soft);
+  color: var(--mds-ink);
+  font: 400 12.5px/1.45 var(--mds-font-ui);
+}
+.ms-desk-callout svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--mds-danger);
+}
+.ms-desk-code {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  white-space: nowrap;
+  padding: 8px 10px;
+  border-radius: var(--mds-r-md);
+  background: var(--mds-well);
+  color: var(--mds-ink);
+  font: 400 12px/1.4 var(--mds-font-mono);
+}
+.ms-desk-stills {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+}
+.ms-desk-still {
+  margin: 0;
+  border-radius: var(--mds-r-lg);
+  overflow: hidden;
+  background: var(--mds-surface-subtle);
+  box-shadow: var(--mds-shadow-raised);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ms-desk-still img {
+  width: 100%;
+  display: block;
+  object-fit: cover;
+  background: var(--mds-well);
+}
+.ms-desk-still figcaption {
+  padding: 8px 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font: 600 12px/1.35 var(--mds-font-ui);
+  color: var(--mds-ink);
+}
+.ms-desk-still-meta {
+  font: 400 11.5px/1.35 var(--mds-font-ui);
+  color: var(--mds-ink-2);
+}
+.ms-desk-empty {
+  padding: 26px 16px;
+  border-radius: var(--mds-r-lg);
+  background: var(--mds-well);
+  text-align: center;
+  font: 400 13px/1.5 var(--mds-font-ui);
+  color: var(--mds-ink-2);
+}
+.ms-desk-stage-rail {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
+  gap: 8px;
+}
+.ms-desk-stage-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 14px;
+  align-items: start;
+}
+@media (max-width: 860px) {
+  .ms-desk {
+    flex: none;
+    overflow: visible;
+    padding: 14px 12px 32px;
+  }
+  .ms-desk-head h2 {
+    font-size: 21px;
+  }
+  .ms-desk-rail {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ms-desk-rail-hint {
+    white-space: normal;
+  }
+  .ms-desk-card {
+    padding: 14px 14px 16px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

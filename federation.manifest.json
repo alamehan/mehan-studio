@@ -10,7 +10,7 @@
   "licensePosture": "Commercial Single-Seat Engine License (0 GPL/LGPL/AGPL)",
   "upstreamLocks": {
     "designSystemRepo": "mehan-design-system",
-    "designSystemBundleSha256": "5cc7cb69c734a393e8db7bf7739531df63203a37773c9af3089d257e5e003780",
+    "designSystemBundleSha256": "5e5a7702c0280f27bbdd4ecb1a268e478228acf8e93fb548aa55abd7e06908b3",
     "skillsRepo": "mehan-skills",
     "showcaseHubRepo": "portfolio-v5"
   },
