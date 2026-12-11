@@ -40,6 +40,19 @@ export interface DirectedFilm {
   warnings: string[];
   /** Beat id → entity id the shot is about (what the framing gate checks). */
   focusByBeat: Record<string, string>;
+  /** Intent cast id → scene actor id. */
+  castIds: Record<string, string>;
+  /** How every staged prop was resolved, intent props and added set dressing alike. */
+  props: StagedPropReport[];
+}
+
+export interface StagedPropReport {
+  id: string;
+  intentId: string | null;
+  name: string;
+  importance: StagedProp["importance"];
+  source: "library" | "catalog" | "sand3d" | "stand_in";
+  assetId: string;
 }
 
 export interface DirectFilmOptions {
@@ -1109,5 +1122,22 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
     const issue = parsed.error.issues[0];
     throw new FilmDirectionError(`The directed film is invalid at ${issue?.path.join(".") || "(root)"}: ${issue?.message ?? "unknown"}.`, warnings);
   }
-  return { scene: parsed.data, storyBrief: base.storyBrief, worldKit: base.worldKit, warnings, focusByBeat };
+  const bankIds = new Set((opts.extraLocalCatalogProps ?? []).map((e) => e.id));
+  const props: StagedPropReport[] = staged.map((p) => {
+    const src = p.resolved.source;
+    const assetId = src.type === "catalog" ? src.assetId : src.type === "sand3d" ? src.query : p.resolved.entry.id;
+    const source: StagedPropReport["source"] =
+      src.type === "sand3d" ? "sand3d" : !p.resolved.exact ? "stand_in" : bankIds.has(p.resolved.entry.id) ? "library" : "catalog";
+    const name = intent.props.find((ip) => ip.id === p.intentId)?.name ?? p.resolved.entry.titleEn ?? p.resolved.entry.id;
+    return { id: p.id, intentId: p.intentId, name, importance: p.importance, source, assetId };
+  });
+  return {
+    scene: parsed.data,
+    storyBrief: base.storyBrief,
+    worldKit: base.worldKit,
+    warnings,
+    focusByBeat,
+    castIds: Object.fromEntries(castMap),
+    props,
+  };
 }

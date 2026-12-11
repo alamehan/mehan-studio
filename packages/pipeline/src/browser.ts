@@ -205,3 +205,13 @@ export { buildPacedWordMap, evaluateFraming, type FramingReport } from "./qa/Fra
 
 export { isLightSourceName, mixHex, resolveLightPlan } from "./director/LookResolver.js";
 export { evaluateLighting, type FrameLightStats, type LightingReport, lightingBandForIntent, measureFrameLight } from "./qa/LightingGate.js";
+export {
+  type CompiledFilm,
+  type CompileFilmOptions,
+  buildFilmIr,
+  compileFilm,
+  type FilmCompileReport,
+  hashFilmIr,
+} from "./compiler/FilmCompiler.js";
+export { createFilmSkeleton, environmentForIntent } from "./compiler/FilmSkeleton.js";
+export { MUSIC_BY_MOOD, musicForMood } from "./registries/music.js";

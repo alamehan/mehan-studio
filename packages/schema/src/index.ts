@@ -240,3 +240,22 @@ export {
   type IntentWorld,
   IntentWorldSchema,
 } from "./film-intent.schema.js";
+export {
+  FILM_IR_V2_SCHEMA_ID,
+  type FilmIrAsset,
+  type FilmIrAssetLayer,
+  FilmIrAssetLayerSchema,
+  FilmIrAssetSchema,
+  type FilmIrCast,
+  FilmIrCastSchema,
+  type FilmIrCharacterRef,
+  FilmIrCharacterRefSchema,
+  type FilmIrEvent,
+  FilmIrEventSchema,
+  type FilmIrLocation,
+  FilmIrLocationSchema,
+  type FilmIrShot,
+  FilmIrShotSchema,
+  type FilmIrV2,
+  FilmIrV2Schema,
+} from "./film-ir.schema.js";

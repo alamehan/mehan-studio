@@ -1,0 +1,497 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "type": "string",
+      "const": "mehan.film_ir/v2"
+    },
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$"
+    },
+    "title": {
+      "type": "string"
+    },
+    "lang": {
+      "type": "string",
+      "enum": [
+        "en",
+        "id"
+      ]
+    },
+    "aspect": {
+      "type": "string",
+      "enum": [
+        "16:9",
+        "9:16",
+        "1:1"
+      ]
+    },
+    "styleId": {
+      "type": "string"
+    },
+    "duration": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "test8s",
+            "short15s",
+            "standard",
+            "full60s"
+          ]
+        },
+        "targetSec": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "naturalSec": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "speechSpeed": {
+          "type": "number",
+          "minimum": 0.8,
+          "maximum": 1.5
+        },
+        "fits": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "mode",
+        "targetSec",
+        "naturalSec",
+        "speechSpeed",
+        "fits"
+      ],
+      "additionalProperties": false
+    },
+    "locations": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "place": {
+            "type": "string",
+            "minLength": 1
+          },
+          "setting": {
+            "type": "string",
+            "enum": [
+              "indoor",
+              "outdoor",
+              "abstract"
+            ]
+          },
+          "scale": {
+            "type": "string",
+            "enum": [
+              "macro",
+              "tabletop",
+              "room",
+              "building",
+              "street",
+              "landscape",
+              "vast"
+            ]
+          },
+          "timeOfDay": {
+            "type": "string",
+            "enum": [
+              "dawn",
+              "morning",
+              "noon",
+              "afternoon",
+              "golden_hour",
+              "dusk",
+              "night"
+            ]
+          },
+          "weather": {
+            "type": "string",
+            "enum": [
+              "clear",
+              "overcast",
+              "rain",
+              "storm",
+              "snow",
+              "fog",
+              "autumn_leaves",
+              "embers"
+            ]
+          },
+          "mood": {
+            "type": "string",
+            "enum": [
+              "warm",
+              "calm",
+              "playful",
+              "wonder",
+              "tense",
+              "mysterious",
+              "epic",
+              "melancholy",
+              "clinical"
+            ]
+          },
+          "era": {
+            "type": "string"
+          },
+          "actIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^s\\d{2,3}$"
+            }
+          },
+          "builder": {
+            "type": "string"
+          },
+          "lightMood": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "place",
+          "setting",
+          "scale",
+          "timeOfDay",
+          "weather",
+          "mood",
+          "actIds",
+          "builder",
+          "lightMood"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "cast": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "intentId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "character": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "main"
+                  },
+                  "characterId": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9-]+$"
+                  },
+                  "version": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "const": "latest"
+                      },
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "characterId",
+                  "version"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "npc"
+                  },
+                  "assetId": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "kind",
+                  "assetId"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "custom_glb"
+                  },
+                  "assetId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "standIn": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "assetId",
+                  "standIn"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "voice": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "intentId",
+          "name",
+          "character"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "assets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "intentId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "importance": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "hero",
+                  "support",
+                  "dressing"
+                ]
+              },
+              {
+                "type": "string",
+                "const": "carrier"
+              }
+            ]
+          },
+          "layer": {
+            "type": "string",
+            "enum": [
+              "library",
+              "vault",
+              "catalog",
+              "sand3d",
+              "ai_recipe",
+              "ai_3d",
+              "stand_in"
+            ]
+          },
+          "assetId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "standIn": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "intentId",
+          "name",
+          "importance",
+          "layer",
+          "assetId",
+          "standIn"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "shots": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^b\\d{2,3}$"
+          },
+          "actId": {
+            "type": "string",
+            "pattern": "^s\\d{2,3}$"
+          },
+          "locationId": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "speaker": {
+            "type": "string"
+          },
+          "narration": {
+            "type": "string"
+          },
+          "function": {
+            "type": "string",
+            "enum": [
+              "establish",
+              "introduce",
+              "explain",
+              "reveal",
+              "insert",
+              "xray",
+              "compare",
+              "action",
+              "react",
+              "climax",
+              "outro"
+            ]
+          },
+          "subject": {
+            "type": "string"
+          },
+          "framing": {
+            "type": "string"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "camera",
+                    "actor",
+                    "prop",
+                    "hud",
+                    "sfx"
+                  ]
+                },
+                "wordIndex": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "sec": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "ref": {
+                  "type": "string"
+                },
+                "detail": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "ref"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "actId",
+          "locationId",
+          "speaker",
+          "narration",
+          "function",
+          "subject",
+          "framing",
+          "events"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "audio": {
+      "type": "object",
+      "properties": {
+        "musicPack": {
+          "type": "string"
+        },
+        "musicMood": {
+          "type": "string",
+          "enum": [
+            "warm",
+            "calm",
+            "playful",
+            "wonder",
+            "tense",
+            "mysterious",
+            "epic",
+            "melancholy",
+            "clinical"
+          ]
+        },
+        "autoSfx": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "musicPack",
+        "musicMood",
+        "autoSfx"
+      ],
+      "additionalProperties": false
+    },
+    "hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{16}$"
+    }
+  },
+  "required": [
+    "schema",
+    "slug",
+    "title",
+    "lang",
+    "aspect",
+    "styleId",
+    "duration",
+    "locations",
+    "cast",
+    "assets",
+    "shots",
+    "audio",
+    "hash"
+  ],
+  "additionalProperties": false
+}
