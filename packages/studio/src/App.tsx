@@ -52,6 +52,7 @@ import { AssetsTab } from "./tabs/AssetsTab.js";
 import { PipelineTab } from "./tabs/PipelineTab.js";
 import { formatHumanEpisodeName, StudioTab } from "./tabs/StudioTab.js";
 
+const AnywherePanel = lazy(async () => ({ default: (await import("./storage/AnywherePanel.js")).AnywherePanel }));
 const ByoaiDrawer = lazy(async () => ({
   default: (await import("./handoff/ByoaiDrawer.js")).ByoaiDrawer,
 }));
@@ -824,6 +825,15 @@ export function App() {
               <span>{isId ? "Impor Film" : "Import Film"}</span>
             </Button>
           </div>
+
+          {isStaticWebStudioMode ? (
+            <>
+              <div className="ms-section-divider" />
+              <Suspense fallback={null}>
+                <AnywherePanel isId={isId} />
+              </Suspense>
+            </>
+          ) : null}
 
           <div className="ms-section-divider" />
 

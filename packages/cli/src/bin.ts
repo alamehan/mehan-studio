@@ -14,10 +14,13 @@ import {
   runScoreCommand,
   runUpgradeCommand,
   startMinimalDevServer,
+  startTurboNode,
 } from "./commands/episodeCommands.js";
 import { startMcpStdioServer } from "./mcp/mcpServer.js";
 
 const VALUE_FLAGS = new Set([
+  "--site",
+  "--allow-origin",
   "--workspace",
   "--query",
   "--ops",
@@ -167,6 +170,18 @@ async function main(): Promise<void> {
       const port = Number(readFlag(argv, "--port") ?? "4321");
       const { url } = await startMinimalDevServer({ workspaceDir, port });
       console.log(`[mstudio dev] Listening on ${url}`);
+      return;
+    }
+    case "node": {
+      // Turbo: the web app on these origins may hand this PC its renders.
+      const port = Number(readFlag(argv, "--port") ?? "4321");
+      const siteUrl = readFlag(argv, "--site") ?? "https://alamehan.github.io/mehan-studio/";
+      const extra = (readFlag(argv, "--allow-origin") ?? "").split(",").filter(Boolean);
+      const allowedOrigins = [new URL(siteUrl).origin, ...extra];
+      const { url, pairUrl } = await startTurboNode({ workspaceDir, port, allowedOrigins, siteUrl });
+      console.log(`[mstudio node] Turbo on ${url} for ${allowedOrigins.join(", ")}`);
+      console.log("[mstudio node] Open this link on this PC to pair the web app (keep it private, it holds this session's key):");
+      console.log(pairUrl);
       return;
     }
     case "mcp": {

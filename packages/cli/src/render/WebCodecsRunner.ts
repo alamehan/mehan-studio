@@ -362,6 +362,8 @@ export interface RenderEpisodeOptions {
    * where this one stopped.
    */
   signal?: AbortSignal;
+  /** Frames finished so far (called every few frames). */
+  onProgress?: (done: number, total: number) => void;
 }
 
 export interface RenderEpisodeResult {
@@ -727,6 +729,10 @@ export async function renderEpisodeToPublishPack(
     browser = launched.browser;
     const page = await browser.newPage();
     page.setDefaultTimeout(300_000);
+    if (options.onProgress) {
+      const report = options.onProgress;
+      await page.exposeFunction("__msProgress", (done: number, total: number) => report(done, total));
+    }
     await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: "load" });
     options.signal?.throwIfAborted();
     // Cancelling sets a flag the page checks between frames; the render stops at a frame boundary.
@@ -921,6 +927,9 @@ export async function renderEpisodeToPublishPack(
             frameSamples.push({ frameIndex: f, meanLuma01: sumY / (256 * 255), lumaHash: h >>> 0 });
             if (thumbIndices.has(f)) thumbDataUrls.push(canvas.toDataURL("image/png"));
             if (f > 0 && f % 300 === 0) stage.renderer.renderLists.dispose();
+            if (f % 10 === 0 || f === totalFrames - 1) {
+              void (window as unknown as { __msProgress?: (d: number, t: number) => void }).__msProgress?.(f + 1, totalFrames);
+            }
           },
         });
         const videoCodec = result.videoCodec ?? "none";

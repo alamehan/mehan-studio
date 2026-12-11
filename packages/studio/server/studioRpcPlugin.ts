@@ -108,6 +108,7 @@ import {
 } from "@mehan-studio/schema";
 import { BUILTIN_STYLE_PACKS } from "@mehan-studio/styles";
 import { probeAntigravityBridge, triggerAntigravityFilmBuild } from "./agyBridge.js";
+import { createTurboNode, type TurboOptions } from "./turboNode.js";
 
 const serverDir = path.dirname(fileURLToPath(import.meta.url));
 
@@ -259,6 +260,8 @@ export interface RunningStudioServer {
   server: http.Server;
   url: string;
   port: number;
+  /** The per-boot key a Turbo client presents (`X-Studio-Token`). Show it only to the owner. */
+  pairingKey: string;
   close(): Promise<void>;
 }
 
@@ -689,6 +692,8 @@ export async function startStudioServer(options: {
   workspaceDir: string;
   port?: number;
   voiceboxUpstreamUrl?: string;
+  /** Turbo mode: lets the web app (on an allowed origin) hand renders to this node. */
+  turbo?: TurboOptions;
 }): Promise<RunningStudioServer> {
   const workspaceDir = resolveEffectiveStudioWorkspace(options.workspaceDir);
   const voiceboxBase = options.voiceboxUpstreamUrl ?? "http://127.0.0.1:8123";
@@ -696,10 +701,13 @@ export async function startStudioServer(options: {
   const csrfBuf = Buffer.from(csrfSecret, "utf8");
   const { clientDistDir, stylePreviewsDir, showcaseAudioDir } = resolveStudioAssetDirs();
 
+  const turboNode = options.turbo ? createTurboNode(workspaceDir, options.turbo) : null;
+  /** Responses to a paired Turbo client (CORS for its exact origin, readable cross-origin). */
+  const turboResponses = new WeakSet<http.ServerResponse>();
   const setCommonHeaders = (res: http.ServerResponse) => {
     res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
     res.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
-    res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+    res.setHeader("Cross-Origin-Resource-Policy", turboResponses.has(res) ? "cross-origin" : "same-origin");
   };
 
   const sendJson = (res: http.ServerResponse, status: number, body: unknown) => {
@@ -721,7 +729,7 @@ export async function startStudioServer(options: {
     if (origin) {
       const allowedA = `http://127.0.0.1:${boundPort}`;
       const allowedB = `http://localhost:${boundPort}`;
-      if (origin !== allowedA && origin !== allowedB) {
+      if (origin !== allowedA && origin !== allowedB && !turboNode?.originOf(req)) {
         return `Forbidden foreign Origin '${origin}'.`;
       }
     }
@@ -741,6 +749,29 @@ export async function startStudioServer(options: {
     try {
       const parsedUrl = new URL(req.url ?? "/", `http://127.0.0.1:${boundPort}`);
       const pathname = parsedUrl.pathname;
+
+      // 0. Turbo: a paired web app (allowed origin) may use the Turbo routes only, with the key.
+      if (turboNode) {
+        const turboOrigin = turboNode.originOf(req);
+        if (turboOrigin) {
+          turboResponses.add(res);
+          turboNode.applyCors(req, res, turboOrigin);
+          if (req.method === "OPTIONS") {
+            setCommonHeaders(res);
+            res.writeHead(204);
+            res.end();
+            return;
+          }
+          if (!pathname.startsWith("/__studio/api/turbo/")) {
+            return sendJson(res, 403, { error: "A paired site may only use Turbo routes." });
+          }
+        }
+        if (pathname.startsWith("/__studio/api/turbo/")) {
+          const secErr = verifyMutatingSecurity(req);
+          if (secErr) return sendJson(res, 403, { error: secErr });
+          if (await turboNode.handle(req, res, pathname, parsedUrl, sendJson)) return;
+        }
+      }
 
       // 1. Same-Origin Voicebox Proxy (`/__studio/api/voicebox/*`)
       if (pathname.startsWith("/__studio/api/voicebox/")) {
@@ -2961,6 +2992,7 @@ export async function startStudioServer(options: {
     server,
     port: boundPort,
     url: `http://127.0.0.1:${boundPort}`,
+    pairingKey: csrfSecret,
       close: () =>
         new Promise<void>((resolve) => {
           for (const holder of activeBrowserRenderStreams.values()) {

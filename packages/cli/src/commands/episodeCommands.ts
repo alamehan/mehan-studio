@@ -571,6 +571,39 @@ export async function runUpgradeCommand(
   return { upgradedWorkspace: absWs, refreshedPaths: refreshTargets };
 }
 
+/**
+ * `mstudio node`: the local Studio plus Turbo, so the web app (GitHub Pages) can hand this PC its
+ * Final renders. Prints a pairing link that carries the per-boot key in the URL fragment (never
+ * sent to any server).
+ */
+export async function startTurboNode(options: {
+  workspaceDir: string;
+  port?: number;
+  allowedOrigins: string[];
+  siteUrl: string;
+}): Promise<{ url: string; pairUrl: string; close: () => Promise<void> }> {
+  const running = await startStudioServer({
+    workspaceDir: options.workspaceDir,
+    port: options.port ?? 4321,
+    turbo: {
+      allowedOrigins: options.allowedOrigins,
+      renderEpisode: async (ws, slug, o) => {
+        const r = await renderEpisodeToPublishPack({
+          workspaceDir: ws,
+          episodeSlug: slug,
+          ...(o.quality === "draft" ? { quality: "draft" as const, fps: 30 } : {}),
+          signal: o.signal,
+          onProgress: o.onProgress,
+        });
+        return { mp4Path: r.mp4Path };
+      },
+    },
+  });
+  const key = running.pairingKey;
+  const pairUrl = `${options.siteUrl.replace(/#.*$/, "")}#turbo=${encodeURIComponent(running.url)}&key=${key}`;
+  return { url: running.url, pairUrl, close: running.close };
+}
+
 export async function startMinimalDevServer(options: {
   workspaceDir: string;
   port?: number;

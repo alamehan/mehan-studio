@@ -270,6 +270,34 @@ GitHub Pages (static, free) — Mehan Studio web app
   - **Coast 16:9 motion** is 5.9 (reference 7 to 18).
   - **Candle crush** is 9 to 11%. The cause is the black floor tiles noted in P3: a material, not tone.
 
+### P5 status (2026-12-11): delivered (deploy verified locally; it goes live on the first push to a GitHub remote)
+
+- **Private repo sync** (`packages/studio/src/storage/githubRepoSync.ts`, `projectSync.ts`). The browser talks straight to the GitHub REST API; there is no server in between.
+  - **Token:** a fine-grained token scoped to one repo (Contents: read and write).
+    - Only `github_pat_…` and `ghp_…` shapes are accepted, and `connect` refuses a public repository.
+    - The token is kept only in this device's storage. It never goes into a `.mehan` file, a sync file or a log, and error messages are scrubbed of it.
+  - **Writes:** each film is one `.mehan` file in the repo, written through the Git Data API (blob, tree, commit, fast-forward ref), so a push never clobbers a newer commit.
+  - **Change tracking:** each film keeps a link to its repo file (blob SHA plus a fingerprint of the film's content), so sync knows which side changed.
+  - **Conflicts are never silent:** when both sides changed, the Studio asks: keep both (pull as a copy), use mine (push over), or use theirs (replace). A film pulled again updates in place, keeping its slug.
+- **Turbo mode** (`mstudio node`, `packages/studio/server/turboNode.ts`, `turboClient.ts`).
+  - **The node:** the local Studio on `127.0.0.1` with Turbo routes: status, import a `.mehan`, render (one job at a time), job progress, cancel, and download the MP4.
+  - **CORS:** only for exact allowed origins (the Pages site plus `--allow-origin`). `*` and origins with paths are refused, and Private Network Access preflights are answered.
+  - **Scope:** a paired site may call the Turbo routes and nothing else (403). Every Turbo call, reads included, needs the per-boot pairing key in `X-Studio-Token`.
+  - **Import checks:** the `.mehan` is checked for format, slug and scene schema. Assets must carry the GLB magic, and a clashing slug becomes `name-2`.
+  - **Pairing:** `mstudio node` prints a link `<site>#turbo=<url>&key=<key>`. The key stays in the URL fragment (never sent to a server), moves into the tab's `sessionStorage`, and is wiped from the address bar at boot or when the link is opened in a tab that is already running.
+  - **Rendering:** the Studio's Anywhere panel sends the open film, shows progress and downloads the result.
+- **GitHub Pages** (`.github/workflows/pages.yml`).
+  - **On push to `main`:** install with the frozen lockfile, build, run the gates (DS lock, licenses, typecheck, tests), run `build:web`, and deploy `dist-web`.
+  - **Secrets:** none are used.
+- **Evidence:**
+  - **Unit tests:** `github-repo-sync`, `project-sync` and `turbo-node` (in-memory GitHub, real HTTP node), part of studio's 56 tests.
+  - **E2E** `tests/e2e/p5-anywhere-sync-and-turbo.spec.ts` (3/3 repeated runs pass):
+    1. A phone (Pixel 7, 375 px) pushes a film to the repo.
+    2. A laptop pulls it, changes the style and pushes.
+    3. The phone sees "newer in repo" and pulls, updating in place to the new style.
+    4. The laptop pairs with a real `mstudio node` server through a pairing link, renders the film there and downloads the MP4.
+- **Not verifiable here:** this checkout has no GitHub remote, so the live Pages deploy and the real GitHub API are exercised only through the workflow and the API stand-in. The first push to GitHub will run them for real.
+
 ---
 
 ## 4. Explicitly Out of Scope (and why)

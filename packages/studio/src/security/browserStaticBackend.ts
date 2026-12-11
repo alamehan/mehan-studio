@@ -1565,11 +1565,31 @@ export async function exportStaticProjectFile(slug: string): Promise<{ fileName:
 }
 
 /**
+ * A fingerprint of a film's content (its undo history and documents), independent of export
+ * time: sync uses it to tell whether the film changed on this device since the last sync.
+ */
+export async function staticFilmFingerprint(slug: string): Promise<string | null> {
+  const db = await loadDb();
+  const rec = db.episodes[slug];
+  if (!rec) return null;
+  const text = JSON.stringify([rec.history, rec.cursor, rec.storyBrief ?? null, rec.worldKit ?? null, rec.filmIntent ?? null]);
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
  * Import a `.mehan` file as a new film. Every document is re-validated against its schema;
- * a slug that already exists is renamed (`name-2`) so nothing is ever overwritten.
+ * a slug that already exists is renamed (`name-2`) unless `replaceSlug` names the film to update.
  */
 export async function importStaticProjectFile(
   bytes: Uint8Array,
+  options: {
+    /**
+     * Update this existing film in place (a synced film pulled again). Its undo history is
+     * replaced by the incoming one. Without it, a clashing slug becomes `name-2`.
+     */
+    replaceSlug?: string;
+  } = {},
 ): Promise<{ slug: string; importedAssets: number; skippedScenes: number }> {
   const project = await decodeMehanProject(bytes);
   let history: SceneDocumentV1[] = [];
@@ -1626,7 +1646,10 @@ export async function importStaticProjectFile(
   if (motionChanged) await saveStaticMotionLibraries(motionLibs);
 
   const db = await loadDb();
-  const slug = uniqueSlug(project.episode.slug, (s) => s in db.episodes);
+  const slug =
+    options.replaceSlug && options.replaceSlug in db.episodes
+      ? options.replaceSlug
+      : uniqueSlug(project.episode.slug, (s) => s in db.episodes);
   db.episodes[slug] = {
     slug,
     history,
