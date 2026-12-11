@@ -270,7 +270,7 @@ GitHub Pages (static, free) — Mehan Studio web app
   - **Coast 16:9 motion** is 5.9 (reference 7 to 18).
   - **Candle crush** is 9 to 11%. The cause is the black floor tiles noted in P3: a material, not tone.
 
-### P5 status (2026-12-11): delivered (deploy verified locally; it goes live on the first push to a GitHub remote)
+### P5 status (2026-12-11): delivered (deploy verified locally and in a clean clone; it goes live on the first push to `main` of `alamehan/mehan-studio`)
 
 - **Private repo sync** (`packages/studio/src/storage/githubRepoSync.ts`, `projectSync.ts`). The browser talks straight to the GitHub REST API; there is no server in between.
   - **Token:** a fine-grained token scoped to one repo (Contents: read and write).
@@ -323,6 +323,49 @@ GitHub Pages (static, free) — Mehan Studio web app
   - Phase 4 Gate 1 and the Phase 6 cold boot pass when run alone. Locally Playwright used two workers, which lose time to each other's renders. It now uses one, as CI already did.
 - **Phone layout bug found and fixed:** a long one-line status badge (an unrecognised paste) made the page 428 px wide on a 375 px phone. Mobile Chrome then zoomed the layout out and the bottom of the Desk could not be scrolled into reach. `.ms-badge` now wraps inside its container when it does not fit. On the scene stage an unrecognised paste now reads "will be repaired and merged" instead of a red parse error. The P6 gate pastes one and checks the page width.
 - **Fix from P5:** a comment in `scripts/build-web.ts` held an example drive path and broke the tracked-files hygiene test. Reworded.
+
+### P7 status (2026-12-11): delivered; P8 not started (the gap is content, not the renderer)
+
+- **Corpus bench** (`pnpm bench:corpus [--quality final|draft] [--fps 30] [--only id@aspect,...]`, `scripts/bench-corpus.ts`): the flagship and the 8 briefs, each in 16:9 and 9:16, built from the idea through the Studio server's `intent/apply` exactly as the Desk does. Then lint, render, Film QA, 6-Cues score and a contact sheet per film, written to `corpus-report.{json,md}`. A film passes on lint, Film QA defects, the render probe, a score of at least 10/12, 0 blank and 0 frozen frames.
+- **Pipeline bugs the bench found, all fixed at the root:**
+  - **Props inside each other:** floor footprints were circles, so an 8.7 m train could stand in a sand tower, and placement silently fell back to a colliding spot. Footprints are now yaw-aware boxes; placement searches the whole stage, and a prop that cannot stand clear is left out (or, if a beat needs it, kept with a warning).
+  - **Sources contract:** the prompts asked for one source, while the retention lint needs two for a factual film, so every factual film from an AI failed lint. The express prompt and the story step now ask for at least two real sources, the intake asks the AI for more when short, and the corpus plans carry two.
+  - **World zones:** the Director ignored zone rules the lint enforced (a ship on the pier, a street lamp in the lane). Both now read one module (`EnvironmentZoneRules.ts`).
+  - **The set's own buildings and trees were invisible to the camera:** the railway depot cabin, and each set's builder trees, never reached the camera's obstacle list, and world-kit tree boxes were too narrow (1.05 instead of 1.9 × scale) and ignored the sculpted hill height. Shots were swallowed by a tree and one camera stood inside the depot roof, while every gate passed. Each set's buildings and tree layout are now one function, read by the builder, the camera, the Director and the lint; kit foliage boxes stand on the shared ground function. **FramingGate** now checks the set's scenery (camera inside it, sight line through it, foreground scenery covering over 25% of the frame warns and over 45% fails), and the Director, which picks among shot candidates by these issues, steers clear by itself. Flagship 16:9 motion went from 0.9 to 10.3.
+- **Guard:** every corpus film and the flagship, in 16:9, 9:16 and 1:1, stage with no lint error and no framing fail (`director-brain.test.ts`).
+- **Draft bench, all 18 films:** 18/18 pass.
+- **Final bench (Ultra, motion blur, 30 fps):** 17 of 18 rendered and all 17 pass (scores 11–12/12). The run was stopped by the machine's memory pressure before `candle-interior@9:16`, which passed in Draft. Reference bands:
+
+  | Film | 16:9 motion / flat / crush / shots | 9:16 motion / flat / crush / shots |
+  |---|---|---|
+  | flagship | 10.4 / 0.19 / 0.0 / 7 | 12.6 / 0.28 / 0.0 / 1 |
+  | lab-night | 12.2 / 0.42 / 1.2 / 4 | 16.2 / 0.47 / 1.3 / 6 |
+  | kitchen-day | 8.5 / 0.39 / 0.3 / 5 | 11.1 / 0.49 / 2.1 / 5 |
+  | snow-storm | 11.2 / 0.69 / 0.0 / 2 | 7.8 / 0.76 / 0.0 / 4 |
+  | rainy-street | 10.9 / 0.56 / 1.8 / 1 | 12.9 / 0.64 / 3.3 / 5 |
+  | macro-abstract | 7.6 / 0.78 / 0.0 / 2 | 11.6 / 0.84 / 0.0 / 5 |
+  | autumn-field | 9.2 / 0.21 / 2.8 / 4 | 10.6 / 0.39 / 2.9 / 6 |
+  | coast-dusk | 6.3 / 0.45 / 5.7 / 4 | 7.7 / 0.57 / 4.3 / 6 |
+  | candle-interior | 8.9 / 0.38 / 7.1 / 4 | (Draft) 11.4 / 0.48 / 9.1 / 5 |
+
+  Motion is in band for 16 of 17. The misses are the known P4 gaps: flat fill on whiteout snow, the macro backdrop and wet night streets, and crushed shadows by candlelight and at dusk. "Shots" counts hard cuts seen in pixels: where consecutive shots share a vantage (flagship 9:16, rainy-street 16:9) it reads 1.
+- **Side-by-side review vs the reference** (contact sheets; references private in `extras/`):
+  - **Now on par:** clean, readable staging; nothing inside anything; no blocked or empty shots; real camera moves and variety; captions and HUD timing; both aspects compose properly.
+  - **Still behind, and why:**
+    1. **Story-specific assets:** the reference shows the exact object a line is about; we show a stand-in when the library has nothing that fits (a cardboard box for a bowl of dough, a crate filling two shots on the rainy street).
+    2. **Location cutaways:** the reference cuts to a second place to make a point (a race stand, a roller coaster); a film of ours stays on one set.
+    3. **Look:** the reference is saturated with a bright sky and strong depth of field; ours is hazier and flatter.
+    4. **The film's own subject:** wet-road reflections do not read on the rainy street, the very thing that film explains.
+    5. **Busy worlds:** crowds and signage are rare.
+- **P8 decision: not started.** A Blender master renders the same sets, assets and shots with better light. None of the five gaps above is a renderer gap, so P8 would not close them. Next, in order:
+  1. Story-relevant assets: Sand3D/BYOA lookup by the beat's own noun before any stand-in; a visible "stand-in" flag in Review.
+  2. Location cutaways per beat (a second set per film).
+  3. A look pass toward the reference (less haze, more saturation, depth of field by shot).
+  4. Reflective wet surfaces.
+  5. Crowd and signage dressing.
+
+  Revisit P8 only if the corpus still lags after these.
+- **Publishing:** the repo is ready for `alamehan.github.io/mehan-studio`. The Pages workflow now also runs `configure-pages`, `build:web` writes a 404 page that sends stray links back to the app, and `package.json` carries `homepage` and `repository`. A clean clone with no private vault and no sibling design system passes install, build, the DS lock check, licenses, typecheck, 316 tests and `build:web` (22 MB site). User-facing labels and AI prompts no longer use another creator's channel name.
 
 ---
 
