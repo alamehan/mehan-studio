@@ -20,7 +20,9 @@ execFileSync(
     "vite",
     "build",
     "--base=./",
-    `--outDir=${outDir}`,
+    // Relative to the studio package: Windows runs this through a shell that does not quote
+    // arguments, so an absolute path with a space (C:\Users\Jane Doe\...) would split in two.
+    `--outDir=${path.relative(studioRoot, outDir).split(path.sep).join("/")}`,
     "--emptyOutDir",
   ],
   {
