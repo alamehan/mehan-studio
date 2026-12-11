@@ -13,7 +13,12 @@ export default defineConfig({
     baseURL: "http://127.0.0.1:4321",
     trace: "retain-on-failure",
     launchOptions: {
-      args: process.platform === "win32" ? ["--use-angle=d3d11"] : [],
+      // CI runners have no GPU: WebGL runs on SwiftShader, which recent Chrome only enables on request.
+      args: process.env.CI
+        ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
+        : process.platform === "win32"
+          ? ["--use-angle=d3d11"]
+          : [],
     },
   },
   projects: [

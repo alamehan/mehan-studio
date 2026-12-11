@@ -1,7 +1,8 @@
 /**
  * Golden path on the static web app (`dist-web/`, as GitHub Pages serves it):
  * open → Director's Desk → paste an AI plan → build → shot stills → switch tabs (nothing lost)
- * → Final MP4 export → probe the file. Each step's time is written to
+ * → MP4 export → probe the file. Locally the export is Final (1080p); on CI, which has no GPU,
+ * it is Draft (540p) so a software renderer finishes it. Each step's time is written to
  * `test-results/golden-path-<project>.json` as the baseline for MASTER-PLAN §10.
  *
  * Run `pnpm build:web` first.
@@ -25,9 +26,12 @@ test.afterAll(async () => {
   await site?.close();
 });
 
+// CI runners render WebGL in software: a Final 1080p export would take far longer than the job.
+const DRAFT_EXPORT = Boolean(process.env.CI);
+
 test("golden path: idea to a probed MP4 on the static site", async ({ page }, info) => {
-  test.setTimeout(900_000);
-  const metrics: Record<string, number | string> = { project: info.project.name };
+  test.setTimeout(DRAFT_EXPORT ? 1_800_000 : 900_000);
+  const metrics: Record<string, number | string> = { project: info.project.name, export: DRAFT_EXPORT ? "draft" : "final" };
   const mark = (key: string, since: number) => {
     metrics[key] = Math.round(performance.now() - since);
   };
@@ -75,15 +79,16 @@ test("golden path: idea to a probed MP4 on the static site", async ({ page }, in
       }),
   );
   await page.getByTestId("play-pause-btn").click();
+  if (DRAFT_EXPORT) await page.getByTestId("quality-draft").click();
   await page.getByTestId("tab-pipeline").click();
   await expect(page.getByTestId("pipeline-shot-stills-grid").locator("li")).toHaveCount(stillCount);
   await expect(page.getByTestId("desk-rail-review")).toHaveClass(/is-done/);
 
-  // 4. Final export at the default 30 fps: only a finished download marks the step done.
+  // 4. Export at the default 30 fps: only a finished download marks the step done.
   await expect(page.getByTestId("desk-export-fps-30")).toHaveAttribute("aria-checked", "true");
   await expect(page.getByTestId("desk-rail-export")).not.toHaveClass(/is-done/);
   t0 = performance.now();
-  const download = page.waitForEvent("download", { timeout: 840_000 });
+  const download = page.waitForEvent("download", { timeout: DRAFT_EXPORT ? 1_700_000 : 840_000 });
   await page.getByTestId("desk-export-mp4").click();
   await expect(page.getByTestId("desk-export-cancel")).toBeVisible();
   const file = await download;
@@ -100,7 +105,7 @@ test("golden path: idea to a probed MP4 on the static site", async ({ page }, in
     const [audio] = await input.getAudioTracks();
     expect(video, "video track").toBeTruthy();
     expect(audio, "audio track").toBeTruthy();
-    const [w, h] = aspect === "9:16" ? [1080, 1920] : [1920, 1080];
+    const [w, h] = (aspect === "9:16" ? [1080, 1920] : [1920, 1080]).map((n) => (DRAFT_EXPORT ? n / 2 : n));
     expect([video!.displayWidth, video!.displayHeight]).toEqual([w, h]);
     const videoSec = await video!.computeDuration();
     const audioSec = await audio!.computeDuration();

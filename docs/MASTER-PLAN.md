@@ -195,3 +195,5 @@ Phases run in order, each on its own branch; all gates pass, then a fast-forward
 | A/V delta in the MP4 | 9 ms | 9 ms | ≤40 ms |
 
 Found: a `test8s` plan still yields a 17.6 s film (duration is not honoured; F1's IR v2 fixes it).
+
+CI runners have no GPU (SwiftShader): the golden path there exports Draft 540p, about 1 s per frame (≈9 min for the 17.6 s film), and playback measures 1 fps. Final 1080p is checked on the PC run.
