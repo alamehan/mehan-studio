@@ -21,7 +21,7 @@ import { createFilmSkeleton, environmentForIntent } from "../compiler/FilmSkelet
 import { intentToWorldKit } from "../intent/FilmIntentCompat.js";
 import { directorViewOfIntent, locationKey, toFilmIntentV3 } from "../intent/FilmIntentVersions.js";
 import { musicForMood } from "../registries/music.js";
-import { environmentZoneBreach, zoneAssetKey } from "../lint/EnvironmentZoneRules.js";
+import { environmentZoneBreach, isIndoorOnlyAsset, zoneAssetKey } from "../lint/EnvironmentZoneRules.js";
 import { buildPacedWordMap, evaluateFraming } from "../qa/FramingGate.js";
 import { isLightSourceName, resolveLightPlan } from "./LookResolver.js";
 import { entrySizeClass, isCarrierEntry, type ResolvedProp, resolveIntentProp } from "./PropResolver.js";
@@ -140,6 +140,8 @@ interface StagedProp {
   id: string;
   resolved: ResolvedProp;
   importance: "hero" | "support" | "dressing" | "carrier";
+  /** Set when the prop belongs to one act only (a landmark added for it). */
+  actId?: string;
 }
 
 /** What stands on the floor, as its world-axis box (half extents): the box the layout lint checks. */
@@ -850,19 +852,6 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
     });
   }
 
-  // Nothing named to film (no cast, no props): a landmark that fits the place is the subject,
-  // flagged as a stand-in so the user knows to name what the film is about.
-  if (staged.length === 0 && cast.length === 0) {
-    const entry = findCatalogProp(intent.world.setting === "outdoor" ? "wooden-signpost" : carrierForPlace(intent))!;
-    staged.push({
-      intentId: null,
-      id: safeId("place-landmark", taken, "set"),
-      resolved: { source: { type: "catalog", assetId: entry.id }, entry, exact: false, score: 0, sizeClass: entrySizeClass(entry) },
-      importance: "carrier",
-    });
-    warnings.push(`The film names no character or object; a ${entry.id} stands in as what the camera frames.`);
-  }
-
   const resolveFocus = (focus: string | undefined, fallbackHero: string | null): string => {
     const f = (focus ?? "place").trim();
     if (castMap.has(f)) return castMap.get(f)!;
@@ -891,16 +880,39 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
   const actHero = new Map<string, string | null>();
   groups.forEach((g, i) => {
     const actId = `s${String(i + 1).padStart(2, "0")}`;
-    const focusProp = g.map((b) => resolveFocus(b.focus, null)).find((id) => staged.some((p) => p.id === id));
-    const heroId = i === 0 ? (filmHero ?? focusProp ?? null) : (focusProp ?? filmHero ?? null);
-    const opener = g[0]!;
-    const openerActor = opener.speaker.startsWith("actor:") ? castMap.get(opener.speaker.slice(6)) : undefined;
-    const entrance = ENTRANCE_FUNCTIONS.has(opener.function) ? (openerActor ?? cast[0]?.id) : undefined;
-    const needed = new Set(g.map((b) => resolveFocus(b.focus, null)));
     const actIntent = actIntentOf(g);
     const actEnv = i === 0 ? structuredClone(baseAct.environment) : environmentForIntent(actIntent, intentToWorldKit(actIntent, `${opts.slug}-${i + 1}`));
     const actArea = i === 0 ? area : stageArea(actEnv.builder, actEnv.worldKit?.interiorFinish);
-    const st = stageAct(actIntent, actArea, staged, cast.map((c) => c.id), heroId, seed + i * 7919, entrance, needed);
+    // Only what can stand in this set: indoor-only things stay out of outdoor scenes.
+    const actIndoor = getEnvironmentStageZones(actEnv.builder).isIndoor;
+    const actProps = staged.filter((p) => p.actId === undefined || p.actId === actId).filter((p) => actIndoor || !isIndoorOnlyAsset(zoneAssetKey(p.resolved.source, p.id)));
+    // Nothing to film here (no cast, nothing that can stand on this set): a landmark that fits the
+    // place is the subject, flagged as a stand-in so the user knows to name what the scene is about.
+    if (actProps.length === 0 && cast.length === 0) {
+      const entry = findCatalogProp(actIndoor ? carrierForPlace(actIntent) : "wooden-signpost")!;
+      const landmark: StagedProp = {
+        intentId: null,
+        id: safeId(`${actId}-landmark`, taken, "set"),
+        resolved: { source: { type: "catalog", assetId: entry.id }, entry, exact: false, score: 0, sizeClass: entrySizeClass(entry) },
+        importance: "carrier",
+        actId,
+      };
+      staged.push(landmark);
+      actProps.push(landmark);
+      warnings.push(`${actId}: nothing named can stand in this scene; a ${entry.id} stands in as what the camera frames.`);
+    }
+    const needed = new Set(g.map((b) => resolveFocus(b.focus, null)));
+    const outOfRealm = staged.filter((p) => !actProps.includes(p) && (needed.has(p.id) || p.id === filmHero));
+    if (outOfRealm.length > 0) {
+      warnings.push(`${actId}: ${outOfRealm.map((p) => p.id).join(", ")} only stand${outOfRealm.length === 1 ? "s" : ""} indoors; left out of this outdoor scene.`);
+    }
+    const inAct = (id: string | null | undefined) => (id && actProps.some((p) => p.id === id) ? id : null);
+    const focusProp = g.map((b) => resolveFocus(b.focus, null)).find((id) => actProps.some((p) => p.id === id));
+    const heroId = i === 0 ? (inAct(filmHero) ?? focusProp ?? null) : (focusProp ?? inAct(filmHero) ?? null);
+    const opener = g[0]!;
+    const openerActor = opener.speaker.startsWith("actor:") ? castMap.get(opener.speaker.slice(6)) : undefined;
+    const entrance = ENTRANCE_FUNCTIONS.has(opener.function) ? (openerActor ?? cast[0]?.id) : undefined;
+    const st = stageAct(actIntent, actArea, actProps, cast.map((c) => c.id), heroId, seed + i * 7919, entrance, needed);
     if (st.leftOut.length > 0) warnings.push(`${actId}: no room on this set for ${st.leftOut.join(", ")}; left out of this scene.`);
     if (st.crowded.length > 0) warnings.push(`${actId}: ${st.crowded.join(", ")} could only stand crowded; the set is too small for everything.`);
     actHero.set(actId, st.heroId);
@@ -928,7 +940,13 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
   const beats: SceneBeat[] = intent.beats.map((b) => {
     const actId = beatAct.get(b.id)!;
     // "place" is about the set: frame it wide around the film's hero, not around a table.
-    const subject = resolveFocus(b.focus, filmHero ?? actHero.get(actId) ?? null);
+    // The subject is always something on this act's set (a prop left out of it cannot be framed).
+    const act = acts.find((a) => a.id === actId)!;
+    const onSet = (id: string) => act.props.some((p) => p.id === id) || act.castPlacements.some((c) => c.actorId === id);
+    const wanted = resolveFocus(b.focus, filmHero ?? actHero.get(actId) ?? null);
+    const subject = onSet(wanted)
+      ? wanted
+      : [actHero.get(actId), act.castPlacements[0]?.actorId, act.props[0]?.id].find((id): id is string => Boolean(id && onSet(id))) ?? wanted;
     focusByBeat[b.id] = subject;
     const at = { kind: "word" as const, beatId: b.id, wordIndex: 0, offsetSec: 0 };
     const speakerActor = b.speaker.startsWith("actor:") ? castMap.get(b.speaker.slice(6)) : undefined;

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildFilm, buildFlagshipShowcaseTemplates, runMathSafeZoneLinter, runRetentionGate } from "../src/index.js";
 
 describe("@mehan-studio/pipeline — Guided DirectorBrief, Cast-Free Object Cinema & Lakeside Showcase", () => {
-  it("compiles a cast-free object_only 16:9 film from an idea alone: narrator voice, a flagged landmark subject, 0 spatial errors", () => {
+  it("compiles a cast-free object_only 16:9 film from an idea alone: narrator voice, indoor-only objects kept off the lakeside with a warning, 0 lint errors", () => {
     const r = buildFilm({
       slug: "lakeside-object-cinema",
       idea: "Di tepi danau saat senja, mesin cuci tua berselimut lumut membuka pintunya menampilkan cahaya hangat dan tanaman pakis.",
@@ -33,9 +33,12 @@ describe("@mehan-studio/pipeline — Guided DirectorBrief, Cast-Free Object Cine
     const retention = runRetentionGate(scene);
     expect(spatial.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
     expect(spatial.ok).toBe(true);
-    // An idea draft is factual but has no sources yet: that, and only that, is flagged.
-    expect(retention.diagnostics.filter((d) => d.severity === "error").map((d) => d.code)).toEqual(["FACTUAL_SOURCES_REQUIRED"]);
-    expect(r.film.report.standIns.length).toBeGreaterThan(0);
+    // A story idea (not a question) drafts as fiction, so no sources are owed.
+    expect(r.film.intent.genre).toBe("fiction");
+    expect(retention.ok).toBe(true);
+    // The washing machine only stands indoors: it is left out of the lakeside, and the user is told.
+    expect(r.film.report.warnings.some((w) => /only stands? indoors/.test(w))).toBe(true);
+    expect(scene.scenes.flatMap((a) => a.props).length).toBeGreaterThan(0);
   });
 
   it("ships alamehan-sand-locomotive as the sole reference-parity Gold Master starter film with Alamehan + Alamehan NPC, WorldKit S-curve splines, coupled boxcars, localized X-Ray, animated HUD, and 0 lint errors", () => {

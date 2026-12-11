@@ -51,14 +51,14 @@ test("Wave 4A Gate: De-biased universal prompt staging, automatic Kokoro-82M hum
       // Zero bias check: coastal prompt builds `coastal_water` with lighthouse & sailboat (0 Nobel workbench / jar!)
       expect(coastalScene.environment.builder).toBe("coastal_water");
       expect(
-        coastalScene.props.some(
+        [...coastalScene.props, ...coastalScene.scenes.flatMap((a) => a.props)].some(
           (p) =>
             p.source.type === "catalog" &&
             (p.source.assetId === "wooden-workbench" || p.source.assetId === "aqua-regia-jar"),
         ),
       ).toBe(false);
       expect(
-        coastalScene.props.some(
+        [...coastalScene.props, ...coastalScene.scenes.flatMap((a) => a.props)].some(
           (p) => p.source.type === "catalog" && p.source.assetId === "coastal-lighthouse",
         ),
       ).toBe(true);

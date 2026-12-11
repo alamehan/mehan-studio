@@ -26,6 +26,11 @@ const VEHICLE = /(sedan|car|truck|bus|tank|train|locomotive|bicycle|bike|scooter
 const WATERCRAFT = /(sailboat|rowboat|boat|ship|canoe|kayak|yacht|ferry|raft)/i;
 const STREET_FURNITURE = /(table|desk|chair|bench|espresso|mug|sofa|lamp|bookshelf|pot)/i;
 
+/** True for things that only stand indoors (a washing machine, a bed, a stove). */
+export function isIndoorOnlyAsset(assetKey: string): boolean {
+  return INDOOR_ONLY_ASSETS.has(assetKey);
+}
+
 /** The name the zone rules read for a prop: its catalog id, or its Sand3D query. */
 export function zoneAssetKey(source: PropSpec["source"], fallbackId: string): string {
   if (source.type === "catalog") return source.assetId;

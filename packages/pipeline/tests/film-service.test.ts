@@ -94,3 +94,37 @@ describe("Film service: every path goes through the compiler", () => {
     expect(filmOptionsFromBody({ lang: "xx", styleId: "../evil", assetPolicy: "local_only" })).toEqual({ assetPolicy: "local_only" });
   });
 });
+
+describe("Idea drafts: places, clauses and named models", () => {
+  it("turns a one-sentence journey through four places into four locations with their objects", () => {
+    const r = buildFilm({
+      slug: "musisi",
+      idea: "Seorang musisi muda bangun di kamar pagi, bersepeda melewati halte jalan kota, singgah memetik gitar di bangku taman dekat kolam, lalu tiba di mercusuar pantai saat senja.",
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.film.intent.genre).toBe("fiction");
+    expect(r.film.intent.lang).toBe("id");
+    expect(r.film.scene.scenes.map((a) => a.environment.builder)).toEqual(["interior_room", "exterior_road", "forest_clearing", "coastal_water"]);
+    expect(r.film.ir.assets.map((a) => a.assetId)).toEqual(expect.arrayContaining(["acoustic-guitar", "park-bench", "coastal-lighthouse"]));
+    expect(r.film.ir.locations.at(-1)!.timeOfDay).toBe("dusk");
+  });
+
+  it("stages the models an English idea names, the Owner's library first", () => {
+    const r = buildFilm({ slug: "harbor", idea: "At golden dawn, a stone lighthouse guides a wooden sailboat across the harbor." });
+    expect(r.ok && r.film.scene.scenes[0]!.environment.builder).toBe("coastal_water");
+    if (!r.ok) return;
+    expect(r.film.scene.scenes.flatMap((a) => a.props).map((p) => (p.source.type === "catalog" ? p.source.assetId : ""))).toEqual(
+      expect.arrayContaining(["coastal-lighthouse", "wooden-sailboat"]),
+    );
+  });
+
+  it("never stages an indoor-only object outdoors", () => {
+    const r = buildFilm({ slug: "bed", idea: "He wakes in his bedroom next to the bed. Then he walks to the beach by the sea." });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const beach = r.film.scene.scenes.at(-1)!;
+    expect(beach.environment.builder).toBe("coastal_water");
+    expect(beach.props.some((p) => p.source.type === "catalog" && p.source.assetId === "cozy-bed")).toBe(false);
+  });
+});

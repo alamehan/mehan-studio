@@ -263,6 +263,8 @@ test("Iteration V3 E2E: 75-Prop Local Bank, 64+16 3D Audition Stage, Permanent P
           .fill("A musician plays a violin beside a sofa and a helicopter.");
         await page.getByTestId("new-film-create-submit").click();
 
+        // The film is saved when the dialog closes (the Studio panel is visible behind it already).
+        await expect(page.getByTestId("new-film-dialog")).toHaveCount(0, { timeout: 90_000 });
         await expect(page.getByTestId("panel-studio")).toBeVisible({ timeout: 30_000 });
         expect(externalHuggingFaceCalls).toBe(0);
 

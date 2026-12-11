@@ -1,4 +1,4 @@
-import type { CatalogPropEntry } from "@mehan-studio/assets-core";
+import { type CatalogPropEntry, getAllAvailableCatalogProps } from "@mehan-studio/assets-core";
 import type { FilmIntentV2, FilmIntentV3, IntentWorld, SceneDocumentV1 } from "@mehan-studio/schema";
 import { type IntentIntakeResult, intakeFilmIntent } from "../intent/FilmIntentIntake.js";
 import { parseStoredFilmIntent } from "../intent/FilmIntentVersions.js";
@@ -70,7 +70,7 @@ export function buildFilm(req: FilmRequest): FilmResult | FilmRefusal {
     intent = parseStoredFilmIntent(req.storedIntent);
   } else {
     source = "idea";
-    intake = draftIntentFromIdea(req.idea ?? "", intakeOpts);
+    intake = draftIntentFromIdea(req.idea ?? "", { ...intakeOpts, ...(req.extraLocalCatalogProps?.length ? { catalog: req.extraLocalCatalogProps } : {}) });
     if (!intake.ok || !intake.intent) return { ok: false, intake };
     intent = intake.intent;
   }
@@ -185,32 +185,141 @@ export function inferWorldFromIdea(idea: string): IntentWorld {
   return { place: firstClause, setting, scale, timeOfDay, weather, mood };
 }
 
-/** A complete intent from an idea alone: its sentences become the lines; the world is read from its words. */
-export function draftIntentFromIdea(
-  idea: string,
-  opts: { lang?: "en" | "id"; aspect?: "16:9" | "9:16"; duration?: FilmIntentV2["duration"] } = {},
-): IntentIntakeResult {
-  const text = idea.trim() || "A surprising idea worth a short film.";
-  const lines = text
+/** Places a line can move the film to (English and Indonesian), in priority order. */
+const PLACES: ReadonlyArray<{ key: string; words: readonly string[]; setting: IntentWorld["setting"]; scale: IntentWorld["scale"] }> = [
+  { key: "space", words: ["space", "orbit", "planet", "luar angkasa", "galaxy", "galaksi", "moon", "bulan"], setting: "outdoor", scale: "vast" },
+  { key: "bedroom", words: ["bedroom", "kamar", "kamar tidur"], setting: "indoor", scale: "room" },
+  { key: "kitchen", words: ["kitchen", "dapur", "bakery", "toko roti"], setting: "indoor", scale: "room" },
+  { key: "office", words: ["office", "kantor", "studio"], setting: "indoor", scale: "room" },
+  { key: "classroom", words: ["classroom", "kelas", "school", "sekolah"], setting: "indoor", scale: "room" },
+  { key: "lab", words: ["lab", "laboratory", "laboratorium"], setting: "indoor", scale: "room" },
+  { key: "factory", words: ["factory", "pabrik", "workshop", "bengkel", "museum", "station hall"], setting: "indoor", scale: "building" },
+  { key: "coast", words: ["coast", "beach", "pantai", "harbor", "harbour", "pelabuhan", "lighthouse", "mercusuar", "sea", "laut", "ocean", "samudra"], setting: "outdoor", scale: "landscape" },
+  { key: "park", words: ["park", "taman", "garden", "kebun"], setting: "outdoor", scale: "landscape" },
+  { key: "lake", words: ["lake", "danau", "river", "sungai"], setting: "outdoor", scale: "landscape" },
+  { key: "forest", words: ["forest", "hutan", "woods", "jungle", "rimba"], setting: "outdoor", scale: "landscape" },
+  { key: "mountain", words: ["mountain", "gunung", "valley", "lembah", "hill", "bukit"], setting: "outdoor", scale: "landscape" },
+  { key: "desert", words: ["desert", "gurun"], setting: "outdoor", scale: "landscape" },
+  { key: "field", words: ["field", "ladang", "sawah", "farm", "pertanian"], setting: "outdoor", scale: "landscape" },
+  { key: "railway", words: ["railway", "railroad", "rel kereta", "train track"], setting: "outdoor", scale: "landscape" },
+  { key: "street", words: ["street", "road", "jalan", "halte", "bus stop", "city", "kota", "town", "market", "pasar", "station", "stasiun", "village", "desa"], setting: "outdoor", scale: "street" },
+];
+
+function placeOf(text: string): (typeof PLACES)[number] | null {
+  return PLACES.find((p) => has(text, p.words)) ?? null;
+}
+
+const LINE_STOP = new Set(["the", "and", "with", "from", "into", "onto", "over", "under", "near", "dekat", "yang", "dengan", "untuk", "dari", "pada", "saat", "lalu", "then"]);
+
+/**
+ * Catalog models the idea names (by the head noun of their title, in English or Indonesian), the
+ * Owner's own library first. The Director resolves each one exactly by its catalog id.
+ */
+export function catalogPropsInIdea(idea: string, catalog: readonly CatalogPropEntry[], max = 8): Array<{ id: string; name: string; catalogId: string }> {
+  const text = idea.toLowerCase();
+  const tokens = new Set(text.match(/[a-z\u00c0-\u024f]+/g) ?? []);
+  const found = new Map<string, { id: string; name: string; catalogId: string; full: boolean; bank: boolean; at: number }>();
+  for (const e of catalog) {
+    const en = e.titleEn.toLowerCase().replace(/#\d+/g, "").trim();
+    const idt = e.titleId.toLowerCase().replace(/#\d+/g, "").trim();
+    const heads = [en.split(/\s+/).at(-1)!, idt.split(/\s+/)[0]!].filter((w) => w.length >= 3 && !LINE_STOP.has(w));
+    for (const head of heads) {
+      const hit = tokens.has(head) || tokens.has(`${head}s`) || tokens.has(`${head}es`);
+      if (!hit) continue;
+      const full = text.includes(en) || text.includes(idt);
+      const bank = e.sourceOrigin === "local_bank";
+      const prev = found.get(head);
+      const better = !prev || (full && !prev.full) || (full === prev.full && bank && !prev.bank);
+      if (better) found.set(head, { id: head.replace(/[^a-z0-9]+/g, "-"), name: head, catalogId: e.id, full, bank, at: text.search(new RegExp(`\\b${head}`)) });
+    }
+  }
+  return [...found.values()]
+    .sort((a, b) => a.at - b.at)
+    .slice(0, max)
+    .map(({ id, name, catalogId }) => ({ id, name, catalogId }));
+}
+
+/** Lines of an idea: its sentences, and a long sentence's clauses when they move to new places. */
+function ideaLines(text: string): string[] {
+  const sentences = text
     .split(/(?<=[.?!])\s+|\n+/)
     .map((s) => s.trim())
-    .filter(Boolean)
-    .slice(0, 14);
-  const lang = opts.lang ?? (/\b(yang|dan|ini|itu|kenapa|bagaimana|dengan|untuk|adalah)\b/i.test(text) ? "id" : "en");
+    .filter(Boolean);
+  const out: string[] = [];
+  for (const s of sentences) {
+    const clauses = s
+      .split(/,\s*(?:lalu|kemudian|then|and then|dan)?\s*|;\s*|\s+(?:lalu|kemudian|then)\s+/i)
+      .map((c) => c.trim())
+      .filter((c) => c.length > 3);
+    const places = new Set(clauses.map((c) => placeOf(c)?.key).filter(Boolean));
+    if (clauses.length > 1 && places.size > 1) out.push(...clauses.map((c, i) => (i === clauses.length - 1 && /[.?!]$/.test(s) && !/[.?!]$/.test(c) ? `${c}${s.at(-1)}` : c)));
+    else out.push(s);
+  }
+  return out.slice(0, 14);
+}
+
+/** A complete intent from an idea alone: its lines, the places they move through and the models they name. */
+export function draftIntentFromIdea(
+  idea: string,
+  opts: {
+    lang?: "en" | "id";
+    aspect?: "16:9" | "9:16";
+    duration?: FilmIntentV2["duration"];
+    /** The Owner's library and other extra models, searched before the built-in catalog. */
+    catalog?: readonly CatalogPropEntry[];
+  } = {},
+): IntentIntakeResult {
+  const text = idea.trim() || "A surprising idea worth a short film.";
+  const lines = ideaLines(text);
+  const lang = opts.lang ?? (/\b(yang|dan|ini|itu|kenapa|bagaimana|dengan|untuk|adalah|seorang|lalu|di)\b/i.test(text) ? "id" : "en");
+  // A question or an explainer is factual; anything else is a story (no sources to verify).
+  const genre = /\?|\b(why|how|what|kenapa|mengapa|bagaimana|apa itu|fakta|facts?|history|sejarah)\b/i.test(text) ? "factual" : "fiction";
+
+  // Locations: the idea's world first; a line naming a different place opens a new one.
+  const global = inferWorldFromIdea(text);
+  const locations: Array<IntentWorld & { id: string }> = [];
+  const lineLocation: string[] = [];
+  let currentKey: string | null = null;
+  lines.forEach((line, i) => {
+    const place = placeOf(line);
+    if (i === 0 || (place && place.key !== currentKey && locations.length < 12)) {
+      const w = inferWorldFromIdea(line);
+      locations.push({
+        id: `${place?.key ?? "place"}-${locations.length + 1}`,
+        place: line.replace(/[.?!]+$/, "").slice(0, 120),
+        setting: place?.setting ?? global.setting,
+        scale: place?.scale ?? global.scale,
+        timeOfDay: w.timeOfDay !== "afternoon" ? w.timeOfDay : global.timeOfDay,
+        weather: w.weather !== "clear" ? w.weather : global.weather,
+        mood: w.mood !== "warm" ? w.mood : global.mood,
+      });
+      currentKey = place?.key ?? null;
+    }
+    lineLocation.push(locations.at(-1)!.id);
+  });
+
+  const props = catalogPropsInIdea(text, [...(opts.catalog ?? []), ...getAllAvailableCatalogProps()]);
   const functions = ["establish", "explain", "reveal", "outro"] as const;
   const draft = {
-    title: lines[0]!.slice(0, 140),
+    schema: "mehan.film_intent/v3",
+    title: lines[0]!.replace(/[,;]+$/, "").slice(0, 140),
     lang,
+    genre,
     ...(opts.aspect ? { aspect: opts.aspect } : {}),
     ...(opts.duration ? { duration: opts.duration } : {}),
-    world: inferWorldFromIdea(text),
+    locations,
     cast: [{ id: "guide", name: lang === "id" ? "Pemandu" : "Guide", look: "main" }],
-    beats: lines.map((line, i) => ({
-      narration: line,
-      visual: line,
-      function: lines.length === 1 ? "establish" : i === 0 ? "establish" : i === lines.length - 1 ? "outro" : functions[Math.min(2, i)],
-      focus: i === 0 ? "guide" : "place",
-    })),
+    props: props.map((p, i) => ({ ...p, importance: i === 0 ? "hero" : "support" })),
+    beats: lines.map((line, i) => {
+      const named = props.find((p) => has(line, [p.name]));
+      return {
+        narration: line,
+        visual: line,
+        function: lines.length === 1 ? "establish" : i === 0 ? "establish" : i === lines.length - 1 ? "outro" : functions[Math.min(2, i)],
+        focus: named ? named.id : i === 0 ? "guide" : "place",
+        ...(i === 0 || lineLocation[i] !== lineLocation[i - 1] ? { location: lineLocation[i] } : {}),
+      };
+    }),
   };
   return intakeFilmIntent(draft, { lang, ...(opts.aspect ? { aspect: opts.aspect } : {}), ...(opts.duration ? { duration: opts.duration } : {}), idea: text });
 }
