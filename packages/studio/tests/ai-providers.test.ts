@@ -155,7 +155,7 @@ describe("generateFilmIntentWithApi", () => {
     expect(r.calls).toBe(2);
     expect(r.intake.ok).toBe(true);
     expect(r.intake.needsRepair).toBe(false);
-    expect(r.intake.intent!.world.place).toBe("a sunny living room");
+    expect(r.intake.intent!.locations[0]!.place).toBe("a sunny living room");
   });
 
   it("step-by-step: three calls merged, with earlier answers as context", async () => {

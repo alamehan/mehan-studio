@@ -10,7 +10,7 @@ import {
   repairTrailingCommasAndTruncation,
   stripMarkdownAndProse,
 } from "@mehan-studio/pipeline/browser";
-import type { FilmIntentV2 } from "@mehan-studio/schema";
+import type { FilmIntentV3 } from "@mehan-studio/schema";
 import { Button, Collapsible, Segmented, Select, Switch, Textarea, TextField } from "@mehan-studio/ui";
 import { AlertTriangle, Bot, Check, Copy, KeyRound, Lightbulb, Sparkles, Square, Wand2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -42,7 +42,7 @@ import { DeskStepHead } from "./deskParts.js";
 type Path = "copy" | "api" | "agent";
 type Mode = "express" | "step";
 type Target = "new" | "current";
-type Duration = FilmIntentV2["duration"];
+type Duration = FilmIntentV3["duration"];
 
 interface IntakeReport {
   source: string;
@@ -132,17 +132,17 @@ export function IdeaToFilmPanel({ onBuilt, builtSlug }: IdeaToFilmProps = {}) {
   const promptOpts = { idea: idea.trim(), lang, aspect, duration };
 
   /** Context for step N: only what earlier pasted answers actually decided. */
-  const stepContext = (upTo: number): Partial<FilmIntentV2> | undefined => {
+  const stepContext = (upTo: number): Partial<FilmIntentV3> | undefined => {
     const parts = stepReplies.slice(0, upTo).map(parseLoose).filter((p) => p !== null);
     if (parts.length === 0) return undefined;
     const sofar = intakeFilmIntent(mergeIntentParts(parts), { lang, aspect, duration, idea });
     if (!sofar.intent) return undefined;
-    const decidedWorld = parts.some((p) => typeof p === "object" && p !== null && "world" in p);
+    const decidedPlaces = parts.some((p) => typeof p === "object" && p !== null && ("locations" in p || "world" in p));
     return {
       title: sofar.intent.title,
       logline: sofar.intent.logline,
       beats: sofar.intent.beats,
-      ...(decidedWorld ? { world: sofar.intent.world } : {}),
+      ...(decidedPlaces ? { locations: sofar.intent.locations } : {}),
     };
   };
 

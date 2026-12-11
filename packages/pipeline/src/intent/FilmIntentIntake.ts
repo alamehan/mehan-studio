@@ -1,10 +1,12 @@
 import {
+  FILM_INTENT_V3_SCHEMA_ID,
   type FilmIntentV2,
-  FilmIntentV2Schema,
+  type FilmIntentV3,
+  FilmIntentV3Schema,
   IntentAccessorySchema,
   IntentAspectSchema,
   IntentBeatFunctionSchema,
-  IntentCastLookSchema,
+  IntentCastLookV3Schema,
   IntentDurationSchema,
   IntentEnergySchema,
   IntentGenreSchema,
@@ -27,7 +29,8 @@ import {
 
 /**
  * Tolerant Film Intent intake: accepts what any chat AI, API model or agent actually returns
- * and turns it into a valid `mehan.film_intent/v2`, reporting every automatic fix. A repair
+ * (a v3 intent with locations, a v2 intent with one world, or a v1 Story Brief) and turns it into
+ * a valid `mehan.film_intent/v3`, reporting every automatic fix. A repair
  * prompt is produced only when meaning is missing (no spoken lines, no place), never for
  * formatting slips.
  */
@@ -39,8 +42,8 @@ export interface IntentIntakeFix {
 
 export interface IntentIntakeResult {
   ok: boolean;
-  intent: FilmIntentV2 | null;
-  source: "film_intent_v2" | "story_brief_v1" | "unknown";
+  intent: FilmIntentV3 | null;
+  source: "film_intent_v3" | "film_intent_v2" | "story_brief_v1" | "unknown";
   fixes: IntentIntakeFix[];
   /** Meaning the AI left out; the intent is still usable when `ok`, but a repair is suggested. */
   ambiguities: string[];
@@ -163,7 +166,7 @@ const SYNONYMS: Record<string, Record<string, string>> = {
     no: "none", off: "none",
   },
   look: {
-    hero: "alamehan", main: "alamehan", protagonist: "alamehan", lead: "alamehan",
+    hero: "main", protagonist: "main", lead: "main", utama: "main", maincharacter: "main", alamehan_main: "main",
     npc: "alamehan_npc", side: "alamehan_npc", support: "alamehan_npc", supporting: "alamehan_npc", extra: "alamehan_npc", background: "alamehan_npc",
     custom: "custom_glb", glb: "custom_glb", model: "custom_glb",
   },
@@ -188,7 +191,7 @@ const ENUMS: Record<string, readonly string[]> = {
   function: IntentBeatFunctionSchema.options,
   energy: IntentEnergySchema.options,
   hud: IntentHudKindSchema.options,
-  look: IntentCastLookSchema.options,
+  look: IntentCastLookV3Schema.options,
   accessory: IntentAccessorySchema.options,
   importance: IntentPropImportanceSchema.options,
 };
@@ -376,6 +379,20 @@ function parseReply(raw: string, fx: Fixer): unknown {
   }
 }
 
+function normalizeWorld(raw: Obj, prefix: string, fx: Fixer): Obj {
+  const w = canonicalize(raw, "world", prefix, fx);
+  return {
+    place: clip(str(w.place), 200, `${prefix}place`, fx),
+    setting: enumField("setting", w.setting, `${prefix}setting`, fx),
+    scale: enumField("scale", w.scale, `${prefix}scale`, fx),
+    era: clip(str(w.era), 80, `${prefix}era`, fx),
+    timeOfDay: enumField("timeOfDay", w.timeOfDay, `${prefix}timeOfDay`, fx),
+    weather: enumField("weather", w.weather, `${prefix}weather`, fx),
+    mood: enumField("mood", w.mood, `${prefix}mood`, fx),
+    palette: clip(str(w.palette), 120, `${prefix}palette`, fx),
+  };
+}
+
 function normalizeIntentObject(root: Obj, opts: IntentIntakeOptions, fx: Fixer): Obj {
   const r = canonicalize(root, "root", "", fx, ["place", "setting", "scale", "era", "timeOfDay", "weather", "mood", "palette"]);
 
@@ -393,18 +410,7 @@ function normalizeIntentObject(root: Obj, opts: IntentIntakeOptions, fx: Fixer):
     }
     delete r[k];
   }
-  const w = canonicalize(worldRaw, "world", "world.", fx);
-  const place = clip(str(w.place), 200, "world.place", fx);
-  const world: Obj = {
-    place,
-    setting: enumField("setting", w.setting, "world.setting", fx),
-    scale: enumField("scale", w.scale, "world.scale", fx),
-    era: clip(str(w.era), 80, "world.era", fx),
-    timeOfDay: enumField("timeOfDay", w.timeOfDay, "world.timeOfDay", fx),
-    weather: enumField("weather", w.weather, "world.weather", fx),
-    mood: enumField("mood", w.mood, "world.mood", fx),
-    palette: clip(str(w.palette), 120, "world.palette", fx),
-  };
+  const world = normalizeWorld(worldRaw, "world.", fx);
 
   // Cast.
   const castIn = Array.isArray(r.cast) ? r.cast : isObj(r.cast) ? Object.values(r.cast) : [];
@@ -416,7 +422,7 @@ function normalizeIntentObject(root: Obj, opts: IntentIntakeOptions, fx: Fixer):
     return id;
   };
   const cast: Obj[] = [];
-  castIn.slice(0, 8).forEach((c, i) => {
+  castIn.slice(0, 12).forEach((c, i) => {
     const m = isObj(c) ? canonicalize(c, "cast", `cast.${i}.`, fx) : { name: str(c) };
     const name = clip(str(m.name) ?? str(m.id), 60, `cast.${i}.name`, fx) ?? `Character ${i + 1}`;
     const id = uniq(slug(str(m.id) ?? name, `cast-${i + 1}`));
@@ -425,16 +431,16 @@ function normalizeIntentObject(root: Obj, opts: IntentIntakeOptions, fx: Fixer):
       id,
       name,
       role: clip(str(m.role), 140, `cast.${i}.role`, fx) ?? "",
-      look: enumField("look", m.look, `cast.${i}.look`, fx) ?? (i === 0 ? "alamehan" : "alamehan_npc"),
+      look: enumField("look", m.look, `cast.${i}.look`, fx) ?? (i === 0 ? "main" : "alamehan_npc"),
       accessory: enumField("accessory", m.accessory, `cast.${i}.accessory`, fx),
     });
   });
-  if (castIn.length > 8) fx.add("cast", `kept the first 8 of ${castIn.length} characters`);
+  if (castIn.length > 12) fx.add("cast", `kept the first 12 of ${castIn.length} characters`);
 
   // Props.
   const propsIn = Array.isArray(r.props) ? r.props : [];
   const props: Obj[] = [];
-  propsIn.slice(0, 24).forEach((p, i) => {
+  propsIn.slice(0, 40).forEach((p, i) => {
     const m = isObj(p) ? canonicalize(p, "props", `props.${i}.`, fx) : { name: str(p) };
     const name = clip(str(m.name) ?? str(m.id), 100, `props.${i}.name`, fx) ?? `Prop ${i + 1}`;
     const id = uniq(slug(str(m.id) ?? name, `prop-${i + 1}`));
@@ -445,7 +451,7 @@ function normalizeIntentObject(root: Obj, opts: IntentIntakeOptions, fx: Fixer):
       catalogId: clip(str(m.catalogId), 80, `props.${i}.catalogId`, fx),
     });
   });
-  if (propsIn.length > 24) fx.add("props", `kept the first 24 of ${propsIn.length} props`);
+  if (propsIn.length > 40) fx.add("props", `kept the first 40 of ${propsIn.length} props`);
 
   const castByName = new Map<string, string>();
   for (const c of cast) {
@@ -462,7 +468,7 @@ function normalizeIntentObject(root: Obj, opts: IntentIntakeOptions, fx: Fixer):
   const beatsIn = Array.isArray(r.beats) ? r.beats : isObj(r.beats) ? Object.values(r.beats) : [];
   const beats: Obj[] = [];
   const missingNarration: number[] = [];
-  beatsIn.slice(0, 40).forEach((b, i) => {
+  beatsIn.slice(0, 60).forEach((b, i) => {
     const path = `beats.${i}.`;
     const m = isObj(b) ? canonicalize(b, "beats", path, fx) : { narration: str(b) };
     const id = `b${String(beats.length + 1).padStart(2, "0")}`;
@@ -486,7 +492,7 @@ function normalizeIntentObject(root: Obj, opts: IntentIntakeOptions, fx: Fixer):
       let castId = castByName.get(normKey(bare));
       if (!castId && cast.length < 8) {
         castId = uniq(slug(bare, `cast-${cast.length + 1}`));
-        cast.push({ id: castId, name: bare.slice(0, 60), role: "", look: cast.length === 0 ? "alamehan" : "alamehan_npc" });
+        cast.push({ id: castId, name: bare.slice(0, 60), role: "", look: cast.length === 0 ? "main" : "alamehan_npc" });
         castByName.set(normKey(bare), castId);
         fx.add(`${path}speaker`, `added "${bare}" to the cast`);
       }
@@ -601,6 +607,68 @@ const looksLikeV1Brief = (o: Obj) =>
   (Array.isArray(o.beats) && o.beats.some((b) => isObj(b) && "rawScript" in b && "visualBeat" in b) && "castPlan" in o);
 
 /** Turn any AI reply (text or already-parsed JSON) into a Film Intent. */
+/**
+ * The normalised reply (v2 shape: one world, free-text beat locations) as a v3 intent: the given
+ * locations (or the world) become `locations[]`, and each beat's location resolves to a location
+ * id by id or place text; an unknown place becomes a new location on the first one's world.
+ */
+function toV3Shape(n: Obj, locationsIn: unknown[] | null, fx: Fixer): Obj {
+  const world = n.world as Obj;
+  const taken = new Set<string>();
+  const uniqLoc = (base: string) => {
+    let id = base;
+    for (let i = 2; taken.has(id); i += 1) id = `${base.slice(0, 44)}-${i}`;
+    taken.add(id);
+    return id;
+  };
+  const locations: Obj[] = [];
+  const byKey = new Map<string, string>();
+  const addLocation = (loc: Obj, rawId: string | undefined) => {
+    const id = uniqLoc(slug(rawId ?? String(loc.place ?? ""), `place-${locations.length + 1}`));
+    locations.push({ ...loc, id });
+    byKey.set(normKey(id), id);
+    if (rawId) byKey.set(normKey(rawId), id);
+    if (typeof loc.place === "string") byKey.set(normKey(loc.place), id);
+    return id;
+  };
+  if (locationsIn) {
+    locationsIn.slice(0, 12).forEach((raw, i) => {
+      if (i === 0) {
+        addLocation(world, isObj(raw) ? str(raw.id) : undefined);
+        return;
+      }
+      const { id: _id, ...worldRaw } = isObj(raw) ? raw : { place: str(raw) };
+      const lw = normalizeWorld(worldRaw, `locations.${i}.`, fx);
+      // A location that leaves a field out inherits it from the first location.
+      for (const k of Object.keys(world)) if (lw[k] === undefined) lw[k] = world[k];
+      if (!lw.place) lw.place = `Place ${i + 1}`;
+      addLocation(lw, isObj(raw) ? str(raw.id) : undefined);
+    });
+    if (locationsIn.length > 12) fx.add("locations", `kept the first 12 of ${locationsIn.length} locations`);
+  } else {
+    addLocation(world, undefined);
+  }
+  const beats = (n.beats as Obj[]).map((b, i) => {
+    const text = typeof b.location === "string" ? b.location.trim() : "";
+    if (!text) {
+      const { location: _drop, ...rest } = b;
+      return rest;
+    }
+    let id = byKey.get(normKey(text));
+    if (!id) {
+      if (locations.length < 12) {
+        id = addLocation({ ...world, place: text.slice(0, 200) }, undefined);
+        if (locationsIn) fx.add(`beats.${i}.location`, `"${text}" is not a listed location; added it on the first location's world`);
+      } else {
+        id = locations[locations.length - 1]!.id as string;
+      }
+    }
+    return { ...b, location: id };
+  });
+  const { world: _world, schema: _schema, ...rest } = n;
+  return { ...rest, schema: FILM_INTENT_V3_SCHEMA_ID, locations, beats };
+}
+
 export function intakeFilmIntent(reply: string | unknown, opts: IntentIntakeOptions = {}): IntentIntakeResult {
   const fx = new Fixer();
   const fail = (errors: string[], partial?: unknown): IntentIntakeResult => ({
@@ -658,15 +726,41 @@ export function intakeFilmIntent(reply: string | unknown, opts: IntentIntakeOpti
     }
   }
 
+  // v3: several locations. Each is normalised like a world; the first one also stands in as the
+  // world while the rest of the reply is normalised.
+  let locationsIn: unknown[] | null = null;
+  for (const key of ["locations", "lokasi", "places", "sets"]) {
+    if (Array.isArray(root[key]) && (root[key] as unknown[]).length > 0) {
+      locationsIn = root[key] as unknown[];
+      root = { ...root };
+      delete root[key];
+      break;
+    }
+  }
+  if (locationsIn) {
+    source = "film_intent_v3";
+    const firstRaw = locationsIn[0];
+    if (root.world === undefined) {
+      // The first location stands in as the world; its id is kept for the location itself.
+      const { id: _id, ...firstWorld } = isObj(firstRaw) ? firstRaw : { place: str(firstRaw) };
+      root = { ...root, world: firstWorld };
+    }
+  }
+
+  // Score mood (v3): "musicMood", "music_mood" or { music: { mood } }.
+  const musicRaw = root.musicMood ?? root.music_mood ?? (isObj(root.music) ? (root.music as Obj).mood : root.music);
+  const musicMood = musicRaw === undefined ? undefined : enumField("mood", musicRaw, "musicMood", fx);
   const normalized = normalizeIntentObject(root, opts, fx);
+  if (musicMood) normalized.musicMood = musicMood;
   if (!Array.isArray(normalized.beats) || normalized.beats.length === 0) {
     return fail(["The reply has no beats with a spoken line or a visual."], normalized);
   }
-  const res = FilmIntentV2Schema.safeParse(normalized);
+  const v3Raw = toV3Shape(normalized, locationsIn, fx);
+  const res = FilmIntentV3Schema.safeParse(v3Raw);
   if (!res.success) {
     return fail(
       res.error.issues.map((i) => `${i.path.join(".") || "$"}: ${i.message}`),
-      normalized,
+      v3Raw,
     );
   }
   const needsRepair = fx.ambiguities.length > 0;

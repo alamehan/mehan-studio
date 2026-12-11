@@ -34,3 +34,11 @@ export {
   repairTrailingCommasAndTruncation,
   stripMarkdownAndProse,
 } from "./JsonReplyRepair.js";
+export {
+  type DirectorView,
+  directorViewOfIntent,
+  isFilmIntentV3,
+  migrateFilmIntentV2ToV3,
+  parseStoredFilmIntent,
+  toFilmIntentV3,
+} from "./FilmIntentVersions.js";

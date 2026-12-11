@@ -10,7 +10,7 @@ import {
   INTENT_STEPS,
   loadWorkspaceAssetBankSync,
 } from "@mehan-studio/pipeline";
-import type { FilmIntentV2 } from "@mehan-studio/schema";
+import type { FilmIntentV3 } from "@mehan-studio/schema";
 import { loadEpisodeScene, resolveEpisodeDir, saveEpisodeSceneWithHistory } from "../workspace/episodeFs.js";
 
 /**
@@ -21,8 +21,8 @@ import { loadEpisodeScene, resolveEpisodeDir, saveEpisodeSceneWithHistory } from
 export interface IntentPromptCommandOptions {
   idea: string;
   lang?: "en" | "id";
-  aspect?: FilmIntentV2["aspect"];
-  duration?: FilmIntentV2["duration"];
+  aspect?: FilmIntentV3["aspect"];
+  duration?: FilmIntentV3["duration"];
   step?: IntentStepId;
 }
 
@@ -48,8 +48,8 @@ export interface IntentApplyCommandOptions {
   slug?: string;
   idea?: string;
   lang?: "en" | "id";
-  aspect?: FilmIntentV2["aspect"];
-  duration?: FilmIntentV2["duration"];
+  aspect?: FilmIntentV3["aspect"];
+  duration?: FilmIntentV3["duration"];
 }
 
 export interface IntentApplyCommandResult {

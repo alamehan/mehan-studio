@@ -1,10 +1,11 @@
 import {
-  FILM_INTENT_SCHEMA_ID,
-  type FilmIntentV2,
+  FILM_INTENT_V3_SCHEMA_ID,
+  type FilmIntentV3,
+  INTENT_DURATION_SEC,
   IntentAccessorySchema,
   IntentAspectSchema,
   IntentBeatFunctionSchema,
-  IntentCastLookSchema,
+  IntentCastLookV3Schema,
   IntentDurationSchema,
   IntentEnergySchema,
   IntentGenreSchema,
@@ -16,6 +17,7 @@ import {
   IntentTimeOfDaySchema,
   IntentWeatherSchema,
 } from "@mehan-studio/schema";
+import { MUSIC_BY_MOOD } from "../registries/music.js";
 
 /**
  * Universal Film Intent prompts. One contract for every AI path: a web chat (BYOAI copy/paste),
@@ -27,8 +29,8 @@ import {
 export interface IntentPromptOptions {
   idea: string;
   lang: "en" | "id";
-  aspect?: FilmIntentV2["aspect"];
-  duration?: FilmIntentV2["duration"];
+  aspect?: FilmIntentV3["aspect"];
+  duration?: FilmIntentV3["duration"];
   /** Optional short catalog list so the AI can reuse existing props by id. */
   catalog?: ReadonlyArray<{ id: string; name: string }>;
 }
@@ -36,7 +38,7 @@ export interface IntentPromptOptions {
 export type IntentStepId = "story" | "world" | "cast_props";
 export const INTENT_STEPS: readonly IntentStepId[] = ["story", "world", "cast_props"];
 
-const BEAT_RANGE: Record<FilmIntentV2["duration"], string> = {
+const BEAT_RANGE: Record<FilmIntentV3["duration"], string> = {
   test8s: "1-2",
   short15s: "2-4",
   standard: "5-9",
@@ -44,6 +46,25 @@ const BEAT_RANGE: Record<FilmIntentV2["duration"], string> = {
 };
 
 const e = (values: readonly string[]) => values.map((v) => `"${v}"`).join(" | ");
+
+/** Spoken words that fit a duration (about 2.5 words a second with the pauses between beats). */
+export function narrationWordBudget(duration: FilmIntentV3["duration"]): number {
+  return Math.round(INTENT_DURATION_SEC[duration] * 2.5);
+}
+
+/** What the studio can stage, from its registries: kept short so every model can read it. */
+export function buildCapabilityDigest(): string {
+  const moods = Object.entries(MUSIC_BY_MOOD)
+    .map(([mood, pack]) => `${mood}→${pack.replace(/-\d+$/, "")}`)
+    .join(", ");
+  return [
+    `- Places: any concrete place; several locations per film (interiors, streets, villages, valleys, coasts, mountains, planets, macro worlds).`,
+    `- Weather: ${IntentWeatherSchema.options.join(", ")}. Time: ${IntentTimeOfDaySchema.options.join(", ")}.`,
+    `- Score follows the mood (${moods}); set "musicMood" only when the music should differ from the first location's mood.`,
+    `- Cast: "main" is the owner's main character; others are "alamehan_npc" extras; up to 12 characters.`,
+    `- Overlays: ${IntentHudKindSchema.options.filter((k) => k !== "none").join(", ")}.`,
+  ].join("\n");
+}
 
 /** Rough token estimate (≈4 characters per token for mixed English/Indonesian text). */
 export function estimatePromptTokens(text: string): number {
@@ -54,11 +75,12 @@ export function estimatePromptTokens(text: string): number {
 export function buildIntentSchemaGuide(): string {
   return [
     `{`,
-    `  "schema": "${FILM_INTENT_SCHEMA_ID}",`,
+    `  "schema": "${FILM_INTENT_V3_SCHEMA_ID}",`,
     `  "title": string (≤140), "hook": string (≤240, the first line the viewer hears), "logline": string (≤500),`,
     `  "lang": "en" | "id", "genre": ${e(IntentGenreSchema.options)},`,
-    `  "aspect": ${e(IntentAspectSchema.options)}, "duration": ${e(IntentDurationSchema.options)},`,
-    `  "world": {`,
+    `  "aspect": ${e(IntentAspectSchema.options)}, "duration": ${e(IntentDurationSchema.options)}, "musicMood": ${e(IntentMoodSchema.options)} (optional),`,
+    `  "locations": [ {`,
+    `    "id": kebab-case,`,
     `    "place": string (concrete, e.g. "a cramped 1920s bakery kitchen"),`,
     `    "setting": ${e(IntentSettingSchema.options)},`,
     `    "scale": ${e(IntentScaleSchema.options)},`,
@@ -66,9 +88,9 @@ export function buildIntentSchemaGuide(): string {
     `    "timeOfDay": ${e(IntentTimeOfDaySchema.options)},`,
     `    "weather": ${e(IntentWeatherSchema.options)},`,
     `    "mood": ${e(IntentMoodSchema.options)}`,
-    `  },`,
-    `  "cast": [ { "id": kebab-case, "name": string, "role": string, "look": ${e(IntentCastLookSchema.options)}, "accessory": ${e(IntentAccessorySchema.options)} } ] (0-8; first character usually "alamehan"),`,
-    `  "props": [ { "id": kebab-case, "name": string, "importance": ${e(IntentPropImportanceSchema.options)}, "catalogId": string (optional, only from the catalog list) } ] (0-24),`,
+    `  } ] (1-12; one per place the story visits),`,
+    `  "cast": [ { "id": kebab-case, "name": string, "role": string, "look": ${e(IntentCastLookV3Schema.options)}, "accessory": ${e(IntentAccessorySchema.options)} } ] (0-12; the main character is "main"),`,
+    `  "props": [ { "id": kebab-case, "name": string, "importance": ${e(IntentPropImportanceSchema.options)}, "catalogId": string (optional, only from the catalog list) } ] (0-40),`,
     `  "beats": [ {`,
     `    "id": "b01", "b02", ...,`,
     `    "narration": string (spoken line, ≤ 2 short sentences),`,
@@ -77,7 +99,7 @@ export function buildIntentSchemaGuide(): string {
     `    "function": ${e(IntentBeatFunctionSchema.options)},`,
     `    "focus": "<cast id>" | "<prop id>" | "place",`,
     `    "energy": ${e(IntentEnergySchema.options)},`,
-    `    "location": string (optional, only when the story moves to a new place),`,
+    `    "location": "<location id>" (when the story moves; omitted = same place as the previous beat),`,
     `    "hud": { "kind": ${e(IntentHudKindSchema.options)}, "label": string, "value": string } (optional, only when a number or comparison is the point),`,
     `    "sfx": string (optional, short sound idea)`,
     `  } ],`,
@@ -86,8 +108,8 @@ export function buildIntentSchemaGuide(): string {
   ].join("\n");
 }
 
-const EXAMPLE: FilmIntentV2 = {
-  schema: FILM_INTENT_SCHEMA_ID,
+const EXAMPLE: FilmIntentV3 = {
+  schema: FILM_INTENT_V3_SCHEMA_ID,
   title: "Why does bread rise?",
   hook: "Your bread is breathing.",
   logline: "Yeast eats sugar and breathes out gas; the dough traps it, and heat locks the bubbles in.",
@@ -95,24 +117,29 @@ const EXAMPLE: FilmIntentV2 = {
   genre: "factual",
   aspect: "16:9",
   duration: "standard",
-  world: {
-    place: "a warm home kitchen with flour on the counter",
-    setting: "indoor",
-    scale: "room",
-    timeOfDay: "morning",
-    weather: "clear",
-    mood: "warm",
-    palette: "butter yellow and terracotta",
-  },
-  cast: [{ id: "baker", name: "Baker", role: "Curious home baker", look: "alamehan", accessory: "none" }],
+  locations: [
+    {
+      id: "kitchen",
+      place: "a warm home kitchen with flour on the counter",
+      setting: "indoor",
+      scale: "room",
+      timeOfDay: "morning",
+      weather: "clear",
+      mood: "warm",
+      palette: "butter yellow and terracotta",
+    },
+    { id: "wheat-field", place: "a wheat field under a wide summer sky", setting: "outdoor", scale: "landscape", timeOfDay: "noon", weather: "clear", mood: "wonder" },
+  ],
+  cast: [{ id: "baker", name: "Baker", role: "Curious home baker", look: "main", accessory: "none" }],
   props: [
     { id: "dough-bowl", name: "Bowl of dough", importance: "hero" },
     { id: "oven", name: "Kitchen oven", importance: "support" },
   ],
   beats: [
-    { id: "b01", narration: "Your bread is breathing.", speaker: "narrator", visual: "A bowl of dough slowly swells under a cloth", function: "establish", focus: "dough-bowl", energy: "low" },
-    { id: "b02", narration: "Tiny yeast cells eat sugar and breathe out gas.", speaker: "narrator", visual: "Cutaway inside the dough: bubbles bloom around glowing yeast", function: "xray", focus: "dough-bowl", energy: "medium", hud: { kind: "counter", label: "CO₂ bubbles", value: "x1000" } },
-    { id: "b03", narration: "Then the oven locks every bubble in place.", speaker: "actor:baker", visual: "The baker slides the loaf into the glowing oven; it puffs up", function: "reveal", focus: "baker", energy: "high", location: "beside the oven", sfx: "oven door clunk" },
+    { id: "b01", narration: "Your bread is breathing.", speaker: "narrator", visual: "A bowl of dough slowly swells under a cloth", function: "establish", focus: "dough-bowl", energy: "low", location: "kitchen" },
+    { id: "b02", narration: "It starts as wheat, swaying in the sun.", speaker: "narrator", visual: "Wind ripples across golden wheat", function: "insert", focus: "place", energy: "low", location: "wheat-field" },
+    { id: "b03", narration: "Tiny yeast cells eat sugar and breathe out gas.", speaker: "narrator", visual: "Cutaway inside the dough: bubbles bloom around glowing yeast", function: "xray", focus: "dough-bowl", energy: "medium", location: "kitchen", hud: { kind: "counter", label: "CO₂ bubbles", value: "x1000" } },
+    { id: "b04", narration: "Then the oven locks every bubble in place.", speaker: "actor:baker", visual: "The baker slides the loaf into the glowing oven; it puffs up", function: "reveal", focus: "baker", energy: "high", sfx: "oven door clunk" },
   ],
   sources: [
     { claim: "Yeast fermentation releases carbon dioxide", citation: "Encyclopaedia Britannica, 'Yeast'" },
@@ -128,10 +155,10 @@ function rules(opts: IntentPromptOptions): string[] {
   const duration = opts.duration ?? "standard";
   return [
     langLine,
-    `- aspect = "${opts.aspect ?? "16:9"}", duration = "${duration}" → ${BEAT_RANGE[duration]} beats.`,
+    `- aspect = "${opts.aspect ?? "16:9"}", duration = "${duration}" → ${BEAT_RANGE[duration]} beats and about ${narrationWordBudget(duration)} spoken words in total (the narration IS the film's length).`,
     `- Hook in beat 1. One idea per beat. Narration is concrete and short (≤ 22 words per beat).`,
     `- Every "visual" shows something moving or changing; vary "function" across beats (explain with "xray"/"insert"/"compare", end with "reveal"/"climax" then "outro").`,
-    `- Choose place, setting, scale, time, weather and mood from THIS story. Do not default to trains, railways, golden hour or autumn.`,
+    `- Choose each location's place, setting, scale, time, weather and mood from THIS story; use several locations when the story travels. Do not default to trains, railways, golden hour or autumn.`,
     `- Never write camera positions, coordinates, colours as hex, timings or durations: Mehan Studio directs, lights and frames every shot itself.`,
     `- Factual films: only true statements; add at least 2 real "sources" (never invent one).`,
     `- Return ONLY one \`\`\`json fenced block, no other text.`,
@@ -151,13 +178,16 @@ function catalogBlock(opts: IntentPromptOptions): string[] {
 export function buildExpressIntentPrompt(opts: IntentPromptOptions): string {
   return [
     `# Mehan Studio — Film Intent`,
-    `You are a film director writing the plan for a short 3D animated explainer. Turn the idea into ONE JSON object of type "${FILM_INTENT_SCHEMA_ID}".`,
+    `You are a film director writing the plan for a short 3D animated film. Turn the idea into ONE JSON object of type "${FILM_INTENT_V3_SCHEMA_ID}".`,
     ``,
     `## Idea`,
     opts.idea.trim(),
     ``,
     `## Rules`,
     ...rules(opts),
+    ``,
+    `## What the studio can show`,
+    buildCapabilityDigest(),
     ``,
     `## Fields`,
     buildIntentSchemaGuide(),
@@ -170,13 +200,15 @@ export function buildExpressIntentPrompt(opts: IntentPromptOptions): string {
   ].join("\n");
 }
 
-function summarizePartial(partial: Partial<FilmIntentV2> | undefined): string {
+function summarizePartial(partial: Partial<FilmIntentV3> | undefined): string {
   if (!partial) return "";
   const beats = (partial.beats ?? []).map((b) => `- ${b.id}: "${b.narration}" — ${b.visual}`).join("\n");
   return [
     partial.title ? `Title: ${partial.title}` : "",
     partial.logline ? `Logline: ${partial.logline}` : "",
-    partial.world ? `World: ${partial.world.place} (${partial.world.setting}, ${partial.world.timeOfDay}, ${partial.world.weather}, ${partial.world.mood})` : "",
+    partial.locations?.length
+      ? `Locations:\n${partial.locations.map((l) => `- ${l.id}: ${l.place} (${l.setting}, ${l.timeOfDay}, ${l.weather}, ${l.mood})`).join("\n")}`
+      : "",
     beats ? `Beats:\n${beats}` : "",
   ]
     .filter(Boolean)
@@ -187,7 +219,7 @@ function summarizePartial(partial: Partial<FilmIntentV2> | undefined): string {
  * Step-by-step mode: three small prompts for weaker or small-context models. Each answer is a
  * partial object; `mergeIntentParts` joins them and the intake validates the result.
  */
-export function buildStepIntentPrompt(step: IntentStepId, opts: IntentPromptOptions, partial?: Partial<FilmIntentV2>): string {
+export function buildStepIntentPrompt(step: IntentStepId, opts: IntentPromptOptions, partial?: Partial<FilmIntentV3>): string {
   const context = summarizePartial(partial);
   const head = [`# Mehan Studio — Film Intent, step ${INTENT_STEPS.indexOf(step) + 1} of 3`, ``, `## Idea`, opts.idea.trim()];
   const ctx = context ? [``, `## Already decided`, context] : [];
@@ -200,7 +232,7 @@ export function buildStepIntentPrompt(step: IntentStepId, opts: IntentPromptOpti
       ...ctx,
       ``,
       `## Task`,
-      `Write the story: title, hook, logline and ${BEAT_RANGE[duration]} beats. ${langLine}`,
+      `Write the story: title, hook, logline and ${BEAT_RANGE[duration]} beats, about ${narrationWordBudget(duration)} spoken words in total. ${langLine}`,
       `Hook in beat 1, one idea per beat, narration ≤ 22 words, every visual shows something changing, end with "reveal"/"climax" then "outro". No camera or timing details.`,
       `Factual films: only true statements, and at least 2 real "sources" for the claims (never invent one).`,
       ``,
@@ -219,11 +251,12 @@ export function buildStepIntentPrompt(step: IntentStepId, opts: IntentPromptOpti
       ...ctx,
       ``,
       `## Task`,
-      `Describe the one place where this film happens, chosen from the story (not a default). ${langLine}`,
+      `Describe each place this film visits (1 to 12), chosen from the story (not a default), and say where each beat happens. ${langLine}`,
       ``,
       `## Shape`,
       "```json",
-      `{ "world": { "place": "concrete place", "setting": ${e(IntentSettingSchema.options)}, "scale": ${e(IntentScaleSchema.options)}, "era": "optional", "timeOfDay": ${e(IntentTimeOfDaySchema.options)}, "weather": ${e(IntentWeatherSchema.options)}, "mood": ${e(IntentMoodSchema.options)}, "palette": "optional words, no hex" } }`,
+      `{ "locations": [ { "id": "kebab-id", "place": "concrete place", "setting": ${e(IntentSettingSchema.options)}, "scale": ${e(IntentScaleSchema.options)}, "era": "optional", "timeOfDay": ${e(IntentTimeOfDaySchema.options)}, "weather": ${e(IntentWeatherSchema.options)}, "mood": ${e(IntentMoodSchema.options)}, "palette": "optional words, no hex" } ],`,
+      `  "beatDetails": [ { "id": "b01", "location": "<location id>" } ] }`,
       "```",
       ...tail,
     ].join("\n");
@@ -238,9 +271,9 @@ export function buildStepIntentPrompt(step: IntentStepId, opts: IntentPromptOpti
     ``,
     `## Shape`,
     "```json",
-    `{ "cast": [ { "id": "kebab-id", "name": "...", "role": "...", "look": ${e(IntentCastLookSchema.options)}, "accessory": ${e(IntentAccessorySchema.options)} } ],`,
+    `{ "cast": [ { "id": "kebab-id", "name": "...", "role": "...", "look": ${e(IntentCastLookV3Schema.options)}, "accessory": ${e(IntentAccessorySchema.options)} } ],`,
     `  "props": [ { "id": "kebab-id", "name": "...", "importance": ${e(IntentPropImportanceSchema.options)}, "catalogId": "optional" } ],`,
-    `  "beatDetails": [ { "id": "b01", "speaker": "narrator | actor:<cast id>", "focus": "<cast id> | <prop id> | place", "location": "optional", "hud": { "kind": ${e(IntentHudKindSchema.options)}, "label": "...", "value": "..." }, "sfx": "optional" } ] }`,
+    `  "beatDetails": [ { "id": "b01", "speaker": "narrator | actor:<cast id>", "focus": "<cast id> | <prop id> | place", "hud": { "kind": ${e(IntentHudKindSchema.options)}, "label": "...", "value": "..." }, "sfx": "optional" } ] }`,
     "```",
     ...tail,
   ].join("\n");
@@ -263,10 +296,15 @@ export function mergeIntentParts(parts: readonly unknown[]): Obj {
   if (details.length > 0 && Array.isArray(out.beats)) {
     out.beats = (out.beats as unknown[]).map((b, i) => {
       if (!isObj(b)) return b;
-      const d = details.find((x) => x.id === b.id) ?? details[i];
-      if (!d) return b;
-      const { id: _id, ...rest } = d;
-      return { ...b, ...rest };
+      // Several steps add details to the same beat (its location, then speaker and focus).
+      const byId = details.filter((x) => x.id === b.id);
+      const mine = byId.length > 0 ? byId : details.filter((x) => x.id === undefined && details.indexOf(x) === i);
+      let merged: Obj = b;
+      for (const d of mine) {
+        const { id: _id, ...rest } = d;
+        merged = { ...merged, ...rest };
+      }
+      return merged;
     });
   }
   return out;
@@ -280,7 +318,7 @@ export function buildIntentRepairPrompt(input: { problems: readonly string[]; pr
     `Your previous answer could not be used as-is. Fix ONLY these points and keep everything else:`,
     ...input.problems.map((p) => `- ${p}`),
     ``,
-    `Write text values in ${input.lang === "id" ? "Indonesian" : "English"}. Return ONLY one \`\`\`json fenced block with the complete corrected "${FILM_INTENT_SCHEMA_ID}" object.`,
+    `Write text values in ${input.lang === "id" ? "Indonesian" : "English"}. Return ONLY one \`\`\`json fenced block with the complete corrected "${FILM_INTENT_V3_SCHEMA_ID}" object.`,
     ``,
     `## Fields`,
     buildIntentSchemaGuide(),

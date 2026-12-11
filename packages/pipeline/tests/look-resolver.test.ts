@@ -8,10 +8,11 @@ import { directFilm } from "../src/director/DirectorBrain.js";
 import { isLightSourceName, mixHex, resolveLightPlan } from "../src/director/LookResolver.js";
 import { intentToWorldKit } from "../src/intent/FilmIntentCompat.js";
 import { intakeFilmIntent } from "../src/intent/FilmIntentIntake.js";
+import { directorViewOfIntent } from "../src/intent/FilmIntentVersions.js";
 import { type FrameLightStats, evaluateLighting, lightingBandForIntent, measureFrameLight } from "../src/qa/LightingGate.js";
 
 const corpus = JSON.parse(readFileSync(resolve(__dirname, "../../../benchmarks/film-intents-v1.json"), "utf8")).intents as Record<string, unknown>;
-const intentOf = (id: string): FilmIntentV2 => intakeFilmIntent(corpus[id]).intent!;
+const intentOf = (id: string): FilmIntentV2 => directorViewOfIntent(intakeFilmIntent(corpus[id]).intent!).intent;
 type World = FilmIntentV2["world"];
 const world = (over: Partial<World>): World => ({ ...intentOf("kitchen-day").world, setting: "outdoor", weather: "clear", ...over });
 

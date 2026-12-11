@@ -27,6 +27,7 @@ import {
   DeclarativeFoundrySpecSchema,
   decodeWavToStereo,
   directFilm,
+  parseStoredFilmIntent,
   extractJsonFromAiReply,
   formatJointTableForPrompt5,
   type KokoroVoiceId,
@@ -54,7 +55,7 @@ import {
   computeSceneSha256,
   type EpisodeWordMap,
   type FilmIntentV2,
-  FilmIntentV2Schema,
+  type FilmIntentV3,
   type MotionLibraryV1,
   MotionLibraryV1Schema,
   normalizeScenePath,
@@ -89,7 +90,8 @@ interface StoredEpisodeRecord {
   cursor: number; // 1-based index into history (1..20)
   storyBrief?: StoryBriefV1 | null;
   worldKit?: WorldKitV1 | null;
-  filmIntent?: FilmIntentV2 | null;
+  /** v3; films saved before v3 keep their v2 intent (read through `parseStoredFilmIntent`). */
+  filmIntent?: FilmIntentV3 | FilmIntentV2 | null;
 }
 
 interface StaticWorkspaceDb {
@@ -1613,7 +1615,7 @@ export async function importStaticProjectFile(
   }
   const storyBrief = StoryBriefV1Schema.safeParse(project.episode.storyBrief);
   const worldKit = WorldKitV1Schema.safeParse(project.episode.worldKit);
-  const filmIntent = FilmIntentV2Schema.safeParse(project.episode.filmIntent);
+  const filmIntent = parseStoredFilmIntent(project.episode.filmIntent);
 
   const existingAssets = new Set((await loadStaticBankRecords()).map((r) => r.id));
   let importedAssets = 0;
@@ -1654,7 +1656,7 @@ export async function importStaticProjectFile(
     cursor,
     storyBrief: storyBrief.success ? storyBrief.data : null,
     worldKit: worldKit.success ? worldKit.data : null,
-    filmIntent: filmIntent.success ? filmIntent.data : null,
+    filmIntent,
   };
   await saveDb(db);
   return { slug, importedAssets, skippedScenes };

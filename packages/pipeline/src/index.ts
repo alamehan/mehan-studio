@@ -297,6 +297,8 @@ export {
   type DirectFilmOptions,
   directFilm,
   FilmDirectionError,
+  fitNarrationToDuration,
+  type NarrationFit,
   narrationPhraseStarts,
   vfxForBeat,
 } from "./director/DirectorBrain.js";

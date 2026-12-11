@@ -6,11 +6,12 @@ import type { FilmIntentV2 } from "@mehan-studio/schema";
 import { describe, expect, it } from "vitest";
 import { directFilm } from "../src/director/DirectorBrain.js";
 import { intakeFilmIntent } from "../src/intent/FilmIntentIntake.js";
+import { directorViewOfIntent } from "../src/intent/FilmIntentVersions.js";
 import { buildPacedWordMap, evaluateFraming } from "../src/qa/FramingGate.js";
 
 const corpus = JSON.parse(readFileSync(resolve(__dirname, "../../../benchmarks/film-intents-v1.json"), "utf8")).intents as Record<string, unknown>;
 const intentOf = (id: string, aspect: "16:9" | "9:16"): FilmIntentV2 =>
-  intakeFilmIntent({ ...(corpus[id] as object), aspect }).intent!;
+  directorViewOfIntent(intakeFilmIntent({ ...(corpus[id] as object), aspect }).intent!).intent;
 
 const TIGHT = new Set(["macro_prop", "low_angle_close_up", "top_down", "isometric_telephoto"]);
 

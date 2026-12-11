@@ -6,12 +6,14 @@ import { importBvhMocap, parseBvh } from "../src/foundry/BvhMocapImporter.js";
 import { normalizeExternalGlb } from "../src/foundry/CustomAssetFoundry.js";
 import { intentToWorldKit, resolveIntentFoliage } from "../src/intent/FilmIntentCompat.js";
 import { intakeFilmIntent } from "../src/intent/FilmIntentIntake.js";
+import { directorViewOfIntent } from "../src/intent/FilmIntentVersions.js";
 
 const corpus = JSON.parse(readFileSync(resolve(__dirname, "../../../benchmarks/film-intents-v1.json"), "utf8")).intents as Record<
   string,
   unknown
 >;
-const intentOf = (id: string, aspect: "16:9" | "9:16" = "16:9") => intakeFilmIntent({ ...(corpus[id] as object), aspect }).intent!;
+const intentOf = (id: string, aspect: "16:9" | "9:16" = "16:9") =>
+  directorViewOfIntent(intakeFilmIntent({ ...(corpus[id] as object), aspect }).intent!).intent;
 
 describe("P4 density: outdoor scatter from the intent", () => {
   it("dresses natural outdoor places and leaves built or abstract ones alone", () => {

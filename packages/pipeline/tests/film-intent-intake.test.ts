@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { intentToStoryBrief } from "../src/intent/FilmIntentCompat.js";
 import { intakeFilmIntent, matchIntentEnum } from "../src/intent/FilmIntentIntake.js";
+import { directorViewOfIntent } from "../src/intent/FilmIntentVersions.js";
 import {
   buildExpressIntentPrompt,
   buildStepIntentPrompt,
@@ -82,14 +83,14 @@ Let me know if you want changes!`;
     const it = r.intent!;
     expect(it.lang).toBe("id");
     expect(it.aspect).toBe("9:16");
-    expect(it.world.setting).toBe("indoor");
-    expect(it.world.timeOfDay).toBe("morning");
-    expect(it.world.mood).toBe("warm");
+    expect(it.locations[0]!.setting).toBe("indoor");
+    expect(it.locations[0]!.timeOfDay).toBe("morning");
+    expect(it.locations[0]!.mood).toBe("warm");
     expect(it.beats).toHaveLength(2);
     expect(it.beats[0]!.function).toBe("establish");
     expect(it.beats[1]!.speaker).toBe("actor:tukang-roti");
     expect(it.beats[1]!.hud?.kind).toBe("label");
-    expect(it.cast[0]!.look).toBe("alamehan");
+    expect(it.cast[0]!.look).toBe("main");
     expect(r.fixes.length).toBeGreaterThan(5);
     expect(r.fixes.some((f) => f.message.includes('renamed "scenes"'))).toBe(true);
   });
@@ -110,14 +111,14 @@ Let me know if you want changes!`;
     });
     expect(r.ok).toBe(true);
     expect(r.intent!.beats.map((b) => b.narration)).toEqual(["Lightning is hotter than the sun.", "It heats the air in a flash."]);
-    expect(r.intent!.world.place).toContain("thunder");
+    expect(r.intent!.locations[0]!.place).toContain("thunder");
     expect(r.needsRepair).toBe(true);
     expect(r.repairPrompt).toContain("place is not described");
   });
 
   it("upgrades a v1 Story Brief", () => {
     const r1 = intakeFilmIntent(JSON.stringify(CLEAN));
-    const brief = intentToStoryBrief(r1.intent!, "bread");
+    const brief = intentToStoryBrief(directorViewOfIntent(r1.intent!).intent, "bread");
     const r = intakeFilmIntent(JSON.stringify(brief));
     expect(r.ok).toBe(true);
     expect(r.source).toBe("story_brief_v1");
@@ -165,6 +166,6 @@ describe("Film Intent prompts", () => {
     expect(r.ok).toBe(true);
     expect(r.intent!.beats[0]!.speaker).toBe("actor:guide");
     expect(r.intent!.beats[0]!.focus).toBe("ice-cube");
-    expect(r.intent!.world.weather).toBe("snow");
+    expect(r.intent!.locations[0]!.weather).toBe("snow");
   });
 });

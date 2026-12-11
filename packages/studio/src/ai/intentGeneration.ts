@@ -11,7 +11,7 @@ import {
   repairTrailingCommasAndTruncation,
   stripMarkdownAndProse,
 } from "@mehan-studio/pipeline/browser";
-import type { FilmIntentV2 } from "@mehan-studio/schema";
+import type { FilmIntentV3 } from "@mehan-studio/schema";
 import { type AiConnection, completeWithAi, type FetchLike } from "./aiProviders.js";
 
 export type IntentGenerationMode = "express" | "step";
@@ -77,7 +77,7 @@ export async function generateFilmIntentWithApi(conn: AiConnection, opts: Genera
     intake = intakeFilmIntent(await ask(buildExpressIntentPrompt(opts)), intakeOpts);
   } else {
     const parts: unknown[] = [];
-    let context: Partial<FilmIntentV2> | undefined;
+    let context: Partial<FilmIntentV3> | undefined;
     for (let i = 0; i < INTENT_STEPS.length; i += 1) {
       const step = INTENT_STEPS[i]!;
       opts.onProgress?.({ phase: "asking", step, index: i + 1, total: INTENT_STEPS.length });
@@ -86,12 +86,12 @@ export async function generateFilmIntentWithApi(conn: AiConnection, opts: Genera
       // Build the "already decided" context from what is valid so far, never from defaults.
       const sofar = intakeFilmIntent(mergeIntentParts(parts), intakeOpts);
       if (sofar.intent) {
-        const decidedWorld = parts.some((p) => p && typeof p === "object" && "world" in (p as object));
+        const decidedPlaces = parts.some((p) => p && typeof p === "object" && ("locations" in (p as object) || "world" in (p as object)));
         context = {
           title: sofar.intent.title,
           logline: sofar.intent.logline,
           beats: sofar.intent.beats,
-          ...(decidedWorld ? { world: sofar.intent.world } : {}),
+          ...(decidedPlaces ? { locations: sofar.intent.locations } : {}),
         };
       }
     }

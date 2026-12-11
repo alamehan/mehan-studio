@@ -5,6 +5,8 @@ import {
   type CameraKeyframe,
   type CastMember,
   type FilmIntentV2,
+  type FilmIntentV3,
+  INTENT_DURATION_SEC,
   type InfographicHudWidget,
   type IntentBeat,
   type PropSpec,
@@ -15,7 +17,10 @@ import {
   type StoryBriefV1,
   type WorldKitV1,
 } from "@mehan-studio/schema";
-import { createFilmSkeleton } from "../compiler/FilmSkeleton.js";
+import { createFilmSkeleton, environmentForIntent } from "../compiler/FilmSkeleton.js";
+import { intentToWorldKit } from "../intent/FilmIntentCompat.js";
+import { directorViewOfIntent, locationKey, toFilmIntentV3 } from "../intent/FilmIntentVersions.js";
+import { musicForMood } from "../registries/music.js";
 import { environmentZoneBreach, zoneAssetKey } from "../lint/EnvironmentZoneRules.js";
 import { buildPacedWordMap, evaluateFraming } from "../qa/FramingGate.js";
 import { isLightSourceName, resolveLightPlan } from "./LookResolver.js";
@@ -79,6 +84,35 @@ function safeId(raw: string, taken: Set<string>, prefix: string): string {
   while (taken.has(id)) id = `${base}-${n++}`;
   taken.add(id);
   return id;
+}
+
+const MAX_SPEECH_SPEED = 1.25;
+
+export interface NarrationFit {
+  /** Estimated film length at normal speaking speed. */
+  naturalSec: number;
+  targetSec: number;
+  /** Set when the narration must be spoken faster to fit. */
+  speechSpeed?: number;
+  /** Set when it does not fit even at the fastest natural speed. */
+  warning?: string;
+}
+
+/** Compare the narration with the chosen duration (MASTER-PLAN: a duration is a real target). */
+export function fitNarrationToDuration(intent: Pick<FilmIntentV2, "beats" | "duration" | "lang">): NarrationFit {
+  const targetSec = INTENT_DURATION_SEC[intent.duration];
+  const naturalSec = +intent.beats.reduce((t, b) => t + beatSeconds(b), 0).toFixed(1);
+  if (naturalSec <= targetSec * 1.05) return { naturalSec, targetSec };
+  const speechSpeed = +Math.min(MAX_SPEECH_SPEED, naturalSec / targetSec).toFixed(2);
+  const fittedSec = naturalSec / speechSpeed;
+  if (fittedSec <= targetSec * 1.15) return { naturalSec, targetSec, speechSpeed };
+  const words = intent.beats.reduce((n, b) => n + b.narration.trim().split(/\s+/).filter(Boolean).length, 0);
+  const cut = Math.max(1, Math.ceil(words * (1 - (targetSec * 1.15) / fittedSec)));
+  const warning =
+    intent.lang === "id"
+      ? `Narasi sekitar ${Math.round(fittedSec)} detik untuk film ${targetSec} detik; pangkas sekitar ${cut} kata atau pilih durasi lebih panjang.`
+      : `The narration runs about ${Math.round(fittedSec)} s for a ${targetSec} s film; cut about ${cut} words or choose a longer duration.`;
+  return { naturalSec, targetSec, speechSpeed, warning };
 }
 
 function beatSeconds(b: IntentBeat): number {
@@ -728,7 +762,10 @@ function hudFor(b: IntentBeat, aspect: FilmIntentV2["aspect"], startSec: number)
 
 // ───────────────────────── Compiler ─────────────────────────
 
-export function directFilm(intent: FilmIntentV2, opts: DirectFilmOptions): DirectedFilm {
+export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmOptions): DirectedFilm {
+  // v3 is the contract; the Director reads a v2-shaped view plus each location's own world.
+  const v3 = toFilmIntentV3(input);
+  const { intent, worldByLocation } = directorViewOfIntent(v3);
   const base = createFilmSkeleton(intent, {
     slug: opts.slug,
     ...(opts.preferredStyleId ? { preferredStyleId: opts.preferredStyleId } : {}),
@@ -736,6 +773,10 @@ export function directFilm(intent: FilmIntentV2, opts: DirectFilmOptions): Direc
   });
   const warnings: string[] = [];
   const scene = base.scene;
+  if (v3.musicMood) scene.music.stemPackId = musicForMood(v3.musicMood);
+  // Each act stands in its own location: world, stage area and light.
+  const actWorldOf = (g: readonly IntentBeat[]) => worldByLocation.get(locationKey(g[0]!.location)) ?? intent.world;
+  const actIntentOf = (g: readonly IntentBeat[]): FilmIntentV2 => ({ ...intent, world: actWorldOf(g) });
   const seed = hashString(`${base.storyBrief.episodeSlug}:${intent.title}`);
   const taken = new Set<string>();
 
@@ -830,7 +871,10 @@ export function directFilm(intent: FilmIntentV2, opts: DirectFilmOptions): Direc
     const openerActor = opener.speaker.startsWith("actor:") ? castMap.get(opener.speaker.slice(6)) : undefined;
     const entrance = ENTRANCE_FUNCTIONS.has(opener.function) ? (openerActor ?? cast[0]?.id) : undefined;
     const needed = new Set(g.map((b) => resolveFocus(b.focus, null)));
-    const st = stageAct(intent, area, staged, cast.map((c) => c.id), heroId, seed + i * 7919, entrance, needed);
+    const actIntent = actIntentOf(g);
+    const actEnv = i === 0 ? structuredClone(baseAct.environment) : environmentForIntent(actIntent, intentToWorldKit(actIntent, `${opts.slug}-${i + 1}`));
+    const actArea = i === 0 ? area : stageArea(actEnv.builder, actEnv.worldKit?.interiorFinish);
+    const st = stageAct(actIntent, actArea, staged, cast.map((c) => c.id), heroId, seed + i * 7919, entrance, needed);
     if (st.leftOut.length > 0) warnings.push(`${actId}: no room on this set for ${st.leftOut.join(", ")}; left out of this scene.`);
     if (st.crowded.length > 0) warnings.push(`${actId}: ${st.crowded.join(", ")} could only stand crowded; the set is too small for everything.`);
     actHero.set(actId, st.heroId);
@@ -838,7 +882,7 @@ export function directFilm(intent: FilmIntentV2, opts: DirectFilmOptions): Direc
       id: actId,
       title: (g[0]!.location ? `${g[0]!.location}` : i === 0 ? intent.world.place : `Scene ${i + 1}`).slice(0, 120),
       transition: i === 0 ? "cut" : "crossfade",
-      environment: structuredClone(baseAct.environment),
+      environment: actEnv,
       splines: [],
       castPlacements: st.castPlacements,
       props: st.props,
@@ -958,7 +1002,15 @@ export function directFilm(intent: FilmIntentV2, opts: DirectFilmOptions): Direc
     ...(practicalIds.length > 0 ? { practicalEntityIds: practicalIds } : {}),
   };
   scene.environment.lightPlan = lightPlan;
-  for (const act of scene.scenes) act.environment.lightPlan = lightPlan;
+  scene.scenes.forEach((act, i) => {
+    act.environment.lightPlan =
+      i === 0
+        ? lightPlan
+        : {
+            ...resolveLightPlan(actWorldOf(groups[i]!), act.environment.builder),
+            ...(practicalIds.length > 0 ? { practicalEntityIds: practicalIds } : {}),
+          };
+  });
 
   // Shots: plan per beat, then keep the first candidate the framing gate accepts.
   const kindOf = (id: string): SubjectKind => {
@@ -1045,6 +1097,12 @@ export function directFilm(intent: FilmIntentV2, opts: DirectFilmOptions): Direc
     const fr = best!.kf.framing as Extract<CameraKeyframe["framing"], { kind: "preset" }>;
     prevShot = fr.shot;
   });
+
+  // Length: the narration is the film's length. Speak faster (up to 1.25×) when it runs over the
+  // chosen duration; if it still does not fit, say how much to cut (lines are never dropped).
+  const fit = fitNarrationToDuration(intent);
+  if (fit.speechSpeed) scene.speechSpeed = fit.speechSpeed;
+  if (fit.warning) warnings.push(fit.warning);
 
   const parsed = SceneDocumentV1Schema.safeParse(scene);
   if (!parsed.success) {

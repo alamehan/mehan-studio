@@ -126,3 +126,75 @@ export const FilmIntentV2Schema = z.object({
     .default([]),
 });
 export type FilmIntentV2 = z.infer<typeof FilmIntentV2Schema>;
+
+/**
+ * Film Intent v3 — v2 plus several places. Each location has its own world (place, light,
+ * weather, mood), beats name the location they happen in, and the house main character can be
+ * cast by reference. `duration` is a real target: the compiler checks the narration against it.
+ * A v2 intent is still accepted and migrated (its world becomes the first location).
+ */
+export const FILM_INTENT_V3_SCHEMA_ID = "mehan.film_intent/v3";
+
+export const IntentLocationSchema = IntentWorldSchema.extend({
+  id: slugId,
+});
+export type IntentLocation = z.infer<typeof IntentLocationSchema>;
+
+export const IntentCastLookV3Schema = z.enum(["main", "alamehan", "alamehan_npc", "custom_glb"]);
+
+export const IntentCastMemberV3Schema = IntentCastMemberSchema.extend({
+  /** `main` is the Owner's main character from the character library. */
+  look: IntentCastLookV3Schema.default("alamehan_npc"),
+  /** Optional voice id from the voice registry; otherwise one is picked per character. */
+  voice: z.string().max(60).optional(),
+});
+export type IntentCastMemberV3 = z.infer<typeof IntentCastMemberV3Schema>;
+
+export const IntentBeatV3Schema = IntentBeatSchema.extend({
+  /** Location id; omitted means the previous beat's location (the first beat: the first location). */
+  location: slugId.optional(),
+});
+export type IntentBeatV3 = z.infer<typeof IntentBeatV3Schema>;
+
+export const FilmIntentV3Schema = z
+  .object({
+    schema: z.literal(FILM_INTENT_V3_SCHEMA_ID).default(FILM_INTENT_V3_SCHEMA_ID),
+    title: z.string().min(1).max(140),
+    hook: z.string().min(1).max(240),
+    logline: z.string().min(1).max(500),
+    lang: z.enum(["en", "id"]).default("en"),
+    genre: IntentGenreSchema.default("factual"),
+    aspect: IntentAspectSchema.default("16:9"),
+    duration: IntentDurationSchema.default("standard"),
+    /** Optional score mood; defaults to the first location's mood. */
+    musicMood: IntentMoodSchema.optional(),
+    locations: z.array(IntentLocationSchema).min(1).max(12),
+    cast: z.array(IntentCastMemberV3Schema).max(12).default([]),
+    props: z.array(IntentPropSchema).max(40).default([]),
+    beats: z.array(IntentBeatV3Schema).min(1).max(60),
+    sources: z
+      .array(z.object({ claim: z.string().min(1).max(300), citation: z.string().min(1).max(300) }))
+      .max(20)
+      .default([]),
+  })
+  .superRefine((intent, ctx) => {
+    const ids = new Set<string>();
+    intent.locations.forEach((l, i) => {
+      if (ids.has(l.id)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["locations", i, "id"], message: `Duplicate location id '${l.id}'.` });
+      ids.add(l.id);
+    });
+    intent.beats.forEach((b, i) => {
+      if (b.location && !ids.has(b.location)) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["beats", i, "location"], message: `Unknown location '${b.location}'.` });
+      }
+    });
+  });
+export type FilmIntentV3 = z.infer<typeof FilmIntentV3Schema>;
+
+/** Target film length in seconds for each duration choice. */
+export const INTENT_DURATION_SEC: Readonly<Record<z.infer<typeof IntentDurationSchema>, number>> = {
+  test8s: 8,
+  short15s: 15,
+  standard: 35,
+  full60s: 60,
+};
