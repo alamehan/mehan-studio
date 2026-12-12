@@ -205,10 +205,11 @@ export function scanRuntimeHosts(distDir: string): string[] {
 export function buildLicenseInventory(rootDir: string): LicenseInventory {
   let checkedManifests = 0;
   const manifests = [path.join(rootDir, "package.json")];
-  const packagesDir = path.join(rootDir, "packages");
-  if (existsSync(packagesDir)) {
-    for (const e of readdirSync(packagesDir, { withFileTypes: true })) {
-      const p = path.join(packagesDir, e.name, "package.json");
+  for (const group of ["apps", "packages"]) {
+    const groupDir = path.join(rootDir, group);
+    if (!existsSync(groupDir)) continue;
+    for (const e of readdirSync(groupDir, { withFileTypes: true })) {
+      const p = path.join(groupDir, e.name, "package.json");
       if (e.isDirectory() && existsSync(p)) manifests.push(p);
     }
   }

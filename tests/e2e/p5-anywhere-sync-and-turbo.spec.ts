@@ -14,7 +14,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { startStudioServer } from "@mehan-studio/studio";
 import { type BrowserContext, devices, expect, type Page, test } from "@playwright/test";
-import { fakeGithub } from "../../packages/studio/tests/support/fakeGithub.js";
+import { fakeGithub } from "../../apps/web/tests/support/fakeGithub.js";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const distWebDir = path.join(repoRoot, "dist-web");

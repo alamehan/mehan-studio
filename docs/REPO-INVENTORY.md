@@ -7,7 +7,7 @@ Snapshot taken before F1's restructure. Regenerate the code part with `pnpm inve
 | Area | Files | TS files | TS lines |
 |---|---:|---:|---:|
 | `packages/pipeline` | 79 | 76 | 26,692 |
-| `packages/studio` | 60 | 56 | 23,885 |
+| `apps/web` (was `packages/studio`) | 60 | 56 | 23,885 |
 | `packages/engine` | 48 | 45 | 22,451 |
 | `packages/cli` | 16 | 13 | 4,787 |
 | `packages/ui` | 34 | 9 | 4,286 |
@@ -28,7 +28,7 @@ Federation manifest, GEMINI mirror, release tarball packer, `create-mehan-studio
 
 ## knip findings (for F1)
 
-- **Unused file:** `packages/studio/src/workers/phonon.worker.ts`.
+- **Unused file:** `apps/web/src/workers/phonon.worker.ts` (removed).
 - **Unused dependencies:** assets-core `meshoptimizer`; cli `@mehan-studio/sdk-sandbox`, `zod`; engine `@dgreenheck/ez-tree`, `postprocessing`; studio `onnxruntime-web`, `zod`; root dev `@mehan-studio/sdk-sandbox`, `@mehan-studio/ui`, `jolt-physics`, `zod`; sdk-sandbox dev `vitest`.
 - **Unlisted binary:** `sculta` (pipeline `ScultaCliBridge`; F3 moves Sculta to WASM).
 - **Unused exports:** 20 values and 13 types, mostly in engine world kit, pipeline QA gates and studio storage/device helpers.

@@ -1,14 +1,47 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "ignore": ["**/dist/**", "packages/engine/src/world/generatedGlbBundle.ts", "templates/**", "packages/ui/vendor/**"],
+  "ignore": [
+    "**/dist/**",
+    "packages/engine/src/world/generatedGlbBundle.ts",
+    "templates/**",
+    "packages/ui/vendor/**"
+  ],
   "workspaces": {
     ".": {
-      "entry": ["scripts/*.ts", "tools/**/*.ts", "tests/**/*.ts", "vitest.config.ts", "playwright.config.ts"],
-      "project": ["scripts/**/*.ts", "tools/**/*.ts", "tests/**/*.ts"]
+      "entry": [
+        "scripts/*.ts",
+        "tools/**/*.ts",
+        "tests/**/*.ts"
+      ],
+      "project": [
+        "scripts/**/*.ts",
+        "tools/**/*.ts",
+        "tests/**/*.ts"
+      ]
+    },
+    "apps/*": {
+      "entry": [
+        "src/main.tsx",
+        "server/**/*.ts",
+        "tests/**/*.ts"
+      ],
+      "project": [
+        "src/**/*.{ts,tsx}",
+        "server/**/*.ts",
+        "tests/**/*.ts"
+      ]
     },
     "packages/*": {
-      "entry": ["src/index.ts", "src/browser.ts", "src/bin.ts", "src/main.tsx", "tests/**/*.ts", "vite.config.ts"],
-      "project": ["src/**/*.{ts,tsx}", "tests/**/*.ts"]
+      "entry": [
+        "src/index.ts",
+        "src/browser.ts",
+        "src/bin.ts",
+        "tests/**/*.ts"
+      ],
+      "project": [
+        "src/**/*.{ts,tsx}",
+        "tests/**/*.ts"
+      ]
     }
   }
 }

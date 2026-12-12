@@ -189,7 +189,7 @@ Phases run in order, each on its own branch; all gates pass, then a fast-forward
   - One film service (`buildFilm`) for the local node, the static web app and the CLI: AI intents, plain ideas (a draft intent: places, clauses and the catalog models the idea names) and re-builds of a stored intent all go through the compiler. The legacy prompt builder (`UniversalPromptDirector`, 2,074 lines) is gone.
   - Gate: the 8 v1 intents (9:16 and 16:9) and the flagship as an intent compile to a valid scene and IR; old films open (stored v2 intents migrate, the hand-staged flagship scene is unchanged).
   - Cleanup: CLI `upgrade` command, unused worker and three unused dependencies removed; starter skills teach the intent contract.
-  - Layout: moving `packages/studio` to `apps/web` is deferred to F3, which rewrites the screens anyway; moving it now would change Vite, Playwright, CI and Pages paths twice.
+  - Layout: `packages/studio` moved to `apps/web` in F3 (package name unchanged).
   - E2E: golden path and Desk pass on desktop and phone (CI settings, locally and on CI). The full desktop suite ran 20/24 before the draft fix; its three F1 regressions (multi-place ideas, named objects, a spec reading too early) are fixed and covered by unit tests, but the full suite was not re-run (stopped by low memory on this PC). `wave4b` still fails as before F0.
 
 - **F2 Light:** done in code (2026-12-12); branch `v2-f2`.

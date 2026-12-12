@@ -57,8 +57,6 @@ import {
   extractJsonFromAiReply,
   extractSand3dPackAssetGlbSync,
   extractSand3dPackAssetProxyOnlySync,
-  extractSand3dPackRecordGlbSync,
-  findSand3dPackEntryByOriginSync,
   formatJointTableForPrompt5,
   getSand3dPackEntryByIdSync,
   getSand3dPackVaultStatsSync,
@@ -123,7 +121,7 @@ function resolveStudioAssetDirs(): {
 } {
   // 1. Standalone commercial bundle layout (`.mehan-studio/bin/mstudio.mjs` -> `../packages/...`)
   const bundledRoot = path.resolve(serverDir, "..");
-  const bundledClient = path.join(bundledRoot, "packages", "studio", "dist", "client");
+  const bundledClient = path.join(bundledRoot, "apps", "web", "dist", "client");
   if (existsSync(bundledClient)) {
     return {
       clientDistDir: bundledClient,

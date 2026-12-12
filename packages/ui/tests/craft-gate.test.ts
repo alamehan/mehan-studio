@@ -10,7 +10,7 @@ import {
 
 const uiRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(uiRoot, "..", "..");
-const studioSrcDir = path.join(repoRoot, "packages", "studio", "src");
+const studioSrcDir = path.join(repoRoot, "apps", "web", "src");
 
 function collectTsxFiles(dir: string): string[] {
   const out: string[] = [];
@@ -26,7 +26,7 @@ function collectTsxFiles(dir: string): string[] {
 }
 
 describe("@mehan-studio/ui — portfolio-v5 Flagship Craft Linter (D-32..D-58 & SG1..SG8)", () => {
-  it("enforces zero raw HTML <select>/<input>/<textarea> tags and zero banned glyphs/switchers in packages/studio", () => {
+  it("enforces zero raw HTML <select>/<input>/<textarea> tags and zero banned glyphs/switchers in apps/web", () => {
     const tsxFiles = collectTsxFiles(studioSrcDir);
     expect(tsxFiles.length).toBeGreaterThan(8);
 

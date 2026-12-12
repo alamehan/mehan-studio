@@ -3,6 +3,9 @@
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
   "files": {
     "includes": [
+      "apps/*/src/**",
+      "apps/*/server/**",
+      "apps/*/tests/**",
       "packages/*/src/**",
       "packages/*/tests/**",
       "scripts/**",

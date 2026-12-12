@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const studioRoot = path.join(repoRoot, "packages", "studio");
+const studioRoot = path.join(repoRoot, "apps", "web");
 const outDir = path.join(repoRoot, "dist-web");
 
 rmSync(outDir, { recursive: true, force: true });

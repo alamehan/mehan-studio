@@ -15,7 +15,8 @@ import { describe, expect, it } from "vitest";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const studioSrc = path.resolve(here, "..", "src");
-const uiRoot = path.resolve(here, "..", "..", "ui");
+const repoRoot = path.resolve(here, "..", "..", "..");
+const uiRoot = path.join(repoRoot, "packages", "ui");
 
 function walk(dir: string, exts: readonly string[]): string[] {
   const out: string[] = [];
@@ -42,7 +43,7 @@ describe("DS doctor", () => {
     for (const file of sources) {
       const text = readFileSync(file, "utf8");
       for (const m of text.matchAll(/var\((--[a-z0-9-]+)/g)) {
-        if (!defined.has(m[1]!)) missing.push(`${path.relative(path.resolve(here, "..", ".."), file)}: ${m[1]}`);
+        if (!defined.has(m[1]!)) missing.push(`${path.relative(repoRoot, file)}: ${m[1]}`);
       }
     }
     expect([...new Set(missing)]).toEqual([]);

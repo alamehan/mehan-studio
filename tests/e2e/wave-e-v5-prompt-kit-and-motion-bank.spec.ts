@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { runInitCommand } from "../../packages/cli/dist/commands/episodeCommands.js";
-import { startStudioServer } from "../../packages/studio/dist/server/studioRpcPlugin.js";
+import { startStudioServer } from "../../apps/web/dist/server/studioRpcPlugin.js";
 import { gotoStudio } from "./support/gotoStudio.js";
 
 const FENCED_V5_HUMANOID_REPLY = [

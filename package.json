@@ -25,7 +25,7 @@
     "build:web": "node scripts/build-web.ts",
     "sync:sand3d": "node scripts/sync-sand3d-vault.ts",
     "build": "pnpm --filter @mehan-studio/schema build && pnpm --filter @mehan-studio/ui build && pnpm --filter @mehan-studio/sdk-sandbox build && pnpm --filter @mehan-studio/styles build && pnpm --filter @mehan-studio/assets-core build && pnpm build:assets && pnpm --filter @mehan-studio/engine build && pnpm --filter @mehan-studio/pipeline build && pnpm --filter @mehan-studio/studio build && pnpm --filter @mehan-studio/cli build && pnpm build:skills",
-    "typecheck": "pnpm -r --filter \"./packages/*\" run typecheck && tsc -p tsconfig.scripts.json --noEmit",
+    "typecheck": "pnpm -r --filter \"./packages/*\" --filter \"./apps/*\" run typecheck && tsc -p tsconfig.scripts.json --noEmit",
     "lint": "biome lint",
     "inventory:code": "knip --no-exit-code",
     "check:licenses": "node scripts/license-inventory.ts",
