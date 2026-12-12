@@ -12,7 +12,9 @@ import {
 } from "@mehan-studio/pipeline/browser";
 import type { EpisodeWordMap, SceneDocumentV1 } from "@mehan-studio/schema";
 import { isStaticWebStudioMode, studioPostJson } from "../security/studioRpcClient.js";
+import { loadVoiceKey } from "../ai/aiProviders.js";
 import { makeEdgeVoice, VoiceNeedsPcError } from "./edgeVoice.js";
+import { makeGeminiVoice } from "./geminiVoice.js";
 import { synthesizeVoice } from "./voiceSynth.js";
 
 const SHOWCASE_SLUGS = new Set(["alamehan-sand-locomotive"]);
@@ -36,6 +38,8 @@ export interface VoiceLineStatus {
   voiceId: string;
   state: VoiceLineState;
   error?: string;
+  /** Who made an Indonesian voice on the web: Gemini (the Owner's key) instead of the PC. */
+  via?: "gemini";
 }
 const voiceStatus = new Map<string, Map<string, VoiceLineStatus>>();
 const statusListeners = new Set<() => void>();
@@ -228,11 +232,26 @@ async function autoSynthesizeMissingBeatHumanVoice(
         setVoiceStatus(slug, { beatId: beat.id, ...choice, state: "ready" });
         return v.audio;
       } catch (err) {
+        // No PC: Gemini TTS with the Owner's own key, when there is one.
+        const voiceKey = err instanceof VoiceNeedsPcError ? loadVoiceKey() : null;
+        let geminiError: string | null = null;
+        if (voiceKey) {
+          try {
+            const v = await makeGeminiVoice(beat.rawScript, choice.voiceId, voiceKey.apiKey);
+            customBeatAudioMap.set(mapKey, { script: beat.rawScript, audio: v.audio, voiceId: choice.voiceId });
+            beatTimingsMap.set(mapKey, { script: beat.rawScript, words: v.words });
+            voiceCacheRevision += 1;
+            setVoiceStatus(slug, { beatId: beat.id, ...choice, state: "ready", via: "gemini" });
+            return v.audio;
+          } catch (gErr) {
+            geminiError = gErr instanceof Error ? gErr.message : String(gErr);
+          }
+        }
         setVoiceStatus(slug, {
           beatId: beat.id,
           ...choice,
           state: err instanceof VoiceNeedsPcError ? "web-voice" : "failed",
-          error: err instanceof Error ? err.message : String(err),
+          error: geminiError ?? (err instanceof Error ? err.message : String(err)),
         });
         // The line is spoken by the web voice below, and its status says so.
       }

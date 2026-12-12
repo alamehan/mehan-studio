@@ -244,3 +244,4 @@ export {
   type ScultaHydration,
   scultaCompilerFor,
 } from "./compiler/ScultaPrepare.js";
+export { estimateWordTimings, syllables, voicedSpan } from "./tts/wordTimingEstimate.js";

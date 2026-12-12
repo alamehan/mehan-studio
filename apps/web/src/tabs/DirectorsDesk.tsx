@@ -99,7 +99,11 @@ export function DirectorsDesk({ onOpenInfo }: { onOpenInfo?: () => void }) {
     setCurrent(step);
     document.querySelector(".ms-desk")?.scrollTo({ top: 0 });
     if (!focus) return;
+    const startedIn = document.activeElement;
+    // Once the step is on screen; never takes focus from a field the user is already in.
     window.setTimeout(() => {
+      const active = document.activeElement;
+      if (active && active !== startedIn && active !== document.body && active.closest("input, textarea, select, [contenteditable]")) return;
       const el = document.getElementById(`desk-step-${step}`);
       const target = el?.querySelector<HTMLElement>("textarea, input, button:not([disabled])");
       target?.focus({ preventScroll: true });

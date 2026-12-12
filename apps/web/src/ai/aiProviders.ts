@@ -325,3 +325,28 @@ export function maskKey(key: string): string {
   if (k.length <= 8) return k ? "•••" : "";
   return `${k.slice(0, 4)}…${k.slice(-4)}`;
 }
+
+// ---------------------------------------------------------------------------------------------
+// The Gemini key for voices (Indonesian lines on the web), kept like the AI key: this device only.
+
+const VOICE_KEY_STORAGE = "mehan-studio-voice-key-v1";
+
+/** The Gemini key voices use: its own, else the AI connection's when that is Gemini. */
+export function loadVoiceKey(): { apiKey: string; shared: boolean } | null {
+  for (const remember of [true, false]) {
+    const k = storage(remember)?.getItem(VOICE_KEY_STORAGE)?.trim();
+    if (k) return { apiKey: k, shared: false };
+  }
+  const ai = loadAiConnection();
+  return ai?.provider === "gemini" && ai.apiKey.trim() ? { apiKey: ai.apiKey.trim(), shared: true } : null;
+}
+
+export function saveVoiceKey(apiKey: string, remember = true): void {
+  storage(remember)?.setItem(VOICE_KEY_STORAGE, apiKey.trim());
+  storage(!remember)?.removeItem(VOICE_KEY_STORAGE);
+}
+
+export function forgetVoiceKey(): void {
+  storage(true)?.removeItem(VOICE_KEY_STORAGE);
+  storage(false)?.removeItem(VOICE_KEY_STORAGE);
+}

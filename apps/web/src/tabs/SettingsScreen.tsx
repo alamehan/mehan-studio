@@ -17,7 +17,7 @@ import { cinema3dStylePack } from "@mehan-studio/styles";
 import { Button, ColorSwatch, Segmented, Select, Slider, Switch, Tabs, TextField } from "@mehan-studio/ui";
 import { Globe2, ImagePlus, KeyRound, RotateCcw, Trash2, Type } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { AI_PROVIDERS, forgetAiKey, loadAiConnection, maskKey } from "../ai/aiProviders.js";
+import { AI_PROVIDERS, forgetAiKey, forgetVoiceKey, loadAiConnection, loadVoiceKey, maskKey, saveVoiceKey } from "../ai/aiProviders.js";
 import { BRAND_COPY } from "../i18n/brandCopy.js";
 import { DESK_COPY } from "../i18n/deskCopy.js";
 import { characterLibrary } from "../settings/filmSetup.js";
@@ -162,6 +162,9 @@ export function SettingsScreen({ onOpenInfo }: { onOpenInfo: () => void }) {
   const d = DESK_COPY[locale].setup;
   const isId = locale === "id";
   const [ai, setAi] = useState(() => loadAiConnection());
+  const [voiceKey, setVoiceKey] = useState(() => loadVoiceKey());
+  const [voiceKeyDraft, setVoiceKeyDraft] = useState("");
+  const retryVoices = useStudioStore((s) => s.retryVoices);
 
   const brand = settings.brand;
   const cap = brand.caption;
@@ -585,6 +588,59 @@ export function SettingsScreen({ onOpenInfo }: { onOpenInfo: () => void }) {
                 testId="settings-narrator-en"
               />
             </div>
+          </div>
+          <div className="mh-field" data-testid="settings-voice-key">
+            <span className="mh-label">{c.voiceKey}</span>
+            {voiceKey ? (
+              <div className="ms-desk-actions">
+                <KeyRound size={14} aria-hidden="true" />
+                <span className="ms-mono" data-testid="settings-voice-key-status">
+                  {c.voiceKeySaved(maskKey(voiceKey.apiKey), voiceKey.shared)}
+                </span>
+                {voiceKey.shared ? null : (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      forgetVoiceKey();
+                      setVoiceKey(loadVoiceKey());
+                      showToast(c.keyForgotten);
+                    }}
+                    data-testid="settings-voice-key-forget"
+                  >
+                    <Trash2 size={12} aria-hidden="true" />
+                    <span>{c.forgetKey}</span>
+                  </Button>
+                )}
+              </div>
+            ) : (
+              <form
+                className="ms-desk-actions"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!voiceKeyDraft.trim()) return;
+                  saveVoiceKey(voiceKeyDraft);
+                  setVoiceKeyDraft("");
+                  setVoiceKey(loadVoiceKey());
+                  retryVoices();
+                }}
+              >
+                <TextField
+                  type="password"
+                  autoComplete="off"
+                  aria-label={c.voiceKey}
+                  placeholder="AIza…"
+                  value={voiceKeyDraft}
+                  onChange={(e) => setVoiceKeyDraft(e.target.value)}
+                  compact
+                  testId="settings-voice-key-input"
+                />
+                <Button type="submit" variant="secondary" size="sm" disabled={!voiceKeyDraft.trim()} data-testid="settings-voice-key-save">
+                  {c.voiceKeySave}
+                </Button>
+              </form>
+            )}
+            <span className="mh-muted">{voiceKey ? c.voiceKeyHelp : `${c.voiceKeyNone} ${c.voiceKeyHelp}`}</span>
           </div>
         </Card>
 

@@ -4,6 +4,7 @@ import { Button } from "@mehan-studio/ui";
 import { RotateCcw } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { getVoiceStatus, subscribeVoiceStatus, type VoiceLineStatus } from "../audio/BeatVoiceStore.js";
+import { loadVoiceKey } from "../ai/aiProviders.js";
 import { DESK_COPY } from "../i18n/deskCopy.js";
 import { useStudioStore } from "../store/studioStore.js";
 
@@ -37,11 +38,12 @@ export function VoiceStatusLine({ slug, scene }: { slug: string; scene: SceneDoc
   const web = current.filter((s) => s.state === "web-voice");
   const failed = current.filter((s) => s.state === "failed");
   const ready = current.filter((s) => s.state === "ready");
-  const names = [...new Set(ready.map((s) => voiceName(s.voiceId, isId)))].join(" · ");
+  const names = [...new Set(ready.map((s) => `${voiceName(s.voiceId, isId)}${s.via === "gemini" ? " (Gemini)" : ""}`))].join(" · ");
+  const hasVoiceKey = Boolean(loadVoiceKey());
 
   let text: string;
   if (failed.length > 0) text = copy.voiceFailed(failed.length, failed[0]!.error ?? "");
-  else if (web.length > 0) text = copy.voiceWeb(web.length);
+  else if (web.length > 0) text = hasVoiceKey ? copy.voiceGeminiFailed(web.length, web[0]!.error ?? "") : copy.voiceWeb(web.length);
   else if (current.length < total) text = copy.voiceMaking(current.length, total);
   else text = copy.voiceReady(names, ready.length);
 

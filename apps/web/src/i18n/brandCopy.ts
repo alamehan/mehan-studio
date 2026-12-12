@@ -95,6 +95,11 @@ export interface BrandCopy {
     voiceHelp: string;
     narratorId: string;
     narratorEn: string;
+    voiceKey: string;
+    voiceKeyHelp: string;
+    voiceKeySave: string;
+    voiceKeySaved: (key: string, shared: boolean) => string;
+    voiceKeyNone: string;
     ai: string;
     aiHelp: string;
     aiSaved: (provider: string, key: string) => string;
@@ -224,9 +229,14 @@ export const BRAND_COPY: Record<StudioLocale, BrandCopy> = {
       noImported: "Import a humanoid model in Assets to add your own character.",
       voice: "Voice",
       voiceHelp:
-        "Indonesian films speak with Ardi or Gadis (made on your PC through `mstudio node`); English films use Kokoro on this device. Each character can have its own voice in the Studio.",
+        "Indonesian films speak with Ardi or Gadis: on your PC through `mstudio node`, or on this site through Gemini with your own key. English films use Kokoro on this device. Each character can have its own voice in the Studio.",
       narratorId: "Narrator, Indonesian",
       narratorEn: "Narrator, English",
+      voiceKey: "Gemini key for Indonesian voices",
+      voiceKeyHelp: "Free from Google AI Studio. Stays on this device; used only to make voices.",
+      voiceKeySave: "Save key",
+      voiceKeySaved: (key, shared) => (shared ? `Using your Gemini AI key · ${key}` : `Gemini voice key · ${key}`),
+      voiceKeyNone: "No Gemini key: Indonesian lines need your PC or a key.",
       ai: "AI and keys",
       aiHelp: "Copy-paste works with any chat AI. An API key is optional, stays on this device, is never synced or committed, and is remembered only if you choose.",
       aiSaved: (provider, key) => `${provider} · ${key}`,
@@ -354,9 +364,14 @@ export const BRAND_COPY: Record<StudioLocale, BrandCopy> = {
       noImported: "Impor model humanoid di Aset untuk menambah tokohmu sendiri.",
       voice: "Suara",
       voiceHelp:
-        "Film Indonesia bersuara Ardi atau Gadis (dibuat di PC-mu lewat `mstudio node`); film Inggris memakai Kokoro di perangkat ini. Tiap tokoh bisa punya suaranya sendiri di Studio.",
+        "Film Indonesia bersuara Ardi atau Gadis: di PC-mu lewat `mstudio node`, atau di situs ini lewat Gemini dengan key-mu sendiri. Film Inggris memakai Kokoro di perangkat ini. Tiap tokoh bisa punya suaranya sendiri di Studio.",
       narratorId: "Narator, Indonesia",
       narratorEn: "Narator, Inggris",
+      voiceKey: "Key Gemini untuk suara Indonesia",
+      voiceKeyHelp: "Gratis dari Google AI Studio. Tetap di perangkat ini; hanya dipakai untuk membuat suara.",
+      voiceKeySave: "Simpan key",
+      voiceKeySaved: (key, shared) => (shared ? `Memakai key AI Gemini-mu · ${key}` : `Key suara Gemini · ${key}`),
+      voiceKeyNone: "Belum ada key Gemini: baris Indonesia butuh PC-mu atau key.",
       ai: "AI dan key",
       aiHelp: "Salin-tempel jalan dengan AI chat apa pun. API key opsional, tetap di perangkat ini, tidak pernah disinkron atau di-commit, dan hanya diingat jika kamu memilih.",
       aiSaved: (provider, key) => `${provider} · ${key}`,

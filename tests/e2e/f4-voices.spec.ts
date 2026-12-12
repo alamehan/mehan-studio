@@ -106,6 +106,65 @@ test("F4: without a PC, an Indonesian film says it uses the web voice", async ({
   }
 });
 
+test("F4: on the web with a Gemini key, Indonesian lines are spoken by Gemini (key stays local)", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop-chromium", "Runs once.");
+  test.setTimeout(240_000);
+  const KEY = "AIzaE2E-fake-key-0000000000";
+  // Gemini answered by a stand-in server: one second of a tone as WAV, for every line.
+  const rate = 24000;
+  const n = rate;
+  const wav = Buffer.alloc(44 + n * 2);
+  wav.write("RIFF", 0); wav.writeUInt32LE(36 + n * 2, 4); wav.write("WAVE", 8); wav.write("fmt ", 12);
+  wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(rate, 24);
+  wav.writeUInt32LE(rate * 2, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write("data", 36); wav.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i += 1) wav.writeInt16LE(Math.round(9000 * Math.sin((2 * Math.PI * 200 * i) / rate)), 44 + i * 2);
+  const asked: Array<{ url: string; key: string | null; voice: string }> = [];
+  await page.route("https://generativelanguage.googleapis.com/**", async (route) => {
+    const req = route.request();
+    const body = JSON.parse(req.postData() ?? "{}");
+    asked.push({ url: req.url(), key: req.headers()["x-goog-api-key"] ?? null, voice: body.generationConfig?.speechConfig?.voiceConfig?.voice ?? "" });
+    await route.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { data: wav.toString("base64"), mimeType: "audio/wav" } }] } }] }) });
+  });
+  const site = await serveDistWeb();
+  try {
+    await page.goto(site.url);
+    await expect(page.getByTestId("home-screen")).toBeVisible({ timeout: 60_000 });
+    // Settings › Voice & AI: the key is saved on this device and shown masked.
+    await page.getByTestId("settings-btn").click();
+    await page.getByTestId("settings-tab-voice").click();
+    await page.getByTestId("settings-voice-key-input").fill(KEY);
+    await page.getByTestId("settings-voice-key-save").click();
+    await expect(page.getByTestId("settings-voice-key-status")).toContainText("AIza…0000");
+    await expect(page.getByTestId("settings-voice-key-status")).not.toContainText(KEY);
+
+    await page.getByTestId("tab-home").click();
+    await page.getByTestId("home-new-film").click();
+    const intent = { ...INTENTS["kitchen-day"]!, lang: "id", aspect: "9:16", duration: "test8s", title: "Roti dengan Gemini" };
+    await page.getByTestId("itf-idea").fill("Kenapa roti mengembang?");
+    await page.getByTestId("itf-reply").fill(`\`\`\`json\n${JSON.stringify(intent)}\n\`\`\``);
+    await page.getByTestId("itf-build").click();
+    await expect(page.getByTestId("desk-film-line")).toContainText(intent.title, { timeout: 120_000 });
+    const status = page.getByTestId("desk-voice-status");
+    await expect(status).toHaveAttribute("data-state", "ready", { timeout: 120_000 });
+    await expect(status).toContainText("(Gemini)");
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.every((a) => a.key === KEY && !a.url.includes(KEY) && a.url.includes("-tts:generateContent"))).toBe(true);
+    expect(asked.some((a) => a.voice === "Charon" || a.voice === "Aoede")).toBe(true);
+    // The key is never part of what the film saves.
+    const stored = await page.evaluate(async () => {
+      const all: string[] = [];
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const k = localStorage.key(i)!;
+        if (!k.includes("voice-key") && !k.includes("ai-connection")) all.push(localStorage.getItem(k) ?? "");
+      }
+      return all.join("\n");
+    });
+    expect(stored).not.toContain(KEY);
+  } finally {
+    await site.close();
+  }
+});
+
 /** The film just built: the most recently written episode folder. */
 function newestFilm(ws: string): string {
   const dir = path.join(ws, "episodes");

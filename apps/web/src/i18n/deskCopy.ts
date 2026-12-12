@@ -46,6 +46,7 @@ export interface DeskCopy {
     voiceMaking: (done: number, total: number) => string;
     voiceReady: (voices: string, n: number) => string;
     voiceWeb: (n: number) => string;
+    voiceGeminiFailed: (n: number, why: string) => string;
     voiceFailed: (n: number, why: string) => string;
     voiceRetry: string;
     summary: string;
@@ -167,7 +168,8 @@ export const DESK_COPY: Record<StudioLocale, DeskCopy> = {
       voiceMaking: (done, total) => `Making voices: ${done} of ${total} lines…`,
       voiceReady: (voices, n) => `Voices ready: ${voices} (${n} ${n === 1 ? "line" : "lines"}).`,
       voiceWeb: (n) =>
-        `${n} ${n === 1 ? "line uses" : "lines use"} the web voice for now: Ardi and Gadis are made on your PC. Run \`mstudio node\`, open its pairing link, then press Retry.`,
+        `${n} ${n === 1 ? "line uses" : "lines use"} the English web voice for now. For Ardi and Gadis, add a Gemini key in Settings › Voice & AI (free), or run \`mstudio node\` on your PC and pair it; then press Retry.`,
+      voiceGeminiFailed: (n, why) => `${n} ${n === 1 ? "line uses" : "lines use"} the English web voice for now: Gemini could not make it (${why}). Press Retry later.`,
       voiceFailed: (n, why) => `${n} ${n === 1 ? "voice" : "voices"} could not be made: ${why}`,
       voiceRetry: "Retry voices",
       summary: "Summary",
@@ -286,7 +288,8 @@ export const DESK_COPY: Record<StudioLocale, DeskCopy> = {
       voiceMaking: (done, total) => `Membuat suara: ${done} dari ${total} baris…`,
       voiceReady: (voices, n) => `Suara siap: ${voices} (${n} baris).`,
       voiceWeb: (n) =>
-        `${n} baris memakai suara web dulu: Ardi dan Gadis dibuat di PC-mu. Jalankan \`mstudio node\`, buka link pairing-nya, lalu tekan Coba lagi.`,
+        `${n} baris memakai suara web berbahasa Inggris dulu. Untuk Ardi dan Gadis, isi key Gemini di Pengaturan › Suara & AI (gratis), atau jalankan \`mstudio node\` di PC lalu pair; setelah itu tekan Coba lagi.`,
+      voiceGeminiFailed: (n, why) => `${n} baris memakai suara web berbahasa Inggris dulu: Gemini belum bisa membuatnya (${why}). Tekan Coba lagi nanti.`,
       voiceFailed: (n, why) => `${n} suara gagal dibuat: ${why}`,
       voiceRetry: "Coba lagi",
       summary: "Ringkasan",

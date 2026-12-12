@@ -349,3 +349,4 @@ export {
   scultaCompilerFor,
 } from "./compiler/ScultaPrepare.js";
 export { loadScultaCompilerNode } from "./compiler/ScultaNode.js";
+export { estimateWordTimings, syllables, voicedSpan } from "./tts/wordTimingEstimate.js";
