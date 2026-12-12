@@ -127,3 +127,47 @@ describe("F7 Sculta layer", () => {
     expect(asked).toBe(false);
   });
 });
+
+describe("F7 relevance first: the right thing, not a look-alike", () => {
+  it("the shared Sculta example compiles on the installed compiler, and no prompt teaches a function it lacks", async () => {
+    const { SCULTA_EXAMPLE, SCULTA_EXAMPLES } = await import("../src/intent/ScultaGuide.js");
+    for (const e of SCULTA_EXAMPLES) expect((await compile(e.script)).byteLength, e.title).toBeGreaterThan(500);
+    const { buildContextualStagePrompt } = await import("../src/pipeline/PipelineStageKit.js");
+    const prompts = [
+      buildExpressIntentPrompt({ idea: "A wheelbarrow race", lang: "en" }),
+      buildContextualStagePrompt("assets", { ideaPrompt: "A wheelbarrow race" } as never),
+    ];
+    expect(prompts[1]).toContain("rootNodes");
+    for (const p of prompts) {
+      expect(p).not.toMatch(/\bvcolor\(|\bpivot\(/);
+      expect(p).toContain(SCULTA_EXAMPLE.split("\n")[0]!);
+    }
+    expect(prompts[0]).toMatch(/- kit-[a-z0-9-]+: .+ \/ .+/);
+    expect(prompts[0]).toMatch(/- microscope: .+\(\d/);
+    expect(prompts[0]).toMatch(/only when a listed item IS the thing/);
+  });
+
+  it("the AI's own model wins over a look-alike from the catalog; an exact pick still wins", () => {
+    const script = 'body = box(0.3,0.2,0.2) | move(0,0,0.1) | mat("body", color=(0.5,0.5,0.5))';
+    expect(resolveIntentProp("Steam locomotive toy", undefined, { sculpt: script }).layer).toBe("sculta");
+    expect(resolveIntentProp("Steam locomotive toy", undefined, {}).layer).not.toBe("sculta");
+    expect(resolveIntentProp("Brass microscope", "microscope", { sculpt: script }).source).toEqual({ type: "catalog", assetId: "microscope" });
+  });
+
+  it("Stage 3 Foundry example compiles as written", async () => {
+    const { FOUNDRY_EXAMPLE } = await import("../src/pipeline/PipelineStageKit.js");
+    const { compileDeclarativeFoundryPayloadToBankRecords } = await import("../src/foundry/CustomAssetFoundry.js");
+    const out = compileDeclarativeFoundryPayloadToBankRecords(JSON.parse(JSON.stringify(FOUNDRY_EXAMPLE)));
+    expect(out[0]!.entry.catalogEntry.joints).toContain("lantern_door");
+  });
+
+  it("Stage 3 on the node finds the installed Sculta CLI (no extras/ folder needed)", async () => {
+    const { resolveExternalScultaCli, buildHeroAssetWithScultaSync } = await import("../src/foundry/ScultaCliBridge.js");
+    const { SCULTA_EXAMPLE } = await import("../src/intent/ScultaGuide.js");
+    const cli = resolveExternalScultaCli();
+    expect(cli?.display ?? "").toMatch(/sculta-3d[\\/]bin[\\/]sculta\.mjs$|SCULTA_CLI_PATH|sculta/);
+    const built = buildHeroAssetWithScultaSync({ script: SCULTA_EXAMPLE });
+    expect(built.stderr).toBe("");
+    expect(built.ok).toBe(true);
+  }, 60_000);
+});

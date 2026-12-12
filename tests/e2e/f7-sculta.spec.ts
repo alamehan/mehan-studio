@@ -7,6 +7,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
+import { FOUNDRY_EXAMPLE } from "../../packages/pipeline/src/pipeline/PipelineStageKit.js";
+import { SCULTA_EXAMPLE } from "../../packages/pipeline/src/intent/ScultaGuide.js";
 import { repoRoot, serveDistWeb } from "./support/staticSite.js";
 
 const outDir = path.join(repoRoot, "test-results", "f7-sculta");
@@ -88,6 +90,20 @@ test("F7: the AI's own models are compiled by Sculta WASM in the browser", async
     await page.getByTestId("itf-build").click();
     await expect(page.getByTestId("desk-film-line")).toContainText("broken gizmo", { timeout: 120_000 });
     await expect(page.getByTestId("desk-pre-standins")).toContainText("Wobble gizmo");
+
+    // Stage files, Stage 3, on the static web: a pasted Sculta model and a Foundry JSON asset
+    // both build on this device (no "run pnpm dev", no CLI).
+    const trigger = page.getByTestId("desk-advanced-trigger");
+    if ((await trigger.getAttribute("aria-expanded")) !== "true") await trigger.click();
+    await page.getByTestId("pipeline-stage-card-assets").click();
+    for (const reply of [
+      `\`\`\`sculta\n${SCULTA_EXAMPLE}\n\`\`\``,
+      `\`\`\`json\n${JSON.stringify(FOUNDRY_EXAMPLE)}\n\`\`\``,
+    ]) {
+      await page.getByTestId("pipeline-paste-textarea").fill(reply);
+      await page.getByTestId("pipeline-import-reply-btn").click();
+      await expect(page.getByTestId("pipeline-import-success")).toBeVisible({ timeout: 60_000 });
+    }
   } finally {
     await site.close();
   }

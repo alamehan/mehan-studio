@@ -1,3 +1,6 @@
+import { getAllAvailableCatalogProps } from "@mehan-studio/assets-core";
+import { NOUN_KIT_RECIPES } from "../registries/nounKit/index.js";
+import { scultaGuideLines } from "./ScultaGuide.js";
 import {
   FILM_INTENT_V3_SCHEMA_ID,
   type FilmIntentV3,
@@ -67,7 +70,7 @@ export function buildCapabilityDigest(): string {
     `- Cast: "main" is the owner's main character; others are "alamehan_npc" extras; up to 12 characters. The role dresses them (a king gets a crown, a chef a chef's hat, a soldier a helmet); "accessory" overrides it.`,
     `- Talking objects: a character can BE a prop ("prop": "<prop id>"): the object gets cartoon eyes and a mouth and speaks that character's lines. A prop with "face": true gets a face without speaking.`,
     `- Crowds and animals: "crowds" adds many figures at once (up to 200): people (soldiers, workers, fans, villagers...) or animals (${IntentCrowdSpeciesSchema.options.filter((x) => x !== "person").join(", ")}). They stand behind the action, graze, march, work, cheer, fly or swim.`,
-    `- Unusual objects: for a thing that is not an everyday object (a piggy bank, an abacus, a parachute, a machine of the story), add "sculpt": a short Sculta-Pipe script that models it at real size in metres, Z up, ground at z=0, one named part per piece with its colour. Prims: box(x,y,z) cyl(r,h,axis=x|y|z) cone(r0,r1,h) sphere(r) torus(R,r) pipe(ro,ri,h) revolve([(r,z),...]) tube([(x,y,z),...],r=); options at=(x,y,z) or at=[(x,y,z),...]; ops | move(x,y,z) | rot(rx,ry,rz) | scale(x,y,z) | add(b,at=) | cut(b,at=) | mat("name", color=(r,g,b), metallic=0, roughness=0.5). Example: body = sphere(0.1) | scale(1.25,0.95,0.9) | move(0,0,0.11) | mat("pink", color=(0.95,0.6,0.7))  then  legs = cyl(0.022,0.05, at=[(0.06,0.05,0.025),(-0.06,0.05,0.025),(0.06,-0.05,0.025),(-0.06,-0.05,0.025)]) | mat("leg", color=(0.9,0.55,0.65)). Keep it under 30 lines; everyday things need no sculpt.`,
+    `- Props: a "hero" or "support" prop is either a listed item ("catalogId", only when it IS that thing) or the AI's own model ("sculpt"); see "Props and their models".`,
     `- Physics: a beat's "event" makes its focus prop fall, topple, bounce or shatter.`,
     `- Overlays: ${IntentHudKindSchema.options.filter((k) => k !== "none").join(", ")}.`,
   ].join("\n");
@@ -177,13 +180,37 @@ function rules(opts: IntentPromptOptions): string[] {
   ];
 }
 
+/** Every ready-made thing the studio has, by id (the catalog and the Noun Kit). */
+export function defaultPromptCatalog(): string {
+  // Read from the registries when the prompt is made: a new catalog item, kit recipe or asset in
+  // the Owner's bank shows up here without touching the prompt.
+  const size = (d: readonly number[]) => d.map((n) => +n.toFixed(2)).join("×");
+  const core = getAllAvailableCatalogProps()
+    .filter((e) => e.stageRole !== "vignette" && !e.id.startsWith("alamehan") && e.sourceOrigin !== "noun_kit")
+    .map((e) => `- ${e.id}: ${e.titleEn ?? e.id}${e.titleId && e.titleId !== e.titleEn ? ` / ${e.titleId}` : ""} (${size(e.dimensions)} m)`);
+  const kit = NOUN_KIT_RECIPES.map((r) => `- kit-${r.slug}: ${r.titleEn} / ${r.titleId}`);
+  return [...new Set([...core, ...kit])].join("\n");
+}
+
+/**
+ * Props and their models: relevance first. A listed item only when it is the very thing; any
+ * other hero or support prop is modelled by the AI itself, so nothing is a forced look-alike.
+ */
 function catalogBlock(opts: IntentPromptOptions): string[] {
-  if (!opts.catalog || opts.catalog.length === 0) return [];
-  const list = opts.catalog
-    .slice(0, 60)
-    .map((c) => `${c.id} (${c.name})`)
-    .join(", ");
-  return [``, `## Existing props you may reuse via "catalogId"`, list];
+  const list = opts.catalog?.length ? opts.catalog.map((c) => `${c.id} (${c.name})`).join(", ") : defaultPromptCatalog();
+  return [
+    ``,
+    `## Props and their models`,
+    `- Relevance first: set "catalogId" only when a listed item IS the thing (the same object, not a look-alike: a "guitar case" is not a "display case").`,
+    `- Every "hero" and "support" prop that is not exactly a listed item gets "sculpt": its own model, written as below. Take care over the hero props: they are on screen the longest.`,
+    `- "dressing" props may have neither; the studio picks them.`,
+    ``,
+    `### Ready-made items (ids for "catalogId")`,
+    list,
+    ``,
+    `### Writing "sculpt"`,
+    ...scultaGuideLines(),
+  ];
 }
 
 /** Express mode: one prompt returns the whole Film Intent. */

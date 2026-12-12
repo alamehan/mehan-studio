@@ -147,16 +147,7 @@ export function resolveIntentProp(
     const r = fromNoun(noun);
     if (r) return r;
   }
-  // 3) The catalog's own words, when they name the thing and more of the phrase.
-  if (best && best.score >= CATALOG_SURE) return resolved(best.entry, best.score, layerOf(best.entry));
-  // 4) A known name inside the phrase ("rescue dog with a vest" → dog), before a catalog entry
-  //    that only shares one word with it ("guitar case" is not a display case).
-  const inner = noun?.how === "head" ? fromNoun(noun) : null;
-  if (inner) return inner;
-  // 5) The AI's own model, compiled on this device (no network, so any asset policy allows it),
-  //    before a catalog entry that only shares a word with the thing.
-  const sculpt = opts.sculpt?.trim();
-  if (sculpt) {
+  const fromSculpt = (sculpt: string): ResolvedProp => {
     const guessed = guessSizeClass(name);
     const fallbackId = best && best.score >= SAME_KIND ? best.entry.id : NEUTRAL_FALLBACK[guessed];
     const fallback = findCatalogProp(fallbackId) ?? findCatalogProp(NEUTRAL_FALLBACK.medium)!;
@@ -182,7 +173,17 @@ export function resolveIntentProp(
       score: best?.score ?? 0,
       sizeClass: tpl ? entrySizeClass(entry) : guessed,
     };
-  }
+  };
+  // 3) The AI's own model, compiled on this device (no network, so any asset policy allows it),
+  //    wins over every catalog entry that is not exactly the thing: relevance before reuse.
+  const sculpt = opts.sculpt?.trim();
+  if (sculpt && !(best && best.score >= 100)) return fromSculpt(sculpt);
+  // 4) The catalog's own words, when they name the thing and more of the phrase.
+  if (best && best.score >= CATALOG_SURE) return resolved(best.entry, best.score, layerOf(best.entry));
+  // 5) A known name inside the phrase ("rescue dog with a vest" → dog), before a catalog entry
+  //    that only shares one word with it ("guitar case" is not a display case).
+  const inner = noun?.how === "head" ? fromNoun(noun) : null;
+  if (inner) return inner;
   if (best && best.score >= STRONG) return resolved(best.entry, best.score, layerOf(best.entry));
   // 6) Same kind of thing (weaker match) or a neutral shape; the noun itself goes to Sand3D.
   const sizeClass = guessSizeClass(name);

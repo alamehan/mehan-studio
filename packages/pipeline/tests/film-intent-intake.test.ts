@@ -138,9 +138,11 @@ Let me know if you want changes!`;
 describe("Film Intent prompts", () => {
   const opts = { idea: "Why does ice float on water?", lang: "en" as const, aspect: "16:9" as const, duration: "standard" as const };
 
-  it("keeps the Express prompt small and complete", () => {
+  // Quality over size: the prompt carries the whole catalog and the Sculta guide. The cap only
+  // catches a runaway (any current model reads far more).
+  it("keeps the Express prompt complete, within a sane size", () => {
     const p = buildExpressIntentPrompt(opts);
-    expect(estimatePromptTokens(p)).toBeLessThan(8000);
+    expect(estimatePromptTokens(p)).toBeLessThan(40000);
     expect(p).toContain("Why does ice float on water?");
     expect(p).toContain('"golden_hour"');
     expect(p).toContain("Do not default to trains");
@@ -156,7 +158,7 @@ describe("Film Intent prompts", () => {
   });
 
   it("merges step-by-step answers into a valid intent", () => {
-    for (const step of INTENT_STEPS) expect(estimatePromptTokens(buildStepIntentPrompt(step, opts))).toBeLessThan(3000);
+    for (const step of INTENT_STEPS) expect(estimatePromptTokens(buildStepIntentPrompt(step, opts))).toBeLessThan(step === "cast_props" ? 40000 : 3000);
     const merged = mergeIntentParts([
       { title: "Ice floats", hook: "Ice should sink.", logline: "Hydrogen bonds open up ice.", beats: [{ id: "b01", narration: "Ice should sink.", visual: "A cube bobs" }] },
       { world: { place: "a frozen lake", setting: "outdoor", scale: "landscape", timeOfDay: "noon", weather: "snow", mood: "wonder" } },

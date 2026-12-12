@@ -9,6 +9,42 @@ import {
   WorldKitV1Schema,
 } from "@mehan-studio/schema";
 import { extractJsonFromAiReply } from "../foundry/AuthoringCompiler.js";
+import { defaultPromptCatalog } from "../intent/FilmIntentPrompts.js";
+import { scultaGuideLines } from "../intent/ScultaGuide.js";
+
+/** A complete Foundry JSON asset (Stage 3, option B); `stage-kit.test.ts` compiles it as is. */
+export const FOUNDRY_EXAMPLE = {
+  schema: "mehan.foundry/v1",
+  id: "lakeside-lantern-box",
+  titleEn: "Lakeside Lantern Box",
+  titleId: "Kotak Lentera Danau",
+  category: "artifact",
+  tags: ["lantern"],
+  rootNodes: [
+    {
+      name: "wooden_frame",
+      translation: [0, 0.22, 0],
+      shape: { kind: "rounded_box", size: [0.36, 0.44, 0.36], radius: 0.02, segments: 2 },
+      material: { role: "wood", tintHex: "#6b4423", roughness: 0.72 },
+      children: [
+        {
+          name: "glass_door",
+          translation: [-0.18, 0, 0.18],
+          shape: { kind: "box", size: [0.34, 0.38, 0.02] },
+          material: { role: "glass", tintHex: "#dbeafe", opacity: 0.36, clearcoat: 0.9 },
+          joint: { id: "lantern_door", type: "revolute", axis: [0, 1, 0], min: -2.0, max: 0.05, initial: -0.6 },
+        },
+        {
+          name: "candle_core",
+          translation: [0, -0.08, 0],
+          shape: { kind: "cylinder", radiusTop: 0.04, radiusBottom: 0.045, height: 0.14, radialSegments: 16 },
+          material: { role: "emissive", tintHex: "#ffb347", emissiveIntensity: 1.8 },
+          light: { colorHex: "#ffb347", intensity: 1.3, distance: 2.8 },
+        },
+      ],
+    },
+  ],
+} as const;
 
 export interface PipelineStagePromptContext {
   episodeSlug: string;
@@ -368,20 +404,24 @@ export function buildContextualStagePrompt(
       : `- Custom hero prop needed for: ${idea}`;
     return [
       `# Mehan Studio — Stage 3: Cast & 3D Hero Asset Sculpting (Sculta-Pipe or Foundry JSON)`,
-      `Built-in characters \`alamehan-character\` & \`alamehan-npc\` plus the bundled prop catalog are ALREADY available. Reuse a catalog prop whenever one fits; sculpt only what the story truly needs.`,
+      `Built-in characters \`alamehan-character\` & \`alamehan-npc\` and the ready-made items below are ALREADY available. Relevance first: reuse an item only when it IS the thing (not a look-alike); model every other hero prop. One model per reply; Mehan Studio compiles it on the user's device.`,
+      ``,
+      `## Ready-made items`,
+      defaultPromptCatalog(),
       ``,
       `## Needed Hero Props`,
       propList,
       ``,
-      `## Option A (Recommended for Mechanical / Hero Vehicles & Landmarks): Return a \`\`\`sculta\`\`\` Code Block`,
-      `- Coordinates: Z-up meters (\`X\` width, \`+Y\` front nose, \`Z >= 0\` height resting on ground).`,
-      `- ALWAYS construct rotated sub-parts at \`(0,0,0)\` -> \`| rot(rx, ry, rz)\` -> \`| move(x, y, z)\` (never pass \`around=\`).`,
-      `- Give moving parts (wheels, levers, doors) an explicit \`| pivot((x, y, z))\` and distinct variable name (e.g. \`wheel_axle_0\`, \`cab_throttle_lever\`).`,
-      `- Apply \`| unwrap(angle=45) | vcolor(ao=0.45, multiply=true) | mat("name", color=(r,g,b), metallic=..., roughness=...)\` using rich filmic desaturated colors.`,
+      `## Option A (recommended for any solid thing): return one \`\`\`sculta\`\`\` code block`,
+      ...scultaGuideLines(),
       ``,
-      `## Option B (Articulated Multi-Joint Characters / Custom Rigs): Return \`"mehan.foundry/v1"\` JSON`,
-      `- Include \`id\`, \`titleEn\`, \`category\`, \`parts[]\`, \`joints[]\`, and \`sockets\` (\`top_surface\`, \`seat\`, \`grip_point\`).`,
-      `- Paste your AI reply directly into Mehan Studio Stage 3 — it automatically detects Sculta-Pipe vs Foundry JSON and compiles a watertight \`.glb\`!`,
+      `## Option B (things with hinges, sliders or lights): return one \`\`\`json\`\`\` "mehan.foundry/v1" asset`,
+      `- Y up, metres, the asset faces +Z and rests on y=0. "rootNodes" is a tree of named parts: "translation" from the parent, "shape" (box size[x,y,z]; rounded_box size, radius; cylinder radiusTop, radiusBottom, height; sphere radius), "material" (role: wood | metal | glass | fabric | stone | paper | liquid | skin | emissive; tintHex "#rrggbb"; roughness 0-1), optional "joint" (revolute or prismatic, axis, min, max) and "children".`,
+      `Example (copy the shape, not the content):`,
+      "```json",
+      JSON.stringify(FOUNDRY_EXAMPLE, null, 1),
+      "```",
+      `Paste the reply into Mehan Studio Stage 3: it tells Sculta from Foundry JSON and builds the model.`,
     ].join("\n");
   }
 

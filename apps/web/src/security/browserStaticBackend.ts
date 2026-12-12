@@ -975,12 +975,37 @@ async function handleStaticStudioPostInner<T>(
         lintSummary: computeStaticLintSummary(nextDoc, wm),
       } as unknown as T;
     }
-    if (classified.kind === "sculta_script") {
-      throw new HttpErrorCtor(400, {
-        ok: false,
-        error:
-          "Sculta-Pipe local compilation requires running local Mehan Studio (`pnpm dev`). In static web mode, paste Foundry JSON (`mehan.foundry/v1`) or upload a compiled `.glb`!",
+    if (classified.kind === "sculta_script" && classified.scultaScript) {
+      // The same WASM compiler the films use, on this device.
+      const compile = await browserScultaCompilerOrNull();
+      if (!compile) throw new HttpErrorCtor(500, { ok: false, error: "The Sculta compiler did not load in this browser." });
+      let glbBytes: Uint8Array;
+      try {
+        glbBytes = await compile(classified.scultaScript);
+      } catch (err) {
+        throw new HttpErrorCtor(400, { ok: false, error: `The Sculta script did not build: ${err instanceof Error ? err.message : String(err)}` });
+      }
+      const assetId = sanitizeLocalBankAssetId(String(body.assetId ?? `sculta-${Date.now().toString(36)}`));
+      const titleEn = String(body.titleEn ?? assetId).trim() || assetId;
+      const compiled = compileExternalGlbBytesToBankRecord({
+        glbBytes,
+        id: assetId,
+        titleEn,
+        titleId: titleEn,
+        category: "artifact",
+        tags: ["sculta-foundry"],
       });
+      registerExternalGlbBytes(compiled.entry.catalogEntry.id, compiled.glbBytes);
+      await putStaticBankRecord({ id: compiled.entry.catalogEntry.id, entry: compiled.entry, glbBase64: uint8ToBase64(compiled.glbBytes) });
+      const updated = await loadStaticBankRecords();
+      registerCustomCatalogProps(updated.map((r) => r.entry.catalogEntry));
+      return {
+        ok: true,
+        kind: "sculta_script",
+        summary: `Compiled the Sculta model "${titleEn}"`,
+        entries: updated.map((r) => r.entry),
+        assetId: compiled.entry.catalogEntry.id,
+      } as unknown as T;
     }
     if (classified.kind === "foundry_asset" && classified.parsedJson) {
       const compiled = compileDeclarativeFoundryPayloadToBankRecords(classified.parsedJson);

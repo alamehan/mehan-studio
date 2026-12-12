@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import type { CatalogPropEntry } from "@mehan-studio/assets-core";
@@ -46,6 +47,17 @@ export interface ScultaBuildResult {
 /**
  * Resolves an external `sculta` CLI command (kept strictly out-of-bundle for clean GPL-3.0 isolation!).
  */
+/** The CLI of the `sculta-3d` package the studio installs (pure WASM, no native binary). */
+function installedScultaCli(): string | undefined {
+  // The package exports no package.json, so look in the node_modules folders Node would search.
+  const dirs = createRequire(import.meta.url).resolve.paths("sculta-3d") ?? [];
+  for (const dir of dirs) {
+    const cli = path.join(dir, "sculta-3d", "bin", "sculta.mjs");
+    if (existsSync(cli)) return cli;
+  }
+  return undefined;
+}
+
 export function resolveExternalScultaCli(explicitPath?: string): {
   command: string;
   prefixArgs: string[];
@@ -54,6 +66,7 @@ export function resolveExternalScultaCli(explicitPath?: string): {
   const candidates = [
     explicitPath,
     process.env.SCULTA_CLI_PATH,
+    installedScultaCli(),
     path.resolve(process.cwd(), "extras", "sculta-main", "bin", "sculta.mjs"),
     path.resolve(process.cwd(), "..", "..", "extras", "sculta-main", "bin", "sculta.mjs"),
   ].filter((c): c is string => Boolean(c && c.trim().length > 0));
@@ -86,7 +99,7 @@ export function buildHeroAssetWithScultaSync(options: ScultaBuildOptions): Scult
       ok: false,
       stdout: "",
       stderr:
-        "External Sculta CLI not found. Set SCULTA_CLI_PATH, install `sculta-3d`, or place `extras/sculta-main/bin/sculta.mjs`.",
+        "The Sculta compiler is missing: run `pnpm install` (it ships with the `sculta-3d` package), or set SCULTA_CLI_PATH.",
       cliResolved: "none",
     };
   }
