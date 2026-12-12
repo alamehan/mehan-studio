@@ -1,6 +1,6 @@
 import type { StudioLocale } from "./copy.js";
 
-/** Words of the Director's Desk: the four human steps from an idea to a finished film. */
+/** Words of the Director's Desk: the five steps from an idea to a finished film. */
 export interface DeskCopy {
   tab: string;
   title: string;
@@ -12,6 +12,65 @@ export interface DeskCopy {
   autopilot: string;
   autopilotHelp: string;
   noFilm: string;
+  setup: {
+    summary: (aspect: string, length: string, style: string, captions: string, character: string) => string;
+    change: string;
+    hide: string;
+    help: string;
+    aspect: string;
+    length: string;
+    language: string;
+    languageAuto: string;
+    style: string;
+    captions: string;
+    captionsOff: string;
+    character: string;
+    pin: string;
+    pinHelp: string;
+    advanced: string;
+    quality: string;
+    tempo: string;
+    tempoAuto: string;
+    tempoCalm: string;
+    tempoFast: string;
+    saveDefault: string;
+    savedDefault: string;
+  };
+  pre: {
+    summary: string;
+    locations: (n: number) => string;
+    cast: (n: number) => string;
+    standIns: (names: string) => string;
+    noStandIns: string;
+    copyAssetPrompt: string;
+    assetPromptCopied: string;
+    animatic: string;
+    animaticHelp: string;
+    approve: string;
+    approveHelp: string;
+    approved: (when: string) => string;
+    notApproved: string;
+    changedSinceApproval: string;
+    unlock: string;
+  };
+  production: {
+    needsApproval: string;
+    approveFirst: string;
+  };
+  result: {
+    ready: string;
+    empty: string;
+    downloadAgain: string;
+    cover: string;
+    coverDone: string;
+    srt: string;
+    vtt: string;
+    score: string;
+    scoreLine: (score: number, errors: number, warnings: number, standIns: number) => string;
+    titleIdeas: string;
+    titleIdeasCopied: string;
+    titlePrompt: (title: string, lang: string, narration: string) => string;
+  };
   review: {
     filmLine: (title: string, beats: number, shots: number, aspect: string) => string;
     renderStills: string;
@@ -43,25 +102,86 @@ export interface DeskCopy {
   quickStart: string;
 }
 
-export type DeskStepId = "idea" | "plan" | "review" | "export";
+export type DeskStepId = "setup" | "story" | "preproduction" | "production" | "result";
 
 export const DESK_COPY: Record<StudioLocale, DeskCopy> = {
   en: {
     tab: "Director's Desk",
     title: "Director's Desk",
-    lede: "Four steps from an idea to a finished film. You write the idea and choose; any AI writes the plan; Mehan Studio directs, lights and frames every shot.",
+    lede: "Five steps from an idea to a finished film. You write the idea and approve the plan; any AI writes the story; Mehan Studio directs, lights and frames every shot.",
     stepsNav: "Steps",
     steps: [
-      { id: "idea", title: "Idea", hint: "What is the film about?" },
-      { id: "plan", title: "Plan with AI", hint: "Any AI writes story, world and cast" },
-      { id: "review", title: "Review", hint: "Check every shot" },
-      { id: "export", title: "Export", hint: "Final MP4 and project file" },
+      { id: "setup", title: "Setup", hint: "Format, look, captions, character" },
+      { id: "story", title: "Story", hint: "Your idea, written by any AI" },
+      { id: "preproduction", title: "Pre-production", hint: "Check, then approve the plan" },
+      { id: "production", title: "Production", hint: "Render the Final film" },
+      { id: "result", title: "Result", hint: "MP4, cover, subtitles, score" },
     ],
-    stepOf: (n) => `Step ${n} of 4`,
+    stepOf: (n) => `Step ${n} of 5`,
     done: "Done",
     autopilot: "Autopilot",
-    autopilotHelp: "When the film is built, render the shot stills and go straight to Review.",
-    noFilm: "Build a film in step 2 first, or open one from the film list.",
+    autopilotHelp: "When the film is built, render the shot stills and go straight to Pre-production.",
+    noFilm: "Write the story in step 2 first, or open a film from Home.",
+    setup: {
+      summary: (aspect, length, style, captions, character) => `${aspect} · ${length} · ${style} · ${captions} · ${character}`,
+      change: "Change",
+      hide: "Done",
+      help: "Recommended settings are filled in. Change them for this film, or save them as your default.",
+      aspect: "Aspect",
+      length: "Length",
+      language: "Language",
+      languageAuto: "Follow the idea",
+      style: "Look",
+      captions: "Captions",
+      captionsOff: "No captions",
+      character: "Main character",
+      pin: "Pin this version to the film",
+      pinHelp: "Off: the film follows the latest version of the character.",
+      advanced: "Advanced",
+      quality: "Quality",
+      tempo: "Shot tempo",
+      tempoAuto: "Auto (1.5–3 s)",
+      tempoCalm: "Calm",
+      tempoFast: "Fast",
+      saveDefault: "Save as my default",
+      savedDefault: "Saved as your default.",
+    },
+    pre: {
+      summary: "Summary",
+      locations: (n) => `${n} ${n === 1 ? "location" : "locations"}`,
+      cast: (n) => `${n} ${n === 1 ? "character" : "characters"}`,
+      standIns: (names) => `Stand-ins (no model yet): ${names}`,
+      noStandIns: "Every object has a real model.",
+      copyAssetPrompt: "Copy asset prompt",
+      assetPromptCopied: "Asset prompt copied: send it to your AI, then import the models in Assets.",
+      animatic: "Play animatic",
+      animaticHelp: "The draft film with the real voice, captions and watermark.",
+      approve: "Approve & lock",
+      approveHelp: "Production renders exactly this plan. Any change afterwards asks for approval again.",
+      approved: (when) => `Approved ${when}`,
+      notApproved: "Not approved yet",
+      changedSinceApproval: "Changed since approval: approve again to render.",
+      unlock: "Unlock",
+    },
+    production: {
+      needsApproval: "Approve the plan in Pre-production first.",
+      approveFirst: "Go to Pre-production",
+    },
+    result: {
+      ready: "Your film is ready.",
+      empty: "Render the film in Production; the files appear here.",
+      downloadAgain: "Download MP4 again",
+      cover: "Cover image",
+      coverDone: "Cover saved.",
+      srt: "Subtitles (SRT)",
+      vtt: "Subtitles (VTT)",
+      score: "Quality score",
+      scoreLine: (score, e, w, s) => `${score}/100 · ${e} ${e === 1 ? "error" : "errors"} · ${w} ${w === 1 ? "warning" : "warnings"} · ${s} stand-in${s === 1 ? "" : "s"}`,
+      titleIdeas: "Copy title ideas prompt",
+      titleIdeasCopied: "Prompt copied: your AI suggests titles, a description and hashtags.",
+      titlePrompt: (title, lang, narration) =>
+        `Suggest 5 short, catchy titles, a 2-sentence description and 8 hashtags for a short animated film.\nLanguage: ${lang}\nWorking title: ${title}\nNarration:\n${narration}`,
+    },
     review: {
       filmLine: (title, beats, shots, aspect) => `${title} · ${beats} beats · ${shots} shots · ${aspect}`,
       renderStills: "Render shot stills",
@@ -95,19 +215,80 @@ export const DESK_COPY: Record<StudioLocale, DeskCopy> = {
   id: {
     tab: "Meja Sutradara",
     title: "Meja Sutradara",
-    lede: "Empat langkah dari ide sampai film jadi. Kamu menulis ide dan memilih; AI mana pun menulis rencananya; Mehan Studio menyutradarai, menata cahaya, dan membingkai setiap shot.",
+    lede: "Lima langkah dari ide sampai film jadi. Kamu menulis ide dan menyetujui rencana; AI mana pun menulis ceritanya; Mehan Studio menyutradarai, menata cahaya, dan membingkai setiap shot.",
     stepsNav: "Langkah",
     steps: [
-      { id: "idea", title: "Ide", hint: "Filmnya tentang apa?" },
-      { id: "plan", title: "Rencana dengan AI", hint: "AI mana pun menulis cerita, dunia, dan tokoh" },
-      { id: "review", title: "Tinjau", hint: "Periksa setiap shot" },
-      { id: "export", title: "Ekspor", hint: "MP4 final dan file proyek" },
+      { id: "setup", title: "Setup", hint: "Format, gaya, caption, tokoh" },
+      { id: "story", title: "Cerita", hint: "Idemu, ditulis AI mana pun" },
+      { id: "preproduction", title: "Pra-produksi", hint: "Periksa, lalu setujui rencana" },
+      { id: "production", title: "Produksi", hint: "Render film Final" },
+      { id: "result", title: "Hasil", hint: "MP4, sampul, subtitel, skor" },
     ],
-    stepOf: (n) => `Langkah ${n} dari 4`,
+    stepOf: (n) => `Langkah ${n} dari 5`,
     done: "Selesai",
     autopilot: "Autopilot",
-    autopilotHelp: "Begitu film jadi, render still setiap shot lalu langsung ke Tinjau.",
-    noFilm: "Bangun film di langkah 2 dulu, atau buka film dari daftar film.",
+    autopilotHelp: "Begitu film jadi, render still setiap shot lalu langsung ke Pra-produksi.",
+    noFilm: "Tulis ceritanya di langkah 2 dulu, atau buka film dari Beranda.",
+    setup: {
+      summary: (aspect, length, style, captions, character) => `${aspect} · ${length} · ${style} · ${captions} · ${character}`,
+      change: "Ubah",
+      hide: "Selesai",
+      help: "Pengaturan yang disarankan sudah terisi. Ubah untuk film ini, atau simpan sebagai default-mu.",
+      aspect: "Rasio",
+      length: "Durasi",
+      language: "Bahasa",
+      languageAuto: "Ikuti ide",
+      style: "Gaya",
+      captions: "Caption",
+      captionsOff: "Tanpa caption",
+      character: "Tokoh utama",
+      pin: "Kunci versi ini untuk film ini",
+      pinHelp: "Mati: film mengikuti versi terbaru tokohnya.",
+      advanced: "Lanjutan",
+      quality: "Kualitas",
+      tempo: "Tempo shot",
+      tempoAuto: "Otomatis (1,5–3 dtk)",
+      tempoCalm: "Tenang",
+      tempoFast: "Cepat",
+      saveDefault: "Simpan sebagai default",
+      savedDefault: "Disimpan sebagai default-mu.",
+    },
+    pre: {
+      summary: "Ringkasan",
+      locations: (n) => `${n} lokasi`,
+      cast: (n) => `${n} tokoh`,
+      standIns: (names) => `Pengganti (belum ada model): ${names}`,
+      noStandIns: "Semua objek sudah punya model asli.",
+      copyAssetPrompt: "Salin prompt aset",
+      assetPromptCopied: "Prompt aset disalin: kirim ke AI-mu, lalu impor modelnya di Aset.",
+      animatic: "Putar animatik",
+      animaticHelp: "Film draf dengan suara asli, caption, dan watermark.",
+      approve: "Setujui & kunci",
+      approveHelp: "Produksi merender persis rencana ini. Perubahan apa pun sesudahnya perlu disetujui lagi.",
+      approved: (when) => `Disetujui ${when}`,
+      notApproved: "Belum disetujui",
+      changedSinceApproval: "Berubah sejak disetujui: setujui lagi untuk merender.",
+      unlock: "Buka kunci",
+    },
+    production: {
+      needsApproval: "Setujui rencananya di Pra-produksi dulu.",
+      approveFirst: "Ke Pra-produksi",
+    },
+    result: {
+      ready: "Filmmu sudah jadi.",
+      empty: "Render filmnya di Produksi; file-nya muncul di sini.",
+      downloadAgain: "Unduh MP4 lagi",
+      cover: "Gambar sampul",
+      coverDone: "Sampul disimpan.",
+      srt: "Subtitel (SRT)",
+      vtt: "Subtitel (VTT)",
+      score: "Skor kualitas",
+      scoreLine: (score, e, w, s) => `${score}/100 · ${e} galat · ${w} peringatan · ${s} pengganti`,
+      titleIdeas: "Salin prompt ide judul",
+      titleIdeasCopied: "Prompt disalin: AI-mu menyarankan judul, deskripsi, dan hashtag.",
+      titlePrompt: (title, lang, narration) =>
+        `Sarankan 5 judul pendek yang menarik, deskripsi 2 kalimat, dan 8 hashtag untuk film animasi pendek.\nBahasa: ${lang}\nJudul sementara: ${title}\nNarasi:\n${narration}`,
+    },
     review: {
       filmLine: (title, beats, shots, aspect) => `${title} · ${beats} beat · ${shots} shot · ${aspect}`,
       renderStills: "Render still shot",

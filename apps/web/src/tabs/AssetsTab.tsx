@@ -108,6 +108,7 @@ import {
   renderAndDownload4ViewTurnaroundPng,
 } from "./assetFactoryHelpers.js";
 import { PromptKitDialog } from "./PromptKitDialog.js";
+import { a11y } from "../i18n/a11yCopy.js";
 
 type AssetsSubview = "characters" | "objects" | "motions";
 type CharacterScope = "all" | "custom" | "builtin";
@@ -2351,7 +2352,7 @@ export function AssetsTab() {
                 data-testid="audition-reset-joints-btn"
               >
                 <RotateCcw size={12} />
-                <span>Reset</span>
+                <span>{a11y("Reset")}</span>
               </Button>
             </div>
 
@@ -2480,7 +2481,7 @@ export function AssetsTab() {
                   data-testid="autosnap-ground-btn"
                 >
                   <Wrench size={11} />
-                  <span>Auto-Snap Y=0</span>
+                  <span>{a11y("Auto-Snap Y=0")}</span>
                 </Button>
               ) : null}
             </div>
@@ -2574,7 +2575,7 @@ export function AssetsTab() {
         {/* ZONE 1 (LEFT RAIL): 3 Human Pillars + AI Creation Actions + Scoped Navigation */}
         <aside className="ms-assets-zone">
           <div className="ms-assets-zone-head">
-            <div className="ms-pillar-tabs" role="tablist" aria-label="Asset Library Pillars">
+            <div className="ms-pillar-tabs" role="tablist" aria-label={a11y("Asset Library Pillars")}>
               <button
                 type="button"
                 role="tab"
@@ -2666,7 +2667,7 @@ export function AssetsTab() {
 
           <div className="ms-assets-zone-scroll">
             {subview === "characters" ? (
-              <nav className="ms-domain-list" aria-label="Character Sources">
+              <nav className="ms-domain-list" aria-label={a11y("Character Sources")}>
                 <button
                   type="button"
                   className={`ms-domain-btn ${charScope === "all" ? "is-active" : ""}`}
@@ -2763,7 +2764,7 @@ export function AssetsTab() {
                 })}
               </nav>
             ) : (
-              <nav className="ms-domain-list" aria-label="Motion Library Categories">
+              <nav className="ms-domain-list" aria-label={a11y("Motion Library Categories")}>
                 <button
                   type="button"
                   className={`ms-domain-btn ${motionScope === "all" ? "is-active" : ""}`}
@@ -3340,7 +3341,7 @@ export function AssetsTab() {
                 <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                   <Select
                     compact
-                    ariaLabel="Preview StylePack"
+                    ariaLabel={a11y("Preview StylePack")}
                     value={auditionStyleId}
                     onChange={setAuditionStyleId}
                     testId="audition-style-select"
@@ -3368,7 +3369,7 @@ export function AssetsTab() {
 
               {/* Floating Glass Bottom HUD: Camera Angles + Zoom [−] [Fit] [+] + Smart Seat + Fullscreen */}
               <div className="ms-stage-hud-bottom" onPointerDown={(e) => e.stopPropagation()}>
-                <div className="ms-stage-hud-pill" aria-label="Camera Angle Presets">
+                <div className="ms-stage-hud-pill" aria-label={a11y("Camera Angle Presets")}>
                   {(
                     [
                       { id: "3/4", en: "3/4", idLbl: "3/4" },
@@ -3389,7 +3390,7 @@ export function AssetsTab() {
                   ))}
                 </div>
 
-                <div className="ms-stage-hud-pill" aria-label="Zoom and Stage Controls">
+                <div className="ms-stage-hud-pill" aria-label={a11y("Zoom and Stage Controls")}>
                   {showSeatToggleOnHud ? (
                     <button
                       type="button"
@@ -3627,7 +3628,7 @@ export function AssetsTab() {
                     <PropertyRow label={isId ? "Aksesori 3D" : "3D Accessory"}>
                       <Select
                         compact
-                        ariaLabel="Preview Accessory"
+                        ariaLabel={a11y("Preview Accessory")}
                         value={auditionAccessory}
                         onChange={(v) => setAuditionAccessory(v as CastAccessory)}
                         options={[
@@ -3772,7 +3773,7 @@ export function AssetsTab() {
                     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                       <Select
                         compact
-                        ariaLabel="Target Beat"
+                        ariaLabel={a11y("Target Beat")}
                         value={targetBeatId || scene.beats[0]!.id}
                         onChange={setTargetBeatId}
                         options={scene.beats.map((b) => ({

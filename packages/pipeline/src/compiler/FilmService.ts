@@ -1,5 +1,6 @@
 import { type CatalogPropEntry, getAllAvailableCatalogProps } from "@mehan-studio/assets-core";
 import type { FilmIntentV2, FilmIntentV3, IntentWorld, SceneDocumentV1 } from "@mehan-studio/schema";
+import type { MainCharacterRef } from "../director/DirectorBrain.js";
 import { type IntentIntakeResult, intakeFilmIntent } from "../intent/FilmIntentIntake.js";
 import { parseStoredFilmIntent } from "../intent/FilmIntentVersions.js";
 import { type CompiledFilm, compileFilm } from "./FilmCompiler.js";
@@ -33,6 +34,8 @@ export interface FilmRequest {
   extraLocalCatalogProps?: readonly CatalogPropEntry[];
   /** The film's previous scene, when re-building (its manual locks are reported). */
   baseScene?: SceneDocumentV1;
+  /** The Owner's main character from the character library. */
+  mainCharacter?: MainCharacterRef;
 }
 
 export type FilmRequestSource = "intent" | "stored_intent" | "idea";
@@ -84,6 +87,7 @@ export function buildFilm(req: FilmRequest): FilmResult | FilmRefusal {
     ...(req.assetPolicy ? { assetPolicy: req.assetPolicy } : {}),
     ...(req.extraLocalCatalogProps?.length ? { extraLocalCatalogProps: req.extraLocalCatalogProps } : {}),
     ...(req.baseScene ? { baseScene: req.baseScene } : {}),
+    ...(req.mainCharacter ? { mainCharacter: req.mainCharacter } : {}),
   });
   if (req.captionStyle) film.scene.captionStyle = req.captionStyle;
   if (source === "idea") film.report.warnings.unshift(draftNotice(intent.lang));
@@ -351,7 +355,19 @@ export function filmOptionsFromBody(body: Record<string, unknown>): Omit<FilmReq
     ...(captionStyle ? { captionStyle } : {}),
     ...(styleId ? { styleId } : {}),
     ...(body.castMode === "object_only" ? { castMode: "object_only" as const } : {}),
+    ...(mainCharacterFromBody(body.mainCharacter) ?? {}),
   };
+}
+
+/** A main-character choice from the UI, validated (ids only; anything else is dropped). */
+function mainCharacterFromBody(raw: unknown): { mainCharacter: MainCharacterRef } | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const r = raw as Record<string, unknown>;
+  const characterId = typeof r.characterId === "string" && /^[a-z0-9-]{1,80}$/.test(r.characterId) ? r.characterId : undefined;
+  const version = typeof r.version === "string" && /^[A-Za-z0-9._-]{1,40}$/.test(r.version) ? r.version : undefined;
+  if (!characterId || !version) return undefined;
+  const assetId = typeof r.assetId === "string" && /^[A-Za-z0-9._-]{1,120}$/.test(r.assetId) ? r.assetId : undefined;
+  return { mainCharacter: { characterId, version, ...(assetId ? { assetId } : {}) } };
 }
 
 /** What the UI shows about an intake (no intent body). */

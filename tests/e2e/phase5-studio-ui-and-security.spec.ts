@@ -6,6 +6,7 @@ import { runInitCommand } from "@mehan-studio/cli";
 import { startStudioServer } from "@mehan-studio/studio";
 import { expect, test } from "@playwright/test";
 import { gotoStudio } from "./support/gotoStudio.js";
+import { pickPref } from "./support/prefs.js";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const shotsDir = path.join(repoRoot, ".ops", "phase5-ui-shots");
@@ -314,7 +315,7 @@ test("Phase 5 Gate B: Bilingual 5-tab & BYOAI live salvage matrix (Desktop 1366x
       }
 
       // 4. Walk both primary workspaces in EN Dark & verify hot StylePack swap + (i) Channel/System Dialog
-      await page.getByTestId("theme-dark").click();
+      await pickPref(page, "theme", "dark");
       await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
       await assertZeroHorizontalOverflow(`${projectTag}-en-dark-studio`);
       await page.screenshot({
@@ -341,7 +342,7 @@ test("Phase 5 Gate B: Bilingual 5-tab & BYOAI live salvage matrix (Desktop 1366x
       }
 
       // 5. Switch to Bahasa Indonesia (`ID`) across Light & Dark + exercise live BYOAI Drawer paste salvage
-      await page.getByTestId("locale-id").click();
+      await pickPref(page, "locale", "id");
       await expect(page.locator("html")).toHaveAttribute("lang", "id");
 
       for (const tab of [
@@ -360,7 +361,7 @@ test("Phase 5 Gate B: Bilingual 5-tab & BYOAI live salvage matrix (Desktop 1366x
         fullPage: false,
       });
 
-      await page.getByTestId("theme-light").click();
+      await pickPref(page, "theme", "light");
       await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
       await assertZeroHorizontalOverflow(`${projectTag}-id-light-studio`);
 
@@ -436,7 +437,7 @@ test("Phase 5 Gate C: tfscene:1 2.5D motion EmptyState hero renders cleanly on b
         fullPage: false,
       });
 
-      await page.getByTestId("theme-dark").click();
+      await pickPref(page, "theme", "dark");
       await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
       await page.screenshot({
         path: path.join(shotsDir, "desktop-en-dark-empty-state.png"),

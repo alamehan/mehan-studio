@@ -44,7 +44,7 @@ export function compileFilm(input: FilmIntentV2 | FilmIntentV3, opts: CompileFil
   const intent = toFilmIntentV3(input);
   const directed = directFilm(intent, opts);
   const duration = fitNarrationToDuration(directorViewOfIntent(intent).intent);
-  const ir = buildFilmIr(intent, directed, duration);
+  const ir = buildFilmIr(intent, directed, duration, opts.mainCharacter);
   const standIns = [
     ...ir.assets.filter((a) => a.standIn).map((a) => a.name),
     ...ir.cast.filter((c) => c.character.kind === "custom_glb" && c.character.standIn).map((c) => c.name),
@@ -75,7 +75,12 @@ function shotEvents(scene: SceneDocumentV1, beat: SceneDocumentV1["beats"][numbe
   return events.sort((a, b) => order(a) - order(b));
 }
 
-export function buildFilmIr(intent: FilmIntentV3, directed: DirectedFilm, duration: NarrationFit): FilmIrV2 {
+export function buildFilmIr(
+  intent: FilmIntentV3,
+  directed: DirectedFilm,
+  duration: NarrationFit,
+  mainCharacter: { characterId: string; version: string } = MAIN_CHARACTER,
+): FilmIrV2 {
   const { scene } = directed;
   const first = intent.locations[0]!;
   // Each beat's location: its own, else the previous beat's (the director reads it the same way).
@@ -132,7 +137,9 @@ export function buildFilmIr(intent: FilmIntentV3, directed: DirectedFilm, durati
         ? { kind: "npc", assetId: "alamehan-npc" }
         : c.look === "custom_glb"
           ? { kind: "custom_glb", assetId: c.id, standIn: true }
-          : { kind: "main", ...MAIN_CHARACTER },
+          : c.look === "main"
+            ? { kind: "main", characterId: mainCharacter.characterId, version: mainCharacter.version }
+            : { kind: "main", ...MAIN_CHARACTER },
     ...(c.voice ? { voice: c.voice } : {}),
   }));
 

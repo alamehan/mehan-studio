@@ -36,13 +36,18 @@ test("golden path: idea to a probed MP4 on the static site", async ({ page }, in
     metrics[key] = Math.round(performance.now() - since);
   };
 
-  // 1. The app opens on the Desk; the film switcher and "+ New film" belong to the Studio.
+  // 1. The app opens on Home with the one-time studio setup; New film opens the Desk with the
+  //    recommended setup already filled in. The film switcher and "+ New film" belong to the Studio.
   let t0 = performance.now();
   await page.goto(site.url);
-  await expect(page.getByTestId("directors-desk")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId("home-screen")).toBeVisible({ timeout: 60_000 });
   mark("deskVisibleMs", t0);
+  await expect(page.getByTestId("home-setup-card")).toBeVisible();
   await expect(page.getByTestId("project-switcher-select")).toHaveCount(0);
   await expect(page.getByTestId("new-film-btn")).toHaveCount(0);
+  await page.getByTestId("home-new-film").click();
+  await expect(page.getByTestId("directors-desk")).toBeVisible();
+  await expect(page.getByTestId("desk-setup-summary")).toContainText("9:16");
 
   // 2. Paste a plan from any chat AI and build (Autopilot renders every still).
   const aspect = info.project.name.startsWith("mobile") ? "9:16" : "16:9";
@@ -82,20 +87,31 @@ test("golden path: idea to a probed MP4 on the static site", async ({ page }, in
   if (DRAFT_EXPORT) await page.getByTestId("quality-draft").click();
   await page.getByTestId("tab-pipeline").click();
   await expect(page.getByTestId("pipeline-shot-stills-grid").locator("li")).toHaveCount(stillCount);
-  await expect(page.getByTestId("desk-rail-review")).toHaveClass(/is-done/);
 
-  // 4. Export at the default 30 fps: only a finished download marks the step done.
+  // 4. Production renders only an approved plan; approval is the scene's hash.
+  await expect(page.getByTestId("desk-production-needs-approval")).toBeVisible();
+  await expect(page.getByTestId("desk-export-mp4")).toHaveCount(0);
+  await page.getByTestId("desk-approve-lock").click();
+  await expect(page.getByTestId("desk-rail-preproduction")).toHaveClass(/is-done/);
+  await expect(page.getByTestId("desk-approval-status")).toBeVisible();
+
+  // 5. Export at the default 30 fps: only a finished download marks the step done.
   await expect(page.getByTestId("desk-export-fps-30")).toHaveAttribute("aria-checked", "true");
-  await expect(page.getByTestId("desk-rail-export")).not.toHaveClass(/is-done/);
+  await expect(page.getByTestId("desk-rail-production")).not.toHaveClass(/is-done/);
   t0 = performance.now();
   const download = page.waitForEvent("download", { timeout: DRAFT_EXPORT ? 1_700_000 : 840_000 });
   await page.getByTestId("desk-export-mp4").click();
   await expect(page.getByTestId("desk-export-cancel")).toBeVisible();
   const file = await download;
   mark("exportMs", t0);
-  await expect(page.getByTestId("desk-rail-export")).toHaveClass(/is-done/, { timeout: 30_000 });
+  await expect(page.getByTestId("desk-rail-production")).toHaveClass(/is-done/, { timeout: 30_000 });
+  await expect(page.getByTestId("desk-result-ready")).toBeVisible();
+  await expect(page.getByTestId("desk-result-score")).toContainText("/100");
+  const srt = page.waitForEvent("download");
+  await page.getByTestId("desk-result-srt").click();
+  expect(readFileSync(await (await srt).path(), "utf8")).toMatch(/^1\n00:00:0\d,\d{3} --> /);
 
-  // 5. Probe: one video and one audio track, the canvas size, audio and video within 40 ms.
+  // 6. Probe: one video and one audio track, the canvas size, audio and video within 40 ms.
   expect(file.suggestedFilename()).toMatch(/\.mp4$/);
   const bytes = readFileSync(await file.path());
   metrics.mp4Bytes = bytes.byteLength;

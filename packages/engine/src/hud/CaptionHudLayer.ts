@@ -6,6 +6,14 @@ import type {
 } from "@mehan-studio/schema";
 import type { CaptionThemeConfig } from "@mehan-studio/styles";
 import { evaluateHudSpringPop } from "../math/SpringBounceKinematics.js";
+import {
+  type BrandOverlaySpec,
+  captionPresetStateKey,
+  drawPresetCaption,
+  drawWatermark,
+  isWatermarkVisible,
+  watermarkStateKey,
+} from "./BrandOverlay.js";
 
 export interface RectPx {
   id: string;
@@ -111,7 +119,7 @@ export function getCanvasSafeZoneSpec(
 export function estimateTextWidthPx(
   text: string,
   fontSizePx: number,
-  fontFamily: CaptionThemeConfig["fontFamily"],
+  fontFamily: string,
   measureFn?: (str: string) => number,
 ): number {
   if (measureFn) {
@@ -145,9 +153,13 @@ export function rectsIntersectPx(a: RectPx, b: RectPx): boolean {
 
 export interface CaptionLayoutOptions {
   canvasFormat: SceneDocumentV1["canvasFormat"];
-  fontFamily?: CaptionThemeConfig["fontFamily"];
+  fontFamily?: string;
   fontSizePx?: number;
   maxWordsPerPill?: number;
+  /** Caption centre line (canvas px); defaults to the format's safe-zone anchor. */
+  anchorY?: number;
+  /** Text as drawn (for example upper case), so measuring matches drawing. */
+  transformText?: (text: string) => string;
   /**
    * Optional override used in Safe-Zone linter tests to verify overflow detection.
    */
@@ -172,6 +184,8 @@ export function computeCaptionChunks(
   const maxInnerTextWidth =
     (options.overrideMaxInnerWidthPx ?? spec.safeZoneInnerWidthPx) - horizontalPadPx * 2;
   const maxWords = options.maxWordsPerPill ?? 4;
+  const tx = options.transformText ?? ((t: string) => t);
+  const anchorY = options.anchorY ?? spec.captionAnchorY;
 
   const wrapWordsIntoLines = (
     words: WordTimingUnit[],
@@ -183,14 +197,15 @@ export function computeCaptionChunks(
     let maxLinePx = 0;
 
     for (const w of words) {
-      const candidate = currentLine ? `${currentLine} ${w.display}` : w.display;
+      const shown = tx(w.display);
+      const candidate = currentLine ? `${currentLine} ${shown}` : shown;
       const width = estimateTextWidthPx(candidate, fontSizePx, fontFamily, options.measureTextPx);
       if (currentLine && width > maxInnerTextWidth) {
         const curWidth = estimateTextWidthPx(currentLine, fontSizePx, fontFamily, options.measureTextPx);
         if (curWidth > maxLinePx) maxLinePx = curWidth;
         lines.push(currentLine);
         lineWords.push(currentGroup);
-        currentLine = w.display;
+        currentLine = shown;
         currentGroup = [w];
       } else {
         currentLine = candidate;
@@ -235,7 +250,7 @@ export function computeCaptionChunks(
       const pillHeight = Math.ceil(wrapped.lines.length * lineHeightPx + verticalPadPx * 2);
       const safeCenterX = (spec.safeContentLeftPx + spec.safeContentRightPx) * 0.5;
       const pillX = Math.max(spec.safeContentLeftPx, Math.round(safeCenterX - pillWidth * 0.5));
-      const pillY = Math.round(spec.captionAnchorY - pillHeight * 0.5);
+      const pillY = Math.round(anchorY - pillHeight * 0.5);
 
       chunks.push({
         beatId: beat.beatId,
@@ -723,6 +738,10 @@ export function renderHudCanvasAt(options: {
   styleId?: string;
   timeSec: number;
   previousStateKey?: string;
+  /** Brand Kit caption preset and watermark. */
+  brand?: BrandOverlaySpec;
+  /** Film length, for watermarks shown only at the start or end. */
+  durationSec?: number;
 }): { stateKey: string; didRedraw: boolean } {
   const {
     ctx2d,
@@ -738,7 +757,11 @@ export function renderHudCanvasAt(options: {
     styleId,
     timeSec,
     previousStateKey,
+    brand,
+    durationSec = 0,
   } = options;
+  const preset = brand?.caption;
+  const mark = brand?.watermark;
 
   const resolvedCaptionMode: "cinema_clean" | "karaoke_pill" | "none" =
     captionStyle === "none"
@@ -757,7 +780,7 @@ export function renderHudCanvasAt(options: {
     : "tx:none";
 
   const active =
-    resolvedCaptionMode === "none"
+    resolvedCaptionMode === "none" || brand?.hideCaptions
       ? undefined
       : chunks.find((c) => timeSec >= c.startSec - 0.02 && timeSec <= c.endSec + 0.08);
   const activeOverlays = overlays.filter((o) => timeSec >= o.startSec && timeSec <= o.endSec);
@@ -792,12 +815,19 @@ export function renderHudCanvasAt(options: {
           .map((w) => `${w.widget.id}@${Math.round((timeSec - w.startSec) * 60)}`)
           .join("|");
 
+  const markVisible = mark !== undefined && isWatermarkVisible(mark, timeSec, durationSec);
+  const markOverlaps = (box: CaptionPillChunk["boundingBoxPx"] | undefined) => markVisible && mark!.captionAware && box !== undefined;
+  const drawMark = (box: CaptionPillChunk["boundingBoxPx"] | undefined) => {
+    if (markVisible) drawWatermark(ctx2d, mark!, getCanvasSafeZoneSpec(canvasFormat), box);
+  };
+
   if (!active && activeOverlays.length === 0 && activeInfographics.length === 0 && !hasVisualTransition) {
-    const emptyKey = `empty:${theme.fontFamily}:${widthPx}x${heightPx}`;
+    const emptyKey = `empty:${theme.fontFamily}:${widthPx}x${heightPx}:${watermarkStateKey(mark, markVisible, false)}`;
     if (previousStateKey === emptyKey) {
       return { stateKey: emptyKey, didRedraw: false };
     }
     ctx2d.clearRect(0, 0, widthPx, heightPx);
+    drawMark(undefined);
     return { stateKey: emptyKey, didRedraw: true };
   }
 
@@ -806,10 +836,10 @@ export function renderHudCanvasAt(options: {
       active.words[active.words.length - 1])
     : undefined;
   const wordPopFrame =
-    resolvedCaptionMode === "cinema_clean" && activeWord
+    (preset ? preset.pop : resolvedCaptionMode === "cinema_clean") && activeWord
       ? Math.min(10, Math.max(0, Math.floor((timeSec - activeWord.startSec) * 60)))
       : 10;
-  const stateKey = `${resolvedCaptionMode}:${active?.boundingBoxPx.id ?? "no-cap"}:${activeWord?.index ?? -1}:${wordPopFrame}:${overlayStatePart}:${infoStatePart}:${transitionKey}:${theme.fontFamily}:${theme.pillBgCss}:${theme.activeWordAccentCss}:${widthPx}x${heightPx}`;
+  const stateKey = `${resolvedCaptionMode}:${active?.boundingBoxPx.id ?? "no-cap"}:${activeWord?.index ?? -1}:${wordPopFrame}:${overlayStatePart}:${infoStatePart}:${transitionKey}:${theme.fontFamily}:${theme.pillBgCss}:${theme.activeWordAccentCss}:${widthPx}x${heightPx}:${captionPresetStateKey(preset)}:${watermarkStateKey(mark, markVisible, markOverlaps(active?.boundingBoxPx))}`;
   if (previousStateKey === stateKey) {
     return { stateKey, didRedraw: false };
   }
@@ -842,6 +872,13 @@ export function renderHudCanvasAt(options: {
   }
 
   if (!active) {
+    drawMark(undefined);
+    return { stateKey, didRedraw: true };
+  }
+
+  if (preset) {
+    drawPresetCaption(ctx2d, active, activeWord, preset, canvasFormat, timeSec);
+    drawMark(active.boundingBoxPx);
     return { stateKey, didRedraw: true };
   }
 
@@ -926,5 +963,6 @@ export function renderHudCanvasAt(options: {
   }
 
   ctx2d.restore();
+  drawMark(active.boundingBoxPx);
   return { stateKey, didRedraw: true };
 }

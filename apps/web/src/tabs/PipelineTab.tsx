@@ -128,7 +128,7 @@ function decodeBase64ToBytes(b64: string): Uint8Array {
 export function PipelineStagesPanel({
   onGoToStep,
   initialStage = "story",
-}: { onGoToStep?: (step: "review" | "export") => void; initialStage?: PipelineStageId } = {}) {
+}: { onGoToStep?: (step: "preproduction" | "production") => void; initialStage?: PipelineStageId } = {}) {
   const locale = useStudioStore((s) => s.locale);
   const activeSlug = useStudioStore((s) => s.activeSlug);
   const scene = useStudioStore((s) => s.scene);
@@ -641,11 +641,11 @@ export function PipelineStagesPanel({
                 : "Shot stills, per-shot fixes and the final MP4 are steps 3 and 4 of the Director's Desk."}
             </p>
             <div className="ms-desk-actions">
-              <Button variant="secondary" size="sm" onClick={() => onGoToStep?.("review")}>
+              <Button variant="secondary" size="sm" onClick={() => onGoToStep?.("preproduction")}>
                 <Camera size={13} aria-hidden="true" />
                 <span>{isId ? "Ke Tinjau" : "Go to Review"}</span>
               </Button>
-              <Button variant="secondary" size="sm" onClick={() => onGoToStep?.("export")}>
+              <Button variant="secondary" size="sm" onClick={() => onGoToStep?.("production")}>
                 <Download size={13} aria-hidden="true" />
                 <span>{isId ? "Ke Ekspor" : "Go to Export"}</span>
               </Button>

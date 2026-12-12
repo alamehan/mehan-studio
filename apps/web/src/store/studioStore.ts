@@ -27,6 +27,7 @@ import { invalidateEpisodeVoiceCache } from "../audio/BeatVoiceStore.js";
 import { stageAudioPlayer, warmEpisodeMasterAudio } from "../audio/StageAudioPlayer.js";
 import type { DeviceProfile } from "../device/deviceProfiler.js";
 import { STUDIO_COPY, type StudioLocale } from "../i18n/copy.js";
+import { useSettingsStore } from "../settings/studioSettings.js";
 import {
   isStaticWebStudioMode,
   StudioRpcHttpError,
@@ -38,7 +39,7 @@ export const CLIENT_STUDIO_BUILD_STAMP = "iteration-v3.0";
 export type PromptDurationTarget = "short15s" | "standard" | "full60s";
 export type CastModeChoice = "alamehan" | "stickman" | "mannequin" | "object_only";
 
-export type StudioTabId = "pipeline" | "studio" | "assets";
+export type StudioTabId = "home" | "pipeline" | "studio" | "assets" | "settings";
 export type StudioTheme = "light" | "dark";
 export type MehanAtmosphere = "porcelain" | "confectionery" | "stone" | "matcha" | "obsidian";
 export type MehanAccent = "blueberry" | "tangerine" | "strawberry" | "mint" | "grape" | "teal";
@@ -145,7 +146,7 @@ export interface StudioStoreState {
   setDeskExportedSlug: (slug: string | null) => void;
   newFilmOpen: boolean;
   /** A Director's Desk step to scroll to and focus once the Desk shows (the New Film front door). */
-  deskFocus: "idea" | "plan" | "review" | "export" | "stage-scene" | null;
+  deskFocus: "setup" | "story" | "preproduction" | "production" | "result" | "stage-scene" | null;
   sand3dTargetPropId: string | null;
   sand3dHydrationTick: number;
   serverBuildMismatch: boolean;
@@ -262,6 +263,8 @@ export interface StudioStoreState {
   removeCustomMotionLibrary: (libraryId: string) => Promise<void>;
   /** Frame rate of the Final export (Draft always renders at 30 fps). */
   exportFps: 30 | 60;
+  /** The last finished export, for Result (download again). */
+  lastExport: { slug: string; fileName: string; byteLength: number; fps: number; blob?: Blob; downloadUrl?: string } | null;
   setExportFps: (fps: 30 | 60) => void;
   /** Resolves with what happened, so callers never mark a failed or cancelled export as done. */
   exportMp4InBrowser: () => Promise<ExportOutcome>;
@@ -292,11 +295,11 @@ let activeExportAbort: AbortController | null = null;
 
 export const useStudioStore = create<StudioStoreState>((set, get) => ({
   loading: true,
-  locale: "en",
-  theme: "light",
+  locale: useSettingsStore.getState().settings.locale,
+  theme: useSettingsStore.getState().settings.theme,
   atmosphere: "porcelain",
   accent: "blueberry",
-  activeTab: "pipeline",
+  activeTab: "home",
 
   episodes: [],
   activeSlug: "",
@@ -349,6 +352,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
       document.documentElement.lang = locale;
     }
     set({ locale });
+    useSettingsStore.getState().update((s) => ({ ...s, locale }));
   },
 
   setTheme: (theme) => {
@@ -357,6 +361,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
       document.documentElement.style.colorScheme = theme;
     }
     set({ theme });
+    useSettingsStore.getState().update((s) => ({ ...s, theme }));
   },
 
   setAtmosphere: (atmosphere) => {
@@ -891,8 +896,12 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
     activeExportAbort?.abort(new Error("export-cancelled"));
   },
 
-  exportFps: 30,
-  setExportFps: (fps) => set({ exportFps: fps }),
+  exportFps: useSettingsStore.getState().settings.defaults.fps,
+  lastExport: null,
+  setExportFps: (fps) => {
+    set({ exportFps: fps });
+    useSettingsStore.getState().update((s) => ({ ...s, defaults: { ...s.defaults, fps } }));
+  },
 
   exportMp4InBrowser: async () => {
     const { scene, wordMap, userChoseDraftExport, isExportingMp4, locale, exportFps: finalFps } = get();
@@ -914,6 +923,16 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
         onProgress: (pct) => set({ exportProgressPct: pct }),
       });
       const mb = (out.byteLength / (1024 * 1024)).toFixed(2);
+      set({
+        lastExport: {
+          slug: scene.episodeSlug,
+          fileName: out.fileName,
+          byteLength: out.byteLength,
+          fps: exportFps,
+          ...(out.blob ? { blob: out.blob } : {}),
+          ...(out.downloadUrl ? { downloadUrl: out.downloadUrl } : {}),
+        },
+      });
       const resumed = out.resumedFromFrame > 0;
       set({
         isExportingMp4: false,

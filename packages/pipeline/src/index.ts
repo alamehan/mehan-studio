@@ -290,6 +290,7 @@ export { findBestCatalogMatch, resolveIntentProp, scoreCatalogMatch } from "./di
 export {
   type DirectedFilm,
   type DirectFilmOptions,
+  type MainCharacterRef,
   directFilm,
   FilmDirectionError,
   fitNarrationToDuration,

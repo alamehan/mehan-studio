@@ -13,6 +13,8 @@ import { useStudioStore } from "../store/studioStore.js";
 import { AnnotationPad } from "./AnnotationPad.js";
 import { PreviewResolutionGovernor, previewSize } from "./adaptivePreview.js";
 import { ensureSceneSand3dAssetsHydrated } from "./sand3dClientHydrator.js";
+import { a11y } from "../i18n/a11yCopy.js";
+import { brandFontsReady, useBrandOverlay } from "../settings/studioSettings.js";
 
 
 function aspectRatioNumber(format: "9:16" | "16:9" | "1:1"): number {
@@ -129,6 +131,18 @@ export function StageCanvas() {
       stageRef.current = null;
     };
   }, []);
+
+  // Brand Kit (caption preset, watermark): the preview draws exactly what the MP4 will.
+  const brandOverlay = useBrandOverlay(scene?.episodeSlug);
+  useEffect(() => {
+    let stale = false;
+    void brandFontsReady(brandOverlay).then(() => {
+      if (!stale) stageRef.current?.setBrandOverlay(brandOverlay);
+    });
+    return () => {
+      stale = true;
+    };
+  }, [brandOverlay]);
 
   // 2. Hot-reload scene graph / style / quality without recreating WebGLRenderer (hibernated during MP4 export)
   useEffect(() => {
@@ -534,7 +548,7 @@ export function StageCanvas() {
       >
         <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
           <Segmented
-            ariaLabel="Render Quality"
+            ariaLabel={a11y("Render Quality")}
             value={quality}
             onChange={setQuality}
             testIdPrefix="quality"

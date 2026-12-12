@@ -11,6 +11,7 @@ import { Pause, Play, RotateCcw, RotateCw, Volume2, VolumeX } from "lucide-react
 import { useEffect } from "react";
 import { STUDIO_COPY } from "../i18n/copy.js";
 import { useStudioStore } from "../store/studioStore.js";
+import { a11y } from "../i18n/a11yCopy.js";
 
 export function BeatTimeline() {
   const locale = useStudioStore((s) => s.locale);
@@ -121,7 +122,7 @@ export function BeatTimeline() {
 
         {scene ? (
           <ChoiceTiles<"9:16" | "16:9" | "1:1">
-            ariaLabel="Canvas Format"
+            ariaLabel={a11y("Canvas Format")}
             columns={3}
             inline
             value={scene.canvasFormat}
@@ -143,7 +144,7 @@ export function BeatTimeline() {
         </span>
         <div style={{ flex: "1 1 140px", minWidth: 0 }}>
           <Slider
-            ariaLabel="Timeline Scrub"
+            ariaLabel={a11y("Timeline Scrub")}
             min={0}
             max={totalSec}
             step={1 / 60}

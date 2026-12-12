@@ -6,6 +6,7 @@ import { runInitCommand } from "@mehan-studio/cli";
 import { startStudioServer } from "@mehan-studio/studio";
 import { expect, test } from "@playwright/test";
 import { gotoStudio } from "./support/gotoStudio.js";
+import { pickPref } from "./support/prefs.js";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const shotsDir = path.join(repoRoot, ".ops", "closing-qa-shots");
@@ -114,7 +115,7 @@ test("Closing Master Gate: 100% offline Sovereign Sand3D Lakeside Sunset (16:9 C
     });
 
     // 2. EN Dark screenshot + 0px overflow
-    await page.getByTestId("theme-dark").click();
+    await pickPref(page, "theme", "dark");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await assertZeroHorizontalOverflow(`${projectTag}-en-dark-lakeside`);
     await page.screenshot({
@@ -123,7 +124,7 @@ test("Closing Master Gate: 100% offline Sovereign Sand3D Lakeside Sunset (16:9 C
     });
 
     // 3. ID Dark screenshot + 0px overflow
-    await page.getByTestId("locale-id").click();
+    await pickPref(page, "locale", "id");
     await expect(page.locator("html")).toHaveAttribute("lang", "id");
     await assertZeroHorizontalOverflow(`${projectTag}-id-dark-lakeside`);
     await page.screenshot({
@@ -132,7 +133,7 @@ test("Closing Master Gate: 100% offline Sovereign Sand3D Lakeside Sunset (16:9 C
     });
 
     // 4. ID Light + Guided `+ New Film` Animation Factory Dialog
-    await page.getByTestId("theme-light").click();
+    await pickPref(page, "theme", "light");
     await assertZeroHorizontalOverflow(`${projectTag}-id-light-lakeside`);
 
     if (projectTag === "desktop") {

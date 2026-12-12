@@ -14,6 +14,7 @@ import path from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { repoRoot, serveDistWeb } from "./support/staticSite.js";
 import { axeAA, clippedControls, overflowOffenders } from "./support/uiAudit.js";
+import { pickPref } from "./support/prefs.js";
 
 const INTENTS = JSON.parse(readFileSync(path.join(repoRoot, "benchmarks", "film-intents-v1.json"), "utf8")).intents as Record<
   string,
@@ -37,16 +38,22 @@ test("P6: one front door, idea to reviewed film on the Director's Desk", async (
   test.setTimeout(240_000);
   await open(page);
 
-  // 1. The app opens on the Desk; the Studio's New Film leads back to its step 1, idea field ready.
-  await expect(page.getByTestId("directors-desk")).toBeVisible();
+  // 1. The app opens on Home; the Studio's New Film leads to the Story step, idea field ready.
+  await expect(page.getByTestId("home-screen")).toBeVisible();
   await expect(page.getByTestId("new-film-btn")).toHaveCount(0);
   await page.getByTestId("tab-studio").click();
   await page.getByTestId("new-film-btn").click();
-  await expect(page.getByTestId("new-film-pipeline-preview").locator("li")).toHaveCount(4);
+  await expect(page.getByTestId("new-film-pipeline-preview").locator("li")).toHaveCount(5);
   await page.getByTestId("new-film-open-desk").click();
   await expect(page.getByTestId("directors-desk")).toBeVisible();
-  await expect(page.getByTestId("desk-rail").locator("li")).toHaveCount(4);
+  await expect(page.getByTestId("desk-rail").locator("li")).toHaveCount(5);
   await expect(page.getByTestId("itf-idea")).toBeFocused();
+
+  // Setup: the recommended defaults in one line; Change opens the choices for this film.
+  await expect(page.getByTestId("desk-setup-summary")).toContainText("9:16");
+  await page.getByTestId("desk-setup-change").click();
+  await expect(page.getByTestId("desk-setup-form")).toBeVisible();
+  await page.getByTestId("desk-setup-change").click();
 
   // 2. Idea and a plan from "any chat AI" (Express): the prompt is ready once there is an idea.
   const intent = { ...INTENTS["kitchen-day"]!, aspect: info.project.name.startsWith("mobile") ? "9:16" : "16:9" };
@@ -56,23 +63,48 @@ test("P6: one front door, idea to reviewed film on the Director's Desk", async (
   await expect(page.getByTestId("desk-autopilot")).toHaveAttribute("aria-checked", "true");
   await page.getByTestId("itf-build").click();
 
-  // 3. Autopilot: the film is built, every shot's still rendered, Review open.
+  // 3. Autopilot: the film is built, every shot's still rendered, Pre-production open.
   await expect(page.getByTestId("desk-film-line")).toContainText(intent.title, { timeout: 60_000 });
   const stills = page.getByTestId("pipeline-shot-stills-grid").locator("li");
   await expect(stills.first()).toBeVisible({ timeout: 120_000 });
   await expect(page.getByTestId("pipeline-render-stills-btn")).toBeEnabled({ timeout: 120_000 });
   expect(await stills.count()).toBeGreaterThanOrEqual(3);
-  await expect(page.getByTestId("desk-rail-idea")).toHaveClass(/is-done/);
-  await expect(page.getByTestId("desk-rail-plan")).toHaveClass(/is-done/);
-  await expect(page.getByTestId("desk-rail-review")).toHaveClass(/is-done/);
-  await expect(page.getByTestId("desk-rail-review")).toHaveAttribute("aria-current", "step");
+  await expect(page.getByTestId("desk-rail-setup")).toHaveClass(/is-done/);
+  await expect(page.getByTestId("desk-rail-story")).toHaveClass(/is-done/);
+  await expect(page.getByTestId("desk-rail-preproduction")).toHaveAttribute("aria-current", "step");
   await expect(stills.first().locator("img")).toHaveAttribute("alt", /Shot 1/);
 
-  // 4. Export: the project file downloads; the Final export is ready to start.
+  // 4. Approve & lock opens Production; unlocking closes it again.
+  await expect(page.getByTestId("desk-production-needs-approval")).toBeVisible();
+  await page.getByTestId("desk-approve-lock").click();
+  await expect(page.getByTestId("desk-rail-preproduction")).toHaveClass(/is-done/);
+  await expect(page.getByTestId("desk-export-mp4")).toBeEnabled();
+  await page.getByTestId("desk-unlock").click();
+  await expect(page.getByTestId("desk-production-needs-approval")).toBeVisible();
+  await page.getByTestId("desk-approve-lock").click();
+
+  // 5. Result: the project file and subtitles download before any render.
   const download = page.waitForEvent("download");
   await page.getByTestId("desk-save-project").click();
   expect((await download).suggestedFilename()).toMatch(/\.mehan$/);
-  await expect(page.getByTestId("desk-export-mp4")).toBeEnabled();
+  const vtt = page.waitForEvent("download");
+  await page.getByTestId("desk-result-vtt").click();
+  expect((await vtt).suggestedFilename()).toMatch(/\.vtt$/);
+
+  // Home lists the film, approved, and tags it.
+  await page.getByTestId("tab-home").click();
+  const card = page.getByTestId("home-film-grid").locator("article").first();
+  await expect(card).toContainText(intent.title);
+  await expect(card).toContainText(/Approved|Disetujui/);
+  await card.locator('[data-testid^="home-tags-"]').click();
+  await card.locator('[data-testid^="home-tags-input-"]').fill("science, kitchen");
+  await card.locator('[data-testid^="home-tags-input-"]').press("Enter");
+  await expect(card).toContainText("kitchen");
+  await page.getByTestId("home-search").fill("zzz-no-film");
+  await expect(page.getByTestId("home-film-grid")).toHaveCount(0);
+  await page.getByTestId("home-search").fill("");
+  await card.locator('[data-testid^="home-open-"]').click();
+  await expect(page.getByTestId("directors-desk")).toBeVisible();
 
   // 5. Stage files stay one fold away; their checks stage points back to Review.
   await page.getByTestId("desk-advanced-trigger").click();
@@ -99,13 +131,18 @@ test("P6: every screen, light and dark, EN and ID: axe AA, no overflow, no clipp
 
   for (const theme of ["light", "dark"] as const) {
     for (const locale of ["en", "id"] as const) {
-      await page.getByTestId(`theme-${theme}`).click();
-      await page.getByTestId(`locale-${locale}`).click();
+      await pickPref(page, "theme", theme);
+      await pickPref(page, "locale", locale);
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       await expect(page.locator("html")).toHaveAttribute("lang", locale);
 
-      for (const tab of ["pipeline", "studio", "assets"] as const) {
-        await page.getByTestId(`tab-${tab}`).click();
+      for (const tab of ["home", "pipeline", "studio", "assets", "settings"] as const) {
+        if (tab === "settings") await page.getByTestId("settings-btn").click();
+        else await page.getByTestId(`tab-${tab}`).click();
+        if (tab === "settings") {
+          await expect(page.getByTestId("settings-screen")).toBeVisible();
+          await page.getByTestId("settings-wm-kind-text").click();
+        }
         if (tab === "pipeline") {
           await expect(page.getByTestId("directors-desk")).toBeVisible();
           await expect(page.locator("#desk-title")).toHaveText(locale === "id" ? "Meja Sutradara" : "Director's Desk");

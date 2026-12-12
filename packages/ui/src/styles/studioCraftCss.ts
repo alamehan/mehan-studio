@@ -2290,6 +2290,73 @@ body.ms-modal-open svg * {
   color: var(--mds-ink);
   font: 400 12px/1.4 var(--mds-font-mono);
 }
+.ms-home-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 12px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ms-home-film {
+  background: var(--mds-surface);
+  border-radius: var(--mds-r-lg);
+  box-shadow: var(--mds-shadow-panel);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.ms-home-film h3 {
+  font: 700 15px/1.3 var(--mds-font-ui);
+  color: var(--mds-ink);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ms-home-film.is-active {
+  outline: 2px solid var(--mds-primary-fill);
+  outline-offset: -2px;
+}
+.ms-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  gap: 12px 16px;
+  align-items: end;
+}
+.ms-wm-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 36px);
+  gap: 4px;
+}
+.ms-wm-cell {
+  width: 36px;
+  height: 28px;
+  border-radius: var(--mds-r-sm);
+  border: 1px solid var(--mds-line);
+  background: var(--mds-well);
+  cursor: pointer;
+}
+.ms-wm-cell[aria-checked="true"] {
+  background: var(--mds-primary-fill);
+  border-color: var(--mds-primary-fill);
+}
+.ms-wm-cell:focus-visible {
+  outline: 2px solid var(--mds-primary-fill);
+  outline-offset: 2px;
+}
+.ms-brand-preview {
+  position: relative;
+  border-radius: var(--mds-r-lg);
+  overflow: hidden;
+  background: var(--mds-well);
+  max-width: 360px;
+}
+.ms-brand-preview canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
 .ms-desk-stills {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));

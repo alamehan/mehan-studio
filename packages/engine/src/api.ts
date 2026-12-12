@@ -30,6 +30,22 @@ export {
   renderHudCanvasAt,
 } from "./hud/CaptionHudLayer.js";
 export {
+  type BrandOverlaySpec,
+  CAPTION_PRESET_IDS,
+  CAPTION_PRESETS,
+  type CaptionPosition,
+  type CaptionPresetId,
+  type CaptionPresetSpec,
+  type CaptionRenderMode,
+  isWatermarkVisible,
+  presetAnchorY,
+  presetDisplayText,
+  presetFontPx,
+  type WatermarkPosition,
+  type WatermarkSpec,
+  watermarkRect,
+} from "./hud/BrandOverlay.js";
+export {
   clamp01,
   type DirectorEaseName,
   easeDirector,

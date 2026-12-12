@@ -55,8 +55,18 @@ export interface StagedPropReport {
   assetId: string;
 }
 
+/** The Owner's main character (character library), played by every `look: "main"` cast member. */
+export interface MainCharacterRef {
+  characterId: string;
+  /** `latest` follows the library; a pinned version keeps this film's look. */
+  version: string;
+  /** Asset-bank model for an imported character; omitted for the house character. */
+  assetId?: string;
+}
+
 export interface DirectFilmOptions {
   slug: string;
+  mainCharacter?: MainCharacterRef;
   preferredStyleId?: string;
   assetPolicy?: "local_only" | "smart_hybrid" | "custom_code";
   /** The film's previous scene, when it is re-directed (its manual locks are reported, not kept). */
@@ -802,11 +812,12 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
     const id = safeId(c.id, taken, "actor");
     castMap.set(c.id, id);
     const npc = c.look === "alamehan_npc";
+    const mainModel = v3.cast[i]?.look === "main" ? opts.mainCharacter?.assetId : undefined;
     return {
       id,
       displayName: c.name.slice(0, 60),
-      rigStyle: npc ? "alamehan_npc" : "alamehan",
-      assetId: npc ? "alamehan-npc" : "alamehan-character",
+      rigStyle: mainModel ? "custom_glb" : npc ? "alamehan_npc" : "alamehan",
+      assetId: mainModel ?? (npc ? "alamehan-npc" : "alamehan-character"),
       accentColor: ACCENTS[i % ACCENTS.length]!,
       accessory: c.accessory,
       costumeId: baseActor?.costumeId ?? "casual-hoodie",

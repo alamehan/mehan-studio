@@ -28,10 +28,12 @@ import {
   Cpu,
   Download,
   FileJson,
+  Home,
   Info,
   Lock,
   Moon,
   Plus,
+  Settings,
   Sparkles,
   Sun,
   Upload,
@@ -48,10 +50,15 @@ import {
   useStudioStore,
 } from "./store/studioStore.js";
 import { AssetsTab } from "./tabs/AssetsTab.js";
+import { BRAND_COPY } from "./i18n/brandCopy.js";
+import { useSettingsStore } from "./settings/studioSettings.js";
 import { DirectorsDesk } from "./tabs/DirectorsDesk.js";
+import { HomeScreen } from "./tabs/HomeScreen.js";
+import { SettingsScreen } from "./tabs/SettingsScreen.js";
 import { DESK_COPY } from "./i18n/deskCopy.js";
 import { formatHumanEpisodeName, StudioTab } from "./tabs/StudioTab.js";
 import { downloadProjectFile } from "./storage/projectFileActions.js";
+import { a11y } from "./i18n/a11yCopy.js";
 
 const AnywherePanel = lazy(async () => ({ default: (await import("./storage/AnywherePanel.js")).AnywherePanel }));
 
@@ -123,6 +130,7 @@ export function App() {
         ? new URLSearchParams(window.location.search).get("slug")?.trim() || undefined
         : undefined;
     void loadState(initialSlug);
+    void useSettingsStore.getState().hydrate();
   }, [loadState]);
 
   useEffect(() => {
@@ -158,6 +166,7 @@ export function App() {
   const t = STUDIO_COPY[locale];
 
   const tabItems: readonly { id: StudioTabId; label: string; icon: ReactNode }[] = [
+    { id: "home", label: BRAND_COPY[locale].nav.home, icon: <Home size={14} /> },
     {
       id: "pipeline",
       label: DESK_COPY[locale].tab,
@@ -287,7 +296,7 @@ export function App() {
           <button
             type="button"
             className="ms-brand-link"
-            onClick={() => setActiveTab("pipeline")}
+            onClick={() => setActiveTab("home")}
             aria-label="Mehan Studio"
           >
             <MehanStudioMark size={28} />
@@ -349,12 +358,12 @@ export function App() {
           ) : null}
         </div>
 
-        <nav className="ms-topbar-nav" aria-label="Primary Workspaces">
+        <nav className="ms-topbar-nav" aria-label={a11y("Primary Workspaces")}>
           <Tabs
             tabs={tabItems}
             activeId={activeTab}
             onSelect={setActiveTab}
-            ariaLabel="Studio Navigation"
+            ariaLabel={a11y("Studio Navigation")}
           />
         </nav>
 
@@ -377,8 +386,10 @@ export function App() {
             </Button>
           ) : null}
 
+          {/* On a phone, language and theme live in Settings; the top bar keeps room for the film's actions. */}
+          <span className="ms-hide-mobile" style={{ display: "contents" }}>
           <Segmented
-            ariaLabel="Language"
+            ariaLabel={a11y("Language")}
             value={locale}
             onChange={setLocale}
             testIdPrefix="locale"
@@ -389,7 +400,7 @@ export function App() {
           />
 
           <Segmented
-            ariaLabel="Theme"
+            ariaLabel={a11y("Theme")}
             value={theme}
             onChange={setTheme}
             testIdPrefix="theme"
@@ -398,6 +409,15 @@ export function App() {
               { value: "dark", label: <Moon size={14} />, ariaLabel: t.topbar.dark },
             ]}
           />
+          </span>
+
+          <IconButton
+            ariaLabel={BRAND_COPY[locale].nav.settings}
+            onClick={() => setActiveTab("settings")}
+            data-testid="settings-btn"
+          >
+            <Settings size={15} />
+          </IconButton>
 
           <IconButton
             ariaLabel={t.topbar.infoAria}
@@ -437,7 +457,11 @@ export function App() {
         </div>
       ) : null}
 
-      {activeTab === "pipeline" ? (
+      {activeTab === "home" ? (
+        <HomeScreen onImport={handleImportProjectFile} />
+      ) : activeTab === "settings" ? (
+        <SettingsScreen onOpenInfo={() => setInfoOpen(true)} />
+      ) : activeTab === "pipeline" ? (
         <DirectorsDesk onOpenInfo={() => setInfoOpen(true)} />
       ) : activeTab === "studio" ? (
         <StudioTab />
@@ -458,7 +482,7 @@ export function App() {
             onClick={() => {
               setNewFilmOpen(false);
               setActiveTab("pipeline");
-              setDeskFocus("idea");
+              setDeskFocus("story");
             }}
             data-testid="new-film-open-desk"
           >
@@ -530,7 +554,7 @@ export function App() {
             {isId ? "Durasi & Skala Adegan" : "Duration & Scene Scope"}
           </span>
           <Segmented<PromptDurationTarget>
-            ariaLabel="Story Scope"
+            ariaLabel={a11y("Story Scope")}
             value={newDurationTarget}
             onChange={setNewDurationTarget}
             testIdPrefix="new-film-duration"

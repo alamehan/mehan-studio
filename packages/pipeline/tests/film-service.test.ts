@@ -141,3 +141,38 @@ describe("Idea drafts: places, clauses and named models", () => {
     expect(beach.props.some((p) => p.source.type === "catalog" && p.source.assetId === "cozy-bed")).toBe(false);
   });
 });
+
+describe("Main character from the character library", () => {
+  const idea = "Why is the sea salty? Rivers carry salt from rocks. The sun takes the water and leaves the salt.";
+
+  it("plays every main cast member with the chosen library model and records the pin in the IR", () => {
+    const built = buildFilm({
+      slug: "salty-sea",
+      idea,
+      mainCharacter: { characterId: "my-hero", version: "3", assetId: "bank-my-hero" },
+    });
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    const main = built.film.scene.cast[0]!;
+    expect(main.rigStyle).toBe("custom_glb");
+    expect(main.assetId).toBe("bank-my-hero");
+    expect(built.film.ir.cast[0]!.character).toEqual({ kind: "main", characterId: "my-hero", version: "3" });
+  });
+
+  it("defaults to Alamehan following the latest version", () => {
+    const built = buildFilm({ slug: "salty-sea", idea });
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    expect(built.film.scene.cast[0]!.rigStyle).toBe("alamehan");
+    expect(built.film.ir.cast[0]!.character).toEqual({ kind: "main", characterId: "alamehan", version: "latest" });
+  });
+
+  it("takes only a well-formed choice from a request body", () => {
+    expect(filmOptionsFromBody({ mainCharacter: { characterId: "alamehan", version: "latest" } }).mainCharacter).toEqual({
+      characterId: "alamehan",
+      version: "latest",
+    });
+    expect(filmOptionsFromBody({ mainCharacter: { characterId: "../x", version: "latest" } }).mainCharacter).toBeUndefined();
+    expect(filmOptionsFromBody({ mainCharacter: "alamehan" }).mainCharacter).toBeUndefined();
+  });
+});

@@ -61,6 +61,7 @@ import { ProfileGrid } from "../publish/ProfileGrid.js";
 import { type PromptDurationTarget, useStudioStore } from "../store/studioStore.js";
 import { BeatTimeline } from "../timeline/BeatTimeline.js";
 import { StageCanvas } from "../viewport/StageCanvas.js";
+import { a11y } from "../i18n/a11yCopy.js";
 
 export const FRIENDLY_EPISODE_LABELS: Record<
   string,
@@ -1193,7 +1194,7 @@ export function StudioTab() {
                     <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                       {isMultiSceneDoc ? (
                         <Segmented<"active" | "all">
-                          ariaLabel="Beat Scene Filter"
+                          ariaLabel={a11y("Beat Scene Filter")}
                           value={beatSceneFilter}
                           onChange={setBeatSceneFilter}
                           options={[
@@ -1789,7 +1790,7 @@ export function StudioTab() {
 
                       <PropertyRow label={isId ? "Wujud" : "Rig"}>
                         <Segmented<CastRigStyle>
-                          ariaLabel="Actor Rig Style"
+                          ariaLabel={a11y("Actor Rig Style")}
                           value={selectedActor.rigStyle ?? "alamehan"}
                           onChange={(nextStyle) => {
                             const ops: ScenePatchOperation[] = [
@@ -1868,7 +1869,7 @@ export function StudioTab() {
                           <PropertyRow label={isId ? "Aksen" : "Accessory"}>
                             <Select
                               compact
-                              ariaLabel="Actor Accessory"
+                              ariaLabel={a11y("Actor Accessory")}
                               value={selectedActor.accessory ?? "none"}
                               onChange={(acc) =>
                                 void patchScene([
@@ -2054,7 +2055,7 @@ export function StudioTab() {
                         <PropertyRow label={isId ? "Gerak Diam" : "Idle Motion"}>
                           <Select
                             compact
-                            ariaLabel="Prop Idle Motion"
+                            ariaLabel={a11y("Prop Idle Motion")}
                             value={selectedProp.idleMotion ?? "none"}
                             onChange={(nextIdle) =>
                               void patchScene([
@@ -2142,7 +2143,7 @@ export function StudioTab() {
                                 <PropertyRow label={isId ? "Soket" : "Socket"}>
                                   <Select
                                     compact
-                                    ariaLabel="Surface Socket"
+                                    ariaLabel={a11y("Surface Socket")}
                                     value={
                                       socketNames.includes(activeSocket)
                                         ? activeSocket
@@ -2310,7 +2311,7 @@ export function StudioTab() {
                     <PropertyRow label={isId ? "Atmosfer" : "Ambience"}>
                       <Select
                         compact
-                        ariaLabel="Ambient Place Tone"
+                        ariaLabel={a11y("Ambient Place Tone")}
                         value={scene.music.ambientTone ?? "auto"}
                         onChange={(toneVal) =>
                           void patchScene([{ path: "music.ambientTone", value: toneVal }])
@@ -2341,7 +2342,7 @@ export function StudioTab() {
                       </span>
                       <Switch
                         checked={scene.music.autoSfx !== false}
-                        ariaLabel="Auto Hit-Point SFX"
+                        ariaLabel={a11y("Auto Hit-Point SFX")}
                         onChange={(enabled) =>
                           void patchScene([{ path: "music.autoSfx", value: enabled }])
                         }
@@ -2371,7 +2372,7 @@ export function StudioTab() {
 
                     <PropertyRow label={isId ? "Format" : "Canvas"}>
                       <Segmented<"9:16" | "16:9" | "1:1">
-                        ariaLabel="Canvas Format"
+                        ariaLabel={a11y("Canvas Format")}
                         value={scene.canvasFormat}
                         onChange={(fmt) =>
                           void patchScene([{ path: "canvasFormat", value: fmt }])

@@ -118,7 +118,9 @@ test("perf probe: playback and export hot paths", async ({ page }, info) => {
   const cdp = await page.context().newCDPSession(page);
 
   await page.goto(`${site.url}${site.url.includes("?") ? "&" : "?"}perf=1`);
-  await expect(page.getByTestId("directors-desk")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId("home-screen")).toBeVisible({ timeout: 60_000 });
+  await page.getByTestId("home-new-film").click();
+  await expect(page.getByTestId("directors-desk")).toBeVisible();
   const intent = { ...INTENTS[process.env.PERF_INTENT ?? "kitchen-day"]!, ...(process.env.PERF_DURATION ? { duration: process.env.PERF_DURATION } : {}), aspect: info.project.name.startsWith("mobile") ? "9:16" : "16:9" };
   await page.getByTestId("itf-idea").fill(intent.title);
   await page.getByTestId("itf-reply").fill(`\`\`\`json\n${JSON.stringify(intent)}\n\`\`\``);
@@ -272,6 +274,7 @@ test("perf probe: playback and export hot paths", async ({ page }, info) => {
   });
   // Export (Final, 30 fps): profile the first 30 s, read progress, then cancel.
   await page.getByTestId("tab-pipeline").click();
+  await page.getByTestId("desk-approve-lock").click();
   await page.getByTestId("desk-export-mp4").click();
   await expect(page.getByTestId("desk-export-cancel")).toBeVisible({ timeout: 30_000 });
   // Time each Final frame: render + GPU finish, and the gap to the next frame (encode, yields).

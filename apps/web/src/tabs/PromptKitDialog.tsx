@@ -13,6 +13,7 @@ import {
 } from "@mehan-studio/ui";
 import { Camera, Check, Copy, Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
+import { a11y } from "../i18n/a11yCopy.js";
 
 export interface PromptKitDialogProps {
   open: boolean;
@@ -135,7 +136,7 @@ export function PromptKitDialog(props: PromptKitDialogProps) {
     >
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {/* Primary 5-Step Workflow Selector */}
-        <div className="ms-quick-chips" role="tablist" aria-label="Prompt Kit Cards">
+        <div className="ms-quick-chips" role="tablist" aria-label={a11y("Prompt Kit Cards")}>
           {PRIMARY_CARDS.map((card) => {
             const active = card.id === activeCardId;
             return (
@@ -200,7 +201,7 @@ export function PromptKitDialog(props: PromptKitDialogProps) {
 
           {activeCard.id === "prompt_3_patch" ? (
             <Segmented<"delta_patch" | "rig_migration">
-              ariaLabel="Prompt 3 Mode"
+              ariaLabel={a11y("Prompt 3 Mode")}
               value={patchMode}
               onChange={setPatchMode}
               testIdPrefix="prompt3-mode"

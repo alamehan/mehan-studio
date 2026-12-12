@@ -22,7 +22,7 @@ test("installable and opens offline", async ({ page, context }) => {
   const shellCount = (JSON.parse(swSource.match(/const SHELL = (\[.*\]);/)![1]!) as string[]).length;
 
   await page.goto(`${site.url}?pwa`);
-  await expect(page.getByTestId("directors-desk")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId("home-screen")).toBeVisible({ timeout: 60_000 });
 
   // Manifest: name, standalone display, icons that load.
   const manifest = await page.evaluate(async () => {
@@ -47,6 +47,6 @@ test("installable and opens offline", async ({ page, context }) => {
   // Offline: a reload still opens the app.
   await context.setOffline(true);
   await page.reload();
-  await expect(page.getByTestId("directors-desk")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId("home-screen")).toBeVisible({ timeout: 60_000 });
   await context.setOffline(false);
 });

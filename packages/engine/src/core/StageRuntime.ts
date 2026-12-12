@@ -44,6 +44,13 @@ import {
   type ResolvedInfographicHudItem,
   renderHudCanvasAt,
 } from "../hud/CaptionHudLayer.js";
+import {
+  type BrandOverlaySpec,
+  presetAnchorY,
+  presetDisplayText,
+  presetFontCss,
+  presetFontPx,
+} from "../hud/BrandOverlay.js";
 import { DisposablePool } from "../math/DeterministicRng.js";
 import {
   evaluateMotionClipsAt,
@@ -286,6 +293,7 @@ export class StageRuntime {
   private readonly customBeats: MountedCustomBeat[] = [];
   private currentTimeSec = 0;
   private lastHudStateKey = "";
+  private brandOverlay: BrandOverlaySpec | undefined;
   private worldOrbitOverride: {
     position: [number, number, number];
     target: [number, number, number];
@@ -1422,6 +1430,8 @@ export class StageRuntime {
       styleId: scene.styleId,
       timeSec: this.currentTimeSec,
       previousStateKey: this.lastHudStateKey,
+      brand: this.brandOverlay,
+      durationSec: wordMap.totalDurationSec,
     });
     this.lastHudStateKey = hudUpdate.stateKey;
 
@@ -2022,32 +2032,7 @@ export class StageRuntime {
     }
 
     // 8. Precompute language-aware caption chunks & resolved `hudOverlays` using real 2D canvas font metrics
-    const effectiveCaptionMode =
-      scene.captionStyle === "none"
-        ? "none"
-        : scene.captionStyle === "cinema_clean" ||
-            (scene.captionStyle !== "karaoke_pill" &&
-              scene.canvasFormat === "16:9" &&
-              scene.styleId === "cinema-3d")
-          ? "cinema_clean"
-          : "karaoke_pill";
-    const fontSizePx =
-      effectiveCaptionMode === "cinema_clean"
-        ? scene.canvasFormat === "16:9"
-          ? 52
-          : 58
-        : scene.canvasFormat === "16:9"
-          ? 46
-          : 52;
-    this.hudCtx2d.font = `${effectiveCaptionMode === "cinema_clean" ? 900 : 700} ${fontSizePx}px "${stylePack.captionTheme.fontFamily}", sans-serif`;
-    this.lastHudStateKey = "";
-    this.activeCaptionChunks = computeCaptionChunks(wordMap, {
-      canvasFormat: scene.canvasFormat,
-      fontFamily: stylePack.captionTheme.fontFamily,
-      fontSizePx,
-      maxWordsPerPill: effectiveCaptionMode === "cinema_clean" ? 3 : 4,
-      measureTextPx: (str) => this.hudCtx2d.measureText(str).width,
-    });
+    this.layoutCaptions();
 
     this.activeHudOverlays = [];
     for (const beat of scene.beats) {
@@ -2083,6 +2068,64 @@ export class StageRuntime {
    * exposure, image-based light). Rendering and shader pre-warming both go through here, so
    * pre-warmed programs are exactly the ones a frame uses.
    */
+  /** Brand Kit caption preset and watermark for the preview and every export frame. */
+  setBrandOverlay(brand: BrandOverlaySpec | undefined): void {
+    this.brandOverlay = brand;
+    this.lastHudStateKey = "";
+    if (this.activeLoad) this.layoutCaptions();
+    this.renderAt(this.currentTimeSec);
+  }
+
+  /** Splits the narration into caption chunks with the drawn font's real metrics. */
+  private layoutCaptions(): void {
+    if (!this.activeLoad) return;
+    const { scene, wordMap } = this.activeLoad;
+    const stylePack = this.registry.get(scene.styleId);
+    const preset = this.brandOverlay?.caption;
+    this.lastHudStateKey = "";
+    if (preset) {
+      const spec = getCanvasSafeZoneSpec(scene.canvasFormat);
+      this.hudCtx2d.font = presetFontCss(preset, scene.canvasFormat);
+      this.activeCaptionChunks = computeCaptionChunks(wordMap, {
+        canvasFormat: scene.canvasFormat,
+        fontFamily: preset.fontFamily,
+        fontSizePx: presetFontPx(preset, scene.canvasFormat),
+        maxWordsPerPill: Math.min(4, Math.max(1, Math.round(preset.maxWords))),
+        anchorY: presetAnchorY(preset, spec),
+        transformText: (t) => presetDisplayText(preset, t),
+        measureTextPx: (str) => this.hudCtx2d.measureText(str).width,
+      });
+      return;
+    }
+    const effectiveCaptionMode =
+      scene.captionStyle === "none"
+        ? "none"
+        : scene.captionStyle === "cinema_clean" ||
+            (scene.captionStyle !== "karaoke_pill" &&
+              scene.canvasFormat === "16:9" &&
+              scene.styleId === "cinema-3d")
+          ? "cinema_clean"
+          : "karaoke_pill";
+    const fontSizePx =
+      effectiveCaptionMode === "cinema_clean"
+        ? scene.canvasFormat === "16:9"
+          ? 52
+          : 58
+        : scene.canvasFormat === "16:9"
+          ? 46
+          : 52;
+    this.hudCtx2d.font = `${effectiveCaptionMode === "cinema_clean" ? 900 : 700} ${fontSizePx}px "${stylePack.captionTheme.fontFamily}", sans-serif`;
+    this.lastHudStateKey = "";
+    this.activeCaptionChunks = computeCaptionChunks(wordMap, {
+      canvasFormat: scene.canvasFormat,
+      fontFamily: stylePack.captionTheme.fontFamily,
+      fontSizePx,
+      maxWordsPerPill: effectiveCaptionMode === "cinema_clean" ? 3 : 4,
+      measureTextPx: (str) => this.hudCtx2d.measureText(str).width,
+    });
+
+  }
+
   private applyActLook(active: MountedActStage, styleId: string): void {
     for (const [actId, stage] of this.actStages) {
       const isActActive = actId === active.act.id;

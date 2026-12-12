@@ -17,6 +17,7 @@ import {
   studioPostJson,
 } from "../security/studioRpcClient.js";
 import { ensureSceneSand3dAssetsHydrated } from "../viewport/sand3dClientHydrator.js";
+import { brandFontsReady, getActiveBrandOverlay } from "../settings/studioSettings.js";
 
 export interface BrowserMp4ExportOptions {
   scene: SceneDocumentV1;
@@ -36,6 +37,10 @@ export interface BrowserMp4ExportResult {
   format: "mp4" | "png-zip";
   /** First frame rendered in this run; above 0 when an interrupted export was resumed. */
   resumedFromFrame: number;
+  /** The file, to download it again from Result (absent when the local node streamed it). */
+  blob?: Blob;
+  /** Local-node download link, when the PC wrote the file. */
+  downloadUrl?: string;
 }
 
 /** Final settings are the same on every device, so every device makes the same film. */
@@ -46,7 +51,7 @@ async function sha256Hex(text: string): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function downloadBlob(blob: Blob, fileName: string): void {
+export function downloadBlob(blob: Blob, fileName: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -136,14 +141,18 @@ export async function exportEpisodeMp4InBrowser(
       const rms = Math.sqrt(sumSq / Math.max(1, (s1 - s0) * 0.5));
       return Math.max(0, Math.min(1, (rms - 0.015) * 4.2));
     };
+    const brand = getActiveBrandOverlay(scene.episodeSlug);
+    await brandFontsReady(brand);
     stage.loadEpisode({ scene, wordMap, speechRmsAt });
+    stage.setBrandOverlay(brand);
     stage.resize(width, height);
+    const brandKey = brand ? JSON.stringify({ ...brand, watermark: brand.watermark ? { ...brand.watermark, image: undefined } : undefined }) : "";
 
     // Identity of this render: the film, its timing, the settings and this build of the app
     // (hashed asset URLs change on every deploy), so stale parts are never mixed in.
     const renderKey = (
       await sha256Hex(
-        JSON.stringify({ scene, wordMap, fps, quality, subframes, width, height, build: import.meta.url }),
+        JSON.stringify({ scene, wordMap, fps, quality, subframes, width, height, brandKey, build: import.meta.url }),
       )
     ).slice(0, 32);
     const store: RenderPacketStore = IndexedDbRenderPacketStore.isAvailable()
@@ -202,10 +211,13 @@ export async function exportEpisodeMp4InBrowser(
 
     let byteLength = 0;
     let outName = fileName;
+    let outBlob: Blob | undefined;
+    let outUrl: string | undefined;
     if (result.format === "png-zip") {
       const blob = new Blob(zipParts, { type: "application/zip" });
       byteLength = blob.size;
       outName = `${baseName}-frames.zip`;
+      outBlob = blob;
       downloadBlob(blob, outName);
     } else if (streamId) {
       const fin = await studioPostJson<{ ok: boolean; byteLength: number; downloadUrl: string }>(
@@ -214,6 +226,7 @@ export async function exportEpisodeMp4InBrowser(
       );
       streamId = null;
       byteLength = fin.byteLength;
+      outUrl = fin.downloadUrl;
       const a = document.createElement("a");
       a.href = fin.downloadUrl;
       a.download = fileName;
@@ -223,12 +236,14 @@ export async function exportEpisodeMp4InBrowser(
     } else if (opfs) {
       const file = await opfs.finish();
       byteLength = file.size;
+      outBlob = file;
       downloadBlob(file, fileName);
     } else {
       const buf = bufferTarget?.buffer;
       if (!buf) throw new Error("The MP4 muxer returned an empty file.");
       byteLength = buf.byteLength;
-      downloadBlob(new Blob([buf], { type: "video/mp4" }), fileName);
+      outBlob = new Blob([buf], { type: "video/mp4" });
+      downloadBlob(outBlob, fileName);
     }
     onProgress?.(100);
     return {
@@ -238,6 +253,8 @@ export async function exportEpisodeMp4InBrowser(
       totalFrames,
       format: result.format,
       resumedFromFrame: result.resumedFromFrame,
+      ...(outBlob ? { blob: outBlob } : {}),
+      ...(outUrl ? { downloadUrl: outUrl } : {}),
     };
   } catch (err) {
     if (streamId) {

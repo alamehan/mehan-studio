@@ -202,6 +202,17 @@ Phases run in order, each on its own branch; all gates pass, then a fast-forward
   - Probe: `PERF=1 npx playwright test tests/e2e/perf-probe.spec.ts` (frame times, draw calls, profiles, edit latency, export curve; `PERF_CHANNEL=chrome` for installed Chrome).
   - E2E (`CI=1`, software GL, desktop): 19 passed, 6 failed: five on export or boot time under software GL, `wave4b` as before F0. All five pass with the GPU (P3 resume, Phase 6 cold boot, Phase 7 static MP4, Wave C Gate 2, closing gate), run one spec at a time; CI is green.
 
+- **F3 Final UX:** done in code (2026-12-12); branch `v2-f3`.
+  - Layout: the web app lives in `apps/web` (package name `@mehan-studio/studio` unchanged).
+  - Home is the landing tab: the recommended setup on first run (use it or customise it), New film, import, and the collection (search, tags, approval and stand-in state per film). Settings is one gear away.
+  - The Desk has five steps: Setup (one line, Change opens aspect, length, language, look, captions, main character and its version), Story (idea and the AI answer in one step; pasting a whole answer builds at once), Pre-production (stills, animatic, stand-ins with a ready asset prompt, Approve & lock), Production (renders only an approved plan: the lock is the scene hash, any change shows "changed since approval"), Result (MP4, quality score, cover PNG, SRT and WebVTT, title ideas, project file).
+  - Brand Kit, drawn by the engine HUD so preview, stills, cover and MP4 match: six caption presets (pop pill, bold outline, clean box, minimal, karaoke, comic) with font, size, words per caption, position, case and colours; uploaded fonts (IndexedDB, `FontFace`); a text or image watermark with nine positions, size, opacity, when it shows (always, at the end, start and end) and dimming over captions. Each film may pick another preset or no captions.
+  - Main character: Alamehan or any imported humanoid from the asset bank, latest or pinned version; it reaches the compiler, the director's cast (`look: "main"`) and the IR.
+  - Settings: language, theme, film defaults (fps 30 default, 60 selectable), Brand Kit with a live preview, main character, AI key (masked, forget), storage. Stored in localStorage (validated on read); fonts, logo and per-film metadata in IndexedDB.
+  - On a phone the language and theme toggles live in Settings only, so the top bar keeps room for the film's actions.
+  - Gates: i18n coverage test (no English-only text or accessible names; both copy tables complete); DS doctor and craft gate; axe AA, no overflow and no clipped controls on Home, Desk, Studio, Assets and Settings in light and dark, EN and ID, desktop and phone; idea → MP4 in six interactions (`tests/e2e/f3-six-interactions.spec.ts`, which also saves the cover with the Comic preset and a watermark). Initial download 757 KB gz.
+  - Left out on purpose, as nothing implements them yet: an attribution toggle and a shot-tempo control.
+
 ### F2 results (this PC, kitchen film unless noted)
 
 | Metric | F0 | F2 | Target |

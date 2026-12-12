@@ -1,6 +1,7 @@
 import { ensureCatalogGlbLibrary, StageRuntime } from "@mehan-studio/engine";
 import { type EpisodeWordMap, resolveTimeAnchor, type SceneDocumentV1 } from "@mehan-studio/schema";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { brandFontsReady, getActiveBrandOverlay } from "../settings/studioSettings.js";
 
 export interface ShotStill {
   keyframeId: string;
@@ -54,7 +55,10 @@ export function useShotStills(filmKey: string | null, scene: SceneDocumentV1 | n
       const runtime = new StageRuntime({ canvas, quality: "draft" });
       const captured: ShotStill[] = [];
       try {
+        const brand = getActiveBrandOverlay(scene.episodeSlug);
+        await brandFontsReady(brand);
         runtime.loadEpisode({ scene, wordMap });
+        runtime.setBrandOverlay(brand);
         runtime.resize(w, h);
         for (const kf of scene.cameraTrack) {
           if (id !== runId.current) return captured.length;

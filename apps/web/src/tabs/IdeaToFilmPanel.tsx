@@ -12,7 +12,7 @@ import {
 } from "@mehan-studio/pipeline/browser";
 import type { FilmIntentV3 } from "@mehan-studio/schema";
 import { Button, Collapsible, Segmented, Select, Switch, Textarea, TextField } from "@mehan-studio/ui";
-import { AlertTriangle, Bot, Check, Copy, KeyRound, Lightbulb, Sparkles, Square, Wand2 } from "lucide-react";
+import { AlertTriangle, Bot, Check, Copy, KeyRound, Sparkles, Square, Wand2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AI_PROVIDERS,
@@ -28,6 +28,8 @@ import {
 import { generateFilmIntentWithApi, type IntentGenerationProgress } from "../ai/intentGeneration.js";
 import { isStaticWebStudioMode, studioPostJson } from "../security/studioRpcClient.js";
 import { DESK_COPY } from "../i18n/deskCopy.js";
+import { characterLibrary, filmLanguageFor, mainCharacterRequest, useFilmSetup } from "../settings/filmSetup.js";
+import { useSettingsStore } from "../settings/studioSettings.js";
 import { useStudioStore } from "../store/studioStore.js";
 import { DeskStepHead } from "./deskParts.js";
 
@@ -58,6 +60,7 @@ interface ApplyResponse {
   slug?: string;
   intake: IntakeReport;
   warnings?: string[];
+  report?: { standIns?: string[] };
 }
 
 async function copyText(text: string): Promise<boolean> {
@@ -97,9 +100,12 @@ export function IdeaToFilmPanel({ onBuilt, builtSlug }: IdeaToFilmProps = {}) {
   const tr = (en: string, id: string) => (isId ? id : en);
 
   const [idea, setIdea] = useState("");
-  const [lang, setLang] = useState<"en" | "id">(isId ? "id" : "en");
-  const [aspect, setAspect] = useState<"16:9" | "9:16" | "1:1">("16:9");
-  const [duration, setDuration] = useState<Duration>("standard");
+  const setup = useFilmSetup((st) => st.setup);
+  const bank = useStudioStore((st) => st.localAssetBank);
+  const setFilmMeta = useSettingsStore((st) => st.setFilmMeta);
+  const lang = filmLanguageFor(setup, idea, locale);
+  const aspect = setup.aspect;
+  const duration: Duration = setup.length;
   const [mode, setMode] = useState<Mode>("express");
   const [path, setPath] = useState<Path>("copy");
   const [target, setTarget] = useState<Target>("new");
@@ -171,6 +177,8 @@ export function IdeaToFilmPanel({ onBuilt, builtSlug }: IdeaToFilmProps = {}) {
         lang,
         aspect,
         duration,
+        styleId: setup.styleId,
+        mainCharacter: mainCharacterRequest(setup, characterLibrary(bank)),
         ...(target === "current" && activeSlug ? { slug: activeSlug } : {}),
       });
       setReport(res.intake);
@@ -179,6 +187,7 @@ export function IdeaToFilmPanel({ onBuilt, builtSlug }: IdeaToFilmProps = {}) {
         return;
       }
       setWarnings(res.warnings ?? []);
+      setFilmMeta(res.slug, { caption: setup.caption, standIns: res.report?.standIns ?? [], lock: undefined, character: { id: setup.mainCharacter.id, version: mainCharacterRequest(setup, characterLibrary(bank)).version } });
       await loadState(res.slug);
       showToast(tr(`Film "${res.slug}" is ready.`, `Film "${res.slug}" siap.`));
       onBuilt?.(res.slug);
@@ -258,12 +267,6 @@ export function IdeaToFilmPanel({ onBuilt, builtSlug }: IdeaToFilmProps = {}) {
     }
   };
 
-  const durationOptions = [
-    { value: "test8s" as const, label: tr("8 s test", "Tes 8 dtk") },
-    { value: "short15s" as const, label: tr("15 s short", "Pendek 15 dtk") },
-    { value: "standard" as const, label: tr("30–45 s", "30–45 dtk") },
-    { value: "full60s" as const, label: tr("60 s full story", "Cerita 60 dtk") },
-  ];
 
   const progressText = (() => {
     if (!progress) return "";
@@ -286,13 +289,13 @@ export function IdeaToFilmPanel({ onBuilt, builtSlug }: IdeaToFilmProps = {}) {
 
   return (
     <>
-      <section className="ms-desk-card" id="desk-step-idea" data-testid="desk-step-idea" aria-labelledby="desk-step-idea-title">
+      <section className="ms-desk-card" id="desk-step-story" data-testid="desk-step-story" aria-labelledby="desk-step-story-title">
         <DeskStepHead
-          n={1}
-          stepOf={desk.stepOf(1)}
-          title={desk.steps[0]!.title}
-          titleId="desk-step-idea-title"
-          icon={<Lightbulb size={17} aria-hidden="true" />}
+          n={2}
+          stepOf={desk.stepOf(2)}
+          title={desk.steps[1]!.title}
+          titleId="desk-step-story-title"
+          icon={<Wand2 size={17} aria-hidden="true" />}
           done={builtSlug ? desk.done : null}
         />
         <Textarea
@@ -304,54 +307,10 @@ export function IdeaToFilmPanel({ onBuilt, builtSlug }: IdeaToFilmProps = {}) {
           placeholder={tr("e.g. Why does ice float on water?", "Mis. Kenapa es bisa mengapung di air?")}
           testId="itf-idea"
         />
-        <div className="ms-desk-row">
-          <div className="ms-field">
-            <span className="ms-label">{tr("Language", "Bahasa")}</span>
-            <Segmented
-              ariaLabel={tr("Film language", "Bahasa film")}
-              value={lang}
-              onChange={setLang}
-              options={[
-                { value: "en", label: "EN", ariaLabel: "English" },
-                { value: "id", label: "ID", ariaLabel: "Bahasa Indonesia" },
-              ]}
-              testIdPrefix="itf-lang"
-            />
-          </div>
-          <div className="ms-field">
-            <span className="ms-label">{tr("Frame", "Bingkai")}</span>
-            <Segmented
-              ariaLabel={tr("Aspect ratio", "Rasio")}
-              value={aspect}
-              onChange={setAspect}
-              options={[
-                { value: "16:9", label: "16:9", ariaLabel: tr("16:9 landscape", "16:9 mendatar") },
-                { value: "9:16", label: "9:16", ariaLabel: tr("9:16 portrait", "9:16 tegak") },
-                { value: "1:1", label: "1:1", ariaLabel: tr("1:1 square", "1:1 persegi") },
-              ]}
-              testIdPrefix="itf-aspect"
-            />
-          </div>
-          <div className="ms-field" style={{ minWidth: 150 }}>
-            <span className="ms-label">{tr("Length", "Durasi")}</span>
-            <Select ariaLabel={tr("Film length", "Durasi film")} value={duration} onChange={setDuration} options={durationOptions} compact testId="itf-duration" />
-          </div>
-        </div>
-      </section>
-
-      <section className="ms-desk-card" id="desk-step-plan" data-testid="desk-step-plan" aria-labelledby="desk-step-plan-title">
-        <DeskStepHead
-          n={2}
-          stepOf={desk.stepOf(2)}
-          title={desk.steps[1]!.title}
-          titleId="desk-step-plan-title"
-          icon={<Wand2 size={17} aria-hidden="true" />}
-          done={builtSlug ? desk.done : null}
-        />
-        <p>
+        <p className="ms-help" style={{ margin: 0 }}>
           {tr(
-            "Any AI writes the plan: story, world and cast. Mehan Studio checks it, fixes what it can and builds the film.",
-            "AI mana pun menulis rencananya: cerita, dunia, dan tokoh. Mehan Studio memeriksanya, memperbaiki yang bisa, lalu membangun filmnya.",
+            "Any AI writes the story: beats, places and cast. Mehan Studio checks it, fixes what it can and builds the film as soon as you paste the answer.",
+            "AI mana pun menulis ceritanya: beat, tempat, dan tokoh. Mehan Studio memeriksanya, memperbaiki yang bisa, dan membangun filmnya begitu jawabannya kamu tempel.",
           )}
         </p>
         <div className="ms-desk-row">
@@ -425,7 +384,7 @@ export function IdeaToFilmPanel({ onBuilt, builtSlug }: IdeaToFilmProps = {}) {
                       `Paste it into ChatGPT, Claude, Gemini, DeepSeek… (~${Math.ceil(currentPrompt.length / 4)} tokens)`,
                       `Tempel ke ChatGPT, Claude, Gemini, DeepSeek… (~${Math.ceil(currentPrompt.length / 4)} token)`,
                     )
-                  : tr("Write the idea in step 1 first.", "Tulis idenya di langkah 1 dulu.")}
+                  : tr("Write the idea above first.", "Tulis idenya di atas dulu.")}
               </span>
             </div>
             {mode === "express" ? (
@@ -433,6 +392,15 @@ export function IdeaToFilmPanel({ onBuilt, builtSlug }: IdeaToFilmProps = {}) {
                 label={tr("AI answer", "Jawaban AI")}
                 value={reply}
                 onChange={(e) => setReply(e.target.value)}
+                onPaste={(e) => {
+                  // Pasting a whole answer builds the film at once (one interaction fewer).
+                  const pasted = e.clipboardData.getData("text");
+                  if (!busy && !reply.trim() && pasted.trim().length > 20) {
+                    setReply(pasted);
+                    e.preventDefault();
+                    void applyReply({ reply: pasted });
+                  }
+                }}
                 rows={6}
                 mono
                 placeholder={tr("Paste the whole answer here, text around the JSON is fine.", "Tempel seluruh jawabannya di sini, teks di sekitar JSON tidak masalah.")}

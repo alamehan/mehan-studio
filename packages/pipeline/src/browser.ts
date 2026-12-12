@@ -191,6 +191,7 @@ export * from "./intent/index.js";
 export {
   type DirectedFilm,
   type DirectFilmOptions,
+  type MainCharacterRef,
   directFilm,
   FilmDirectionError,
   fitNarrationToDuration,

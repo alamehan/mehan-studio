@@ -13,6 +13,7 @@ import type { EpisodeWordMap, SceneDocumentV1 } from "@mehan-studio/schema";
 import { startStudioServer } from "@mehan-studio/studio";
 import { expect, test } from "@playwright/test";
 import { gotoStudio } from "./support/gotoStudio.js";
+import { pickPref } from "./support/prefs.js";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const waveCShotsDir = path.join(repoRoot, ".ops", "wave-c-shots");
@@ -184,7 +185,7 @@ test("Wave C Gate 2: Universal 4-Workflow Studio UI Proof (5-Scene Strip, Zero-B
       // -----------------------------------------------------------------------
       // WORKFLOW 2: Zero-Bias Arbitrary Topic Prompt in Bahasa Indonesia (`ID`)
       // -----------------------------------------------------------------------
-      await page.getByTestId("locale-id").click();
+      await pickPref(page, "locale", "id");
       await expect(page.locator("html")).toHaveAttribute("lang", "id");
 
       await page.getByTestId("new-film-btn").click();
