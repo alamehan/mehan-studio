@@ -96,6 +96,8 @@ export {
   type CameraKeyframe,
   CameraKeyframeSchema,
   type CaptionStyle,
+  type FilmLook,
+  FilmLookSchema,
   CaptionStyleSchema,
   type CastAccessory,
   CastAccessorySchema,

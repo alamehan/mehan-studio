@@ -120,6 +120,58 @@
         "clay_drop"
       ]
     },
+    "look": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "saturation": {
+          "default": 1,
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "contrast": {
+          "default": 1,
+          "type": "number",
+          "minimum": 0.6,
+          "maximum": 1.5
+        },
+        "warmth": {
+          "default": 0,
+          "type": "number",
+          "minimum": -1,
+          "maximum": 1
+        },
+        "tiltShift01": {
+          "default": 0,
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "haze01": {
+          "default": 0,
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "vignette01": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "saturation",
+        "contrast",
+        "warmth",
+        "tiltShift01",
+        "haze01"
+      ],
+      "additionalProperties": false
+    },
     "loopBridge": {
       "default": "whip_pan",
       "type": "string",
@@ -5181,7 +5233,10 @@
                     "sand_stream",
                     "drizzle_spray",
                     "speed_lines",
-                    "shatter_burst"
+                    "shatter_burst",
+                    "fire_flames",
+                    "explosion_burst",
+                    "sparkle_glints"
                   ]
                 },
                 "durationSec": {
@@ -5395,7 +5450,15 @@
               "hero_stage_pill",
               "gauge_meter",
               "versus_bar",
-              "floating_counter"
+              "floating_counter",
+              "badge",
+              "stamp_check",
+              "stamp_cross",
+              "mini_chart",
+              "archival_photo",
+              "calendar",
+              "clock",
+              "map_route"
             ]
           },
           "title": {
@@ -5517,6 +5580,46 @@
           "counterText": {
             "type": "string",
             "maxLength": 32
+          },
+          "chartValues": {
+            "maxItems": 6,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "maxLength": 16
+                },
+                "value": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "label",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "dateText": {
+            "type": "string",
+            "maxLength": 24
+          },
+          "dateFromText": {
+            "type": "string",
+            "maxLength": 24
+          },
+          "clockFromH": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 24
+          },
+          "clockToH": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 24
           },
           "screenAnchor": {
             "type": "array",
@@ -5642,7 +5745,15 @@
                       "follow_spline",
                       "telephoto_chase",
                       "crane_reveal",
-                      "valley_aerial"
+                      "valley_aerial",
+                      "extreme_close_up",
+                      "bird_eye",
+                      "worm_eye",
+                      "profile_side",
+                      "wheel_height",
+                      "pov",
+                      "first_person",
+                      "aerial_flyover"
                     ]
                   },
                   "subjectId": {
@@ -5666,13 +5777,40 @@
                     "enum": [
                       "arc",
                       "push_in",
-                      "pull_out"
+                      "pull_out",
+                      "crash_zoom",
+                      "dolly_zoom",
+                      "tilt_up",
+                      "truck"
                     ]
                   },
                   "moveSpeed": {
                     "type": "number",
                     "minimum": 0,
                     "maximum": 2
+                  },
+                  "mask": {
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "binocular",
+                      "keyhole",
+                      "scope",
+                      "viewfinder"
+                    ]
+                  },
+                  "fromId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "rackFromId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "dutchDeg": {
+                    "type": "number",
+                    "minimum": -25,
+                    "maximum": 25
                   }
                 },
                 "required": [
@@ -5748,7 +5886,11 @@
             "type": "string",
             "enum": [
               "cut",
-              "glide"
+              "glide",
+              "whip",
+              "flash",
+              "match",
+              "time"
             ]
           },
           "shakePreset": {

@@ -84,6 +84,8 @@ export interface FramingGateOptions {
   requiredEntityIds?: readonly string[];
   /** Only sample these beats (the Director re-checks one shot at a time). */
   beatIds?: ReadonlySet<string>;
+  /** Sample only this stretch of each beat, by word index (one shot of a beat cut into several). */
+  wordWindow?: { fromWord: number; toWord?: number };
 }
 
 const ASPECT: Record<SceneDocumentV1["canvasFormat"], number> = { "16:9": 16 / 9, "9:16": 9 / 16, "1:1": 1 };
@@ -101,6 +103,14 @@ const SHOT_CLASS: Record<string, ShotClass> = {
   over_shoulder: "medium",
   low_angle_close_up: "close",
   macro_prop: "close",
+  extreme_close_up: "close",
+  bird_eye: "wide",
+  worm_eye: "wide",
+  profile_side: "medium",
+  wheel_height: "wide",
+  pov: "medium",
+  first_person: "medium",
+  aerial_flyover: "wide",
   manual: "medium",
 };
 /** Minimum on-screen subject height per shot class (fraction of frame height). */
@@ -242,8 +252,12 @@ export function evaluateFraming(scene: SceneDocumentV1, opts: FramingGateOptions
 
   for (const beat of wordMap.beats) {
     if (opts.beatIds && !opts.beatIds.has(beat.beatId)) continue;
-    const dur = beat.endSec - beat.startSec;
-    const times = [beat.startSec + Math.min(0.3, dur * 0.15), beat.startSec + dur * 0.5, beat.endSec - Math.min(0.15, dur * 0.1)];
+    const win = opts.wordWindow;
+    const wordSec = (w: number | undefined, fallback: number) => (w === undefined ? fallback : (beat.words[Math.min(w, beat.words.length - 1)]?.startSec ?? fallback));
+    const t0 = win ? wordSec(win.fromWord, beat.startSec) : beat.startSec;
+    const t1 = win && win.toWord !== undefined && win.toWord < beat.words.length ? wordSec(win.toWord, beat.endSec) : beat.endSec;
+    const dur = Math.max(0.2, t1 - t0);
+    const times = [t0 + Math.min(0.3, dur * 0.15), t0 + dur * 0.5, t1 - Math.min(0.15, dur * 0.1)];
     const startKf = activeKeyframe(timed, times[0]!);
     beatShotKeys.push(shotKey(startKf));
     if (startKf.sec >= beat.startSec - 0.05 || timed.some((k) => k.sec > beat.startSec && k.sec < beat.endSec)) beatsWithOwnShot += 1;
@@ -276,8 +290,9 @@ export function evaluateFraming(scene: SceneDocumentV1, opts: FramingGateOptions
       if (pose.position.y < 0.1) {
         add({ severity: "fail", code: "CAMERA_INSIDE_GEOMETRY", beatId: beat.beatId, timeSec: t, message: "Camera is below the ground." });
       }
+      const onlooker = kf.kf.framing.kind === "preset" && (shot === "pov" || shot === "first_person") ? kf.kf.framing.fromId : undefined;
       for (const [id, e] of layout.entities) {
-        if (e.visible === false || e.mode === "hold") continue;
+        if (e.visible === false || e.mode === "hold" || id === onlooker) continue;
         if (e.worldBox.clone().expandByScalar(0.06).containsPoint(pose.position)) {
           add({ severity: "fail", code: "CAMERA_INSIDE_GEOMETRY", beatId: beat.beatId, timeSec: t, message: `Camera is inside '${id}'.` });
           break;

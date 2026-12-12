@@ -20,6 +20,14 @@ export const FIT_SOLVED_SHOTS: ReadonlySet<Shot> = new Set<Shot>([
   "top_down",
   "isometric_telephoto",
   "crane_reveal",
+  "extreme_close_up",
+  "bird_eye",
+  "worm_eye",
+  "profile_side",
+  "wheel_height",
+  "pov",
+  "first_person",
+  "aerial_flyover",
 ]);
 
 const ASPECT: Record<SceneDocumentV1["canvasFormat"], number> = { "16:9": 16 / 9, "9:16": 9 / 16, "1:1": 1 };
@@ -50,13 +58,67 @@ const PROFILE: Record<Shot, ShotProfile> = {
   follow_spline: { fill: 0.6, elevDeg: 10, fovDeg: 34, actorCrop: "full", contextM: 0, thirds: 0 },
   telephoto_chase: { fill: 0.6, elevDeg: 10, fovDeg: 23, actorCrop: "full", contextM: 0, thirds: 0 },
   valley_aerial: { fill: 0.6, elevDeg: 30, fovDeg: 34, actorCrop: "full", contextM: 0, thirds: 0 },
+  // F8 shot recipes
+  extreme_close_up: { fill: 0.88, elevDeg: 10, fovDeg: 24, actorCrop: "head", contextM: 0, thirds: 0.06 },
+  bird_eye: { fill: 0.7, elevDeg: 80, fovDeg: 34, actorCrop: "full", contextM: 1.6, thirds: 0 },
+  worm_eye: { fill: 0.6, elevDeg: -22, fovDeg: 42, actorCrop: "full", contextM: 0, thirds: 0.08 },
+  profile_side: { fill: 0.62, elevDeg: 4, fovDeg: 32, actorCrop: "upper", contextM: 0, thirds: 0.14 },
+  wheel_height: { fill: 0.55, elevDeg: 3, fovDeg: 34, actorCrop: "full", contextM: 0, thirds: 0.1 },
+  pov: { fill: 0.6, elevDeg: 6, fovDeg: 22, actorCrop: "full", contextM: 0, thirds: 0 },
+  first_person: { fill: 0.7, elevDeg: 35, fovDeg: 52, actorCrop: "full", contextM: 0, thirds: 0 },
+  aerial_flyover: { fill: 0.7, elevDeg: 38, fovDeg: 34, actorCrop: "full", contextM: 6, thirds: 0.1 },
 };
 
 type ShotClass = "wide" | "medium" | "close";
 function shotClass(shot: Shot): ShotClass {
-  if (shot === "low_angle_close_up" || shot === "macro_prop") return "close";
-  if (shot === "medium_two_shot" || shot === "over_shoulder") return "medium";
+  if (shot === "low_angle_close_up" || shot === "macro_prop" || shot === "extreme_close_up") return "close";
+  if (shot === "medium_two_shot" || shot === "over_shoulder" || shot === "profile_side" || shot === "pov" || shot === "first_person") return "medium";
   return "wide";
+}
+
+/**
+ * Moves that change the lens or the aim rather than the path: they ride on the planned (clear)
+ * pose of the same shot held still (`truck` on a slow arc, which reads as a sideways track).
+ */
+const LENS_MOVES = new Set(["crash_zoom", "dolly_zoom", "tilt_up", "truck"]);
+const heldFraming = new WeakMap<PresetFraming, PresetFraming>();
+const smooth = (x: number): number => {
+  const t = Math.max(0, Math.min(1, x));
+  return t * t * (3 - 2 * t);
+};
+
+function applyLensMove(framing: PresetFraming, pose: FitPose, s: number, vHalfOf: (fov: number) => number): FitPose {
+  const position = pose.position.clone();
+  const target = pose.target.clone();
+  let fovDeg = pose.fovDeg;
+  switch (framing.move) {
+    case "crash_zoom": {
+      // A fast zoom in over the first fifth of the shot, then held.
+      const k = 1 - (1 - Math.max(0, Math.min(1, s / 0.2))) ** 3;
+      fovDeg = fovDeg * (1 - 0.5 * k);
+      break;
+    }
+    case "dolly_zoom": {
+      // Vertigo: the camera dollies in while the lens widens, so the subject keeps its size and
+      // the background stretches away behind it. The path is the known-clear sight line.
+      const d0 = position.distanceTo(target);
+      const d = d0 * (1 - 0.42 * smooth(s));
+      position.copy(target).addScaledVector(pose.position.clone().sub(target).normalize(), d);
+      fovDeg = Math.min(80, (2 * Math.atan(Math.tan(vHalfOf(fovDeg)) * (d0 / d)) * 180) / Math.PI);
+      break;
+    }
+    case "tilt_up": {
+      // Opens on the ground in front, tilts up to the subject.
+      // Starts low enough that the subject rises into frame, never so low that it leaves it.
+      const d = position.distanceTo(target);
+      const drop = Math.max(0.3, d * Math.tan(vHalfOf(fovDeg)) * 0.55);
+      target.y -= drop * (1 - smooth(s / 0.75));
+      break;
+    }
+    default:
+      break;
+  }
+  return { position, target, fovDeg };
 }
 const MIN_SUBJECT_SHARE: Record<ShotClass, number> = { wide: 0.12, medium: 0.3, close: 0.42 };
 
@@ -178,6 +240,19 @@ export function solveFitPose(
     planLayouts?: readonly [SolvedSceneLayout, SolvedSceneLayout, SolvedSceneLayout];
   } = {},
 ): FitPose & { probeTier?: number } {
+  if (framing.move && LENS_MOVES.has(framing.move) && !options.probe) {
+    let held = heldFraming.get(framing);
+    if (!held) {
+      held =
+        framing.move === "truck"
+          ? { ...framing, move: "arc", moveSpeed: Math.min(0.6, framing.moveSpeed ?? 1) }
+          : { ...framing, move: undefined };
+      heldFraming.set(framing, held);
+    }
+    const base = solveFitPose(held, layout, canvasFormat, options);
+    const s = Math.max(0, Math.min(1, options.moveProgress01 ?? options.shotProgress01 ?? 0));
+    return applyLensMove(framing, base, s, (fov) => (fov * Math.PI) / 360);
+  }
   const aspect = ASPECT[canvasFormat];
   const prof = PROFILE[framing.shot];
   const subject = layout.entities.get(framing.subjectId);
@@ -234,6 +309,45 @@ export function solveFitPose(
   if (subject?.carrierId) elevDeg = Math.max(elevDeg, 12);
   const elev = (elevDeg * Math.PI) / 180;
 
+  // Through someone's eyes: the lens sits just in front of the onlooker's face (outside their
+  // body), looking at the subject. `pov` is a long lens on a far thing (binoculars, a keyhole);
+  // `first_person` a wide lens looking down at the thing in front of them.
+  if ((framing.shot === "pov" || framing.shot === "first_person") && framing.fromId && subject) {
+    const from = layout.entities.get(framing.fromId);
+    if (from && from.visible !== false && from.id !== subject.id) {
+      const fb = from.worldBox;
+      const h = fb.max.y - fb.min.y;
+      const eye = new THREE.Vector3((fb.min.x + fb.max.x) / 2, fb.max.y - h * (from.kind === "actor" ? 0.1 : 0.3), (fb.min.z + fb.max.z) / 2);
+      const look = subjectCentre.clone();
+      const dir = look.clone().sub(eye).setY(0);
+      if (dir.lengthSq() < 1e-6) dir.set(0, 0, 1);
+      dir.normalize();
+      const body = fb.clone().expandByScalar(0.08);
+      const position = eye.clone();
+      for (let i = 0; i < 40 && body.containsPoint(position); i += 1) position.addScaledVector(dir, 0.05);
+      if (framing.shot === "first_person") position.y -= 0.06;
+      const d = Math.max(0.3, position.distanceTo(look));
+      // Fit the subject both ways: its height in the vertical field, its width in the horizontal
+      // one (narrow in a portrait frame), at the shot's fill.
+      const across = Math.max(size.x, size.z);
+      const vFit = 2 * Math.atan(size.y / prof.fill / (2 * d));
+      const hFit = 2 * Math.atan(across / prof.fill / (2 * d));
+      const fitFov = (Math.max(vFit, 2 * Math.atan(Math.tan(hFit / 2) / aspect)) * 180) / Math.PI;
+      const maxFov = framing.shot === "pov" ? 70 : 80;
+      if (fitFov > maxFov) {
+        // Too close to take in whole: step back over the onlooker's shoulder until it fits.
+        const need = fitFov / maxFov;
+        const back = look.clone().sub(position).normalize();
+        position.copy(look).addScaledVector(back, -d * need * 1.05);
+        position.y = Math.max(position.y, fb.max.y + 0.2);
+      }
+      const d2 = Math.max(0.3, position.distanceTo(look));
+      const fov2 = (Math.max(2 * Math.atan(size.y / prof.fill / (2 * d2)), 2 * Math.atan(Math.tan(Math.atan(across / prof.fill / (2 * d2))) / aspect)) * 180) / Math.PI;
+      const lens = framing.shot === "pov" ? Math.max(8, Math.min(maxFov, fov2)) : Math.max(44, Math.min(maxFov, fov2));
+      return { position, target: look, fovDeg: framing.fovDeg !== 38 ? framing.fovDeg : lens };
+    }
+  }
+
   const baseYaw = subject
     ? ((subject.rotationDeg[1] + (subject.kind === "prop" ? (subject.frontYawOffsetDeg ?? 0) : 0)) * Math.PI) / 180
     : 0;
@@ -278,6 +392,12 @@ export function solveFitPose(
       aim.addScaledVector(right, side * prof.thirds * Math.tan(hHalf) * dist);
     }
     const position = aim.clone().addScaledVector(dir, dist);
+    if (framing.shot === "wheel_height") {
+      // Down at the wheels: the lens rides a hand's height above the ground, aimed low.
+      position.y = Math.max(0.22, Math.min(0.42, region.min.y + 0.3));
+      aim.y = Math.min(aim.y, region.min.y + Math.min(0.6, (region.max.y - region.min.y) * 0.35));
+      return { position, aim, dist };
+    }
     if (position.y < 0.24) position.y = 0.24;
     return { position, aim, dist };
   };

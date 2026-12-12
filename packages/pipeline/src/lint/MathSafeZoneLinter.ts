@@ -1,5 +1,6 @@
 import {
   computeCaptionChunks,
+  CUT_TRANSITION_WINDOW,
   evaluateCameraAt,
   getActWallBoxes,
   getCanvasSafeZoneSpec,
@@ -293,7 +294,10 @@ export function runMathSafeZoneLinter(
       });
     }
 
-    const { activeAct, actLocalSec } = resolveActiveSceneActAtTime(scene, wordMap, anchorRes.sec);
+    // A shot that arrives on a whip pan is judged once the swing has settled.
+    const settleSec = kf.transition === "whip" ? CUT_TRANSITION_WINDOW.whip[1] + 0.02 : 0;
+    const judgeSec = anchorRes.sec + settleSec;
+    const { activeAct, actLocalSec } = resolveActiveSceneActAtTime(scene, wordMap, judgeSec);
     const layout = solveActPlacements(scene, activeAct, actLocalSec);
     const wallBoxes = getActWallBoxes(activeAct.environment);
 
@@ -301,7 +305,7 @@ export function runMathSafeZoneLinter(
       scene,
       wordMap,
       layout,
-      timeSec: anchorRes.sec,
+      timeSec: judgeSec,
       wallBoxes,
     });
 

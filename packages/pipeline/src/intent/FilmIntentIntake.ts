@@ -1,3 +1,4 @@
+import { recipeById } from "../director/Cinematography.js";
 import {
   FILM_INTENT_V3_SCHEMA_ID,
   type FilmIntentV2,
@@ -83,6 +84,13 @@ function levenshtein(a: string, b: string): number {
 
 /** Synonyms per enum (normalised keys → canonical value). Both English and Indonesian. */
 const SYNONYMS: Record<string, Record<string, string>> = {
+  transition: {
+    hardcut: "cut", straightcut: "cut", potong: "cut",
+    whippan: "whip", swish: "whip", swishpan: "whip", sapuan: "whip",
+    whiteflash: "flash", flashcut: "flash", kilat: "flash",
+    matchcut: "match", cocok: "match",
+    timejump: "time", timecut: "time", lompatwaktu: "time", waktu: "time",
+  },
   setting: {
     interior: "indoor", inside: "indoor", indoors: "indoor", dalamruangan: "indoor", dalam: "indoor", ruangan: "indoor",
     exterior: "outdoor", outside: "outdoor", outdoors: "outdoor", luarruangan: "outdoor", luar: "outdoor", alamterbuka: "outdoor",
@@ -240,6 +248,7 @@ const ENUMS: Record<string, readonly string[]> = {
   formation: IntentCrowdSchema.shape.formation.unwrap().options,
   activity: IntentCrowdSchema.shape.activity.unwrap().options,
   event: ["fall", "topple", "bounce", "shatter"],
+  transition: ["cut", "whip", "flash", "match", "time"],
 };
 
 /** Match a free value to an enum: exact, synonym, prefix/contains, then edit distance ≤ 2. */
@@ -336,7 +345,7 @@ const ALIASES: Record<string, Record<string, string[]>> = {
     id: ["beatid"],
     narration: ["rawscript", "script", "line", "voiceover", "vo", "text", "dialogue", "narasi", "kalimat", "spoken", "audio"],
     speaker: ["voice", "character", "who", "pembicara"],
-    visual: ["visualbeat", "action", "onscreen", "description", "shot", "visualdescription", "visualisasi", "visuals", "image"],
+    visual: ["visualbeat", "action", "onscreen", "description", "visualdescription", "visualisasi", "visuals", "image"],
     function: ["purpose", "type", "beattype", "fungsi", "role"],
     focus: ["subject", "target", "fokus"],
     energy: ["intensity", "pace", "tempo"],
@@ -344,8 +353,17 @@ const ALIASES: Record<string, Record<string, string[]>> = {
     hud: ["overlay", "infographic", "hudidea", "graphic"],
     sfx: ["sound", "soundeffect", "sfxidea", "soundfx", "suara"],
     event: ["physics", "physicsevent", "peristiwa", "kejadian"],
+    shot: ["shotrecipe", "recipe", "camera", "camerashot", "kamera"],
+    transition: ["cut", "cutin", "transisi", "arrival"],
   },
-  hud: { kind: ["type", "widget"], label: ["text", "title", "caption"], value: ["number", "stat", "amount"] },
+  hud: {
+    kind: ["type", "widget"],
+    label: ["text", "title", "caption"],
+    value: ["number", "stat", "amount"],
+    items: ["bars", "data", "values", "series"],
+    from: ["start", "origin", "dari"],
+    to: ["end", "destination", "ke"],
+  },
   sources: { claim: ["fact", "statement", "klaim"], citation: ["source", "url", "reference", "urlorcitation", "title", "link"] },
 };
 
@@ -379,6 +397,16 @@ function canonicalize(obj: Obj, level: keyof typeof ALIASES, path: string, fx: F
     }
   }
   return out;
+}
+
+/** A beat's `shot`: a recipe from the shot book, or (older replies) a description of the shot. */
+function shotField(raw: unknown, path: string, fx: Fixer): { shot?: string } {
+  const v = str(raw);
+  if (!v) return {};
+  const r = recipeById(v);
+  if (r) return { shot: r.id };
+  fx.add(path, `"${v.slice(0, 40)}" is not a shot recipe; the Director picks the shot`);
+  return {};
 }
 
 function slug(text: string, fallback: string): string {
@@ -592,7 +620,9 @@ function normalizeIntentObject(root: Obj, opts: IntentIntakeOptions, fx: Fixer):
     const id = `b${String(beats.length + 1).padStart(2, "0")}`;
     if (str(m.id) && str(m.id) !== id) fx.add(`${path}id`, `renumbered "${str(m.id)}" to "${id}"`);
     let narration = clip(str(m.narration), 400, `${path}narration`, fx);
-    let visual = clip(str(m.visual), 320, `${path}visual`, fx);
+    // Older replies used "shot" for what is seen: it stands in for a missing visual.
+    const shotText = str(m.shot);
+    let visual = clip(str(m.visual) ?? (shotText && !recipeById(shotText) ? shotText : undefined), 320, `${path}visual`, fx);
     if (!narration && !visual) return;
     if (!narration) {
       missingNarration.push(i);
@@ -628,7 +658,21 @@ function normalizeIntentObject(root: Obj, opts: IntentIntakeOptions, fx: Fixer):
     if (isObj(m.hud)) {
       const h = canonicalize(m.hud, "hud", `${path}hud.`, fx);
       const kind = enumField("hud", h.kind, `${path}hud.kind`, fx) ?? (str(h.value) ? "counter" : "label");
-      hud = { kind, label: clip(str(h.label), 48, `${path}hud.label`, fx), value: clip(str(h.value), 24, `${path}hud.value`, fx) };
+      const items = Array.isArray(h.items)
+        ? h.items
+            .filter(isObj)
+            .map((it) => ({ label: String(it.label ?? "").slice(0, 16), value: Number(it.value) }))
+            .filter((it) => it.label && Number.isFinite(it.value) && it.value >= 0)
+            .slice(0, 6)
+        : [];
+      hud = {
+        kind,
+        label: clip(str(h.label), 48, `${path}hud.label`, fx),
+        value: clip(str(h.value), 24, `${path}hud.value`, fx),
+        ...(items.length > 0 ? { items } : {}),
+        ...(str(h.from) ? { from: str(h.from)!.slice(0, 32) } : {}),
+        ...(str(h.to) ? { to: str(h.to)!.slice(0, 32) } : {}),
+      };
     } else if (typeof m.hud === "string" && m.hud.trim()) {
       hud = { kind: matchIntentEnum("hud", m.hud) ?? "label", label: m.hud.trim().slice(0, 48) };
       fx.add(`${path}hud`, "turned a text overlay into a label");
@@ -645,6 +689,8 @@ function normalizeIntentObject(root: Obj, opts: IntentIntakeOptions, fx: Fixer):
       ...(hud && hud.kind !== "none" ? { hud } : {}),
       sfx: clip(str(m.sfx), 120, `${path}sfx`, fx),
       event: enumField("event", m.event, `${path}event`, fx),
+      ...shotField(m.shot, `${path}shot`, fx),
+      transition: enumField("transition", m.transition, `${path}transition`, fx),
     });
   });
   if (beatsIn.length > 40) fx.add("beats", `kept the first 40 of ${beatsIn.length} beats`);

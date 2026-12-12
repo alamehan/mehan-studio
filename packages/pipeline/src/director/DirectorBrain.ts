@@ -28,6 +28,16 @@ import { kitOpenJoints } from "../registries/nounKit/index.js";
 import { environmentZoneBreach, isIndoorOnlyAsset, zoneAssetKey } from "../lint/EnvironmentZoneRules.js";
 import { buildPacedWordMap, evaluateFraming } from "../qa/FramingGate.js";
 import { isLightSourceName, resolveLightPlan } from "./LookResolver.js";
+import {
+  autoHudForBeat,
+  graphicHudWidget,
+  recipeById,
+  recipesForBeat,
+  resolveFilmLook,
+  type ShotRecipe,
+  shotCutsForBeat,
+  transitionForBeat,
+} from "./Cinematography.js";
 import { SIGN_LIKE, splitInWorldText, textDecalFor } from "./InWorldText.js";
 import { entrySizeClass, isCarrierEntry, type ResolvedProp, resolveIntentProp } from "./PropResolver.js";
 
@@ -393,9 +403,10 @@ function stageAct(
     const sc = scaleFor(centre);
     centreR = footprintRadius(centre.resolved.entry, sc);
     const allowed = allowedFor(centre);
-    const spot = allowed(ax, az)
-      ? { x: ax, z: az }
-      : placeFree(area, occupied, ax, az, () => boxHalf(centre.resolved.entry, sc, jitter(1)), allowed).pos;
+    const shape = () => boxHalf(centre.resolved.entry, sc, jitter(1));
+    // The anchor, unless the set's own buildings stand in the way (a long train beside a depot).
+    const anchorClear = occupied.every((o) => overlapArea(o, { x: ax, z: az, ...shape() }, PLACE_GAP) === 0);
+    const spot = allowed(ax, az) && anchorClear ? { x: ax, z: az } : placeFree(area, occupied, ax, az, shape, allowed).pos;
     occupied.push({ x: spot.x, z: spot.z, ...boxHalf(centre.resolved.entry, sc, jitter(1)) });
     out.push({
       id: centre.id,
@@ -719,6 +730,15 @@ export function vfxForBeat(
   if (/\b(zoom\w*|rush\w*|speed\w*|races?|racing|dash\w*|whoosh\w*|melesat|ngebut|kencang)\b/.test(text) && b.energy !== "low") {
     out.push({ vfx: "speed_lines", durationSec: 1.0 });
   }
+  // "Snow blasts across" is wind, not an explosion: only explosions, detonations and bombs.
+  if (/\b(explo\w*|detonat\w*|bomb\w*|ledak\w*|meledak)\b/.test(text)) {
+    out.push({ vfx: "explosion_burst", durationSec: 1.4 });
+  } else if (/\b(fire|fires|flames?|flaming|burn\w*|blaz\w*|torch\w*|campfire|bonfire|api|terbakar|membakar|nyala\w*|obor)\b/.test(text) || (shows && /\b(torch|campfire|bonfire|brazier|furnace|forge|obor|tungku)\b/.test(name))) {
+    out.push({ vfx: "fire_flames", durationSec: 0 });
+  }
+  if (/\b(sparkl\w*|glitter\w*|shin(?:e|es|ing)|gleam\w*|glint\w*|magic\w*|treasure|berkilau|berkilauan|bersinar|ajaib|harta karun)\b/.test(text)) {
+    out.push({ vfx: "sparkle_glints", durationSec: 0 });
+  }
   return out;
 }
 
@@ -812,7 +832,8 @@ export function physicsEventForBeat(b: IntentBeat, subjectName: string | null): 
   const text = b.visual.toLowerCase();
   const nameWords = subjectName.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3);
   if (!nameWords.some((w) => text.includes(w))) return undefined;
-  if (/\b(shatter\w*|smash\w*|burst\w*|breaks? apart|pecah\w*|hancur\w*|remuk)\b/.test(text)) return "shatter";
+  // "A burst of flame" or "bursts into light" breaks nothing; "the jar bursts" does.
+  if (/\b(shatter\w*|smash\w*|breaks? apart|pecah\w*|hancur\w*|remuk)\b|\bburst(?:s|ing)?\b(?!\s+(?:of|into|with|through|out)\b)/.test(text)) return "shatter";
   if (/\b(topple\w*|tips? over|tipped over|knock\w* over|roboh|terguling|tumbang|terjungkal)\b/.test(text)) return "topple";
   if (/\b(bounc\w*|memantul|melambung|terpental)\b/.test(text)) return "bounce";
   if (/\b(falls?|falling|fell|drops?|dropping|dropped|plummet\w*|jatuh|terjatuh|menjatuhkan)\b/.test(text)) return "fall";
@@ -826,6 +847,8 @@ const PROP_MOTION: Partial<Record<IntentBeat["function"], NonNullable<SceneBeat[
   climax: "hop_attention",
   action: "shake_impact",
 };
+
+const TRANSITION_SFX: Partial<Record<string, string>> = { whip: "whoosh-fast", flash: "impact", time: "tick", match: "whoosh" };
 
 const FUNCTION_SFX: Partial<Record<IntentBeat["function"], string>> = {
   reveal: "shimmer",
@@ -846,8 +869,8 @@ function sfxFromText(text: string | undefined): string | null {
 
 // ───────────────────────── HUD ─────────────────────────
 
-function hudFor(b: IntentBeat, aspect: FilmIntentV2["aspect"], startSec: number): InfographicHudWidget | null {
-  const hud = b.hud;
+function hudFor(b: IntentBeat, aspect: FilmIntentV2["aspect"], startSec: number, hudIn: IntentBeat["hud"] = b.hud): InfographicHudWidget | null {
+  const hud = hudIn;
   if (!hud || hud.kind === "none") return null;
   const at = { kind: "word" as const, beatId: b.id, wordIndex: 0, offsetSec: 0.25 };
   const durationSec = +Math.min(120, Math.max(2.2, beatSeconds(b) - 0.4)).toFixed(2);
@@ -886,7 +909,7 @@ function hudFor(b: IntentBeat, aspect: FilmIntentV2["aspect"], startSec: number)
     case "label":
       return { ...base, kind: "hero_stage_pill", position: "center_top", title: title ?? "", ...(hud.value ? { subtitle: hud.value.slice(0, 80) } : {}) };
     default:
-      return null;
+      return graphicHudWidget(hud, base, portrait);
   }
 }
 
@@ -1150,7 +1173,7 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
   let clock = 0;
   // Doors, gates, barriers and ramps open when a beat says so, and stay open until one closes them.
   const opened = new Set<string>();
-  const beats: SceneBeat[] = intent.beats.map((b) => {
+  const beats: SceneBeat[] = intent.beats.map((b, bi) => {
     const actId = beatAct.get(b.id)!;
     // "place" is about the set: frame it wide around the film's hero, not around a table.
     // The subject is always something on this act's set (a prop left out of it cannot be framed).
@@ -1251,10 +1274,19 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
     const sfxCues: SceneBeat["sfxCues"] = [];
     const sfx = sfxFromText(b.sfx) ?? FUNCTION_SFX[b.function];
     if (sfx) sfxCues.push({ at: { ...at, offsetSec: 0.15 }, sfxId: sfx, gainDb: -6 });
+    // Every transition has its sound: a whip whooshes, a flash hits, a time jump ticks.
+    const prevB = intent.beats[bi - 1];
+    const cut = transitionForBeat(b, prevB, Boolean(prevB && beatAct.get(prevB.id) !== actId));
+    const cutSfx = TRANSITION_SFX[cut];
+    if (cutSfx && cutSfx !== sfx) sfxCues.push({ at, sfxId: cutSfx, gainDb: -8 });
     if (b.id === intent.beats[0]!.id && (intent.world.weather === "rain" || intent.world.weather === "storm")) {
       sfxCues.push({ at, sfxId: "rain-drizzle", gainDb: -12 });
     }
-    const hud = hudFor(b, intent.aspect, clock);
+    // A line that names a year, an hour, a route, a myth or a record gets its graphic even when
+    // the intent asked for none (never two beats running, never over an explicit "none").
+    const prevHud = hudTrack[hudTrack.length - 1];
+    const auto = !b.hud && !(prevHud && prevHud.at.kind === "word" && prevHud.at.beatId === intent.beats[bi - 1]?.id) ? autoHudForBeat(b) : null;
+    const hud = hudFor(b, intent.aspect, clock, b.hud ?? auto ?? undefined);
     if (hud) hudTrack.push(hud);
     clock += beatSeconds(b);
     return {
@@ -1386,20 +1418,59 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
   const wide = intent.world.scale === "landscape" || intent.world.scale === "vast";
   // Every beat holds a placeholder from the start, so a moving shot is judged over the length it
   // will really have (the next beat's cut ends it), not to the end of the film.
-  scene.cameraTrack = intent.beats.map((b) => ({
-    id: `cam-${b.id}`,
-    at: { kind: "word" as const, beatId: b.id, wordIndex: 0, offsetSec: 0 },
-    framing: { kind: "preset" as const, shot: "establishing_wide" as const, subjectId: focusByBeat[b.id]!, orbitDeg: 0, fovDeg: 38 },
-    shakePreset: "none" as const,
-  }));
+  // Editing tempo: each beat is cut into shots of about 1.5–3 s (cuts on phrase starts).
+  const cutsByBeat = new Map(intent.beats.map((b) => [b.id, shotCutsForBeat(b, narrationPhraseStarts(b.narration))]));
+  const shotId = (beatId: string, k: number) => (k === 0 ? `cam-${beatId}` : `cam-${beatId}-s${k}`);
+  scene.cameraTrack = intent.beats.flatMap((b) =>
+    cutsByBeat.get(b.id)!.map((w, k) => ({
+      id: shotId(b.id, k),
+      at: { kind: "word" as const, beatId: b.id, wordIndex: w, offsetSec: 0 },
+      framing: { kind: "preset" as const, shot: "establishing_wide" as const, subjectId: focusByBeat[b.id]!, orbitDeg: 0, fovDeg: 38 },
+      shakePreset: "none" as const,
+    })),
+  );
   const putKeyframe = (kf: CameraKeyframe) => {
     scene.cameraTrack = scene.cameraTrack.map((k) => (k.id === kf.id ? kf : k));
   };
+  const dropKeyframe = (id: string) => {
+    scene.cameraTrack = scene.cameraTrack.filter((k) => k.id !== id);
+  };
+  const judge = (b: IntentBeat, kf: CameraKeyframe, window: { fromWord: number; toWord?: number } | undefined) => {
+    putKeyframe(kf);
+    // Voice timing is unknown until the narration exists: a shot must frame well at a fast and
+    // a slow speaking pace (a moving shot is at a different point of its move in each).
+    const mine = PACES.flatMap(
+      (secPerWord) =>
+        evaluateFraming(scene, {
+          focusByBeat,
+          beatIds: new Set([b.id]),
+          wordMap: buildPacedWordMap(scene, secPerWord),
+          ...(window ? { wordWindow: window } : {}),
+        }).issues,
+    ).filter((x) => x.beatId === b.id);
+    return {
+      fails: mine.filter((x) => x.severity === "fail").length,
+      flaws: mine.filter((x) => x.code === "EDGE_CUT_PERSON" || x.code === "SUBJECT_TOO_SMALL" || x.code === "FOREGROUND_OCCLUDER").length,
+    };
+  };
+  const recipeUse = new Map<string, number>();
+  const onlookerFor = (b: IntentBeat, subject: string): string | undefined => {
+    const act = acts.find((a) => a.id === beatAct.get(b.id));
+    const visible = (act?.castPlacements ?? []).filter((c) => c.visible !== false && c.actorId !== subject).map((c) => c.actorId);
+    const speaker = b.speaker.startsWith("actor:") ? castMap.get(b.speaker.slice(6)) : undefined;
+    return speaker && visible.includes(speaker) ? speaker : visible[0];
+  };
   let prevShot = "";
+  let prevOpening = "";
   intent.beats.forEach((b, i) => {
     const subject = focusByBeat[b.id]!;
     const kind = kindOf(subject);
     const aboutPlace = !b.focus || b.focus.trim().toLowerCase() === "place";
+    const cuts = cutsByBeat.get(b.id)!;
+    const firstWindow = cuts.length > 1 ? { fromWord: 0, toWord: cuts[1]! } : undefined;
+    const prevBeat = intent.beats[i - 1];
+    const transition = transitionForBeat(b, prevBeat, Boolean(prevBeat && beatAct.get(prevBeat.id) !== beatAct.get(b.id)));
+    const asked = b.shot ? recipeById(b.shot) : undefined;
     let shots = [...SHOTS[aboutPlace ? "establish" : b.function][kind]];
     // A crowd, herd or flock is part of the place: show it wide.
     if (aboutPlace && crowds.some((c) => c.sceneId === beatAct.get(b.id))) shots = ["establishing_wide", "crane_reveal", ...shots.filter((x) => x !== "establishing_wide" && x !== "crane_reveal")];
@@ -1419,49 +1490,116 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
     }
     candidates.push({ shot: "establishing_wide", orbit: side * 8, subject }, { shot: "isometric_telephoto", orbit: -side * 30, subject });
     // Prefer a different shot from the previous beat (variety), whatever the subject.
-    const fresh = candidates.filter((c) => c.shot !== prevShot);
+    const fresh = candidates.filter((c) => c.shot !== prevShot && c.shot !== prevOpening);
     const ordered = [...fresh, ...candidates.filter((c) => !fresh.includes(c))];
+    const onlooker = onlookerFor(b, subject);
+    const recipeFrame = (r: ShotRecipe, orbit: number, focusOn = subject): Extract<CameraKeyframe["framing"], { kind: "preset" }> => {
+      const rackFrom = r.rack ? (onlooker ?? staged.find((x) => x.actId === beatAct.get(b.id) && x.id !== focusOn)?.id) : undefined;
+      return {
+        kind: "preset",
+        shot: r.shot,
+        subjectId: focusOn,
+        orbitDeg: orbit,
+        // 38 is the schema default: the fitted solver then uses each shot's own lens.
+        fovDeg: 38,
+        move: r.move ?? MOVE[b.function],
+        moveSpeed: MOVE_SPEED[b.energy],
+        ...(r.mask ? { mask: r.mask } : {}),
+        ...(r.dutchDeg ? { dutchDeg: orbit < 0 ? -r.dutchDeg : r.dutchDeg } : {}),
+        ...(r.pov && onlooker ? { fromId: onlooker } : {}),
+        ...(rackFrom ? { rackFromId: rackFrom } : {}),
+      };
+    };
+    const primary: { framing: Extract<CameraKeyframe["framing"], { kind: "preset" }> }[] = [];
+    if (asked && asked.kinds.includes(kind) && (!asked.pov || onlooker)) primary.push({ framing: recipeFrame(asked, side * (asked.orbitDeg ?? ORBIT[asked.shot] ?? 18)) });
+    for (const c of ordered.slice(0, 10)) {
+      primary.push({
+        framing: { kind: "preset", shot: c.shot, subjectId: c.subject, orbitDeg: c.orbit, fovDeg: 38, move: MOVE[b.function], moveSpeed: MOVE_SPEED[b.energy] },
+      });
+    }
 
     let best: { kf: CameraKeyframe; fails: number; cost: number } | null = null;
-    for (const c of ordered.slice(0, 10)) {
+    for (const c of primary) {
       const kf: CameraKeyframe = {
-        id: `cam-${b.id}`,
+        id: shotId(b.id, 0),
         at: { kind: "word", beatId: b.id, wordIndex: 0, offsetSec: 0 },
-        // 38 is the schema default: the fitted solver then uses each shot's own lens.
-        framing: {
-          kind: "preset",
-          shot: c.shot,
-          subjectId: c.subject,
-          orbitDeg: c.orbit,
-          fovDeg: 38,
-          move: MOVE[b.function],
-          moveSpeed: MOVE_SPEED[b.energy],
-        },
+        framing: c.framing,
         ...(subject !== "place" ? { focusTargetId: subject } : {}),
-        shakePreset: shakeFor(b, c.shot),
+        shakePreset: shakeFor(b, c.framing.shot),
+        ...(transition !== "cut" ? { transition } : {}),
       };
-      putKeyframe(kf);
-      // Voice timing is unknown until the narration exists: a shot must frame well at a fast and
-      // a slow speaking pace (a moving shot is at a different point of its move in each).
-      const mine = PACES.flatMap(
-        (secPerWord) =>
-          evaluateFraming(scene, { focusByBeat, beatIds: new Set([b.id]), wordMap: buildPacedWordMap(scene, secPerWord) }).issues,
-      ).filter((x) => x.beatId === b.id);
-      const fails = mine.filter((x) => x.severity === "fail").length;
+      const { fails, flaws } = judge(b, kf, firstWindow);
       // Hard defects first; then composition (a person sliced by the frame edge, a small subject).
       // Repeating the previous beat's shot costs more than a composition flaw, less than a defect.
-      const cost =
-        fails * 100 +
-        (c.shot === prevShot ? 20 : 0) +
-        mine.filter((x) => x.code === "EDGE_CUT_PERSON" || x.code === "SUBJECT_TOO_SMALL" || x.code === "FOREGROUND_OCCLUDER").length;
+      // Neither the shot just before nor the last beat's opening shot again.
+      const cost = fails * 100 + (c.framing.shot === prevShot || c.framing.shot === prevOpening ? 20 : 0) + flaws;
       if (!best || cost < best.cost) best = { kf, fails, cost };
-      if (cost === 0) break;
+      // A shot the intent asked for wins as soon as it frames without a defect.
+      if (cost === 0 || (asked && c === primary[0] && fails === 0)) {
+        best = { kf, fails, cost };
+        break;
+      }
     }
     putKeyframe(best!.kf);
     if (best!.fails > 0) warnings.push(`${b.id}: no shot frames "${subject}" cleanly yet; kept the closest.`);
     const fr = best!.kf.framing as Extract<CameraKeyframe["framing"], { kind: "preset" }>;
     prevShot = fr.shot;
+    prevOpening = fr.shot;
+
+    // Coverage: the rest of the beat's shots, from the recipe book (cue words first, then the
+    // beat's function, the least used recipes first). A shot the gate rejects is dropped: the
+    // shot before it simply runs longer.
+    const book = recipesForBeat(b, kind, Boolean(onlooker))
+      .map((r, order) => ({ r, order }))
+      .sort((x, y) => (x.r.cue?.test(`${b.visual} ${b.narration}`) ? 0 : 1) - (y.r.cue?.test(`${b.visual} ${b.narration}`) ? 0 : 1) || (recipeUse.get(x.r.id) ?? 0) - (recipeUse.get(y.r.id) ?? 0) || x.order - y.order)
+      .map((x) => x.r);
+    for (let k = 1; k < cuts.length; k += 1) {
+      const window = { fromWord: cuts[k]!, ...(k + 1 < cuts.length ? { toWord: cuts[k + 1]! } : {}) };
+      // Recipes first; then the beat's ordinary shots, so a cut is rarely given up.
+      const plain: ShotRecipe[] = ordered
+        .filter((c) => c.shot !== prevShot)
+        .slice(0, 4)
+        .map((c) => ({ id: `plain-${c.shot}`, label: c.shot, shot: c.shot, orbitDeg: Math.abs(c.orbit), kinds: [kind] }));
+      const tried = [...book.filter((r) => r.shot !== prevShot).slice(0, 4), ...plain];
+      let pick: { kf: CameraKeyframe; cost: number; recipe: ShotRecipe } | null = null;
+      for (const [n, r] of tried.entries()) {
+        const orbit = (k % 2 === 0 ? side : -side) * (n % 2 === 0 ? 1 : -1) * (r.orbitDeg ?? ORBIT[r.shot] ?? 22);
+        const kf: CameraKeyframe = {
+          id: shotId(b.id, k),
+          at: { kind: "word", beatId: b.id, wordIndex: cuts[k]!, offsetSec: 0 },
+          framing: recipeFrame(r, orbit),
+          ...(subject !== "place" ? { focusTargetId: subject } : {}),
+          shakePreset: r.pov || r.mask ? "handheld_subtle" : shakeFor(b, r.shot),
+        };
+        const { fails, flaws } = judge(b, kf, window);
+        if (fails > 0) continue;
+        if (!pick || flaws < pick.cost) pick = { kf, cost: flaws, recipe: r };
+        if (flaws === 0) break;
+      }
+      if (pick) {
+        putKeyframe(pick.kf);
+        recipeUse.set(pick.recipe.id, (recipeUse.get(pick.recipe.id) ?? 0) + 1);
+        prevShot = pick.recipe.shot;
+      } else {
+        // No shot holds here: the shot before runs on, so it must hold over the longer stretch.
+        dropKeyframe(shotId(b.id, k));
+        const before = [...scene.cameraTrack].reverse().find((x) => x.at.kind === "word" && x.at.beatId === b.id);
+        if (before && before.at.kind === "word") {
+          const nextCut = cuts.find((c) => c > cuts[k]!);
+          const longer = { fromWord: before.at.wordIndex, ...(nextCut !== undefined ? { toWord: nextCut } : {}) };
+          if (judge(b, before, longer).fails > 0) warnings.push(`${b.id}: the shot before word ${cuts[k]} does not hold to its end; kept it.`);
+        }
+      }
+    }
   });
+
+  // An act that opens on a whip, a flash, a match cut or a time jump needs no crossfade too.
+  for (const act of acts) {
+    const first = intent.beats.find((b) => beatAct.get(b.id) === act.id);
+    const kf = first && scene.cameraTrack.find((k) => k.id === shotId(first.id, 0));
+    if (kf?.transition && kf.transition !== "glide" && kf.transition !== "cut") act.transition = "cut";
+  }
+  scene.look = resolveFilmLook(intent.world);
 
   // Length: the narration is the film's length. Speak faster (up to 1.25×) when it runs over the
   // chosen duration; if it still does not fit, say how much to cut (lines are never dropped).

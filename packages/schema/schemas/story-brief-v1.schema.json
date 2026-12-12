@@ -98,7 +98,16 @@
               "cap",
               "tie",
               "headband",
-              "hardhat"
+              "hardhat",
+              "moustache",
+              "beard",
+              "top_hat",
+              "straw_hat",
+              "crown",
+              "chef_hat",
+              "helmet",
+              "space_helmet",
+              "scarf"
             ]
           },
           "role": {

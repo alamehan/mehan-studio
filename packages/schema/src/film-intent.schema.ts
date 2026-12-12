@@ -65,7 +65,11 @@ export const IntentBeatFunctionSchema = z.enum([
   "outro",
 ]);
 export const IntentEnergySchema = z.enum(["low", "medium", "high"]);
-export const IntentHudKindSchema = z.enum(["none", "counter", "gauge", "versus", "label", "progress_map"]);
+export const IntentHudKindSchema = z.enum([
+  "none", "counter", "gauge", "versus", "label", "progress_map",
+  // F8 graphics
+  "badge", "check", "cross", "chart", "photo", "calendar", "clock", "map",
+]);
 export const IntentCastLookSchema = z.enum(["alamehan", "alamehan_npc", "custom_glb"]);
 export const IntentAccessorySchema = z.enum([
   "none",
@@ -131,6 +135,11 @@ export const IntentHudSchema = z.object({
   label: z.string().max(48).optional(),
   /** Short value text, e.g. "3x", "1,420 m", "72%". */
   value: z.string().max(24).optional(),
+  /** Chart bars (`chart`): up to six labelled values. */
+  items: z.array(z.object({ label: z.string().max(16), value: z.number().min(0) })).max(6).optional(),
+  /** Where a route starts and ends (`map`), or the date or hour it starts from (`calendar`, `clock`). */
+  from: z.string().max(32).optional(),
+  to: z.string().max(32).optional(),
 });
 
 export const IntentBeatSchema = z.object({
@@ -150,6 +159,10 @@ export const IntentBeatSchema = z.object({
   sfx: z.string().max(120).optional(),
   /** A physical event on the focus prop during this beat. */
   event: z.enum(["fall", "topple", "bounce", "shatter"]).optional(),
+  /** A shot recipe id asked for this beat (see the shot recipe list); omitted: the Director picks. */
+  shot: z.string().max(40).optional(),
+  /** How this beat's first shot arrives: a hard cut, a whip pan, a white flash, a match cut, or a time jump. */
+  transition: z.enum(["cut", "whip", "flash", "match", "time"]).optional(),
 });
 
 export const IntentCrowdSpeciesSchema = z.enum([

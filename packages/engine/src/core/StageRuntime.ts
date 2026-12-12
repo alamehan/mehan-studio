@@ -66,7 +66,7 @@ import {
   type SolvedSceneLayout,
   solveActPlacements,
 } from "../placement/SocketSolver.js";
-import { StylePostProcessor } from "../post/StylePostProcessor.js";
+import { type PostRenderOptions, StylePostProcessor } from "../post/StylePostProcessor.js";
 import { addMotivatedPracticals, applyGroundTint, applyLightPlanToRig } from "../lighting/LightPlanApplier.js";
 import { applySurfaceDetail } from "../materials/StylizedPbrTextures.js";
 import { CustomGlbActorRig, type StageCastActor } from "../rig/CustomGlbActorRig.js";
@@ -1348,6 +1348,8 @@ export class StageRuntime {
       this.camera.updateProjectionMatrix();
     }
     this.camera.lookAt(camPose.target);
+    // Dutch angle: roll the frame about the line of sight.
+    if ("rollDeg" in camPose && camPose.rollDeg) this.camera.rotateZ((camPose.rollDeg * Math.PI) / 180);
     this.eyeLight.position.copy(camPose.position).y += 0.15;
     this.camera.updateMatrixWorld(true);
 
@@ -1439,6 +1441,8 @@ export class StageRuntime {
       previousStateKey: this.lastHudStateKey,
       brand: this.brandOverlay,
       durationSec: wordMap.totalDurationSec,
+      ...("mask" in camPose && camPose.mask ? { cameraMask: camPose.mask } : {}),
+      ...("cutTransition" in camPose && camPose.cutTransition ? { cutTransition: camPose.cutTransition } : {}),
     });
     this.lastHudStateKey = hudUpdate.stateKey;
 
@@ -1490,9 +1494,12 @@ export class StageRuntime {
       activeStage.act.index >= 1 &&
       activeStage.act.transition === "whip_pan" &&
       transitionProgress01 < 0.99;
+    const cutWhip = "cutTransition" in camPose && camPose.cutTransition?.kind === "whip" ? camPose.cutTransition.progress01 : null;
     const whipBlur01 = isWhipPanTransition
       ? Math.sin(Math.max(0, Math.min(1, transitionProgress01)) * Math.PI) * 0.85
-      : 0;
+      : cutWhip !== null
+        ? Math.sin(Math.max(0, Math.min(1, cutWhip)) * Math.PI) * 0.9
+        : 0;
 
     // Depth of field comes from a thin-lens model in the post chain (aperture x focal length x
     // |1/focus - 1/depth|): wide shots focused far away get deep focus, close-ups a soft background.
@@ -1506,8 +1513,31 @@ export class StageRuntime {
       dofStrength01: 1,
       ...(this.finalSubframe ? { subframe: this.finalSubframe } : {}),
       whipBlur01,
+      look: this.lookAt(scene, this.currentTimeSec),
       hudDirty: hudUpdate.didRedraw,
     });
+  }
+
+  /**
+   * The film's look at this moment: its grade, plus sepia while an archival photo is on screen
+   * (fading in and out over a quarter second).
+   */
+  private lookAt(scene: SceneDocumentV1, t: number): NonNullable<PostRenderOptions["look"]> {
+    const l = scene.look;
+    let sepia01 = 0;
+    for (const w of this.activeInfographicWidgets) {
+      if (w.widget.kind !== "archival_photo" || t < w.startSec || t > w.endSec) continue;
+      sepia01 = Math.max(sepia01, Math.min(1, (t - w.startSec) / 0.25, (w.endSec - t) / 0.25));
+    }
+    return {
+      saturation: l?.saturation ?? 1,
+      contrast: l?.contrast ?? 1,
+      warmth: l?.warmth ?? 0,
+      tiltShift01: l?.tiltShift01 ?? 0,
+      haze01: l?.haze01 ?? 0,
+      ...(l?.vignette01 !== undefined ? { vignette01: l.vignette01 } : {}),
+      sepia01: sepia01 * 0.92,
+    };
   }
 
   /**

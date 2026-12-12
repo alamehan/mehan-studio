@@ -210,7 +210,9 @@ export const StoryBriefV1Schema = z.object({
         displayName: z.string().min(1).max(60),
         rigStyle: z.enum(["alamehan", "alamehan_npc", "custom_glb"]).default("alamehan"),
         accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
-        accessory: z.enum(["none", "glasses", "cap", "tie", "headband", "hardhat"]).default("none"),
+        accessory: z
+          .enum(["none", "glasses", "cap", "tie", "headband", "hardhat", "moustache", "beard", "top_hat", "straw_hat", "crown", "chef_hat", "helmet", "space_helmet", "scarf"])
+          .default("none"),
         role: z.string().max(140),
       }),
     )
@@ -257,6 +259,15 @@ export const InfographicHudWidgetSchema = z.object({
     "gauge_meter",
     "versus_bar",
     "floating_counter",
+    // F8 graphics
+    "badge",
+    "stamp_check",
+    "stamp_cross",
+    "mini_chart",
+    "archival_photo",
+    "calendar",
+    "clock",
+    "map_route",
   ]),
   title: z.string().max(64).optional(),
   subtitle: z.string().max(80).optional(),
@@ -276,6 +287,14 @@ export const InfographicHudWidgetSchema = z.object({
   rightColorHex: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   // floating_counter fields
   counterText: z.string().max(32).optional(),
+  // mini_chart: bars that grow in; the last one is highlighted
+  chartValues: z.array(z.object({ label: z.string().max(16), value: z.number().min(0) })).max(6).optional(),
+  // calendar: the date (or year) shown; it flips from `dateFromText` when given
+  dateText: z.string().max(24).optional(),
+  dateFromText: z.string().max(24).optional(),
+  // clock: the hands sweep from one hour to another (0-24, decimals for minutes)
+  clockFromH: z.number().min(0).max(24).optional(),
+  clockToH: z.number().min(0).max(24).optional(),
   screenAnchor: z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)]).optional(),
   popSfx: z.boolean().default(true),
 });

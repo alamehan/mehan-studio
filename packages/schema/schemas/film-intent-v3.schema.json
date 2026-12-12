@@ -442,7 +442,15 @@
                   "gauge",
                   "versus",
                   "label",
-                  "progress_map"
+                  "progress_map",
+                  "badge",
+                  "check",
+                  "cross",
+                  "chart",
+                  "photo",
+                  "calendar",
+                  "clock",
+                  "map"
                 ]
               },
               "label": {
@@ -452,6 +460,35 @@
               "value": {
                 "type": "string",
                 "maxLength": 24
+              },
+              "items": {
+                "maxItems": 6,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "maxLength": 16
+                    },
+                    "value": {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "value"
+                  ]
+                }
+              },
+              "from": {
+                "type": "string",
+                "maxLength": 32
+              },
+              "to": {
+                "type": "string",
+                "maxLength": 32
               }
             },
             "required": [
@@ -469,6 +506,20 @@
               "topple",
               "bounce",
               "shatter"
+            ]
+          },
+          "shot": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "transition": {
+            "type": "string",
+            "enum": [
+              "cut",
+              "whip",
+              "flash",
+              "match",
+              "time"
             ]
           }
         },

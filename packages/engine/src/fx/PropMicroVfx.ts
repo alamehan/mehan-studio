@@ -90,6 +90,12 @@ export class PropMicroVfxSystem {
   private readonly speedLines: THREE.LineSegments;
   private readonly shards: THREE.InstancedMesh;
   private readonly shardCount = 48;
+  /** Flame, fireball and glint sprites (`fire_flames`, `explosion_burst`, `sparkle_glints`). */
+  private readonly flameMeshes: THREE.Sprite[] = [];
+  private readonly flameHot = new THREE.Color(0xffe08a);
+  private readonly flameCool = new THREE.Color(0xff4a12);
+  private readonly smokeDark = new THREE.Color(0x3a3633);
+  private readonly glint = new THREE.Color(0xfff6d8);
 
   constructor(pool: DisposablePool) {
     this.root.name = "prop-micro-vfx-system";
@@ -133,6 +139,7 @@ export class PropMicroVfxSystem {
     };
     for (let i = 0; i < 16; i += 1) this.dustMeshes.push(makePuff(this.dustBaseColor, i, 41));
     for (let i = 0; i < 40; i += 1) this.steamMeshes.push(makePuff(this.steamBaseColor, i, 73));
+    for (let i = 0; i < 36; i += 1) this.flameMeshes.push(makePuff(this.flameHot, i, 97));
 
     // 3b. Horizontal Speed-Blur Smear Lines (`speed_lines` for high-speed reference-short chase shots!)
     const speedLineCount = 44;
@@ -221,6 +228,9 @@ export class PropMicroVfxSystem {
     for (const m of this.sandMeshes) m.visible = false;
     this.speedLines.visible = false;
     this.shards.visible = false;
+    for (const m of this.flameMeshes) m.visible = false;
+    let flameIdx = 0;
+    const nextFlame = (): THREE.Sprite | undefined => this.flameMeshes[flameIdx++];
 
     const shatterCue = cues.find((c) => c.kind === "shatter_burst");
     if (shatterCue) this.evaluateShards(shatterCue);
@@ -276,7 +286,70 @@ export class PropMicroVfxSystem {
     this.sparkLines.visible = anySparks;
 
     for (const cue of cues) {
-      if (cue.kind === "impact_dust") {
+      if (cue.kind === "fire_flames") {
+        // Tongues of flame rising from the top of the source, hot yellow to red, flickering.
+        const k = Math.max(0.18, Math.min(1.4, Math.max(cue.dims[0], cue.dims[2]) / 1.6));
+        for (let i = 0; i < 14; i += 1) {
+          const m = nextFlame();
+          if (!m) break;
+          const period = 0.62 + hash01(i, cue.seed) * 0.3;
+          const phase = ((cue.localSec + hash01(i + 5, cue.seed) * period) % period) / period;
+          const ang = hash01(i + 9, cue.seed) * Math.PI * 2;
+          const r = (0.12 + hash01(i + 13, cue.seed) * 0.3) * k * (1 - phase * 0.6);
+          m.visible = true;
+          m.position.set(
+            cue.origin.x + Math.cos(ang) * r + Math.sin(cue.localSec * 9 + i) * 0.04 * k,
+            cue.origin.y + cue.dims[1] * 0.86 + phase * 0.95 * k,
+            cue.origin.z + Math.sin(ang) * r,
+          );
+          const sc = (0.5 * (1 - phase) + 0.12) * k * (0.85 + 0.3 * Math.sin(cue.localSec * 23 + i * 2.1));
+          m.scale.set(sc * 0.8, sc * 1.25, 1);
+          m.material.color.copy(this.flameHot).lerp(this.flameCool, phase);
+          m.material.opacity = Math.min(1, phase * 6) * (1 - phase) * 0.95;
+        }
+      } else if (cue.kind === "explosion_burst") {
+        // A fireball that swells fast, then rolls up into dark smoke.
+        const u = Math.max(0, Math.min(1, cue.localSec / Math.max(0.6, cue.durationSec)));
+        const k = Math.max(0.6, Math.min(3, Math.max(cue.dims[0], cue.dims[1], cue.dims[2]) * 0.9));
+        const grow = 1 - (1 - Math.min(1, u * 2.4)) ** 3;
+        for (let i = 0; i < 16; i += 1) {
+          const m = nextFlame();
+          if (!m) break;
+          const ang = (i / 16) * Math.PI * 2 + hash01(i, cue.seed);
+          const up = hash01(i + 3, cue.seed);
+          const r = grow * k * (0.5 + hash01(i + 7, cue.seed) * 0.7);
+          m.visible = u < 0.99;
+          m.position.set(
+            cue.origin.x + Math.cos(ang) * r * 0.8,
+            cue.origin.y + cue.dims[1] * 0.5 + up * r * 0.9 + u * u * 1.6 * k,
+            cue.origin.z + Math.sin(ang) * r * 0.8,
+          );
+          const sc = (0.5 + grow * 1.3 + u * 0.8) * k;
+          m.scale.set(sc, sc, 1);
+          const smoke = Math.max(0, Math.min(1, (u - 0.18) / 0.4));
+          m.material.color.copy(this.flameHot).lerp(this.flameCool, Math.min(1, u * 4)).lerp(this.smokeDark, smoke);
+          m.material.opacity = (1 - u) ** 0.8 * 0.92;
+        }
+      } else if (cue.kind === "sparkle_glints") {
+        // Small glints that twinkle on and off around the object.
+        for (let i = 0; i < 10; i += 1) {
+          const m = nextFlame();
+          if (!m) break;
+          const period = 0.9 + hash01(i, cue.seed) * 0.7;
+          const phase = ((cue.localSec + hash01(i + 2, cue.seed) * period) % period) / period;
+          const tw = Math.sin(phase * Math.PI) ** 3;
+          m.visible = tw > 0.02;
+          m.position.set(
+            cue.origin.x + (hash01(i + 4, cue.seed) - 0.5) * cue.dims[0] * 1.1,
+            cue.origin.y + hash01(i + 6, cue.seed) * cue.dims[1] * 1.05 + 0.04,
+            cue.origin.z + (hash01(i + 8, cue.seed) - 0.5) * cue.dims[2] * 1.1,
+          );
+          const sc = (0.05 + 0.14 * tw) * Math.max(0.5, Math.min(2, Math.max(...cue.dims)));
+          m.scale.set(sc, sc, 1);
+          m.material.color.copy(this.glint);
+          m.material.opacity = tw;
+        }
+      } else if (cue.kind === "impact_dust") {
         const u = Math.max(0, Math.min(1, cue.localSec / Math.max(0.25, cue.durationSec)));
         const easeOut = 1 - (1 - u) * (1 - u);
         for (let i = 0; i < 8 && dustIdx < this.dustMeshes.length; i += 1, dustIdx += 1) {

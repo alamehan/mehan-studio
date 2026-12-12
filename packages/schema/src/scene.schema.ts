@@ -274,6 +274,12 @@ export const PropVfxKindSchema = z.enum([
   "speed_lines",
   /** Shards thrown out by an object that bursts (glass, pottery, ice), bouncing to rest. */
   "shatter_burst",
+  /** Licking flames over a fire, a torch or a burning thing. */
+  "fire_flames",
+  /** A fireball that swells and rolls into dark smoke (an explosion, a blast). */
+  "explosion_burst",
+  /** Twinkling glints around a precious, magic or brand-new thing. */
+  "sparkle_glints",
 ]);
 
 export type PropVfxKind = z.infer<typeof PropVfxKindSchema>;
@@ -471,6 +477,23 @@ export const StorySceneActSchema = z.object({
 
 export type StorySceneAct = z.infer<typeof StorySceneActSchema>;
 
+/**
+ * A film's look, applied in the final pass: colour saturation and contrast, a warm or cool
+ * cast, a tilt-shift band (miniature look), distance haze and the edge vignette.
+ */
+export const FilmLookSchema = z.object({
+  id: z.string().regex(/^[a-z0-9-]+$/).optional(),
+  saturation: z.number().min(0).max(2).default(1),
+  contrast: z.number().min(0.6).max(1.5).default(1),
+  /** -1 cool (blue) … +1 warm (amber). */
+  warmth: z.number().min(-1).max(1).default(0),
+  /** Strength of the tilt-shift blur at the top and bottom of the frame. */
+  tiltShift01: z.number().min(0).max(1).default(0),
+  haze01: z.number().min(0).max(1).default(0),
+  vignette01: z.number().min(0).max(1).optional(),
+});
+export type FilmLook = z.infer<typeof FilmLookSchema>;
+
 export const CameraKeyframeSchema = z.object({
   id: z.string().min(1),
   at: TimeAnchorSchema,
@@ -489,6 +512,15 @@ export const CameraKeyframeSchema = z.object({
         "telephoto_chase",
         "crane_reveal",
         "valley_aerial",
+        // F8 shot recipes
+        "extreme_close_up",
+        "bird_eye",
+        "worm_eye",
+        "profile_side",
+        "wheel_height",
+        "pov",
+        "first_person",
+        "aerial_flyover",
       ]),
       subjectId: z.string().min(1),
       orbitDeg: z.number().min(-180).max(180).default(0),
@@ -499,8 +531,16 @@ export const CameraKeyframeSchema = z.object({
        * moves about as fast as in the reference films; `moveSpeed` scales it (energy).
        * Omitted: the legacy slow push-in.
        */
-      move: z.enum(["arc", "push_in", "pull_out"]).optional(),
+      move: z.enum(["arc", "push_in", "pull_out", "crash_zoom", "dolly_zoom", "tilt_up", "truck"]).optional(),
       moveSpeed: z.number().min(0).max(2).optional(),
+      /** A frame over the image: seen through binoculars, a keyhole, a rifle scope or a camera viewfinder. */
+      mask: z.enum(["none", "binocular", "keyhole", "scope", "viewfinder"]).optional(),
+      /** Whose eyes a `pov` or `first_person` shot looks through (cast or prop id). */
+      fromId: z.string().min(1).optional(),
+      /** Rack focus: the shot opens focused on this entity, then pulls focus to `focusTargetId`. */
+      rackFromId: z.string().min(1).optional(),
+      /** Dutch angle: the frame rolled by this many degrees (tension, unease). */
+      dutchDeg: z.number().min(-25).max(25).optional(),
     }),
     z.object({
       kind: z.literal("manual"),
@@ -514,7 +554,7 @@ export const CameraKeyframeSchema = z.object({
    * How the camera arrives at this keyframe from the previous one inside the same act:
    * `cut` (instant), or `glide` (0.85 s ease). Omitted: legacy films glide, fitted films cut.
    */
-  transition: z.enum(["cut", "glide"]).optional(),
+  transition: z.enum(["cut", "glide", "whip", "flash", "match", "time"]).optional(),
   shakePreset: z
     .enum(["none", "handheld_subtle", "tense_pulse", "impact"])
     .default("handheld_subtle"),
@@ -651,6 +691,8 @@ export const SceneDocumentBaseSchema = z.object({
   styleParams: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).default({}),
   seed: z.number().int(),
   introTransition: z.enum(["none", "clay_drop"]).default("none"),
+  /** The film's look: a grade over the whole picture (omitted: the style's own). */
+  look: FilmLookSchema.optional(),
   loopBridge: z.enum(["none", "whip_pan", "match_cut"]).default("whip_pan"),
   sources: z
     .array(

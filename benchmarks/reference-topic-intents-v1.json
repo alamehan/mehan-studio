@@ -1,0 +1,242 @@
+{
+  "$comment": "F8 gate: the six reference-topic briefs of coverage-briefs-v2.json written as full film intents (v3). Each must direct to a film that scores at least 11 of 12 on the cinematic score (packages/pipeline/src/qa/CinematicScore.ts).",
+  "version": 1,
+  "intents": {
+    "ref-locomotive-valley": {
+      "schema": "mehan.film_intent/v3",
+      "title": "How a locomotive crosses a valley bridge",
+      "hook": "Three hundred tonnes of iron, balanced on a thread of stone.",
+      "logline": "A steam locomotive of the 1800s crosses a high stone viaduct: why the arches hold, how the driver reads the grade, and what the sand under the wheels is for.",
+      "lang": "en",
+      "genre": "factual",
+      "aspect": "9:16",
+      "duration": "full60s",
+      "musicMood": "epic",
+      "locations": [
+        { "id": "valley", "place": "a deep green river valley crossed by a tall stone railway viaduct", "setting": "outdoor", "scale": "valley", "era": "1850s", "timeOfDay": "golden_hour", "weather": "clear", "mood": "epic", "palette": "warm stone, deep green, brass" },
+        { "id": "cab", "place": "the hot cab of a steam locomotive with gauges and a firebox", "setting": "indoor", "scale": "room", "era": "1850s", "timeOfDay": "golden_hour", "weather": "clear", "mood": "tense" }
+      ],
+      "cast": [
+        { "id": "driver", "name": "Driver", "role": "Locomotive driver in a cap", "look": "alamehan_npc", "accessory": "cap" },
+        { "id": "girl", "name": "Ana", "role": "Girl watching from the hillside with a spyglass", "look": "alamehan", "accessory": "none" }
+      ],
+      "props": [
+        { "id": "locomotive", "name": "Steam locomotive", "importance": "hero" },
+        { "id": "viaduct", "name": "Stone railway viaduct", "importance": "carrier" },
+        { "id": "gauge", "name": "Pressure gauge", "importance": "support" },
+        { "id": "lever", "name": "Brass regulator lever", "importance": "support" }
+      ],
+      "crowds": [{ "id": "sheep", "what": "sheep grazing on the slope", "species": "sheep", "count": 14, "activity": "graze", "location": "valley" }],
+      "beats": [
+        { "id": "b01", "narration": "In 1851 this valley was crossed by a thread of stone arches.", "visual": "A wide golden valley with a tall stone viaduct, sheep grazing below", "function": "establish", "focus": "place", "energy": "low", "location": "valley", "hud": { "kind": "calendar", "value": "1851", "from": "1849" }, "sfx": "wind" },
+        { "id": "b02", "narration": "I raise my spyglass, and there it is: smoke on the horizon!", "visual": "Through a spyglass the locomotive appears far away, smoke rising", "function": "introduce", "focus": "locomotive", "energy": "medium", "speaker": "actor:girl", "shot": "pov-binocular" },
+        { "id": "b03", "narration": "The engine weighs about three hundred tonnes, as much as sixty elephants.", "visual": "The locomotive rolls toward the bridge, wheels pounding", "function": "explain", "focus": "locomotive", "energy": "medium", "hud": { "kind": "chart", "label": "Tonnes", "items": [{ "label": "Elephant", "value": 5 }, { "label": "Bus", "value": 12 }, { "label": "Engine", "value": 300 }] }, "sfx": "steam chug" },
+        { "id": "b04", "narration": "Each arch pushes its load sideways into the next, all the way down to the rock.", "visual": "The arches seen from below, the line of force glowing down each pier", "function": "xray", "focus": "viaduct", "energy": "medium", "shot": "worm-eye-tilt" },
+        { "id": "b05", "narration": "Meanwhile in the cab, the driver watches the pressure gauge climb.", "visual": "Inside the hot cab the needle of the gauge rises", "function": "insert", "focus": "gauge", "energy": "medium", "location": "cab", "transition": "whip", "sfx": "tick" },
+        { "id": "b06", "narration": "He holds the brass lever and opens the regulator just a little.", "visual": "His hands ease the regulator lever forward, steam hisses", "function": "action", "focus": "lever", "energy": "medium", "speaker": "narrator", "shot": "first-person-hands", "sfx": "lever clank" },
+        { "id": "b07", "narration": "Too much steam and the wheels would spin on the smooth wet rails.", "visual": "Wheels slipping and throwing sparks on the rail", "function": "react", "focus": "locomotive", "energy": "high", "location": "valley", "transition": "whip", "hud": { "kind": "cross", "label": "Wheelspin" }, "sfx": "wheel screech" },
+        { "id": "b08", "narration": "So a jet of sand is blown under the wheels for grip.", "visual": "A fine stream of golden sand pours onto the rail in front of the wheel", "function": "explain", "focus": "locomotive", "energy": "medium", "hud": { "kind": "check", "label": "Grip" }, "sfx": "sand hiss" },
+        { "id": "b09", "narration": "Suddenly the whole train is on the bridge, a hundred metres above the river.", "visual": "The train runs along the viaduct high above the water", "function": "climax", "focus": "locomotive", "energy": "high", "hud": { "kind": "counter", "value": "100 m", "label": "Above the river" }, "sfx": "whoosh fast" },
+        { "id": "b10", "narration": "The arches do not even shiver, because stone loves to be squeezed.", "visual": "Close on the keystone of an arch, perfectly still", "function": "reveal", "focus": "viaduct", "energy": "medium" },
+        { "id": "b11", "narration": "Ana waves as the last carriage rolls off the bridge, from one side to the other.", "visual": "The train leaves the bridge into the hills; the girl waves", "function": "outro", "focus": "place", "energy": "low", "hud": { "kind": "map", "label": "The crossing", "from": "West", "to": "East" } }
+      ]
+    },
+    "ref-war-supply-line": {
+      "schema": "mehan.film_intent/v3",
+      "title": "How armies kept their supply lines moving",
+      "hook": "Armies march on their stomachs, and on their trucks.",
+      "logline": "In the rain at dusk, a supply column of the world wars moves food, fuel and shells from the depot to the front: why the line mattered more than the battle.",
+      "lang": "en",
+      "genre": "factual",
+      "aspect": "16:9",
+      "duration": "full60s",
+      "musicMood": "tense",
+      "locations": [
+        { "id": "depot", "place": "a muddy supply depot with stacked crates and fuel drums", "setting": "outdoor", "scale": "street", "era": "1940s world war", "timeOfDay": "dusk", "weather": "rain", "mood": "tense", "palette": "olive, mud brown, grey" },
+        { "id": "road", "place": "a rutted country road lined with poplar trees", "setting": "outdoor", "scale": "landscape", "era": "1940s world war", "timeOfDay": "dusk", "weather": "rain", "mood": "tense" }
+      ],
+      "cast": [
+        { "id": "sergeant", "name": "Sergeant", "role": "Supply sergeant with a clipboard", "look": "alamehan_npc", "accessory": "helmet" },
+        { "id": "driver", "name": "Driver", "role": "Truck driver", "look": "alamehan", "accessory": "cap" }
+      ],
+      "props": [
+        { "id": "truck", "name": "Army truck", "importance": "hero" },
+        { "id": "crate", "name": "Wooden supply crate", "importance": "support" },
+        { "id": "drum", "name": "Fuel drum", "importance": "support" },
+        { "id": "radio", "name": "Field radio", "importance": "support" }
+      ],
+      "crowds": [
+        { "id": "soldiers", "what": "soldiers loading crates", "species": "person", "count": 18, "activity": "work", "formation": "line", "location": "depot" },
+        { "id": "convoy-men", "what": "soldiers marching beside the trucks", "species": "person", "count": 24, "activity": "walk", "formation": "march", "location": "road" }
+      ],
+      "beats": [
+        { "id": "b01", "narration": "In 1944 the hardest job in the army was not fighting, it was delivering.", "visual": "A rainy depot at dusk, crates stacked high, soldiers loading", "function": "establish", "focus": "place", "energy": "low", "location": "depot", "hud": { "kind": "photo", "label": "Supply depot, 1944", "value": "Archive" }, "sfx": "rain" },
+        { "id": "b02", "narration": "Every day a division needed hundreds of tonnes of food, fuel and shells.", "visual": "Crates, fuel drums and ration boxes piled in rows", "function": "explain", "focus": "crate", "energy": "medium", "hud": { "kind": "chart", "label": "Tonnes a day", "items": [{ "label": "Food", "value": 120 }, { "label": "Fuel", "value": 220 }, { "label": "Shells", "value": 300 }] } },
+        { "id": "b03", "narration": "The sergeant checks each crate against his list before it is loaded.", "visual": "The sergeant ticks a crate on his clipboard", "function": "insert", "focus": "crate", "energy": "medium", "speaker": "narrator", "hud": { "kind": "check", "label": "Loaded" }, "sfx": "tick" },
+        { "id": "b04", "narration": "A single fuel drum could keep a truck rolling for a whole day.", "visual": "A fuel drum rolls up a ramp into the truck bed", "function": "explain", "focus": "drum", "energy": "medium", "shot": "macro-insert" },
+        { "id": "b05", "narration": "At dusk the column rolls out along the road, truck after truck in a long line.", "visual": "A line of trucks drives along a muddy road between poplars", "function": "action", "focus": "truck", "energy": "high", "location": "road", "transition": "whip", "hud": { "kind": "map", "label": "Depot to front", "from": "Depot", "to": "Front" }, "sfx": "engine rumble" },
+        { "id": "b06", "narration": "Down at the wheels, the mud is the real enemy.", "visual": "Truck wheels churn through deep mud, spraying water", "function": "insert", "focus": "truck", "energy": "high", "shot": "wheel-height-track", "sfx": "splash" },
+        { "id": "b07", "narration": "Some say the trucks drove with lights on. That is a myth, they drove dark.", "visual": "Headlights are masked to thin slits", "function": "reveal", "focus": "truck", "energy": "medium", "hud": { "kind": "cross", "label": "Myth" } },
+        { "id": "b08", "narration": "The radio crackles, a bridge ahead is gone.", "visual": "The field radio buzzes in the cab", "function": "react", "focus": "radio", "energy": "high", "sfx": "radio static" },
+        { "id": "b09", "narration": "Suddenly the whole column must turn, in the dark, in the rain.", "visual": "Trucks swing off the road onto a side track", "function": "climax", "focus": "truck", "energy": "high", "transition": "flash", "sfx": "impact" },
+        { "id": "b10", "narration": "Hours later the first truck reaches the front, at four in the morning.", "visual": "A truck arrives at a camp in the grey dawn", "function": "reveal", "focus": "truck", "energy": "medium", "transition": "time", "hud": { "kind": "clock", "from": "21", "to": "4", "label": "04:00" } },
+        { "id": "b11", "narration": "Battles are won by the side that keeps its trucks moving.", "visual": "The long convoy seen from above, winding into the hills", "function": "outro", "focus": "place", "energy": "low", "hud": { "kind": "badge", "label": "Logistics wins wars" } }
+      ]
+    },
+    "ref-engine-xray": {
+      "schema": "mehan.film_intent/v3",
+      "title": "What happens inside an engine cylinder",
+      "hook": "Four strokes, a thousand times a minute.",
+      "logline": "Inside a car engine, a piston and its spark plug tell the four-stroke cycle: intake, squeeze, bang and blow.",
+      "lang": "en",
+      "genre": "factual",
+      "aspect": "9:16",
+      "duration": "full60s",
+      "musicMood": "playful",
+      "locations": [
+        { "id": "garage", "place": "a tidy garage workbench with an engine block cut open", "setting": "indoor", "scale": "tabletop", "era": "modern", "timeOfDay": "night", "weather": "clear", "mood": "playful", "palette": "steel, oil black, warm lamp", "cutaway": true }
+      ],
+      "cast": [
+        { "id": "piston-face", "name": "Pip", "role": "A cheerful piston who explains", "look": "alamehan_npc", "prop": "piston" },
+        { "id": "mechanic", "name": "Mechanic", "role": "Mechanic leaning over the bench", "look": "alamehan", "accessory": "glasses" }
+      ],
+      "props": [
+        { "id": "piston", "name": "Engine piston", "importance": "hero", "face": true },
+        { "id": "spark-plug", "name": "Spark plug", "importance": "support" },
+        { "id": "engine", "name": "Car engine block", "importance": "carrier" },
+        { "id": "wrench", "name": "Wrench", "importance": "support" }
+      ],
+      "beats": [
+        { "id": "b01", "narration": "Under the bonnet, a car engine is a tiny storm, cut open here so we can see.", "visual": "An engine block on a workbench, sliced open to show the cylinders", "function": "establish", "focus": "place", "energy": "low", "sfx": "engine idle" },
+        { "id": "b02", "narration": "Hi, I am the piston, and I move up and down all day long.", "speaker": "actor:piston-face", "visual": "The piston with a face slides up and down in its cylinder", "function": "introduce", "focus": "piston", "energy": "medium" },
+        { "id": "b03", "narration": "First I slide down and suck in air mixed with a mist of fuel.", "speaker": "actor:piston-face", "visual": "Inside the cylinder the piston drops and the air mixture swirls in", "function": "xray", "focus": "piston", "energy": "medium", "hud": { "kind": "label", "label": "1. Intake" }, "shot": "inside-look" },
+        { "id": "b04", "narration": "Then I push back up and squeeze it ten times smaller.", "speaker": "actor:piston-face", "visual": "The piston rises and the mixture is compressed", "function": "explain", "focus": "piston", "energy": "medium", "hud": { "kind": "chart", "label": "Volume", "items": [{ "label": "Before", "value": 10 }, { "label": "After", "value": 1 }] } },
+        { "id": "b05", "narration": "Now the spark plug flashes, the mixture explodes, and the bang shoves me down.", "visual": "The spark plug fires; a burst of flame pushes the piston", "function": "climax", "focus": "spark-plug", "energy": "high", "transition": "flash", "sfx": "impact" },
+        { "id": "b06", "narration": "Up I go again and blow the burnt gas out of the exhaust.", "speaker": "actor:piston-face", "visual": "Smoke streams out of the exhaust valve", "function": "action", "focus": "piston", "energy": "medium", "transition": "whip", "hud": { "kind": "label", "label": "4. Exhaust" }, "sfx": "whoosh" },
+        { "id": "b07", "narration": "People think the explosion pushes the car directly. Not true, it only pushes me.", "visual": "A crossed-out arrow from the flame to the wheels", "function": "reveal", "focus": "piston", "energy": "medium", "hud": { "kind": "cross", "label": "Myth" } },
+        { "id": "b08", "narration": "My push turns the crankshaft, and the crankshaft turns the wheels.", "visual": "The crankshaft spins as the piston drives it", "function": "explain", "focus": "engine", "energy": "medium", "hud": { "kind": "check", "label": "Fact" } },
+        { "id": "b09", "narration": "At highway speed I do all four strokes forty times every second.", "visual": "The piston becomes a blur of motion", "function": "climax", "focus": "piston", "energy": "high", "hud": { "kind": "counter", "value": "40 / s", "label": "Cycles" }, "sfx": "whoosh fast" },
+        { "id": "b10", "narration": "The mechanic holds a spark plug and checks its tiny gap.", "visual": "Close on hands holding a spark plug, a feeler gauge in the gap", "function": "insert", "focus": "spark-plug", "energy": "low", "speaker": "narrator", "shot": "first-person-hands", "sfx": "tick" },
+        { "id": "b11", "narration": "Intake, squeeze, bang, blow. Now you know what hums under the bonnet.", "visual": "The whole engine shown again, all pistons pumping", "function": "outro", "focus": "place", "energy": "low", "hud": { "kind": "badge", "label": "Four-stroke cycle" } }
+      ]
+    },
+    "ref-blizzard-expedition": {
+      "schema": "mehan.film_intent/v3",
+      "title": "A polar expedition caught in a blizzard",
+      "hook": "The wind at the pole can freeze a breath before it leaves your mouth.",
+      "logline": "In the 1800s a small polar team is caught in a night blizzard: how they read the storm, pitched the tent and survived until the morning.",
+      "lang": "en",
+      "genre": "factual",
+      "aspect": "16:9",
+      "duration": "full60s",
+      "musicMood": "tense",
+      "locations": [
+        { "id": "ice", "place": "an endless polar ice field with pressure ridges", "setting": "outdoor", "scale": "valley", "era": "1890s", "timeOfDay": "night", "weather": "blizzard", "mood": "tense", "palette": "ice blue, white, lantern orange" },
+        { "id": "tent", "place": "the inside of a small canvas expedition tent lit by a lantern", "setting": "indoor", "scale": "room", "era": "1890s", "timeOfDay": "night", "weather": "clear", "mood": "warm" }
+      ],
+      "cast": [
+        { "id": "leader", "name": "Leader", "role": "Expedition leader in furs", "look": "alamehan", "accessory": "scarf" },
+        { "id": "scout", "name": "Scout", "role": "Young scout with a telescope", "look": "alamehan_npc", "accessory": "none" }
+      ],
+      "props": [
+        { "id": "sled", "name": "Wooden sled", "importance": "hero" },
+        { "id": "compass", "name": "Brass compass", "importance": "support" },
+        { "id": "lantern", "name": "Oil lantern", "importance": "support" },
+        { "id": "thermometer", "name": "Thermometer", "importance": "support" }
+      ],
+      "crowds": [{ "id": "dogs", "what": "sled dogs", "species": "dog", "count": 8, "activity": "idle", "formation": "line", "location": "ice" }],
+      "beats": [
+        { "id": "b01", "narration": "In 1895 five explorers set out across the polar ice.", "visual": "A tiny sled and a line of dogs crossing a vast ice field at night", "function": "establish", "focus": "place", "energy": "low", "location": "ice", "hud": { "kind": "photo", "label": "The expedition, 1895", "value": "Archive" }, "sfx": "wind" },
+        { "id": "b02", "narration": "Through my telescope I see a white wall racing at us on the horizon!", "visual": "Through a telescope a storm front rolls across the ice", "function": "introduce", "focus": "sled", "energy": "medium", "speaker": "actor:scout", "shot": "pov-binocular" },
+        { "id": "b03", "narration": "The thermometer drops to forty below in less than an hour.", "visual": "The mercury sinks in the thermometer", "function": "insert", "focus": "thermometer", "energy": "medium", "hud": { "kind": "gauge", "label": "Temperature", "value": "-40 C" }, "sfx": "tick" },
+        { "id": "b04", "narration": "Suddenly the blizzard hits, and the sled vanishes in the snow.", "visual": "Snow blasts across the frame; the sled is a grey shadow", "function": "react", "focus": "sled", "energy": "high", "transition": "flash", "sfx": "impact" },
+        { "id": "b05", "narration": "The leader holds his brass compass, because in a whiteout you cannot trust your eyes.", "visual": "His gloved hands cup a compass, the needle trembling", "function": "insert", "focus": "compass", "energy": "medium", "shot": "first-person-hands" },
+        { "id": "b06", "narration": "They turn the sled into a windbreak and pitch the tent behind it.", "visual": "The team drags the sled sideways and raises a tent in its shelter", "function": "action", "focus": "sled", "energy": "high", "hud": { "kind": "check", "label": "Shelter" }, "sfx": "whoosh" },
+        { "id": "b07", "narration": "Meanwhile inside the tent, one small lantern keeps them alive.", "visual": "Inside the tent the lantern glows, the canvas shaking", "function": "explain", "focus": "lantern", "energy": "low", "location": "tent", "transition": "whip", "sfx": "fire crackle" },
+        { "id": "b08", "narration": "Eating snow for water is a myth, it steals heat from your body.", "visual": "A hand stops before scooping snow into a mouth", "function": "reveal", "focus": "lantern", "energy": "medium", "hud": { "kind": "cross", "label": "Myth" } },
+        { "id": "b09", "narration": "Hours later the wind falls silent at six in the morning.", "visual": "Grey dawn light on the snow-covered tent", "function": "reveal", "focus": "sled", "energy": "low", "location": "ice", "transition": "time", "hud": { "kind": "clock", "from": "22", "to": "6", "label": "06:00" } },
+        { "id": "b10", "narration": "They dig out the sled, count the dogs, and every one is there.", "visual": "The team digs the sled out; the dogs shake off snow", "function": "climax", "focus": "sled", "energy": "high", "hud": { "kind": "counter", "value": "8 / 8", "label": "Dogs" }, "sfx": "riser" },
+        { "id": "b11", "narration": "They reached the coast twelve days later, from the ice to the ship.", "visual": "The sled heads off toward a distant ship frozen in the bay", "function": "outro", "focus": "place", "energy": "low", "hud": { "kind": "map", "label": "The way home", "from": "Camp", "to": "Ship" } }
+      ]
+    },
+    "ref-ancient-city": {
+      "schema": "mehan.film_intent/v3",
+      "title": "A day in an ancient harbour city",
+      "hook": "Two thousand years ago, this harbour never slept.",
+      "logline": "From dawn to noon in a classical harbour city: merchants, amphoras, the lighthouse and the market that fed a whole empire.",
+      "lang": "en",
+      "genre": "factual",
+      "aspect": "9:16",
+      "duration": "full60s",
+      "musicMood": "wonder",
+      "locations": [
+        { "id": "harbour", "place": "an ancient Mediterranean harbour town with stone quays, ships and a lighthouse", "setting": "outdoor", "scale": "village", "era": "ancient Roman", "timeOfDay": "morning", "weather": "heat", "mood": "wonder", "palette": "terracotta, sea blue, sandstone" },
+        { "id": "market", "place": "a busy ancient market street with stalls and awnings", "setting": "outdoor", "scale": "street", "era": "ancient Roman", "timeOfDay": "noon", "weather": "heat", "mood": "playful" }
+      ],
+      "cast": [
+        { "id": "merchant", "name": "Lucia", "role": "Olive oil merchant", "look": "alamehan", "accessory": "none" },
+        { "id": "boy", "name": "Marcus", "role": "Curious boy peeking at the market", "look": "alamehan_npc", "accessory": "none" }
+      ],
+      "props": [
+        { "id": "amphora", "name": "Clay amphora", "importance": "hero" },
+        { "id": "ship", "name": "Wooden merchant ship", "importance": "support" },
+        { "id": "lighthouse", "name": "Stone lighthouse", "importance": "carrier" },
+        { "id": "coins", "name": "Bronze coins", "importance": "support" }
+      ],
+      "crowds": [
+        { "id": "dockers", "what": "dock workers carrying amphoras", "species": "person", "count": 20, "activity": "work", "formation": "scatter", "location": "harbour" },
+        { "id": "shoppers", "what": "shoppers at the market", "species": "person", "count": 26, "activity": "walk", "formation": "scatter", "location": "market" },
+        { "id": "gulls", "what": "seagulls", "species": "bird", "count": 10, "activity": "fly", "location": "harbour" }
+      ],
+      "beats": [
+        { "id": "b01", "narration": "In the year 120 this harbour was one of the busiest places on Earth.", "visual": "Morning sun over a harbour town, ships at the quays, gulls circling", "function": "establish", "focus": "place", "energy": "low", "location": "harbour", "hud": { "kind": "calendar", "value": "120 AD" }, "sfx": "seagulls" },
+        { "id": "b02", "narration": "Ships arrived from Egypt to Spain, carrying grain, wine and oil.", "visual": "A merchant ship glides in under sail", "function": "introduce", "focus": "ship", "energy": "medium", "hud": { "kind": "map", "label": "Trade routes", "from": "Egypt", "to": "Spain" }, "sfx": "splash" },
+        { "id": "b03", "narration": "Everything travelled in the amphora, the plastic bottle of the ancient world.", "visual": "Close on a clay amphora being lifted from the hold", "function": "explain", "focus": "amphora", "energy": "medium", "shot": "macro-insert" },
+        { "id": "b04", "narration": "Its pointed base let sailors pack hundreds of them along the rows of the hold.", "visual": "Rows of amphoras stacked in sand inside the ship", "function": "xray", "focus": "amphora", "energy": "medium", "hud": { "kind": "counter", "value": "6000", "label": "Amphoras per ship" } },
+        { "id": "b05", "narration": "At noon the market opens, and Lucia sells her oil by the jar.", "visual": "A bright market street; the merchant pours oil", "function": "action", "focus": "merchant", "energy": "high", "location": "market", "transition": "whip", "sfx": "crowd chatter" },
+        { "id": "b06", "narration": "Little Marcus peeks through a gap in the awning to spy on the coins.", "visual": "Through a gap the coins glint on the counter", "function": "insert", "focus": "coins", "energy": "medium", "speaker": "narrator", "shot": "pov-keyhole" },
+        { "id": "b07", "narration": "A jar of oil cost about two coins, the same as a day of bread.", "visual": "Coins stacked beside a jar of olive oil", "function": "compare", "focus": "coins", "energy": "medium", "hud": { "kind": "chart", "label": "Price in coins", "items": [{ "label": "Bread", "value": 2 }, { "label": "Oil", "value": 2 }, { "label": "Wine", "value": 4 }] } },
+        { "id": "b08", "narration": "People think Romans only drank wine. Not true, most drank water mixed with a little vinegar.", "visual": "A cup of watered vinegar drink on the stall", "function": "reveal", "focus": "merchant", "energy": "medium", "hud": { "kind": "cross", "label": "Myth" } },
+        { "id": "b09", "narration": "Above it all the lighthouse kept watch, taller than any tower they knew.", "visual": "The stone lighthouse towers above the harbour", "function": "climax", "focus": "lighthouse", "energy": "high", "location": "harbour", "transition": "match", "shot": "worm-eye-giant", "hud": { "kind": "badge", "label": "Wonder of the world" }, "sfx": "riser" },
+        { "id": "b10", "narration": "By evening new ships were already waiting outside the harbour.", "visual": "Ships at anchor in the bay at sunset", "function": "reveal", "focus": "ship", "energy": "low", "transition": "time", "hud": { "kind": "clock", "from": "12", "to": "18", "label": "Evening" } },
+        { "id": "b11", "narration": "Every amphora here helped feed a whole empire.", "visual": "The whole harbour town from above, busy as an anthill", "function": "outro", "focus": "place", "energy": "low" }
+      ]
+    },
+    "ref-planet-scale": {
+      "schema": "mehan.film_intent/v3",
+      "title": "How big is the Earth compared to the Sun?",
+      "hook": "You could pour a million Earths into the Sun.",
+      "logline": "In space, the Earth and the Sun side by side: diameters, volume, distance and the light that takes eight minutes to arrive.",
+      "lang": "en",
+      "genre": "factual",
+      "aspect": "16:9",
+      "duration": "full60s",
+      "musicMood": "wonder",
+      "locations": [
+        { "id": "space", "place": "deep space with the Sun and the Earth", "setting": "space", "scale": "planet", "era": "future", "timeOfDay": "noon", "weather": "clear", "mood": "wonder", "palette": "black, solar gold, ocean blue" }
+      ],
+      "cast": [
+        { "id": "astronaut", "name": "Nova", "role": "Astronaut floating beside a probe", "look": "alamehan", "accessory": "none" }
+      ],
+      "props": [
+        { "id": "sun", "name": "The Sun", "importance": "hero" },
+        { "id": "earth", "name": "Planet Earth", "importance": "hero" },
+        { "id": "probe", "name": "Space probe", "importance": "support" },
+        { "id": "moon", "name": "The Moon", "importance": "support" }
+      ],
+      "beats": [
+        { "id": "b01", "narration": "Out here, the Earth looks like a blue marble floating in the dark.", "visual": "The Earth in deep space, sunlight on its oceans", "function": "establish", "focus": "earth", "energy": "low", "sfx": "shimmer" },
+        { "id": "b02", "narration": "Nova floats beside the probe and turns toward the blazing Sun.", "visual": "The astronaut turns; the Sun fills the sky", "function": "introduce", "focus": "sun", "energy": "medium" },
+        { "id": "b03", "narration": "The Sun is about one hundred and nine times wider than the Earth.", "visual": "The Earth placed beside the Sun, a tiny dot", "function": "compare", "focus": "sun", "energy": "medium", "hud": { "kind": "chart", "label": "Width (Earths)", "items": [{ "label": "Moon", "value": 0.27 }, { "label": "Earth", "value": 1 }, { "label": "Sun", "value": 109 }] } },
+        { "id": "b04", "narration": "You could pour about one million three hundred thousand Earths inside it.", "visual": "Tiny Earths fill a glowing Sun like marbles in a jar", "function": "reveal", "focus": "sun", "energy": "high", "hud": { "kind": "counter", "value": "1,300,000", "label": "Earths inside" }, "transition": "flash", "sfx": "impact" },
+        { "id": "b05", "narration": "Some say the Sun is on fire. Not true, it is not burning at all.", "visual": "A crossed-out campfire over the Sun", "function": "reveal", "focus": "sun", "energy": "medium", "hud": { "kind": "cross", "label": "Myth" } },
+        { "id": "b06", "narration": "In fact its core squeezes hydrogen into helium, nuclear fusion.", "visual": "Inside the Sun, atoms collide and flash", "function": "xray", "focus": "sun", "energy": "medium", "hud": { "kind": "check", "label": "Fusion" }, "shot": "inside-look" },
+        { "id": "b07", "narration": "Its light travels from the Sun to the Earth in about eight minutes.", "visual": "A beam of light races across space toward the Earth", "function": "action", "focus": "earth", "energy": "high", "transition": "whip", "hud": { "kind": "clock", "from": "12", "to": "12:08", "label": "8 minutes" }, "sfx": "whoosh fast" },
+        { "id": "b08", "narration": "And the Moon, our neighbour, is smaller than the width of the Atlantic.", "visual": "The Moon passes in front of the Earth", "function": "compare", "focus": "moon", "energy": "medium" },
+        { "id": "b09", "narration": "Suddenly the probe looks back, and the whole Earth fits behind one fingertip.", "visual": "The astronaut holds up a finger and the Earth hides behind it", "function": "climax", "focus": "earth", "energy": "high", "shot": "crash-zoom", "sfx": "riser" },
+        { "id": "b10", "narration": "The probe was launched in 2030 to watch the Sun up close.", "visual": "The probe with its gold heat shield drifts toward the Sun", "function": "explain", "focus": "probe", "energy": "low", "hud": { "kind": "calendar", "value": "2030" } },
+        { "id": "b11", "narration": "A tiny blue world, warmed by a star a million times its size.", "visual": "The Earth and the Sun together, the camera pulling away", "function": "outro", "focus": "place", "energy": "low", "hud": { "kind": "badge", "label": "Home" } }
+      ]
+    }
+  }
+}

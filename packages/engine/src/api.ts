@@ -3,7 +3,7 @@ export {
   registerCustomCatalogProps,
   registerCustomMotionLibraries,
 } from "@mehan-studio/assets-core";
-export { evaluateCameraAt, type SolvedCameraPose } from "./camera/CameraSolver.js";
+export { CUT_TRANSITION_WINDOW, evaluateCameraAt, type SolvedCameraPose } from "./camera/CameraSolver.js";
 export {
   type LoadEpisodeOptions,
   type StageInitOptions,

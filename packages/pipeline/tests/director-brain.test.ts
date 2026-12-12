@@ -156,6 +156,11 @@ describe("camera paths (P4)", () => {
             timeSec: t,
             wallBoxes: getActWallBoxes(activeAct.environment),
           });
+          // A whip pan swings hard through its cut on purpose (motion blur hides it).
+          if (pose.cutTransition?.kind === "whip") {
+            prev = null;
+            continue;
+          }
           const kf = pose.activeKeyframeId;
           const p = pose.position.toArray();
           const d = pose.target.clone().sub(pose.position).normalize().toArray();

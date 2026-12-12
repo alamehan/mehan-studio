@@ -19,6 +19,7 @@ import {
   IntentTimeOfDaySchema,
   IntentWeatherSchema,
 } from "@mehan-studio/schema";
+import { SHOT_RECIPES } from "../director/Cinematography.js";
 import { MUSIC_BY_MOOD } from "../registries/music.js";
 
 /**
@@ -106,7 +107,9 @@ export function buildIntentSchemaGuide(): string {
     `    "focus": "<cast id>" | "<prop id>" | "place",`,
     `    "energy": ${e(IntentEnergySchema.options)},`,
     `    "location": "<location id>" (when the story moves; omitted = same place as the previous beat),`,
-    `    "hud": { "kind": ${e(IntentHudKindSchema.options)}, "label": string, "value": string } (optional, only when a number or comparison is the point),`,
+    `    "hud": { "kind": ${e(IntentHudKindSchema.options)}, "label": string, "value": string, "items": [ { "label": string, "value": number } ] (chart bars), "from": string, "to": string (map route ends; calendar or clock start and end) } (optional: a number, a comparison, a date, an hour, a route, a myth or a fact),`,
+    `    "shot": ${e(SHOT_RECIPES.map((r) => r.id))} (optional: a shot recipe; pov-* and first-person-* look through the speaking character's eyes),`,
+    `    "transition": "cut" | "whip" | "flash" | "match" | "time" (optional: how this beat's first shot arrives; "time" for a jump in time),`,
     `    "sfx": string (optional, short sound idea),`,
     `    "event": "fall" | "topple" | "bounce" | "shatter" (optional, happens to the focus prop)`,
     `  } ],`,
@@ -281,7 +284,7 @@ export function buildStepIntentPrompt(step: IntentStepId, opts: IntentPromptOpti
     "```json",
     `{ "cast": [ { "id": "kebab-id", "name": "...", "role": "...", "look": ${e(IntentCastLookV3Schema.options)}, "accessory": ${e(IntentAccessorySchema.options)} } ],`,
     `  "props": [ { "id": "kebab-id", "name": "...", "importance": ${e(IntentPropImportanceSchema.options)}, "catalogId": "optional" } ],`,
-    `  "beatDetails": [ { "id": "b01", "speaker": "narrator | actor:<cast id>", "focus": "<cast id> | <prop id> | place", "hud": { "kind": ${e(IntentHudKindSchema.options)}, "label": "...", "value": "..." }, "sfx": "optional" } ] }`,
+    `  "beatDetails": [ { "id": "b01", "speaker": "narrator | actor:<cast id>", "focus": "<cast id> | <prop id> | place", "hud": { "kind": ${e(IntentHudKindSchema.options)}, "label": "...", "value": "...", "items": [ { "label": "...", "value": 1 } ], "from": "...", "to": "..." }, "shot": "optional recipe: ${SHOT_RECIPES.map((r) => r.id).join(" | ")}", "transition": "optional: cut | whip | flash | match | time", "sfx": "optional" } ] }`,
     "```",
     ...tail,
   ].join("\n");

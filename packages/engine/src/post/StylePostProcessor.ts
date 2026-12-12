@@ -128,6 +128,13 @@ uniform float uAgxContrast;
 uniform float uAgxPower;
 uniform float uAgxSaturation;
 uniform float uJitterSeed;
+// Film look (F8): grade, tilt-shift band, distance haze, archival sepia.
+uniform float uLookSat;
+uniform float uLookContrast;
+uniform float uLookWarmth;
+uniform float uTiltShift;
+uniform float uHaze;
+uniform float uSepia;
 
 varying vec2 vUv;
 
@@ -315,6 +322,35 @@ void main() {
       h += texture2D(uSceneTex, clamp(sampleUv + vec2(span, 0.0), 0.001, 0.999)).rgb * 0.11;
       h += texture2D(uSceneTex, clamp(sampleUv - vec2(span, 0.0), 0.001, 0.999)).rgb * 0.11;
       col = mix(col, filmOut(h + bloom * uBloomIntensity / max(uExposure, 1e-3)), clamp(uWhipBlur, 0.0, 0.92));
+    }
+
+    // Tilt-shift: the top and bottom of the frame go soft, so the set reads as a miniature.
+    if (uTiltShift > 0.01) {
+      float band = smoothstep(0.14, 0.46, abs(vUv.y - 0.5));
+      float radiusPx = band * uTiltShift * 9.0;
+      if (radiusPx > 0.35) {
+        vec3 soft = sampleOpticalDiscBlur(uSceneTex, sampleUv, texel * radiusPx);
+        col = mix(col, filmOut(soft + bloom * uBloomIntensity / max(uExposure, 1e-3)), clamp(band * 1.15, 0.0, 1.0));
+      }
+    }
+    // Distance haze: far things fade toward a pale, light-coloured air.
+    if (uHaze > 0.01 && eyeDepth < uCameraFar * 0.98) {
+      float h = uHaze * (1.0 - exp(-max(0.0, eyeDepth - 4.0) / 28.0));
+      vec3 air = mix(vec3(0.78, 0.84, 0.92), vec3(0.93, 0.86, 0.74), clamp(uLookWarmth * 0.5 + 0.5, 0.0, 1.0));
+      col = mix(col, air, clamp(h * 0.7, 0.0, 0.7));
+    }
+  }
+
+  // Look grade (every style): saturation, contrast, warm or cool cast, archival sepia.
+  {
+    float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
+    col = mix(vec3(l), col, uLookSat);
+    col = (col - 0.5) * uLookContrast + 0.5;
+    col *= vec3(1.0 + 0.07 * uLookWarmth, 1.0 + 0.012 * uLookWarmth, 1.0 - 0.08 * uLookWarmth);
+    if (uSepia > 0.01) {
+      float sl = dot(col, vec3(0.299, 0.587, 0.114));
+      vec3 sepia = vec3(sl * 1.07 + 0.04, sl * 0.93 + 0.02, sl * 0.72);
+      col = mix(col, sepia, uSepia);
     }
   }
 
@@ -511,6 +547,16 @@ export interface PostRenderOptions {
   /** Aperture multiplier (1 = house lens, 0 = pinhole / everything sharp). */
   dofStrength01?: number;
   whipBlur01?: number;
+  /** The film's look (grade, tilt-shift, haze, vignette) and the archival sepia of the moment. */
+  look?: {
+    saturation: number;
+    contrast: number;
+    warmth: number;
+    tiltShift01: number;
+    haze01: number;
+    vignette01?: number;
+    sepia01?: number;
+  };
   hudDirty?: boolean;
   /**
    * Final-quality sub-frame accumulation. Sub-frames 0..count-1 are averaged in HDR before the
@@ -596,6 +642,12 @@ export class StylePostProcessor {
       uAgxPower: { value: 1.1 },
       uAgxSaturation: { value: 1.18 },
       uJitterSeed: { value: 0 },
+      uLookSat: { value: 1 },
+      uLookContrast: { value: 1 },
+      uLookWarmth: { value: 0 },
+      uTiltShift: { value: 0 },
+      uHaze: { value: 0 },
+      uSepia: { value: 0 },
       toneMappingExposure: { value: 1 },
     });
     this.finalMaterial = quadMaterial(FINAL_SHADER, {
@@ -790,6 +842,7 @@ export class StylePostProcessor {
       whipBlur01 = 0,
       hudDirty = true,
       subframe,
+      look,
     } = options;
 
     renderer.setRenderTarget(this.renderTarget);
@@ -841,7 +894,13 @@ export class StylePostProcessor {
     u.uMode!.value = modeInt;
     u.uPixelSize!.value = postConfig.pixelSize;
     u.uOutlineStrength!.value = postConfig.outlineStrength;
-    u.uVignetteAmount!.value = postConfig.vignetteAmount;
+    u.uVignetteAmount!.value = look?.vignette01 ?? postConfig.vignetteAmount;
+    u.uLookSat!.value = look?.saturation ?? 1;
+    u.uLookContrast!.value = look?.contrast ?? 1;
+    u.uLookWarmth!.value = look?.warmth ?? 0;
+    u.uTiltShift!.value = look?.tiltShift01 ?? 0;
+    u.uHaze!.value = look?.haze01 ?? 0;
+    u.uSepia!.value = look?.sepia01 ?? 0;
     u.uCameraNear!.value = camera.near;
     u.uCameraFar!.value = camera.far;
     u.uFocusDist!.value = Math.max(0.3, focusDistanceM ?? 4.5);

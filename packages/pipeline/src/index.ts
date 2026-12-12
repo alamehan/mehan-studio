@@ -296,6 +296,8 @@ export {
   type FramingReport,
   type FramingSample,
 } from "./qa/FramingGate.js";
+export { type CinematicPoint, type CinematicScore, scoreCinematic } from "./qa/CinematicScore.js";
+export { autoHudForBeat, recipeById, resolveFilmLook, SHOT_RECIPES, type ShotRecipe } from "./director/Cinematography.js";
 
 export { findBestCatalogMatch, resolveIntentProp, scoreCatalogMatch } from "./director/PropResolver.js";
 export { installNounKit } from "./registries/nounKit/index.js";

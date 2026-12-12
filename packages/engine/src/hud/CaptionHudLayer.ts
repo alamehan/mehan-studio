@@ -7,6 +7,15 @@ import type {
 import type { CaptionThemeConfig } from "@mehan-studio/styles";
 import { evaluateHudSpringPop } from "../math/SpringBounceKinematics.js";
 import {
+  type CameraMaskKind,
+  type CutTransitionState,
+  cinematicHudKey,
+  cutTransitionVisible,
+  drawCameraMask,
+  drawCutTransition,
+} from "./CinematicHud.js";
+import { drawGraphicWidget, GRAPHIC_WIDGET_KINDS } from "./GraphicWidgets.js";
+import {
   type BrandOverlaySpec,
   captionPresetStateKey,
   drawPresetCaption,
@@ -467,6 +476,18 @@ function drawActiveInfographicWidgets(
     ctx2d.save();
     ctx2d.globalAlpha = alpha;
 
+    if (GRAPHIC_WIDGET_KINDS.has(w.kind)) {
+      drawGraphicWidget(ctx2d, w, elapsed, dur, {
+        widthPx: spec.widthPx,
+        heightPx: spec.heightPx,
+        portrait: isPortrait,
+        topY: topSafeY,
+        fontFamily: theme.fontFamily,
+      });
+      ctx2d.restore();
+      continue;
+    }
+
     if (w.kind === "elevation_race_map") {
       const cardW = Math.min(maxW, isPortrait ? 860 : 680);
       const cardH = isPortrait ? 148 : 124;
@@ -742,6 +763,10 @@ export function renderHudCanvasAt(options: {
   brand?: BrandOverlaySpec;
   /** Film length, for watermarks shown only at the start or end. */
   durationSec?: number;
+  /** A point-of-view frame over the picture (binoculars, keyhole, scope, viewfinder). */
+  cameraMask?: CameraMaskKind;
+  /** A cut being made with an effect (flash, time jump). */
+  cutTransition?: CutTransitionState;
 }): { stateKey: string; didRedraw: boolean } {
   const {
     ctx2d,
@@ -759,7 +784,11 @@ export function renderHudCanvasAt(options: {
     previousStateKey,
     brand,
     durationSec = 0,
+    cameraMask,
+    cutTransition,
   } = options;
+  const cinematicKey = cinematicHudKey(cameraMask, cutTransition, timeSec);
+  const hasCinematic = cameraMask !== undefined || cutTransitionVisible(cutTransition);
   const preset = brand?.caption;
   const mark = brand?.watermark;
 
@@ -821,7 +850,7 @@ export function renderHudCanvasAt(options: {
     if (markVisible) drawWatermark(ctx2d, mark!, getCanvasSafeZoneSpec(canvasFormat), box);
   };
 
-  if (!active && activeOverlays.length === 0 && activeInfographics.length === 0 && !hasVisualTransition) {
+  if (!active && activeOverlays.length === 0 && activeInfographics.length === 0 && !hasVisualTransition && !hasCinematic) {
     const emptyKey = `empty:${theme.fontFamily}:${widthPx}x${heightPx}:${watermarkStateKey(mark, markVisible, false)}`;
     if (previousStateKey === emptyKey) {
       return { stateKey: emptyKey, didRedraw: false };
@@ -839,7 +868,7 @@ export function renderHudCanvasAt(options: {
     (preset ? preset.pop : resolvedCaptionMode === "cinema_clean") && activeWord
       ? Math.min(10, Math.max(0, Math.floor((timeSec - activeWord.startSec) * 60)))
       : 10;
-  const stateKey = `${resolvedCaptionMode}:${active?.boundingBoxPx.id ?? "no-cap"}:${activeWord?.index ?? -1}:${wordPopFrame}:${overlayStatePart}:${infoStatePart}:${transitionKey}:${theme.fontFamily}:${theme.pillBgCss}:${theme.activeWordAccentCss}:${widthPx}x${heightPx}:${captionPresetStateKey(preset)}:${watermarkStateKey(mark, markVisible, markOverlaps(active?.boundingBoxPx))}`;
+  const stateKey = `${resolvedCaptionMode}:${active?.boundingBoxPx.id ?? "no-cap"}:${activeWord?.index ?? -1}:${wordPopFrame}:${overlayStatePart}:${infoStatePart}:${transitionKey}:${cinematicKey}:${theme.fontFamily}:${theme.pillBgCss}:${theme.activeWordAccentCss}:${widthPx}x${heightPx}:${captionPresetStateKey(preset)}:${watermarkStateKey(mark, markVisible, markOverlaps(active?.boundingBoxPx))}`;
   if (previousStateKey === stateKey) {
     return { stateKey, didRedraw: false };
   }
@@ -860,6 +889,9 @@ export function renderHudCanvasAt(options: {
     ctx2d.fillRect(0, 0, widthPx, heightPx);
     ctx2d.restore();
   }
+
+  if (cameraMask) drawCameraMask(ctx2d, widthPx, heightPx, cameraMask, timeSec);
+  if (cutTransitionVisible(cutTransition)) drawCutTransition(ctx2d, widthPx, heightPx, cutTransition);
 
   const spec = getCanvasSafeZoneSpec(canvasFormat);
 

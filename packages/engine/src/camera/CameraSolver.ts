@@ -21,7 +21,24 @@ export interface SolvedCameraPose {
   focusTargetIdA?: string;
   focusTargetIdB?: string;
   focusBlendAlpha?: number;
+  /** Dutch angle: the frame's roll, degrees. */
+  rollDeg?: number;
+  /** A frame drawn over the image (binoculars, keyhole, scope, viewfinder). */
+  mask?: "binocular" | "keyhole" | "scope" | "viewfinder";
+  /** A cut being made with an effect: its kind and progress through its window (0..1). */
+  cutTransition?: { kind: "whip" | "flash" | "match" | "time"; progress01: number };
 }
+
+/**
+ * Each effect's window around a cut (seconds before, seconds after): a whip blurs through the
+ * cut, a flash peaks just after it, a time jump plays its clock over the new shot's opening.
+ */
+export const CUT_TRANSITION_WINDOW: Record<"whip" | "flash" | "match" | "time", readonly [number, number]> = {
+  whip: [0.14, 0.14],
+  flash: [0.05, 0.3],
+  match: [0, 0.2],
+  time: [0.1, 0.9],
+};
 
 function solveRawKeyframePose(
   kf: CameraKeyframe,
@@ -506,6 +523,50 @@ export function evaluateCameraAt(options: {
     target.lerp(pose0.target, smoothBridge);
   }
 
+  // Cuts with an effect: the window straddles the cut into the shot that asked for it.
+  let cutTransition: SolvedCameraPose["cutTransition"];
+  for (const [entry, prev] of [
+    [entryA, timed[idxA - 1]],
+    [entryB, entryA],
+  ] as const) {
+    const kind = entry.kf.transition;
+    if (!prev || entry === prev || (kind !== "whip" && kind !== "flash" && kind !== "match" && kind !== "time")) continue;
+    const [before, after] = CUT_TRANSITION_WINDOW[kind];
+    if (timeSec >= entry.sec - before && timeSec <= entry.sec + after) {
+      cutTransition = { kind, progress01: (timeSec - (entry.sec - before)) / Math.max(1e-3, before + after) };
+    }
+  }
+  // A whip pan swings the lens hard sideways through the cut (the blur hides the swing).
+  if (cutTransition?.kind === "whip") {
+    const p = cutTransition.progress01;
+    const swing = (p < 0.5 ? p : p - 1) * 1.1;
+    const dir = target.clone().sub(position).applyAxisAngle(new THREE.Vector3(0, 1, 0), swing);
+    target.copy(position).add(dir);
+  }
+
+  const presetA = entryA.kf.framing.kind === "preset" ? entryA.kf.framing : undefined;
+  const presetB = entryB.kf.framing.kind === "preset" ? entryB.kf.framing : undefined;
+  const rollDeg = (presetA?.dutchDeg ?? 0) * (1 - alpha) + (presetB?.dutchDeg ?? 0) * alpha;
+  const maskKind = presetA?.mask && presetA.mask !== "none" ? presetA.mask : undefined;
+
+  // Rack focus: the shot opens sharp on one thing and pulls focus to its subject.
+  if (presetA?.rackFromId && alpha === 0) {
+    const t = timeSec - entryA.sec;
+    const k = Math.max(0, Math.min(1, (t - 0.35) / 0.9));
+    return {
+      position,
+      target,
+      fovDeg,
+      activeKeyframeId: entryA.kf.id,
+      focusTargetIdA: presetA.rackFromId,
+      focusTargetIdB: entryA.kf.focusTargetId ?? presetA.subjectId,
+      focusBlendAlpha: k * k * (3 - 2 * k),
+      ...(rollDeg ? { rollDeg } : {}),
+      ...(maskKind ? { mask: maskKind } : {}),
+      ...(cutTransition ? { cutTransition } : {}),
+    };
+  }
+
   return {
     position,
     target,
@@ -514,5 +575,8 @@ export function evaluateCameraAt(options: {
     focusTargetIdA: entryA.kf.focusTargetId,
     focusTargetIdB: entryB.kf.focusTargetId,
     focusBlendAlpha: alpha,
+    ...(rollDeg ? { rollDeg } : {}),
+    ...(maskKind ? { mask: maskKind } : {}),
+    ...(cutTransition ? { cutTransition } : {}),
   };
 }
