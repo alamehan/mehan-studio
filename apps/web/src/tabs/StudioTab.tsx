@@ -10,7 +10,7 @@ import {
   UPSTREAM_STEM_PACKS,
 } from "@mehan-studio/assets-core";
 import { getOrParseCatalogGlbTemplate, resolveSand3dRuntimeAssetId } from "@mehan-studio/engine";
-import { KOKORO_VOICES } from "@mehan-studio/pipeline/browser";
+import { EDGE_ID_VOICES, KOKORO_VOICES, selectVoiceForBeat } from "@mehan-studio/pipeline/browser";
 import {
   type CaptionStyle,
   type CastAccessory,
@@ -1890,16 +1890,17 @@ export function StudioTab() {
                         <Select
                           compact
                           ariaLabel={t.voiceActorLabel}
-                          value={selectedActor.voiceProfileId ?? "bm_george"}
+                          value={selectVoiceForBeat(scene, { speaker: `actor:${selectedActor.id}` }, selectedActorIdx).voiceId}
                           onChange={(voiceId) =>
                             void patchScene([
                               { path: `cast.${selectedActorIdx}.voiceProfileId`, value: voiceId },
                             ])
                           }
-                          options={KOKORO_VOICES.map((v) => ({
+                          options={(scene.episodeLang.startsWith("id") ? EDGE_ID_VOICES : KOKORO_VOICES).map((v) => ({
                             value: v.id,
                             label: isId ? v.labelId : v.labelEn,
                           }))}
+                          testId="actor-voice-select"
                         />
                       </PropertyRow>
                     </div>

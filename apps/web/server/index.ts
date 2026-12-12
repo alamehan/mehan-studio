@@ -5,6 +5,7 @@ export {
   type TriggerFilmBuildResult,
   triggerAntigravityFilmBuild,
 } from "./agyBridge.js";
+export { edgeVoiceAvailable } from "./edgeVoice.js";
 export {
   type RunningStudioServer,
   startStudioServer,

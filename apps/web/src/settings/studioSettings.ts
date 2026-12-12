@@ -55,6 +55,10 @@ export interface FilmDefaults {
   quality: "draft" | "final";
   fps: 30 | 60;
   shotTempo: "auto" | "calm" | "fast";
+  /** "auto" follows the story's mood; a pack id, or "none" for no music. */
+  music: string;
+  /** Sound effects placed automatically on cuts and actions. */
+  autoSfx: boolean;
 }
 
 export interface StudioSettings {
@@ -65,6 +69,8 @@ export interface StudioSettings {
   defaults: FilmDefaults;
   brand: BrandKitSettings;
   mainCharacter: MainCharacterChoice;
+  /** Narrator voices by film language (characters pick theirs in the Studio). */
+  voices: { narratorId: "id-ID-ArdiNeural" | "id-ID-GadisNeural"; narratorEn: string };
   /** Credit models and assets at the end of a film. */
   attribution: boolean;
 }
@@ -82,6 +88,8 @@ export const RECOMMENDED_SETTINGS: StudioSettings = {
     quality: "final",
     fps: 30,
     shotTempo: "auto",
+    music: "auto",
+    autoSfx: true,
   },
   brand: {
     name: "",
@@ -99,6 +107,7 @@ export const RECOMMENDED_SETTINGS: StudioSettings = {
     },
   },
   mainCharacter: { id: "alamehan", version: "latest" },
+  voices: { narratorId: "id-ID-ArdiNeural", narratorEn: "af_heart" },
   attribution: false,
 };
 
@@ -148,6 +157,8 @@ export function normalizeSettings(raw: unknown): StudioSettings {
       quality: pick(rd.quality, ["draft", "final"] as const, d.defaults.quality),
       fps: pick(rd.fps, [30, 60] as const, d.defaults.fps),
       shotTempo: pick(rd.shotTempo, ["auto", "calm", "fast"] as const, d.defaults.shotTempo),
+      music: typeof rd.music === "string" && /^(auto|none|[a-z0-9-]{2,60})$/.test(rd.music) ? rd.music : d.defaults.music,
+      autoSfx: typeof rd.autoSfx === "boolean" ? rd.autoSfx : d.defaults.autoSfx,
     },
     brand: {
       name: typeof rb.name === "string" ? rb.name.slice(0, 60) : "",
@@ -163,6 +174,10 @@ export function normalizeSettings(raw: unknown): StudioSettings {
         display: pick(rw.display, ["always", "end", "start-end"] as const, d.brand.watermark.display),
         captionAware: typeof rw.captionAware === "boolean" ? rw.captionAware : true,
       },
+    },
+    voices: {
+      narratorId: (r.voices as { narratorId?: unknown } | undefined)?.narratorId === "id-ID-GadisNeural" ? "id-ID-GadisNeural" : "id-ID-ArdiNeural",
+      narratorEn: pick((r.voices as { narratorEn?: unknown } | undefined)?.narratorEn, ["af_heart", "bf_emma", "am_adam", "am_michael", "am_fenrir", "bm_george"], d.voices.narratorEn),
     },
     mainCharacter: {
       id: typeof mc.id === "string" && /^[a-z0-9-]{1,80}$/.test(mc.id) ? mc.id : "alamehan",

@@ -66,6 +66,10 @@
       "minimum": 0.8,
       "maximum": 1.5
     },
+    "narratorVoiceId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{2,60}$"
+    },
     "assetPolicy": {
       "type": "string",
       "enum": [

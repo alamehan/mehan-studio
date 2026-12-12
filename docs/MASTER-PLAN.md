@@ -213,6 +213,17 @@ Phases run in order, each on its own branch; all gates pass, then a fast-forward
   - Gates: i18n coverage test (no English-only text or accessible names; both copy tables complete); DS doctor and craft gate; axe AA, no overflow and no clipped controls on Home, Desk, Studio, Assets and Settings in light and dark, EN and ID, desktop and phone; idea → MP4 in six interactions (`tests/e2e/f3-six-interactions.spec.ts`, which also saves the cover with the Comic preset and a watermark). Initial download 757 KB gz.
   - Left out on purpose, as nothing implements them yet: an attribution toggle and a shot-tempo control.
 
+- **F4 Voice & audio:** done in code (2026-12-12); branch `v2-f4`.
+  - Bake-off (Owner, blind, five Indonesian voices): Edge neural **Ardi** (male) and **Gadis** (female) tie first; Wikidepia FastSpeech2 was the least clear. The other samples (MMS, Piper, Coqui XTTS) were not ranked. Gemini TTS was not sampled (it needs the Owner's key).
+  - Cast: Indonesian films speak with Ardi (narrator and male parts) and Gadis (female parts); English films keep Kokoro. The narrator is a setting (and a per-film choice); each character can be set in the Studio's cast panel or in the AI's intent (`voice: "perempuan"`).
+  - Ardi and Gadis are made on the PC: browsers cannot open the Edge voice service (it accepts only Edge's own origin), so the local studio (`mstudio dev`) or a paired Turbo node (`mstudio node`) runs Python `edge-tts` and returns the voice with its word times. Setup once: `python -m pip install edge-tts` (or `MSTUDIO_PYTHON` pointing at a Python that has it). Voices are cached in the browser and written next to the film (`audio/<beat>.wav`, `audio/<beat>.words.json`).
+  - Without a PC the film speaks with the Kokoro web voice and the Desk says so ("uses the web voice for now", with Retry); pairing a PC retries by itself. A failed voice is shown with its reason. Nothing is silent.
+  - Voice-first alignment: captions, lip-sync and shot cuts sit on the engine's own word times (exact for matching words; a differing run shares its time by length). Measured: MP3 decoding shifts words by ≤30 ms; caption drift in the E2E 0 ms (budget 40 ms). New voices refresh the word map, so a film never keeps the timing of its stand-in voice.
+  - A Final render on the PC receives the film's voices inside the `.mehan` file, so it speaks exactly as previewed; the CLI render aligns with the same word times and pause as the studio.
+  - Music and sound effects: per film and as a default, follow the story's mood, pick one of four music packs, or no music; sound effects on cuts and actions can be turned off. The mix to −14 LUFS stays.
+  - Gates: unit tests (cast, word times, narrator kept on a re-build, caption drift, music options); E2E `tests/e2e/f4-voices.spec.ts` (Ardi and Gadis made and stored, captions within 40 ms; runs where Python has `edge-tts`, skipped on CI) and the static site without a PC showing the web voice. Initial download 761 KB gz.
+  - Not added: the npm Edge-TTS packages (installing them was refused by this session's permission guard); the Python route replaces them.
+
 ### F2 results (this PC, kitchen film unless noted)
 
 | Metric | F0 | F2 | Target |

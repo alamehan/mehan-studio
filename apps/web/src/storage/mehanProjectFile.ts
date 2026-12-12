@@ -40,6 +40,16 @@ export interface MehanProjectFileV1 {
   assets: MehanProjectAsset[];
   /** Custom motion libraries available when the film was exported. */
   motionLibraries: unknown[];
+  /** The film's made voices (sent to the PC for a Final render, so it speaks exactly as previewed). */
+  voices?: MehanProjectVoice[];
+}
+
+interface MehanProjectVoice {
+  beatId: string;
+  rawScript: string;
+  voiceId: string;
+  wavBase64: string;
+  words: { text: string; startSec: number; endSec: number }[];
 }
 
 export class MehanProjectFileError extends Error {

@@ -34,6 +34,7 @@ import { PipelineStagesPanel } from "./PipelineTab.js";
 import { buildAssetPrompt, buildSrt, buildVtt, downloadText, narrationOf, qualityScore } from "./resultFiles.js";
 import { formatHumanEpisodeName } from "./StudioTab.js";
 import { useShotStills } from "./useShotStills.js";
+import { VoiceStatusLine } from "./VoiceStatusLine.js";
 
 const STEP_ORDER: readonly DeskStepId[] = ["setup", "story", "preproduction", "production", "result"];
 
@@ -299,6 +300,7 @@ export function DirectorsDesk({ onOpenInfo }: { onOpenInfo?: () => void }) {
                   {copy.review.filmLine(filmTitle, scene.beats.length, scene.cameraTrack.length, scene.canvasFormat)} ·{" "}
                   {copy.pre.locations(locations)} · {copy.pre.cast(scene.cast.length)}
                 </p>
+                {activeSlug ? <VoiceStatusLine slug={activeSlug} scene={scene} /> : null}
                 <div className="ms-desk-actions">
                   <span className="ms-help" data-testid="desk-pre-standins">
                     {standIns.length > 0 ? copy.pre.standIns(standIns.join(", ")) : copy.pre.noStandIns}

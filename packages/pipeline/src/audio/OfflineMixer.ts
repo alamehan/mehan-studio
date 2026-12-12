@@ -180,22 +180,25 @@ export function renderOfflineMix(options: OfflineMixOptions): OfflineMixResult {
     }
   }
 
-  // 2. Synthesize 3-layer acoustic/cinematic stems (`bed`, `pulse`, `climax`)
-  const bed = synthesizeStemLayer({
+  // 2. Synthesize 3-layer acoustic/cinematic stems (`bed`, `pulse`, `climax`); "none" = no music
+  // (the place tone and sound effects stay).
+  const musicOn = options.scene.music.stemPackId !== "none";
+  const silentStem = () => ({ left: new Float32Array(totalFrames), right: new Float32Array(totalFrames) });
+  const bed = !musicOn ? silentStem() : synthesizeStemLayer({
     stemPackId: options.scene.music.stemPackId,
     layer: "bed",
     durationSec: totalSec,
     seed: options.scene.seed,
     sampleRate,
   });
-  const pulse = synthesizeStemLayer({
+  const pulse = !musicOn ? silentStem() : synthesizeStemLayer({
     stemPackId: options.scene.music.stemPackId,
     layer: "pulse",
     durationSec: totalSec,
     seed: options.scene.seed + 1,
     sampleRate,
   });
-  const climax = synthesizeStemLayer({
+  const climax = !musicOn ? silentStem() : synthesizeStemLayer({
     stemPackId: options.scene.music.stemPackId,
     layer: "climax",
     durationSec: totalSec,

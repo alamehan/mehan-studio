@@ -24,6 +24,8 @@ import type {
 import type { StyleQualityTier } from "@mehan-studio/styles";
 import { create } from "zustand";
 import { invalidateEpisodeVoiceCache } from "../audio/BeatVoiceStore.js";
+import { clearStandInVoices } from "../audio/BeatVoiceStore.js";
+import { onTurboPairing } from "../security/turboClient.js";
 import { stageAudioPlayer, warmEpisodeMasterAudio } from "../audio/StageAudioPlayer.js";
 import type { DeviceProfile } from "../device/deviceProfiler.js";
 import { STUDIO_COPY, type StudioLocale } from "../i18n/copy.js";
@@ -180,6 +182,10 @@ export interface StudioStoreState {
   showToast: (msg: string | null) => void;
 
   loadState: (slug?: string) => Promise<void>;
+  /** Asks again for the voices that are stand-ins or failed (e.g. after pairing the PC). */
+  retryVoices: () => void;
+  /** Voice first: re-reads the word map once the film's voices are made (captions follow them). */
+  refreshWordMap: (slug: string, baseSha256: string) => Promise<void>;
   createNewEpisode: (input: {
     slug?: string;
     prompt: string;
@@ -479,6 +485,25 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
   bumpSand3dHydrationTick: () => set((s) => ({ sand3dHydrationTick: s.sand3dHydrationTick + 1 })),
   showToast: (toastMessage) => set({ toastMessage }),
 
+  retryVoices: () => {
+    const { activeSlug, scene, wordMap, baseSha256 } = get();
+    if (!activeSlug || !scene) return;
+    clearStandInVoices(activeSlug);
+    warmVoices(activeSlug, scene, wordMap, baseSha256);
+  },
+
+  refreshWordMap: async (slug: string, baseSha256: string) => {
+    try {
+      const r = await studioGetJson<{ baseSha256: string; wordMap: EpisodeWordMap }>(`/__studio/api/word-map?slug=${encodeURIComponent(slug)}`);
+      const st = get();
+      if (st.activeSlug !== slug || st.baseSha256 !== baseSha256 || r.baseSha256 !== baseSha256) return;
+      set({ wordMap: r.wordMap });
+      warmEpisodeMasterAudio(slug, st.scene, r.wordMap, baseSha256);
+    } catch {
+      // The film changed or closed meanwhile: its next load aligns again.
+    }
+  },
+
   loadState: async (slug?: string) => {
     stageAudioPlayer.stop();
     set({ loading: true, isPlaying: false });
@@ -535,7 +560,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
         playheadSec: restingPlayhead,
         isPlaying: false,
       });
-      warmEpisodeMasterAudio(payload.activeSlug, payload.scene, payload.wordMap, payload.baseSha256);
+      warmVoices(payload.activeSlug, payload.scene, payload.wordMap, payload.baseSha256);
     } catch (err) {
       set({
         loading: false,
@@ -609,7 +634,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
             ? `Episode baru '${res.slug}' siap di panggung 3D.`
             : `New episode '${res.slug}' staged at 60fps.`,
       });
-      warmEpisodeMasterAudio(res.slug, res.scene, res.wordMap, res.baseSha256);
+      warmVoices(res.slug, res.scene, res.wordMap, res.baseSha256);
     } catch (err) {
       set({ toastMessage: err instanceof Error ? err.message : String(err) });
     }
@@ -1007,7 +1032,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
         ...(out.lintSummary ? { lintSummary: out.lintSummary } : {}),
         isPlaying: false,
       });
-      warmEpisodeMasterAudio(activeSlug, out.scene, out.wordMap, out.baseSha256);
+      warmVoices(activeSlug, out.scene, out.wordMap, out.baseSha256);
       return true;
     } catch (err) {
       const msg =
@@ -1041,7 +1066,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
         isPlaying: false,
         toastMessage: STUDIO_COPY[get().locale].toasts.sceneUpdated,
       });
-      warmEpisodeMasterAudio(activeSlug, out.scene, out.wordMap, out.baseSha256);
+      warmVoices(activeSlug, out.scene, out.wordMap, out.baseSha256);
       return true;
     } catch (err) {
       set({ toastMessage: err instanceof Error ? err.message : String(err) });
@@ -1065,7 +1090,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
       ...(out.lintSummary ? { lintSummary: out.lintSummary } : {}),
       isPlaying: false,
     });
-    warmEpisodeMasterAudio(activeSlug, out.scene, out.wordMap, out.baseSha256);
+    warmVoices(activeSlug, out.scene, out.wordMap, out.baseSha256);
   },
 
   redo: async () => {
@@ -1084,7 +1109,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
       ...(out.lintSummary ? { lintSummary: out.lintSummary } : {}),
       isPlaying: false,
     });
-    warmEpisodeMasterAudio(activeSlug, out.scene, out.wordMap, out.baseSha256);
+    warmVoices(activeSlug, out.scene, out.wordMap, out.baseSha256);
   },
 
   saveAnnotationNote: async ({ kind, boundsNormalized, points, note }) => {
@@ -1251,3 +1276,11 @@ export const useStudioStore = create<StudioStoreState>((set, get) => ({
     }
   },
 }));
+
+/** Warms a film's voices and mix; once new voices are made, its word map follows them. */
+function warmVoices(slug: string, scene: SceneDocumentV1 | null, wordMap: EpisodeWordMap | null, baseSha256 = ""): void {
+  warmEpisodeMasterAudio(slug, scene, wordMap, baseSha256, () => void useStudioStore.getState().refreshWordMap(slug, baseSha256));
+}
+
+// Pairing the PC makes Ardi and Gadis available: lines spoken by the web voice are made again.
+onTurboPairing(() => useStudioStore.getState().retryVoices());

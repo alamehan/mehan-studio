@@ -70,7 +70,7 @@ import {
   WorldKitV1Schema,
 } from "@mehan-studio/schema";
 import { BUILTIN_STYLE_PACKS } from "@mehan-studio/styles";
-import { fetchAndDecodeBeatWav, getVoiceCacheRevision, setCustomBeatAudio } from "../audio/BeatVoiceStore.js";
+import { expectedVoiceId, exportBeatVoices, fetchAndDecodeBeatWav, getBeatTimings, getVoiceCacheRevision, setCustomBeatAudio } from "../audio/BeatVoiceStore.js";
 import {
   collectReferencedAssetIds,
   decodeMehanProject,
@@ -133,7 +133,7 @@ async function alignSceneUncached(slug: string, scene: SceneDocumentV1): Promise
   const beatAudios = new Map<string, StereoAudioBuffer>();
   for (let idx = 0; idx < scene.beats.length; idx += 1) {
     const b = scene.beats[idx]!;
-    const realWav = await fetchAndDecodeBeatWav(slug, b);
+    const realWav = await fetchAndDecodeBeatWav(slug, b, "", expectedVoiceId(scene, idx));
     beatAudios.set(
       b.id,
       realWav ??
@@ -144,7 +144,7 @@ async function alignSceneUncached(slug: string, scene: SceneDocumentV1): Promise
         }),
     );
   }
-  return alignEpisodeBeats({ scene, beatAudios }).wordMap;
+  return alignEpisodeBeats({ scene, beatAudios, beatTimings: getBeatTimings(slug, scene) }).wordMap;
 }
 
 function createInitialStaticDb(): StaticWorkspaceDb {
@@ -526,6 +526,15 @@ export async function handleStaticStudioGet<T>(pathUrl: string): Promise<T> {
         qa: "ready",
       },
     } as unknown as T;
+  }
+
+  // Voice first: once the film's voices are made, its word map is aligned to them again.
+  if (parsed.pathname === "/__studio/api/word-map") {
+    const slug = parsed.searchParams.get("slug") ?? "";
+    const rec = db.episodes[slug];
+    if (!rec) throw new Error(`Film "${slug}" not found.`);
+    const scene = SceneDocumentV1Schema.parse(rec.history[rec.cursor - 1]);
+    return { ok: true, baseSha256: computeSceneSha256(scene), wordMap: await alignSceneInBrowserAsync(slug, scene) } as unknown as T;
   }
 
   if (parsed.pathname === "/__studio/api/state") {
@@ -1474,7 +1483,7 @@ async function handleStaticStudioPostInner<T>(
  * Export one film as a portable `.mehan` file (current scene + undo history, brief,
  * world kit, the custom assets it references and the custom motion libraries).
  */
-export async function exportStaticProjectFile(slug: string): Promise<{ fileName: string; bytes: Uint8Array }> {
+export async function exportStaticProjectFile(slug: string, opts: { withVoices?: boolean } = {}): Promise<{ fileName: string; bytes: Uint8Array }> {
   const db = await loadDb();
   const rec = db.episodes[slug];
   if (!rec) throw new Error(`Film "${slug}" not found.`);
@@ -1495,6 +1504,7 @@ export async function exportStaticProjectFile(slug: string): Promise<{ fileName:
     episode,
     assets: bankRecs.filter((r) => used.has(r.id)),
     motionLibraries: await loadStaticMotionLibraries(),
+    ...(opts.withVoices ? { voices: exportBeatVoices(slug, SceneDocumentV1Schema.parse(rec.history[rec.cursor - 1])) } : {}),
   };
   return { fileName: `${slug}${MEHAN_PROJECT_EXTENSION}`, bytes: await encodeMehanProject(project) };
 }

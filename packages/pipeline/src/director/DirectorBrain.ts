@@ -823,6 +823,7 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
       costumeId: baseActor?.costumeId ?? "casual-hoodie",
       bodyBuild: (["regular", "slim", "stocky"] as const)[i % 3]!,
       initialPlacement: { mode: "ground", x: 0, z: 0, yawDeg: 0 },
+      ...(v3.cast[i]?.voice ? { voiceProfileId: v3.cast[i]!.voice } : {}),
     };
   });
   if (intent.cast.some((c) => c.look === "custom_glb")) warnings.push("Custom models are staged with the house character until the model is imported.");

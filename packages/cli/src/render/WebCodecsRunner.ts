@@ -27,6 +27,7 @@ import {
   runAstGate,
   type Sand3dDatasetShortId,
   pickRelevantSand3dVaultMatch,
+  readBeatTimingsFromDir,
   selectKokoroVoiceForBeat,
   synthesizeDeterministicDraftSpeech,
   synthesizeKokoroNeuralNode,
@@ -133,11 +134,12 @@ export function ensureEpisodeAudioAndAlignment(
     );
   }
 
-  const speechSpeed = scene.speechSpeed ?? 1.15;
+  // Same timing as the studio's preview and animatic (Draft = Final): Edge word times when the
+  // voices came with them, and the studio's pause between lines.
   const aligned = alignEpisodeBeats({
     scene,
     beatAudios,
-    interBeatPauseSec: speechSpeed >= 1.1 ? 0.1 : 0.18,
+    beatTimings: readBeatTimingsFromDir(episodeDir, scene),
   });
   const voiceClips: BeatVoiceClip[] = aligned.wordMap.beats
     .filter((b) => beatAudios.has(b.beatId))
@@ -394,6 +396,7 @@ async function ensureNeuralVoicesOnDiskForRender(
   }
   mkdirSync(audioDir, { recursive: true });
   let synthesizedAny = false;
+  let warnedWebVoice = false;
 
   for (let i = 0; i < scene.beats.length; i += 1) {
     const beat = scene.beats[i]!;
@@ -406,11 +409,17 @@ async function ensureNeuralVoicesOnDiskForRender(
     if (existsSync(implicitWavPath)) continue;
 
     const voiceId = selectKokoroVoiceForBeat(scene, beat, i);
+    if (scene.episodeLang.startsWith("id") && !warnedWebVoice) {
+      warnedWebVoice = true;
+      console.warn(
+        "[render] Indonesian lines without Ardi/Gadis voices are spoken by Kokoro. Make the voices in the studio first (Desk → Pre-production shows their state).",
+      );
+    }
     const synth = await synthesizeKokoroNeuralNode({
       rawScript: beat.rawScript,
       lang: scene.episodeLang,
       voiceId,
-      speed: scene.speechSpeed ?? 1.15,
+      speed: scene.speechSpeed ?? (scene.episodeLang.startsWith("id") ? 0.96 : 1.0),
     });
     writeFileSync(implicitWavPath, synth.wavBytes);
     synthesizedAny = true;

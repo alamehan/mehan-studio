@@ -25,6 +25,10 @@ export interface DeskCopy {
     captions: string;
     captionsOff: string;
     character: string;
+    music: string;
+    musicAuto: string;
+    musicNone: string;
+    sfx: string;
     pin: string;
     pinHelp: string;
     advanced: string;
@@ -37,6 +41,11 @@ export interface DeskCopy {
     savedDefault: string;
   };
   pre: {
+    voiceMaking: (done: number, total: number) => string;
+    voiceReady: (voices: string, n: number) => string;
+    voiceWeb: (n: number) => string;
+    voiceFailed: (n: number, why: string) => string;
+    voiceRetry: string;
     summary: string;
     locations: (n: number) => string;
     cast: (n: number) => string;
@@ -135,6 +144,10 @@ export const DESK_COPY: Record<StudioLocale, DeskCopy> = {
       captions: "Captions",
       captionsOff: "No captions",
       character: "Main character",
+      music: "Music",
+      musicAuto: "Follow the story's mood",
+      musicNone: "No music",
+      sfx: "Sound effects on cuts and actions",
       pin: "Pin this version to the film",
       pinHelp: "Off: the film follows the latest version of the character.",
       advanced: "Advanced",
@@ -147,6 +160,12 @@ export const DESK_COPY: Record<StudioLocale, DeskCopy> = {
       savedDefault: "Saved as your default.",
     },
     pre: {
+      voiceMaking: (done, total) => `Making voices: ${done} of ${total} lines…`,
+      voiceReady: (voices, n) => `Voices ready: ${voices} (${n} ${n === 1 ? "line" : "lines"}).`,
+      voiceWeb: (n) =>
+        `${n} ${n === 1 ? "line uses" : "lines use"} the web voice for now: Ardi and Gadis are made on your PC. Run \`mstudio node\`, open its pairing link, then press Retry.`,
+      voiceFailed: (n, why) => `${n} ${n === 1 ? "voice" : "voices"} could not be made: ${why}`,
+      voiceRetry: "Retry voices",
       summary: "Summary",
       locations: (n) => `${n} ${n === 1 ? "location" : "locations"}`,
       cast: (n) => `${n} ${n === 1 ? "character" : "characters"}`,
@@ -242,6 +261,10 @@ export const DESK_COPY: Record<StudioLocale, DeskCopy> = {
       captions: "Caption",
       captionsOff: "Tanpa caption",
       character: "Tokoh utama",
+      music: "Musik",
+      musicAuto: "Ikuti suasana cerita",
+      musicNone: "Tanpa musik",
+      sfx: "Efek suara di potongan dan aksi",
       pin: "Kunci versi ini untuk film ini",
       pinHelp: "Mati: film mengikuti versi terbaru tokohnya.",
       advanced: "Lanjutan",
@@ -254,6 +277,12 @@ export const DESK_COPY: Record<StudioLocale, DeskCopy> = {
       savedDefault: "Disimpan sebagai default-mu.",
     },
     pre: {
+      voiceMaking: (done, total) => `Membuat suara: ${done} dari ${total} baris…`,
+      voiceReady: (voices, n) => `Suara siap: ${voices} (${n} baris).`,
+      voiceWeb: (n) =>
+        `${n} baris memakai suara web dulu: Ardi dan Gadis dibuat di PC-mu. Jalankan \`mstudio node\`, buka link pairing-nya, lalu tekan Coba lagi.`,
+      voiceFailed: (n, why) => `${n} suara gagal dibuat: ${why}`,
+      voiceRetry: "Coba lagi",
       summary: "Ringkasan",
       locations: (n) => `${n} lokasi`,
       cast: (n) => `${n} tokoh`,

@@ -8,6 +8,7 @@ import {
   type SceneDocumentV1,
 } from "@mehan-studio/schema";
 import type { StereoAudioBuffer } from "../audio/WavCodec.js";
+import { alignSpokenToEngineTimings, type EngineWordTiming } from "../tts/voiceCast.js";
 
 interface VoicedIsland {
   startFrame: number;
@@ -305,9 +306,29 @@ export function alignBeatAudioWords(
   return { words: displayUnits, durationSec };
 }
 
+/**
+ * Words of one line placed on the times its voice engine reported (voice first). Returns null when
+ * the timings do not cover the script, so the caller falls back to reading the waveform.
+ */
+function alignBeatWithEngineTimings(
+  rawScript: string,
+  audio: StereoAudioBuffer,
+  timings: readonly EngineWordTiming[],
+  beatStartOffsetSec: number,
+): { words: ReturnType<typeof mapSpokenToDisplaySegments>; durationSec: number } | null {
+  const durationSec = Math.max(0.25, audio.left.length / audio.sampleRate);
+  const spokenWords = parseDualTokenScript(rawScript).flatMap((s) => s.spokenTokens);
+  if (spokenWords.length === 0 || timings.length === 0) return null;
+  const aligned = alignSpokenToEngineTimings(spokenWords, timings, beatStartOffsetSec);
+  if (aligned.length !== spokenWords.length) return null;
+  return { words: mapSpokenToDisplaySegments(rawScript, aligned, beatStartOffsetSec), durationSec };
+}
+
 export function alignEpisodeBeats(options: {
   scene: SceneDocumentV1;
   beatAudios: ReadonlyMap<string, StereoAudioBuffer>;
+  /** Per-word times from the voice engine, keyed by beat id; preferred over reading the waveform. */
+  beatTimings?: ReadonlyMap<string, readonly EngineWordTiming[]>;
   interBeatPauseSec?: number;
 }): { wordMap: EpisodeWordMap; wordDigestText: string } {
   const interBeatPauseSec = options.interBeatPauseSec ?? 0.2;
@@ -334,7 +355,10 @@ export function alignEpisodeBeats(options: {
       continue;
     }
 
-    const aligned = alignBeatAudioWords(beat.rawScript, audio, cursorSec);
+    const timings = options.beatTimings?.get(beat.id);
+    const aligned =
+      (timings ? alignBeatWithEngineTimings(beat.rawScript, audio, timings, cursorSec) : null) ??
+      alignBeatAudioWords(beat.rawScript, audio, cursorSec);
     const endSec = cursorSec + aligned.durationSec;
     beats.push({
       beatId: beat.id,

@@ -14,6 +14,9 @@ export interface FilmSetup {
   mainCharacter: MainCharacterChoice;
   /** Keep the character version this film was built with. */
   pinCharacter: boolean;
+  /** "auto" (the story's mood), a music pack, or "none". */
+  music: string;
+  autoSfx: boolean;
 }
 
 function setupFromSettings(): FilmSetup {
@@ -26,6 +29,8 @@ function setupFromSettings(): FilmSetup {
     caption: s.brand.captionsOn ? s.brand.captionPresetId : "off",
     mainCharacter: s.mainCharacter,
     pinCharacter: s.mainCharacter.version !== "latest",
+    music: s.defaults.music,
+    autoSfx: s.defaults.autoSfx,
   };
 }
 
@@ -44,7 +49,7 @@ export const useFilmSetup = create<FilmSetupState>((set, get) => ({
     const f = get().setup;
     useSettingsStore.getState().update((s) => ({
       ...s,
-      defaults: { ...s.defaults, aspect: f.aspect, length: f.length, language: f.language, styleId: f.styleId },
+      defaults: { ...s.defaults, aspect: f.aspect, length: f.length, language: f.language, styleId: f.styleId, music: f.music, autoSfx: f.autoSfx },
       brand: {
         ...s.brand,
         captionsOn: f.caption !== "off",

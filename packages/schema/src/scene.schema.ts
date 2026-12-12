@@ -538,6 +538,8 @@ export const SceneDocumentBaseSchema = z.object({
   durationMode: z.enum(["test8s", "short15s", "standard"]).default("standard"),
   maxDurationSec: z.number().positive().max(180).default(90),
   speechSpeed: z.number().min(0.8).max(1.5).optional(),
+  /** The narrator's voice (an engine voice id such as `id-ID-ArdiNeural` or `af_heart`); omitted picks by language. */
+  narratorVoiceId: z.string().regex(/^[A-Za-z0-9_-]{2,60}$/).optional(),
   assetPolicy: AssetAssemblyPolicySchema.optional(),
   captionStyle: CaptionStyleSchema.default("auto"),
   styleId: z.string().regex(/^[a-z0-9-]+$/).default("cinema-3d"),

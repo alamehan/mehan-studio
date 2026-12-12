@@ -93,6 +93,8 @@ export interface BrandCopy {
     noImported: string;
     voice: string;
     voiceHelp: string;
+    narratorId: string;
+    narratorEn: string;
     ai: string;
     aiHelp: string;
     aiSaved: (provider: string, key: string) => string;
@@ -155,7 +157,7 @@ export const BRAND_COPY: Record<StudioLocale, BrandCopy> = {
       setupTitle: "Set up your studio",
       setupLede: "Three things make every film yours. The recommended settings are good to go.",
       setupBrand: "Brand Kit: name, watermark and caption style",
-      setupVoice: "Voice: Kokoro (English); Indonesian voice arrives with the voice update",
+      setupVoice: "Voice: Ardi (Indonesian, made on your PC) · Kokoro (English)",
       setupAi: "AI: copy-paste works with any chat AI; an API key is optional",
       useRecommended: "Use recommended",
       customize: "Customize in Settings",
@@ -221,7 +223,10 @@ export const BRAND_COPY: Record<StudioLocale, BrandCopy> = {
       pinVersion: (v) => `Version ${v}`,
       noImported: "Import a humanoid model in Assets to add your own character.",
       voice: "Voice",
-      voiceHelp: "English narration uses Kokoro, made on this device. The Indonesian voice is chosen in the voice update.",
+      voiceHelp:
+        "Indonesian films speak with Ardi or Gadis (made on your PC through `mstudio node`); English films use Kokoro on this device. Each character can have its own voice in the Studio.",
+      narratorId: "Narrator, Indonesian",
+      narratorEn: "Narrator, English",
       ai: "AI and keys",
       aiHelp: "Copy-paste works with any chat AI. An API key is optional, stays on this device, is never synced or committed, and is remembered only if you choose.",
       aiSaved: (provider, key) => `${provider} · ${key}`,
@@ -282,7 +287,7 @@ export const BRAND_COPY: Record<StudioLocale, BrandCopy> = {
       setupTitle: "Siapkan studiomu",
       setupLede: "Tiga hal membuat setiap film jadi milikmu. Pengaturan yang disarankan sudah siap dipakai.",
       setupBrand: "Brand Kit: nama, watermark, dan gaya caption",
-      setupVoice: "Suara: Kokoro (Inggris); suara Indonesia hadir di pembaruan suara",
+      setupVoice: "Suara: Ardi (Indonesia, dibuat di PC-mu) · Kokoro (Inggris)",
       setupAi: "AI: salin-tempel jalan dengan AI chat apa pun; API key opsional",
       useRecommended: "Pakai yang disarankan",
       customize: "Atur di Pengaturan",
@@ -348,7 +353,10 @@ export const BRAND_COPY: Record<StudioLocale, BrandCopy> = {
       pinVersion: (v) => `Versi ${v}`,
       noImported: "Impor model humanoid di Aset untuk menambah tokohmu sendiri.",
       voice: "Suara",
-      voiceHelp: "Narasi Inggris memakai Kokoro, dibuat di perangkat ini. Suara Indonesia dipilih di pembaruan suara.",
+      voiceHelp:
+        "Film Indonesia bersuara Ardi atau Gadis (dibuat di PC-mu lewat `mstudio node`); film Inggris memakai Kokoro di perangkat ini. Tiap tokoh bisa punya suaranya sendiri di Studio.",
+      narratorId: "Narator, Indonesia",
+      narratorEn: "Narator, Inggris",
       ai: "AI dan key",
       aiHelp: "Salin-tempel jalan dengan AI chat apa pun. API key opsional, tetap di perangkat ini, tidak pernah disinkron atau di-commit, dan hanya diingat jika kamu memilih.",
       aiSaved: (provider, key) => `${provider} · ${key}`,

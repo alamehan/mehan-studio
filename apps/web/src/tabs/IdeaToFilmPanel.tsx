@@ -179,6 +179,9 @@ export function IdeaToFilmPanel({ onBuilt, builtSlug }: IdeaToFilmProps = {}) {
         duration,
         styleId: setup.styleId,
         mainCharacter: mainCharacterRequest(setup, characterLibrary(bank)),
+        ...(setup.music !== "auto" ? { musicPackId: setup.music } : {}),
+        ...(setup.autoSfx ? {} : { autoSfx: false }),
+        narratorVoiceId: lang === "id" ? useSettingsStore.getState().settings.voices.narratorId : useSettingsStore.getState().settings.voices.narratorEn,
         ...(target === "current" && activeSlug ? { slug: activeSlug } : {}),
       });
       setReport(res.intake);

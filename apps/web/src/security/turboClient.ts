@@ -149,6 +149,11 @@ export class TurboClient {
     return this.call("GET", "status");
   }
 
+  /** An Indonesian voice (Edge neural) made on the node: MP3 plus the time of every word. */
+  voice(text: string, voiceId: string, speed?: number): Promise<{ mp3Base64: string; words: { text: string; startSec: number; endSec: number }[] }> {
+    return this.call("POST", "voice", JSON.stringify({ text, voiceId, ...(speed ? { speed } : {}) }), "application/json");
+  }
+
   /** Sends a `.mehan` project; returns the film's slug on the node. */
   async sendProject(bytes: Uint8Array): Promise<string> {
     const r = await this.call<{ slug: string }>("POST", "import", bytes as unknown as BodyInit, "application/octet-stream");

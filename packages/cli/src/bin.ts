@@ -174,6 +174,12 @@ async function main(): Promise<void> {
       console.log(`[mstudio node] Turbo on ${url} for ${allowedOrigins.join(", ")}`);
       console.log("[mstudio node] Open this link on this PC to pair the web app (keep it private, it holds this session's key):");
       console.log(pairUrl);
+      const { edgeVoiceAvailable } = await import("@mehan-studio/studio");
+      console.log(
+        (await edgeVoiceAvailable())
+          ? "[mstudio node] Indonesian voices (Ardi, Gadis): ready."
+          : "[mstudio node] Indonesian voices (Ardi, Gadis) need Python with edge-tts: python -m pip install edge-tts (or set MSTUDIO_PYTHON).",
+      );
       return;
     }
     case "mcp": {

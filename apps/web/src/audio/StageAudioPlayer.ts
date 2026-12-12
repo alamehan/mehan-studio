@@ -77,6 +77,7 @@ export function warmEpisodeMasterAudio(
   scene: SceneDocumentV1 | null,
   wordMap: EpisodeWordMap | null,
   baseSha256 = "",
+  onVoicesMade?: () => void,
 ): void {
   if (!slug || !scene || !wordMap || typeof window === "undefined") return;
   if (pendingWarmTimer !== null) {
@@ -87,8 +88,13 @@ export function warmEpisodeMasterAudio(
     pendingWarmTimer = null;
     // Voice first: every film's voices are made in the worker (any length, off the main thread);
     // short films also get their full mix ready, longer ones mix when Play or Export asks.
+    // When new voices were made, the word map is aligned to them (the caller refreshes it and
+    // warms again); otherwise the mix is warmed with the word map we have.
     void prepareEpisodeVoices(slug, scene)
-      .then(() => (wordMap.totalDurationSec <= 20 ? buildEpisodeStereoPcmAsync(slug, scene, wordMap, baseSha256) : undefined))
+      .then((r) => {
+        if (r.made > 0 && onVoicesMade) onVoicesMade();
+        else if (wordMap.totalDurationSec <= 20) return buildEpisodeStereoPcmAsync(slug, scene, wordMap, baseSha256);
+      })
       .catch(() => {});
   }, 1800);
 }

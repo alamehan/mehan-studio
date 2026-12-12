@@ -3,6 +3,16 @@ export {
   alignEpisodeBeats,
 } from "./align/ViterbiAligner.js";
 export {
+  alignSpokenToEngineTimings,
+  EDGE_ID_VOICES,
+  type EdgeVoiceId,
+  type EngineWordTiming,
+  isEdgeVoiceId,
+  selectVoiceForBeat,
+  type VoiceChoice,
+  type VoiceEngine,
+} from "./tts/voiceCast.js";
+export {
   compileSand3dBundleToBankRecord,
   type LocalAssetBankEntry,
   LocalAssetBankEntrySchema,

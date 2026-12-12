@@ -10,6 +10,8 @@ import {
   renderHudCanvasAt,
   type WatermarkPosition,
 } from "@mehan-studio/engine";
+import { UPSTREAM_STEM_PACKS } from "@mehan-studio/assets-core";
+import { EDGE_ID_VOICES, KOKORO_VOICES } from "@mehan-studio/pipeline/browser";
 import type { EpisodeWordMap } from "@mehan-studio/schema";
 import { cinema3dStylePack } from "@mehan-studio/styles";
 import { Button, ColorSwatch, Segmented, Select, Slider, Switch, TextField } from "@mehan-studio/ui";
@@ -17,6 +19,7 @@ import { Globe2, ImagePlus, KeyRound, RotateCcw, Trash2, Type } from "lucide-rea
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { AI_PROVIDERS, forgetAiKey, loadAiConnection, maskKey } from "../ai/aiProviders.js";
 import { BRAND_COPY } from "../i18n/brandCopy.js";
+import { DESK_COPY } from "../i18n/deskCopy.js";
 import { characterLibrary } from "../settings/filmSetup.js";
 import {
   type BrandKitSettings,
@@ -152,6 +155,7 @@ export function SettingsScreen({ onOpenInfo }: { onOpenInfo: () => void }) {
   const setLogo = useSettingsStore((s) => s.setLogo);
   const b = BRAND_COPY[locale];
   const c = b.settings;
+  const d = DESK_COPY[locale].setup;
   const isId = locale === "id";
   const [ai, setAi] = useState(() => loadAiConnection());
 
@@ -274,6 +278,29 @@ export function SettingsScreen({ onOpenInfo }: { onOpenInfo: () => void }) {
             </div>
           </div>
           <span className="ms-help">{c.fpsHelp}</span>
+          <div className="ms-settings-grid">
+            <div className="ms-field">
+              <span className="ms-label">{d.music}</span>
+              <Select
+                ariaLabel={d.music}
+                value={settings.defaults.music}
+                onChange={(music) => setDefaults({ music })}
+                options={[
+                  { value: "auto", label: d.musicAuto },
+                  ...UPSTREAM_STEM_PACKS.map((p) => ({ value: p.id, label: isId ? p.titleId : p.titleEn })),
+                  { value: "none", label: d.musicNone },
+                ]}
+                compact
+                testId="settings-music"
+              />
+            </div>
+          </div>
+          <label className="ms-desk-actions" style={{ gap: 8 }}>
+            <Switch checked={settings.defaults.autoSfx} onChange={(autoSfx) => setDefaults({ autoSfx })} ariaLabel={d.sfx} testId="settings-sfx" />
+            <span className="ms-desk-text" style={{ margin: 0 }}>
+              {d.sfx}
+            </span>
+          </label>
         </Card>
 
         <Card id="settings-brand" title={c.brand} help={c.brandHelp}>
@@ -513,7 +540,32 @@ export function SettingsScreen({ onOpenInfo }: { onOpenInfo: () => void }) {
           {library.length === 1 ? <span className="ms-help">{c.noImported}</span> : null}
         </Card>
 
-        <Card id="settings-voice" title={c.voice} help={c.voiceHelp} />
+        <Card id="settings-voice" title={c.voice} help={c.voiceHelp}>
+          <div className="ms-settings-grid">
+            <div className="ms-field">
+              <span className="ms-label">{c.narratorId}</span>
+              <Select<"id-ID-ArdiNeural" | "id-ID-GadisNeural">
+                ariaLabel={c.narratorId}
+                value={settings.voices.narratorId}
+                onChange={(narratorId) => update((s) => ({ ...s, voices: { ...s.voices, narratorId } }))}
+                options={EDGE_ID_VOICES.map((v) => ({ value: v.id, label: isId ? v.labelId : v.labelEn }))}
+                compact
+                testId="settings-narrator-id"
+              />
+            </div>
+            <div className="ms-field">
+              <span className="ms-label">{c.narratorEn}</span>
+              <Select
+                ariaLabel={c.narratorEn}
+                value={settings.voices.narratorEn}
+                onChange={(narratorEn) => update((s) => ({ ...s, voices: { ...s.voices, narratorEn } }))}
+                options={KOKORO_VOICES.map((v) => ({ value: v.id, label: isId ? v.labelId : v.labelEn }))}
+                compact
+                testId="settings-narrator-en"
+              />
+            </div>
+          </div>
+        </Card>
 
         <Card id="settings-ai" title={c.ai} help={c.aiHelp}>
           <div className="ms-desk-actions">

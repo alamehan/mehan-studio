@@ -147,7 +147,7 @@ export function AnywherePanel({ isId }: { isId: boolean }) {
     run(async () => {
       if (!turbo || !activeSlug) return;
       const { exportStaticProjectFile } = await import("../security/browserStaticBackend.js");
-      const { bytes } = await exportStaticProjectFile(activeSlug);
+      const { bytes } = await exportStaticProjectFile(activeSlug, { withVoices: true });
       const r = await new TurboClient(turbo).renderProject(bytes, { onProgress: setTurboJob });
       saveBytes(r.mp4, `${activeSlug}.mp4`, "video/mp4");
       showToast(tr("Final render downloaded from your PC.", "Render Final diunduh dari PC."));

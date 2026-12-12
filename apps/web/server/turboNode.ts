@@ -16,8 +16,9 @@ import { createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from
 import type http from "node:http";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
-import { saveEntryToWorkspaceAssetBankSync } from "@mehan-studio/pipeline";
+import { cleanEngineTimings, decodeWavToStereo, saveEntryToWorkspaceAssetBankSync } from "@mehan-studio/pipeline";
 import { SceneDocumentV1Schema } from "@mehan-studio/schema";
+import { type EdgeVoiceError, edgeVoiceAvailable, synthesizeEdgeVoice } from "./edgeVoice.js";
 
 export type TurboRenderFn = (
   workspaceDir: string,
@@ -135,6 +136,30 @@ export function importMehanIntoWorkspace(workspaceDir: string, bytes: Uint8Array
   writeOpt("01-story-brief.json", ep.storyBrief && typeof ep.storyBrief === "object" ? { ...(ep.storyBrief as object), episodeSlug: slug } : undefined);
   writeOpt("02-world-kit.json", ep.worldKit);
 
+  // The film's made voices (Ardi, Gadis, Kokoro) with their word times: the render speaks exactly as previewed.
+  const audioDir = path.join(epDir, "audio");
+  for (const v of (Array.isArray(doc.voices) ? doc.voices : []).slice(0, 400)) {
+    const voice = v as { beatId?: unknown; rawScript?: unknown; voiceId?: unknown; wavBase64?: unknown; words?: unknown };
+    if (typeof voice.beatId !== "string" || !/^b\d{2,3}$/.test(voice.beatId) || typeof voice.wavBase64 !== "string") continue;
+    const beat = scene.beats.find((b) => b.id === voice.beatId);
+    if (!beat || beat.rawScript !== voice.rawScript) continue;
+    const wav = Buffer.from(voice.wavBase64, "base64");
+    try {
+      decodeWavToStereo(new Uint8Array(wav));
+    } catch {
+      continue;
+    }
+    mkdirSync(audioDir, { recursive: true });
+    writeFileSync(path.join(audioDir, `${voice.beatId}.wav`), wav);
+    const words = cleanEngineTimings(voice.words);
+    if (words.length > 0) {
+      writeFileSync(
+        path.join(audioDir, `${voice.beatId}.words.json`),
+        `${JSON.stringify({ rawScript: beat.rawScript, voiceId: String(voice.voiceId ?? "").slice(0, 60), words })}\n`,
+      );
+    }
+  }
+
   let importedAssets = 0;
   for (const a of Array.isArray(doc.assets) ? doc.assets : []) {
     const asset = a as { id?: unknown; entry?: { catalogEntry?: { id?: unknown } }; glbBase64?: unknown; authoringSpec?: unknown };
@@ -204,9 +229,20 @@ export function createTurboNode(workspaceDir: string, options: TurboOptions) {
           sendJson(res, 200, {
             ok: true,
             node: "mstudio-node",
-            capabilities: ["import", ...(options.renderEpisode ? ["render"] : [])],
+            capabilities: ["import", ...(options.renderEpisode ? ["render"] : []), ...((await edgeVoiceAvailable()) ? ["voice"] : [])],
             ...(running ? { running: publicJob(running) } : {}),
           });
+          return true;
+        }
+        if (req.method === "POST" && route === "voice") {
+          const body = await readJson(req);
+          try {
+            const r = await synthesizeEdgeVoice(String(body.text ?? ""), String(body.voiceId ?? ""), typeof body.speed === "number" ? body.speed : undefined);
+            sendJson(res, 200, { ok: true, ...r });
+          } catch (err) {
+            const e = err as EdgeVoiceError;
+            sendJson(res, e.code === "invalid" ? 400 : e.code === "missing" ? 501 : 502, { ok: false, code: e.code ?? "failed", error: e.message });
+          }
           return true;
         }
         if (req.method === "POST" && route === "import") {

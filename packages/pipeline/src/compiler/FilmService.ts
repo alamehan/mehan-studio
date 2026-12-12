@@ -36,6 +36,12 @@ export interface FilmRequest {
   baseScene?: SceneDocumentV1;
   /** The Owner's main character from the character library. */
   mainCharacter?: MainCharacterRef;
+  /** The narrator's voice (e.g. `id-ID-ArdiNeural`); a re-build keeps the previous one. */
+  narratorVoiceId?: string;
+  /** A music pack id, or "none" for no music; omitted follows the story's mood. */
+  musicPackId?: string;
+  /** False turns the automatic sound effects off. */
+  autoSfx?: boolean;
 }
 
 export type FilmRequestSource = "intent" | "stored_intent" | "idea";
@@ -90,6 +96,10 @@ export function buildFilm(req: FilmRequest): FilmResult | FilmRefusal {
     ...(req.mainCharacter ? { mainCharacter: req.mainCharacter } : {}),
   });
   if (req.captionStyle) film.scene.captionStyle = req.captionStyle;
+  const narratorVoiceId = req.narratorVoiceId ?? req.baseScene?.narratorVoiceId;
+  if (narratorVoiceId) film.scene.narratorVoiceId = narratorVoiceId;
+  if (req.musicPackId) film.scene.music = { ...film.scene.music, stemPackId: req.musicPackId };
+  if (req.autoSfx === false) film.scene.music = { ...film.scene.music, autoSfx: false };
   if (source === "idea") film.report.warnings.unshift(draftNotice(intent.lang));
   return { ok: true, source, intake, film };
 }
@@ -356,6 +366,9 @@ export function filmOptionsFromBody(body: Record<string, unknown>): Omit<FilmReq
     ...(styleId ? { styleId } : {}),
     ...(body.castMode === "object_only" ? { castMode: "object_only" as const } : {}),
     ...(mainCharacterFromBody(body.mainCharacter) ?? {}),
+    ...(typeof body.musicPackId === "string" && /^[a-z0-9-]{2,60}$/.test(body.musicPackId) ? { musicPackId: body.musicPackId } : {}),
+    ...(body.autoSfx === false ? { autoSfx: false } : {}),
+    ...(typeof body.narratorVoiceId === "string" && /^[A-Za-z0-9_-]{2,60}$/.test(body.narratorVoiceId) ? { narratorVoiceId: body.narratorVoiceId } : {}),
   };
 }
 

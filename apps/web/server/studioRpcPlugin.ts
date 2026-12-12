@@ -29,6 +29,9 @@ import {
 import { getRawGlbBytesForAssetSync } from "@mehan-studio/engine";
 import {
   alignEpisodeBeats,
+  cleanEngineTimings,
+  readBeatTimingsFromDir,
+  selectVoiceForBeat,
   applyFoundryPatch,
   assertVoiceboxModelCommercialSafe,
   autoSnapAuthoringToGround,
@@ -111,6 +114,7 @@ import {
 import { BUILTIN_STYLE_PACKS } from "@mehan-studio/styles";
 import { probeAntigravityBridge, triggerAntigravityFilmBuild } from "./agyBridge.js";
 import { createTurboNode, type TurboOptions } from "./turboNode.js";
+import { type EdgeVoiceError, edgeVoiceAvailable, synthesizeEdgeVoice } from "./edgeVoice.js";
 
 const serverDir = path.dirname(fileURLToPath(import.meta.url));
 
@@ -432,6 +436,9 @@ async function synthesizeEpisodeHumanVoices(
     if (options?.onlyBeatIds && !options.onlyBeatIds.has(beat.id)) {
       continue;
     }
+    // Indonesian lines are Ardi's or Gadis's: the studio page makes them through this server
+    // (edge-voice, then store-voice with their word times), so no stand-in voice is written here.
+    if (!options?.voiceOverride && selectVoiceForBeat(scene, beat, i).engine === "edge" && (await edgeVoiceAvailable())) continue;
     const voiceId = options?.voiceOverride ?? selectKokoroVoiceForBeat(scene, beat, i);
     const synth = await synthesizeKokoroNeuralNode({
       rawScript: beat.rawScript,
@@ -478,7 +485,7 @@ function ensureWordMapForEpisode(
   const beatAudios = new Map(
     scene.beats.map((b) => [b.id, resolveBeatAudioForStudio(epDir, b)]),
   );
-  const aligned = alignEpisodeBeats({ scene, beatAudios });
+  const aligned = alignEpisodeBeats({ scene, beatAudios, beatTimings: readBeatTimingsFromDir(epDir, scene) });
   writeFileSync(wmPath, `${JSON.stringify(aligned.wordMap, null, 2)}\n`, "utf8");
   writeFileSync(path.join(epDir, "word-digest.txt"), aligned.wordDigestText, "utf8");
   return aligned.wordMap;
@@ -840,10 +847,19 @@ export async function startStudioServer(options: {
           if (!chosenPath) {
             return sendJson(res, 404, { error: "Audio file not found." });
           }
+          // Which voice this file is (from its word-time file), so the page can tell a stale voice.
+          let voiceHeader: Record<string, string> = {};
+          try {
+            const meta = JSON.parse(readFileSync(chosenPath.replace(/\.wav$/, ".words.json"), "utf8")) as { voiceId?: unknown };
+            if (typeof meta.voiceId === "string" && /^[A-Za-z0-9_-]{2,60}$/.test(meta.voiceId)) voiceHeader = { "X-Voice-Id": meta.voiceId };
+          } catch {
+            // No word-time file: a Kokoro, recorded or showcase voice.
+          }
           setCommonHeaders(res);
           res.writeHead(200, {
             "Content-Type": "audio/wav",
             "Cache-Control": "no-store",
+            ...voiceHeader,
           });
           res.end(readFileSync(chosenPath));
           return;
@@ -1349,6 +1365,55 @@ export async function startStudioServer(options: {
             wordMap,
             lintSummary: computeLintSummary(nextDoc, wordMap, workspaceDir),
           });
+        }
+
+        if (req.method === "GET" && pathname === "/__studio/api/word-map") {
+          const slug = String(parsedUrl.searchParams.get("slug") ?? "");
+          const epDir = safeEpisodeDir(workspaceDir, slug);
+          if (!epDir || !existsSync(path.join(epDir, "scene.json"))) {
+            return sendJson(res, 403, { error: "Invalid or forbidden episode slug." });
+          }
+          const scene = SceneDocumentV1Schema.parse(JSON.parse(readFileSync(path.join(epDir, "scene.json"), "utf8")));
+          return sendJson(res, 200, { ok: true, baseSha256: computeSceneSha256(scene), wordMap: ensureWordMapForEpisode(epDir, scene) });
+        }
+
+        if (req.method === "POST" && pathname === "/__studio/api/episode/edge-voice") {
+          const body = await readJsonBody(req);
+          try {
+            const r = await synthesizeEdgeVoice(String(body.text ?? ""), String(body.voiceId ?? ""), typeof body.speed === "number" ? body.speed : undefined);
+            return sendJson(res, 200, { ok: true, ...r });
+          } catch (err) {
+            const e = err as EdgeVoiceError;
+            return sendJson(res, e.code === "invalid" ? 400 : e.code === "missing" ? 501 : 502, { ok: false, code: e.code ?? "failed", error: e.message });
+          }
+        }
+
+        // A made voice (decoded by the web app) with its word times: stored as the line's voice.
+        if (req.method === "POST" && pathname === "/__studio/api/episode/store-voice") {
+          const body = await readJsonBody(req);
+          const slug = String(body.slug ?? "");
+          const beatId = String(body.beatId ?? "");
+          const epDir = safeEpisodeDir(workspaceDir, slug);
+          if (!epDir || !existsSync(path.join(epDir, "scene.json"))) {
+            return sendJson(res, 403, { error: "Invalid or forbidden episode slug." });
+          }
+          if (!/^b\d{2,3}$/.test(beatId) || typeof body.wavBase64 !== "string") {
+            return sendJson(res, 400, { error: "Invalid beatId or missing wavBase64 payload." });
+          }
+          const wavBuf = Buffer.from(body.wavBase64, "base64");
+          decodeWavToStereo(new Uint8Array(wavBuf));
+          const scene = SceneDocumentV1Schema.parse(JSON.parse(readFileSync(path.join(epDir, "scene.json"), "utf8")));
+          const beat = scene.beats.find((b) => b.id === beatId);
+          if (!beat) return sendJson(res, 404, { error: "No such line." });
+          const audioDir = path.join(epDir, "audio");
+          mkdirSync(audioDir, { recursive: true });
+          writeFileSync(path.join(audioDir, `${beatId}.wav`), wavBuf);
+          writeFileSync(
+            path.join(audioDir, `${beatId}.words.json`),
+            `${JSON.stringify({ rawScript: beat.rawScript, voiceId: String(body.voiceId ?? "").slice(0, 60), words: cleanEngineTimings(body.words) })}\n`,
+          );
+          const wordMap = ensureWordMapForEpisode(epDir, scene, true);
+          return sendJson(res, 200, { ok: true, wordMap });
         }
 
         if (req.method === "POST" && pathname === "/__studio/api/episode/synthesize-voice") {

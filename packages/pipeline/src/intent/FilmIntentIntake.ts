@@ -265,6 +265,7 @@ const ALIASES: Record<string, Record<string, string[]>> = {
     role: ["description", "peran", "job"],
     look: ["rigstyle", "style", "model", "rig"],
     accessory: ["accessories", "aksesori"],
+    voice: ["voiceid", "suara", "gender", "kelamin", "jeniskelamin"],
   },
   props: {
     id: ["propid"],
@@ -343,6 +344,16 @@ function clip(v: string | undefined, max: number, path: string, fx: Fixer): stri
   if (v.length <= max) return v;
   fx.add(path, `shortened from ${v.length} to ${max} characters`);
   return `${v.slice(0, max - 1).trimEnd()}…`;
+}
+
+/** A character's voice: an engine voice id, or male/female (also in Indonesian). */
+function voiceOf(v: unknown): string | undefined {
+  const t = str(v)?.trim();
+  if (!t) return undefined;
+  const k = t.toLowerCase();
+  if (/^(male|man|boy|m|laki|laki-laki|pria|cowok|cowo)$/.test(k)) return "male";
+  if (/^(female|woman|girl|f|perempuan|wanita|cewek|cewe)$/.test(k)) return "female";
+  return /^[A-Za-z0-9_-]{2,60}$/.test(t) ? t : undefined;
 }
 
 function enumField(kind: string, v: unknown, path: string, fx: Fixer): string | undefined {
@@ -433,6 +444,7 @@ function normalizeIntentObject(root: Obj, opts: IntentIntakeOptions, fx: Fixer):
       role: clip(str(m.role), 140, `cast.${i}.role`, fx) ?? "",
       look: enumField("look", m.look, `cast.${i}.look`, fx) ?? (i === 0 ? "main" : "alamehan_npc"),
       accessory: enumField("accessory", m.accessory, `cast.${i}.accessory`, fx),
+      ...(voiceOf(m.voice) ? { voice: voiceOf(m.voice) } : {}),
     });
   });
   if (castIn.length > 12) fx.add("cast", `kept the first 12 of ${castIn.length} characters`);

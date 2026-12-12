@@ -1,3 +1,4 @@
+import { UPSTREAM_STEM_PACKS } from "@mehan-studio/assets-core";
 import { CAPTION_PRESET_IDS, type CaptionPresetId } from "@mehan-studio/engine";
 import { Button, Collapsible, Segmented, Select, Switch } from "@mehan-studio/ui";
 import { Settings2, SlidersHorizontal } from "lucide-react";
@@ -146,6 +147,21 @@ export function DeskSetupCard({ done }: { done: boolean }) {
               />
             </div>
           </div>
+          <div className="ms-field" style={{ minWidth: 170, maxWidth: 360 }}>
+            <span className="ms-label">{c.music}</span>
+            <Select
+              ariaLabel={c.music}
+              value={setup.music}
+              onChange={(music) => patch({ music })}
+              options={[
+                { value: "auto", label: c.musicAuto },
+                ...UPSTREAM_STEM_PACKS.map((p) => ({ value: p.id, label: isId ? p.titleId : p.titleEn })),
+                { value: "none", label: c.musicNone },
+              ]}
+              compact
+              testId="setup-music"
+            />
+          </div>
           <label className="ms-desk-actions" style={{ gap: 8 }}>
             <Switch checked={setup.pinCharacter} onChange={(pinCharacter) => patch({ pinCharacter })} ariaLabel={c.pin} testId="setup-pin-character" />
             <span className="ms-desk-text" style={{ margin: 0 }}>
@@ -153,6 +169,12 @@ export function DeskSetupCard({ done }: { done: boolean }) {
             </span>
           </label>
           <Collapsible title={c.advanced} testId="setup-advanced">
+            <label className="ms-desk-actions" style={{ gap: 8 }}>
+              <Switch checked={setup.autoSfx} onChange={(autoSfx) => patch({ autoSfx })} ariaLabel={c.sfx} testId="setup-sfx" />
+              <span className="ms-desk-text" style={{ margin: 0 }}>
+                {c.sfx}
+              </span>
+            </label>
             <div className="ms-field">
               <span className="ms-label">{b.settings.fps}</span>
               <Segmented<"30" | "60">
