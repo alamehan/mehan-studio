@@ -48,6 +48,7 @@ export function StageCanvas() {
   const deviceProfile = useStudioStore((s) => s.deviceProfile);
   // Adaptive preview resolution, starting at the device profile's scale.
   const governorRef = useRef<PreviewResolutionGovernor | null>(null);
+  const loopRenderedSecRef = useRef(-1);
   const profileScale = deviceProfile?.preview.renderScale ?? 1;
   if (!governorRef.current || governorRef.current.scale > profileScale) {
     governorRef.current = new PreviewResolutionGovernor({ maxScale: profileScale });
@@ -114,6 +115,10 @@ export function StageCanvas() {
     });
     stageRef.current = runtime;
     setWebglMountCount((c) => c + 1);
+    // `?perf` exposes the stage to the performance probe (tests/e2e/perf-probe.spec.ts).
+    if (new URLSearchParams(window.location.search).has("perf")) {
+      (window as unknown as { __mehanStage?: StageRuntime }).__mehanStage = runtime;
+    }
 
     return () => {
       runtime.dispose();
@@ -178,8 +183,10 @@ export function StageCanvas() {
   useEffect(() => {
     const runtime = stageRef.current;
     if (!runtime || !scene || !wordMap || isExportingMp4) return;
+    // The playback loop already drew this time; the store only follows it for the UI.
+    if (isPlaying && Math.abs(playheadSec - loopRenderedSecRef.current) < 1e-6) return;
     runtime.renderAt(playheadSec);
-  }, [playheadSec, scene, wordMap, isExportingMp4]);
+  }, [playheadSec, scene, wordMap, isExportingMp4, isPlaying]);
 
   // 4. 60fps RAF playback loop
   useEffect(() => {
@@ -189,6 +196,12 @@ export function StageCanvas() {
     const duration = Math.max(1, wordMap.totalDurationSec);
 
     governorRef.current?.reset();
+    // The loop owns the playhead while playing: it draws every frame itself and tells the store
+    // (and so the timeline and panels) about 15 times a second, so React does not re-render the
+    // whole Studio on every frame. A scrub during playback is picked up from the store.
+    let live = useStudioStore.getState().playheadSec;
+    let published = live;
+    let lastPublishTs = 0;
     const tick = (now: number) => {
       const frameMs = now - lastTs;
       const dt = Math.min(0.1, Math.max(0, frameMs / 1000));
@@ -199,18 +212,33 @@ export function StageCanvas() {
         const [dw, dh] = previewSize(st.scene.canvasFormat, governorRef.current.scale);
         stageRef.current?.resize(dw, dh);
       }
-      const cur = useStudioStore.getState().playheadSec;
-      const next = cur + dt;
+      const stored = useStudioStore.getState().playheadSec;
+      if (stored !== published) live = stored;
+      const next = live + dt;
       if (next >= duration) {
         setPlayheadSec(0);
         setIsPlaying(false);
         return;
       }
-      setPlayheadSec(next);
+      live = next;
+      if (!useStudioStore.getState().isExportingMp4) stageRef.current?.renderAt(next);
+      if (now - lastPublishTs >= 66) {
+        lastPublishTs = now;
+        published = next;
+        loopRenderedSecRef.current = next;
+        setPlayheadSec(next);
+      }
       rafId = requestAnimationFrame(tick);
     };
     rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
+    return () => {
+      cancelAnimationFrame(rafId);
+      // Leave the store on the exact frame shown, so a pause shows what was last drawn.
+      if (live !== published) {
+        loopRenderedSecRef.current = live;
+        setPlayheadSec(live);
+      }
+    };
   }, [isPlaying, wordMap, setPlayheadSec, setIsPlaying]);
 
   const format = scene?.canvasFormat ?? "16:9";

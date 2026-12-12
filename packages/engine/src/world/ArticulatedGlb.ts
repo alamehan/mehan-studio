@@ -131,6 +131,8 @@ export interface ArticulatedGlbInstance {
     nodeName: string,
   ): { position: THREE.Vector3; quaternion: THREE.Quaternion } | null;
   updateAmbientAt(timeSec: number, seed: number): void;
+  /** Nodes that move on their own (joints): anchors for batching rigid parts. */
+  isMovableNode?(node: THREE.Object3D): boolean;
 }
 
 const VALID_ROLES = new Set<MaterialRole>([
@@ -1117,7 +1119,7 @@ export function instantiateArticulatedGlb(options: {
   quality?: StyleQualityTier;
   pool: DisposablePool;
 }): ArticulatedGlbInstance {
-  const { propId, template, stylePack, styleParams, quality = "ultra", pool } = options;
+  const { propId, template, stylePack, styleParams, pool } = options;
   const isCinemaStyle = stylePack.manifest.id === "cinema-3d";
   const root = new THREE.Group();
   root.name = `prop-${propId}`;
@@ -1283,7 +1285,6 @@ export function instantiateArticulatedGlb(options: {
     if (
       nodeData.practicalLight &&
       isCinemaStyle &&
-      quality !== "draft" &&
       mountedPracticalLights < 2
     ) {
       const pl = new THREE.PointLight(
@@ -1359,6 +1360,11 @@ export function instantiateArticulatedGlb(options: {
 
   for (const rn of template.rootNodes) {
     root.add(mountNode(rn));
+  }
+  const movableGroups = new Set<THREE.Object3D>(bindings.filter((b) => b.joint).map((b) => b.group));
+  for (const name of ["submerged_medal_body", "oak_canopy_pivot"]) {
+    const g = namedGroups.get(name);
+    if (g) movableGroups.add(g);
   }
 
   let currentExplode01 = 0;
@@ -2028,6 +2034,8 @@ export function instantiateArticulatedGlb(options: {
         }),
       );
 
+      // One toon material per colour: parts of the same colour share it (and can be batched).
+      const toonByKey = new Map<string, THREE.MeshToonMaterial>();
       for (const b of bindings) {
         if (excludeRx && excludeRx.test(b.group.name)) continue;
         for (const m of b.meshes) {
@@ -2036,15 +2044,20 @@ export function instantiateArticulatedGlb(options: {
               ? (m.baseMaterial as THREE.MeshStandardMaterial).color.clone()
               : new THREE.Color(0xf4cfa8);
           const hasVColor = Boolean(m.mesh.geometry.getAttribute("color"));
-          const toonMat = pool.track(
-            new THREE.MeshToonMaterial({
-              color: prevColor,
-              gradientMap: gradTex,
-              vertexColors: hasVColor,
-              // Subtle warm self-lift so characters stay luminous & clean even inside shaded train cabs!
-              emissive: prevColor.clone().multiplyScalar(0.14),
-            }),
-          );
+          const toonKey = `${prevColor.getHexString()}|${hasVColor ? 1 : 0}`;
+          let toonMat = toonByKey.get(toonKey);
+          if (!toonMat) {
+            toonMat = pool.track(
+              new THREE.MeshToonMaterial({
+                color: prevColor,
+                gradientMap: gradTex,
+                vertexColors: hasVColor,
+                // Subtle warm self-lift so characters stay luminous & clean even inside shaded train cabs!
+                emissive: prevColor.clone().multiplyScalar(0.14),
+              }),
+            );
+            toonByKey.set(toonKey, toonMat);
+          }
           m.baseMaterial = toonMat;
           m.mesh.material = toonMat;
           m.mesh.receiveShadow = false; // Prevents jagged self-shadow acne on smooth comic skin/hair!
@@ -2064,5 +2077,6 @@ export function instantiateArticulatedGlb(options: {
     },
     getNodeWorldTransform,
     updateAmbientAt,
+    isMovableNode: (node: THREE.Object3D) => movableGroups.has(node),
   };
 }

@@ -1,10 +1,11 @@
-import { renderOfflineMix } from "@mehan-studio/pipeline/browser";
+import type { OfflineMixOptions } from "@mehan-studio/pipeline/mixer";
+import type { MixWorkerReply, MixWorkerRequest } from "../workers/mix.worker.js";
 import {
   computeSceneSha256,
   type EpisodeWordMap,
   type SceneDocumentV1,
 } from "@mehan-studio/schema";
-import { getVoiceCacheRevision, resolveEpisodeVoiceClipsAsync } from "./BeatVoiceStore.js";
+import { getVoiceCacheRevision, prepareEpisodeVoices, resolveEpisodeVoiceClipsAsync } from "./BeatVoiceStore.js";
 
 const cachedMixByHash = new Map<
   string,
@@ -39,7 +40,7 @@ export async function buildEpisodeStereoPcmAsync(
     options,
   );
 
-  const mix = renderOfflineMix({
+  const master = await mixOffMainThread({
     scene,
     wordMap,
     voiceClips,
@@ -48,8 +49,8 @@ export async function buildEpisodeStereoPcmAsync(
   });
 
   const entry = {
-    left: mix.master.left,
-    right: mix.master.right,
+    left: master.left,
+    right: master.right,
     sampleRate,
   };
 
@@ -82,11 +83,13 @@ export function warmEpisodeMasterAudio(
     clearTimeout(pendingWarmTimer);
     pendingWarmTimer = null;
   }
-  // Keep 60fps UI editing jank-free on long multi-scene films (>20s): mix on demand when Play/Export is clicked
-  if (wordMap.totalDurationSec > 20) return;
   pendingWarmTimer = setTimeout(() => {
     pendingWarmTimer = null;
-    void buildEpisodeStereoPcmAsync(slug, scene, wordMap, baseSha256).catch(() => {});
+    // Voice first: every film's voices are made in the worker (any length, off the main thread);
+    // short films also get their full mix ready, longer ones mix when Play or Export asks.
+    void prepareEpisodeVoices(slug, scene)
+      .then(() => (wordMap.totalDurationSec <= 20 ? buildEpisodeStereoPcmAsync(slug, scene, wordMap, baseSha256) : undefined))
+      .catch(() => {});
   }, 1800);
 }
 
@@ -112,6 +115,11 @@ class LiveStageAudioController {
       void this.ctx.resume().catch(() => {});
     }
     return this.ctx;
+  }
+
+  /** Opens the audio device ahead of the first Play. */
+  warm(): void {
+    this.ensureContext();
   }
 
   start(options: {
@@ -172,3 +180,50 @@ class LiveStageAudioController {
 }
 
 export const stageAudioPlayer = new LiveStageAudioController();
+
+// Opening the audio device can block for a few hundred ms (notably on Windows): do it on the
+// first interaction with the app, so pressing Play starts at once.
+if (typeof window !== "undefined") {
+  const warm = () => {
+    window.removeEventListener("pointerdown", warm, true);
+    window.removeEventListener("keydown", warm, true);
+    setTimeout(() => stageAudioPlayer.warm(), 0);
+  };
+  window.addEventListener("pointerdown", warm, true);
+  window.addEventListener("keydown", warm, true);
+}
+
+let mixWorker: Worker | null = null;
+let nextMixId = 1;
+const pendingMixes = new Map<number, { resolve: (m: { left: Float32Array; right: Float32Array }) => void; reject: (e: Error) => void }>();
+
+/** The mix runs in a worker so Play and the editor never freeze while it is made. */
+async function mixOffMainThread(options: OfflineMixOptions): Promise<{ left: Float32Array; right: Float32Array }> {
+  if (typeof Worker === "undefined") {
+    const { renderOfflineMix } = await import("@mehan-studio/pipeline/mixer");
+    return renderOfflineMix(options).master;
+  }
+  if (!mixWorker) {
+    mixWorker = new Worker(new URL("../workers/mix.worker.ts", import.meta.url), { type: "module" });
+    mixWorker.onmessage = (ev: MessageEvent<MixWorkerReply>) => {
+      const r = ev.data;
+      const p = pendingMixes.get(r.id);
+      if (!p) return;
+      pendingMixes.delete(r.id);
+      if (r.ok) p.resolve({ left: r.left, right: r.right });
+      else p.reject(new Error(r.error));
+    };
+    mixWorker.onerror = (ev) => {
+      const err = new Error(ev.message || "The audio mix worker stopped.");
+      for (const p of pendingMixes.values()) p.reject(err);
+      pendingMixes.clear();
+      mixWorker = null;
+    };
+  }
+  const worker = mixWorker;
+  return new Promise((resolve, reject) => {
+    const id = nextMixId++;
+    pendingMixes.set(id, { resolve, reject });
+    worker.postMessage({ id, options } satisfies MixWorkerRequest);
+  });
+}

@@ -4,10 +4,10 @@ import {
   selectKokoroVoiceForBeat,
   type StereoAudioBuffer,
   synthesizeDeterministicDraftSpeech,
-  synthesizeKokoroNeuralInBrowser,
 } from "@mehan-studio/pipeline/browser";
 import type { EpisodeWordMap, SceneDocumentV1 } from "@mehan-studio/schema";
 import { isStaticWebStudioMode, studioPostJson } from "../security/studioRpcClient.js";
+import { synthesizeVoice } from "./voiceSynth.js";
 
 const SHOWCASE_SLUGS = new Set(["alamehan-sand-locomotive"]);
 
@@ -149,22 +149,19 @@ async function autoSynthesizeMissingBeatHumanVoice(
       }
     }
 
-    // 2. In Static Web Mode (or stale dev-server fallback), run Kokoro-82M ONNX WebAssembly in browser
+    // 2. In Static Web Mode (or stale dev-server fallback), run Kokoro-82M in its worker
+    // (cached across reloads, never on the main thread).
     try {
-      const voiceId = selectKokoroVoiceForBeat(scene, beat, beatIndex);
-      const browserSynth = await synthesizeKokoroNeuralInBrowser({
+      const audio = await synthesizeVoice({
         rawScript: beat.rawScript,
         lang: scene.episodeLang,
-        voiceId,
+        voiceId: selectKokoroVoiceForBeat(scene, beat, beatIndex),
         speed: scene.speechSpeed ?? (scene.episodeLang.startsWith("id") ? 0.96 : 1.0),
       });
-      if (browserSynth.audio.left.length > 0) {
-        customBeatAudioMap.set(`${slug}:${beat.id}`, {
-          script: beat.rawScript,
-          audio: browserSynth.audio,
-        });
+      if (audio.left.length > 0) {
+        customBeatAudioMap.set(`${slug}:${beat.id}`, { script: beat.rawScript, audio });
         voiceCacheRevision += 1;
-        return browserSynth.audio;
+        return audio;
       }
     } catch {
       // Offline air-gapped browser without cached Kokoro ONNX weights
@@ -220,4 +217,22 @@ export async function resolveEpisodeVoiceClipsAsync(
   }
 
   return clips;
+}
+
+/**
+ * Voice first: as soon as a film is loaded, make every missing voice in the background (in the
+ * worker), so the first play and the export do not wait for them. Resolves when all are ready.
+ */
+export async function prepareEpisodeVoices(slug: string, scene: SceneDocumentV1): Promise<{ ready: number; failed: number }> {
+  let ready = 0;
+  let failed = 0;
+  for (let i = 0; i < scene.beats.length; i += 1) {
+    const beat = scene.beats[i]!;
+    if (!beat.rawScript.trim()) continue;
+    const have = await fetchAndDecodeBeatWav(slug, beat);
+    const audio = have ?? (await autoSynthesizeMissingBeatHumanVoice(slug, scene, beat, i, ""));
+    if (audio) ready += 1;
+    else failed += 1;
+  }
+  return { ready, failed };
 }

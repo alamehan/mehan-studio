@@ -87,6 +87,8 @@ export interface BuiltCatalogProp {
     nodeName: string,
   ): { position: THREE.Vector3; quaternion: THREE.Quaternion } | null;
   updateAt?(timeSec: number): void;
+  /** Nodes that move on their own (joints): anchors for batching rigid parts. */
+  isMovableNode?(node: THREE.Object3D): boolean;
 }
 
 /**
@@ -1379,7 +1381,7 @@ export function buildEnvironmentWorld(options: {
 
       // Single-draw-call 3D meadow grass blades across the left grassy headland
       const bankGrass = buildInstancedMeadowGrass({
-        count: quality === "draft" ? 240 : 820,
+        count: 820,
         centerX: -1.45,
         centerZ: 0.12,
         radiusX: 2.15,
@@ -1537,7 +1539,7 @@ export function buildEnvironmentWorld(options: {
       root.add(clearing);
 
       const forestGrass = buildInstancedMeadowGrass({
-        count: quality === "draft" ? 140 : 280,
+        count: 280,
         centerX: 0,
         centerZ: -0.4,
         radiusX: 4.8,
@@ -1694,7 +1696,7 @@ export function buildEnvironmentWorld(options: {
 
       // Instanced meadow grass tufts flanking both sides of the corridor
       const westGrass = buildInstancedMeadowGrass({
-        count: quality === "draft" ? 220 : 560,
+        count: 560,
         centerX: -7.2,
         centerZ: -12,
         radiusX: 5.5,
@@ -1706,7 +1708,7 @@ export function buildEnvironmentWorld(options: {
         pool,
       });
       const eastGrass = buildInstancedMeadowGrass({
-        count: quality === "draft" ? 220 : 560,
+        count: 560,
         centerX: 7.2,
         centerZ: -12,
         radiusX: 5.5,
@@ -2288,7 +2290,7 @@ export function buildEnvironmentWorld(options: {
 
       // 6. Instanced Meadow Grass Tufts & Alpine Boulders flanking the embankment
       const grassEast = buildInstancedMeadowGrass({
-        count: quality === "draft" ? 160 : 340,
+        count: 340,
         centerX: 6.4,
         centerZ: -16,
         radiusX: 3.4,
@@ -2300,7 +2302,7 @@ export function buildEnvironmentWorld(options: {
         pool,
       });
       const grassWest = buildInstancedMeadowGrass({
-        count: quality === "draft" ? 120 : 260,
+        count: 260,
         centerX: -7.8,
         centerZ: -26,
         radiusX: 3.8,
@@ -2578,6 +2580,7 @@ export function buildCatalogPropObject(options: {
       applyCharacterGouacheToonAndInk: (opts) => inst.applyCharacterGouacheToonAndInk?.(opts),
       getNodeWorldTransform: (nodeName) => inst.getNodeWorldTransform(nodeName),
       updateAt: (timeSec) => inst.updateAmbientAt(timeSec, seed),
+      isMovableNode: (node) => inst.isMovableNode?.(node) ?? true,
     };
   }
 

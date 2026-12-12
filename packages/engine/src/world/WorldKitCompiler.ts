@@ -277,11 +277,10 @@ export function planWorldKitFoliage(
       const c = corridor(x, z);
       return c.minDist < fol.minClearanceFromSplineM + c.widthM * 0.8;
     })());
-  const draft = quality === "draft";
   const trees: FoliagePlan["trees"] = [];
   {
     const rng = createMulberry32(fol.seed);
-    const treeCount = draft ? Math.min(48, fol.treeCount) : fol.treeCount;
+    const treeCount = fol.treeCount;
     for (let attempts = 0; attempts < treeCount * 6 && trees.length < treeCount; attempts += 1) {
       const x = (rng() - 0.5) * 2 * maxExtent;
       const z = (rng() - 0.5) * 2 * maxExtent;
@@ -305,13 +304,13 @@ export function planWorldKitFoliage(
     }
     return out;
   };
-  const bushes = scatter(draft ? Math.floor(fol.bushCount / 2) : fol.bushCount, 11, maxExtent * 0.6, 0.6).map((p) => ({
+  const bushes = scatter(fol.bushCount, 11, maxExtent * 0.6, 0.6).map((p) => ({
     x: p.x,
     z: p.z,
     sc: 0.55 + p.a * 0.75,
     ci: Math.floor(p.b * 5),
   }));
-  const rocks = scatter(draft ? Math.floor(fol.rockCount / 2) : fol.rockCount, 23, maxExtent * 0.7, 0.8).map((p) => ({
+  const rocks = scatter(fol.rockCount, 23, maxExtent * 0.7, 0.8).map((p) => ({
     x: p.x,
     z: p.z,
     sc: 0.35 + Math.pow(p.a, 2) * 1.5,
@@ -510,7 +509,7 @@ export function compileWorldKitToGroup(options: {
 
     // Set Dresser: the furniture this kind of room has, along its walls.
     const daylight = worldKit.timeOfDay01 > 0.22 && worldKit.timeOfDay01 < 0.78 && worldKit.lightMood !== "practical_night";
-    const dressed = buildInteriorDressing(inf, pool, { quality: quality === "draft" ? "draft" : "ultra", daylight });
+    const dressed = buildInteriorDressing(inf, pool, { quality: "ultra", daylight });
     if (dressed) {
       group.add(dressed.group);
       wallBoxes.push(...interiorDressingObstacleBoxes(inf));
@@ -539,7 +538,7 @@ export function compileWorldKitToGroup(options: {
   const terrainSpec = worldKit.terrain;
 
   if (terrainSpec) {
-    const segs = quality === "draft" ? 44 : 76;
+    const segs = 76;
     const tGeo = pool.track(
       new THREE.PlaneGeometry(terrainSpec.sizeM, terrainSpec.sizeM, segs, segs),
     );
@@ -711,7 +710,7 @@ export function compileWorldKitToGroup(options: {
 
       // Optional scattered wet autumn leaves over rail ties (reference-short slippery rail storytelling!)
       if (sp.fallenLeaves) {
-        const leafCount = quality === "draft" ? 90 : 210;
+        const leafCount = 210;
         const leafGeo = pool.track(new THREE.CircleGeometry(0.11, 5));
         leafGeo.rotateX(-Math.PI * 0.5);
         const leafMat = pool.track(

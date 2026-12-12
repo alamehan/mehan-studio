@@ -27,6 +27,7 @@ import {
   type StyleQualityTier,
 } from "@mehan-studio/styles";
 import * as THREE from "three";
+import { batchRigidMeshes } from "./StaticBatcher.js";
 import { Sky } from "three/examples/jsm/objects/Sky.js";
 import { evaluateCameraAt } from "../camera/CameraSolver.js";
 import {
@@ -120,6 +121,8 @@ interface MountedActStage {
   /** Fog from the act's light plan (weather and time aware), overriding the pack's fog. */
   planFog?: THREE.FogExp2;
   shadowLight?: THREE.DirectionalLight;
+  /** The rig's lights built to cast shadows (normally just the key). */
+  shadowCasters: THREE.Light[];
   baseShadowOffset?: THREE.Vector3;
   wallBoxes: THREE.Box3[];
   updateEnvironmentAt?: (timeSec: number) => void;
@@ -446,15 +449,22 @@ export class StageRuntime {
     const offsets = Array.from({ length: count }, (_, k) => ((k + 0.5) / count - 0.5) * (shutter / fps));
     offsets.sort((a, b) => Math.abs(b) - Math.abs(a));
     offsets[count - 1] = 0;
+    // Sub-frames lie within one shutter (under 1/60 s): the shadow map is drawn once per frame,
+    // not once per sub-frame (it is the largest pass after the scene itself).
+    const shadowMap = this.renderer.shadowMap;
+    const shadowAutoUpdate = shadowMap.autoUpdate;
     try {
       for (let k = 0; k < count; k += 1) {
         let t = Math.max(0, centre + offsets[k]!);
         if (t !== centre && this.shotKeyAt(t) !== centreKey) t = centre;
         this.subpixelJitter = [halton(k + 1, 2) - 0.5, halton(k + 1, 3) - 0.5];
         this.finalSubframe = { index: k, count };
+        shadowMap.autoUpdate = false;
+        shadowMap.needsUpdate = k === 0;
         this.renderAt(t);
       }
     } finally {
+      shadowMap.autoUpdate = shadowAutoUpdate;
       this.subpixelJitter = null;
       this.finalSubframe = null;
     }
@@ -497,11 +507,10 @@ export class StageRuntime {
     for (const [actId, stage] of this.actStages) {
       const isActActive = actId === activeStage.act.id;
       stage.group.visible = isActActive;
-      stage.lightingRig.root.traverse((obj) => {
-        if ((obj as THREE.Light).isLight && (obj as THREE.DirectionalLight).shadow) {
-          (obj as THREE.DirectionalLight).castShadow = isActActive;
-        }
-      });
+      // Only the lights the pack made shadow casters cast, and only on the visible act: every
+      // light has a `.shadow`, and a fill, rim or point light casting would add whole shadow
+      // passes (six for a point light) and stray double shadows.
+      for (const light of stage.shadowCasters) light.castShadow = isActActive;
     }
     this.scene3d.background =
       activeStage.act.environment.lightPlan?.indoor && activeStage.planFog
@@ -1704,7 +1713,7 @@ export class StageRuntime {
             styleParams: scene.styleParams,
             accentColor: actorSpec.accentColor,
             accessory: actorSpec.accessory,
-            preferProxy: this.quality === "draft",
+            preferProxy: false,
             quality: this.quality,
             pool: this.scenePool,
           })
@@ -1752,6 +1761,10 @@ export class StageRuntime {
       actGroup.add(lightingRig.root);
       const lightPlan = act.environment.lightPlan;
       if (lightPlan) applyLightPlanToRig(lightingRig.root, lightPlan);
+      const shadowCasters: THREE.Light[] = [];
+      lightingRig.root.traverse((obj) => {
+        if ((obj as THREE.Light).isLight && obj.castShadow) shadowCasters.push(obj as THREE.Light);
+      });
 
       let shadowLight: THREE.DirectionalLight | undefined;
       let baseShadowOffset: THREE.Vector3 | undefined;
@@ -1792,6 +1805,8 @@ export class StageRuntime {
       if (lightPlan?.groundTintHex) applyGroundTint(env.root, lightPlan.groundTintHex);
       // Large untextured surfaces get world-scale detail (a flat fill reads as unfinished).
       applySurfaceDetail(env.root, this.scenePool);
+      // The set never moves: one mesh per material instead of one per piece.
+      batchRigidMeshes(env.root, { pool: this.scenePool });
 
       const customSocketsMap = new Map<string, Record<string, NamedSocketSpec>>();
       if (customProps) {
@@ -1828,7 +1843,7 @@ export class StageRuntime {
             seed: scene.seed,
             stylePack,
             styleParams: scene.styleParams,
-            preferProxy: this.quality === "draft",
+            preferProxy: false,
             quality: this.quality,
             pool: this.scenePool,
           });
@@ -1862,7 +1877,7 @@ export class StageRuntime {
             seed: scene.seed,
             stylePack,
             styleParams: scene.styleParams,
-            preferProxy: this.quality === "draft",
+            preferProxy: false,
             quality: this.quality,
             pool: this.scenePool,
           });
@@ -1938,6 +1953,7 @@ export class StageRuntime {
         act,
         group: actGroup,
         lightingRig,
+        shadowCasters,
         ...(lightPlan?.fogDensity !== undefined
           ? { planFog: new THREE.FogExp2(new THREE.Color(lightPlan.fogColorHex ?? "#b8c4d0").getHex(), lightPlan.fogDensity) }
           : {}),
@@ -2053,18 +2069,35 @@ export class StageRuntime {
         endSec: startSec + widget.durationSec,
       };
     });
-    // In Ultra HD mode, disable frustum lazy upload so frame-0 offscreen casts are pre-warmed;
-    // in featherweight Draft mode, keep frustum culling active on inactive acts to save VRAM & draw work.
-    if (this.quality !== "draft") {
-      this.scene3d.traverse((obj) => {
-        obj.frustumCulled = false;
-      });
+    // Pre-warm every act once (shader programs and textures), so the first frame of each act
+    // never stalls; frustum culling stays on (it only skips what the camera cannot see).
+    this.prewarmActs();
+  }
+
+  private prewarmActs(): void {
+    const wasVisible = new Map<THREE.Object3D, boolean>();
+    for (const stage of this.actStages.values()) {
+      wasVisible.set(stage.group, stage.group.visible);
+      stage.group.visible = true;
+    }
+    try {
       this.renderer.compile(this.scene3d, this.camera);
-    } else if (firstStage) {
-      firstStage.group.traverse((obj) => {
-        obj.frustumCulled = false;
+      const seen = new Set<THREE.Texture>();
+      this.scene3d.traverse((obj) => {
+        const mat = (obj as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+        if (!mat) return;
+        for (const m of Array.isArray(mat) ? mat : [mat]) {
+          for (const value of Object.values(m)) {
+            const tex = value as THREE.Texture;
+            if (tex?.isTexture && !seen.has(tex) && tex.image) {
+              seen.add(tex);
+              this.renderer.initTexture(tex);
+            }
+          }
+        }
       });
-      this.renderer.compile(firstStage.group, this.camera);
+    } finally {
+      for (const [group, visible] of wasVisible) group.visible = visible;
     }
   }
 

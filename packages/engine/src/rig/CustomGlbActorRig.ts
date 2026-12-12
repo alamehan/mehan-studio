@@ -2,6 +2,7 @@ import { findCatalogProp, findMotionClipById } from "@mehan-studio/assets-core";
 import type { CastAccessory, FoundryRigContract } from "@mehan-studio/schema";
 import type { StylePackDefinition, StyleQualityTier } from "@mehan-studio/styles";
 import * as THREE from "three";
+import { batchRigidMeshes } from "../core/StaticBatcher.js";
 import type { DisposablePool } from "../math/DeterministicRng.js";
 import { evaluateMotionClipsAt } from "../math/MotionClipEvaluator.js";
 import { evaluateActorSpringImpulse } from "../math/SpringBounceKinematics.js";
@@ -326,6 +327,15 @@ export class CustomGlbActorRig implements StageCastActor {
         accGrp.add(knot, blade, clip);
         (torsoPivotObj as THREE.Object3D).add(accGrp);
       }
+    }
+
+    // Rigid parts between joints become one mesh per material (hundreds of draw calls fewer).
+    if (this.built.isMovableNode) {
+      const movable = this.built.isMovableNode;
+      batchRigidMeshes(this.built.root, {
+        pool: options.pool,
+        isAnchor: (node) => movable(node) || node === headPivotObj || node === torsoPivotObj,
+      });
     }
 
     this.innerMount.add(this.built.root);
