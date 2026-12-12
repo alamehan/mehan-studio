@@ -200,7 +200,7 @@ Phases run in order, each on its own branch; all gates pass, then a fast-forward
   - PWA: manifest, icons and a service worker (`dist-web/sw.js`, written by `build:web`): app shell precached, page network-first, ONNX runtime cached; the app opens offline (`tests/e2e/pwa-offline.spec.ts`).
   - WebGPU spike: available on this PC (Chrome, Intel Gen12LP, f16 and timestamp queries). Final export is bound by GPU shading, not draw calls (172 per frame now), so WebGPU on the same GPU would not cut it much, while porting needs 9 GLSL shader materials, 3 `onBeforeCompile` patches and the whole post chain rewritten in TSL. Decision: stay on WebGL2; revisit in F8 only for a look feature that needs it.
   - Probe: `PERF=1 npx playwright test tests/e2e/perf-probe.spec.ts` (frame times, draw calls, profiles, edit latency, export curve; `PERF_CHANNEL=chrome` for installed Chrome).
-  - E2E (`CI=1`, software GL, desktop): 19 passed, 6 failed: five on export or boot time under software GL, `wave4b` as before F0. Four of the five passed with the GPU (P3 resume, Phase 6 cold boot, Phase 7 banner, Phase 7 static MP4); the re-run of Wave C Gate 2 and the closing gate was stopped by low memory on this PC.
+  - E2E (`CI=1`, software GL, desktop): 19 passed, 6 failed: five on export or boot time under software GL, `wave4b` as before F0. All five pass with the GPU (P3 resume, Phase 6 cold boot, Phase 7 static MP4, Wave C Gate 2, closing gate), run one spec at a time; CI is green.
 
 ### F2 results (this PC, kitchen film unless noted)
 
