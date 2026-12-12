@@ -68,6 +68,19 @@ describe("Film service: every path goes through the compiler", () => {
     expect(old.ok && old.source).toBe("stored_intent");
   });
 
+  it("keeps an AI intent's own aspect and duration over the request's defaults", () => {
+    const intent = { ...(corpus["kitchen-day"] as object), aspect: "9:16", duration: "test8s" };
+    const r = buildFilm({ slug: "k", intent, aspect: "16:9", duration: "standard" });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.film.scene.canvasFormat).toBe("9:16");
+    expect(r.film.ir.duration.mode).toBe("test8s");
+    const bare = { ...(corpus["kitchen-day"] as Record<string, unknown>) };
+    delete bare.aspect;
+    const filled = buildFilm({ slug: "k", intent: bare, aspect: "9:16" });
+    expect(filled.ok && filled.film.scene.canvasFormat).toBe("9:16");
+  });
+
   it("stages no characters in object-only mode", () => {
     const intent = intakeFilmIntent(corpus["kitchen-day"]).intent!;
     const r = buildFilm({ slug: "k", intent, castMode: "object_only" });

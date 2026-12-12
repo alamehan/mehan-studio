@@ -74,7 +74,10 @@ export function buildFilm(req: FilmRequest): FilmResult | FilmRefusal {
     if (!intake.ok || !intake.intent) return { ok: false, intake };
     intent = intake.intent;
   }
-  intent = applyRequestOptions(intent!, req);
+  // An AI intent keeps its own aspect, length and language (the request only filled what it left
+  // out, in the intake); a re-build or an idea draft takes the request's choices. Object-only is an
+  // explicit choice and applies to every source.
+  intent = applyRequestOptions(intent!, source === "intent" ? { castMode: req.castMode } : req);
   const film = compileFilm(intent, {
     slug: req.slug,
     ...(req.styleId ? { preferredStyleId: req.styleId } : {}),
@@ -87,7 +90,7 @@ export function buildFilm(req: FilmRequest): FilmResult | FilmRefusal {
   return { ok: true, source, intake, film };
 }
 
-function applyRequestOptions(intent: FilmIntentV3, req: FilmRequest): FilmIntentV3 {
+function applyRequestOptions(intent: FilmIntentV3, req: Pick<FilmRequest, "aspect" | "duration" | "lang" | "castMode">): FilmIntentV3 {
   return {
     ...intent,
     ...(req.aspect && req.aspect !== "1:1" ? { aspect: req.aspect } : {}),
