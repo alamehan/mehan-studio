@@ -1,4 +1,5 @@
-import { ensureCatalogGlbLibrary, StageRuntime } from "@mehan-studio/engine";
+import { StageRuntime } from "@mehan-studio/engine";
+import { ensureStageAssets } from "../viewport/stageAssets.js";
 import { type EpisodeWordMap, resolveTimeAnchor, type SceneDocumentV1 } from "@mehan-studio/schema";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { brandFontsReady, getActiveBrandOverlay } from "../settings/studioSettings.js";
@@ -51,7 +52,7 @@ export function useShotStills(filmKey: string | null, scene: SceneDocumentV1 | n
       const canvas = document.createElement("canvas");
       canvas.width = w;
       canvas.height = h;
-      await ensureCatalogGlbLibrary();
+      await ensureStageAssets(scene);
       const runtime = new StageRuntime({ canvas, quality: "draft" });
       const captured: ShotStill[] = [];
       try {

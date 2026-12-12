@@ -58,7 +58,7 @@ export const CatalogPropEntrySchema = z.object({
   isBaked: z.boolean().optional(),
   vaultDomain: z.string().optional(),
   recommendedMotions: z.array(z.string()).optional(),
-  sourceOrigin: z.enum(["builtin", "local_bank", "sand3d_shard"]).optional(),
+  sourceOrigin: z.enum(["builtin", "local_bank", "sand3d_shard", "noun_kit"]).optional(),
   attribution: z.string().optional(),
   tags: z.array(z.string()).min(1),
 });
@@ -1791,9 +1791,27 @@ export function buildCatalogIndex(): CatalogIndexV1 {
   };
 }
 
+type CatalogEntryProvider = (propId: string) => CatalogPropEntry | undefined;
+const entryProviders: CatalogEntryProvider[] = [];
+
+/**
+ * Adds a source of catalog entries made on demand (the Noun Kit's recipes): `findCatalogProp`
+ * asks it for an id it does not know, and keeps what it gets.
+ */
+export function registerCatalogEntryProvider(provider: CatalogEntryProvider): void {
+  if (!entryProviders.includes(provider)) entryProviders.push(provider);
+}
+
 export function findCatalogProp(propId: string): CatalogPropEntry | undefined {
   const direct = customBankPropsMap.get(propId) ?? UPSTREAM_PROPS.find((p) => p.id === propId);
   if (direct) return direct;
+  for (const provide of entryProviders) {
+    const made = provide(propId);
+    if (made) {
+      customBankPropsMap.set(made.id, made);
+      return made;
+    }
+  }
   const alias = LEGACY_PROP_ALIASES[propId];
   if (alias) {
     return customBankPropsMap.get(alias) ?? UPSTREAM_PROPS.find((p) => p.id === alias);

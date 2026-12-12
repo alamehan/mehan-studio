@@ -6,6 +6,7 @@ import {
 } from "@mehan-studio/styles";
 import * as THREE from "three";
 import { deterministicWave, type DisposablePool } from "../math/DeterministicRng.js";
+import { parsePropMech, type PropMech, PropMechanismDriver } from "./PropMechanisms.js";
 import { catalogGlbLibrary } from "./catalogGlbLibrary.js";
 
 export interface ArticulatedJointSpec {
@@ -70,6 +71,8 @@ export interface TemplateNodeData {
   explodeVec: [number, number, number];
   joint?: ArticulatedJointSpec;
   practicalLight?: ParsedPracticalLightSpec;
+  /** A part that moves on its own (fan blades, wheels, a flag's cloth). */
+  mech?: PropMech;
   primitives: TemplatePrimitiveData[];
   children: TemplateNodeData[];
 }
@@ -130,7 +133,10 @@ export interface ArticulatedGlbInstance {
   getNodeWorldTransform(
     nodeName: string,
   ): { position: THREE.Vector3; quaternion: THREE.Quaternion } | null;
-  updateAmbientAt(timeSec: number, seed: number): void;
+  /** Ambient motion and self-moving parts at `timeSec`, `travelM` metres travelled by the prop. */
+  updateAmbientAt(timeSec: number, seed: number, travelM?: number): void;
+  /** Whether the prop has parts that move on their own. */
+  hasMechanisms?: boolean;
   /** Nodes that move on their own (joints): anchors for batching rigid parts. */
   isMovableNode?(node: THREE.Object3D): boolean;
 }
@@ -199,8 +205,33 @@ export function registerExternalGlbBytes(
   return parsed;
 }
 
+type GlbProvider = { has(assetId: string): boolean; bytes(assetId: string): Uint8Array | undefined };
+const glbProviders: GlbProvider[] = [];
+
+/**
+ * Adds a source of `.glb` assets made on demand (the Noun Kit compiles its recipes when a film
+ * first asks for one). Lookups stay synchronous, so `renderAt` stays deterministic.
+ */
+export function registerGlbProvider(provider: GlbProvider): void {
+  if (!glbProviders.includes(provider)) glbProviders.push(provider);
+}
+
+/** Registers a provider's asset on first use; true when one made it. */
+function provideGlb(assetId: string): boolean {
+  for (const p of glbProviders) {
+    if (!p.has(assetId)) continue;
+    const bytes = p.bytes(assetId);
+    if (bytes && bytes.byteLength >= 20) {
+      registerExternalGlbBytes(assetId, bytes);
+      return true;
+    }
+  }
+  return false;
+}
+
 export function hasRegisteredGlbAsset(assetId: string): boolean {
   return (
+    glbProviders.some((p) => p.has(assetId)) ||
     externalGlbBytesRegistry.has(assetId) ||
     externalGlbProxyBytesRegistry.has(assetId) ||
     Object.prototype.hasOwnProperty.call(catalogGlbLibrary(), assetId)
@@ -212,6 +243,7 @@ export function hasRegisteredGlbAsset(assetId: string): boolean {
  * (used by Custom Asset Foundry non-destructive part-to-joint forks).
  */
 export function getRawGlbBytesForAssetSync(assetId: string): Uint8Array | undefined {
+  if (!externalGlbBytesRegistry.has(assetId)) provideGlb(assetId);
   const ext = externalGlbBytesRegistry.get(assetId);
   if (ext) return ext;
   const b64 = catalogGlbLibrary()[assetId];
@@ -280,7 +312,7 @@ export function getOrParseCatalogGlbTemplate(
   }
 
   const b64 = catalogGlbLibrary()[assetId];
-  if (!b64) return undefined;
+  if (!b64) return provideGlb(assetId) ? parsedTemplateCache.get(assetId) : undefined;
 
   const bytes = decodeBase64Sync(b64);
   const tpl = parseGlbToTemplateSync(bytes, assetId);
@@ -864,6 +896,7 @@ export function parseGlbToTemplateSync(glbBytes: Uint8Array, assetId = "custom")
       joints.set(joint.id, joint);
     }
     const practicalLight = parsePracticalLight(extras?.s3d_light);
+    const mech = parsePropMech(extras?.s3d_mech);
     const explicitPartId =
       typeof extras?.s3d_part === "string" && extras.s3d_part.trim().length > 0
         ? extras.s3d_part.trim()
@@ -916,6 +949,7 @@ export function parseGlbToTemplateSync(glbBytes: Uint8Array, assetId = "custom")
       explodeVec,
       joint,
       ...(practicalLight ? { practicalLight } : {}),
+      ...(mech ? { mech } : {}),
       primitives,
       children,
     };
@@ -1131,6 +1165,7 @@ export function instantiateArticulatedGlb(options: {
   const partBindings = new Map<string, LiveNodeBinding[]>();
   const normalizedPartBindings = new Map<string, LiveNodeBinding[]>();
   const namedGroups = new Map<string, THREE.Group>();
+  const mechanisms = new PropMechanismDriver();
   let mountedPracticalLights = 0;
 
   const normalizePartLookupKey = (key: string): string =>
@@ -1354,6 +1389,7 @@ export function instantiateArticulatedGlb(options: {
     for (const childData of nodeData.children) {
       group.add(mountNode(childData));
     }
+    if (nodeData.mech) mechanisms.add(group, nodeData.mech, (o) => pool.track(o));
 
     return group;
   };
@@ -1361,7 +1397,7 @@ export function instantiateArticulatedGlb(options: {
   for (const rn of template.rootNodes) {
     root.add(mountNode(rn));
   }
-  const movableGroups = new Set<THREE.Object3D>(bindings.filter((b) => b.joint).map((b) => b.group));
+  const movableGroups = new Set<THREE.Object3D>(bindings.filter((b) => b.joint || mechanisms.has(b.group)).map((b) => b.group));
   for (const name of ["submerged_medal_body", "oak_canopy_pivot"]) {
     const g = namedGroups.get(name);
     if (g) movableGroups.add(g);
@@ -1912,7 +1948,8 @@ export function instantiateArticulatedGlb(options: {
   const submergedMedalBody = namedGroups.get("submerged_medal_body");
   const oakCanopyPivot = namedGroups.get("oak_canopy_pivot");
 
-  const updateAmbientAt = (timeSec: number, seed: number): void => {
+  const updateAmbientAt = (timeSec: number, seed: number, travelM = 0): void => {
+    if (mechanisms.size > 0) mechanisms.evaluate(timeSec, seed, travelM);
     if (template.assetId === "aqua-regia-jar" && submergedMedalBody) {
       submergedMedalBody.rotation.set(
         -0.36 + Math.cos(timeSec * 1.4) * 0.04,
@@ -2077,6 +2114,7 @@ export function instantiateArticulatedGlb(options: {
     },
     getNodeWorldTransform,
     updateAmbientAt,
+    hasMechanisms: mechanisms.size > 0,
     isMovableNode: (node: THREE.Object3D) => movableGroups.has(node),
   };
 }

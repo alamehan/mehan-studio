@@ -1,5 +1,4 @@
 import {
-  ensureCatalogGlbLibrary,
   getCanvasSafeZoneSpec,
   isCatalogGlbLibraryReady,
   StageRuntime,
@@ -13,6 +12,7 @@ import { useStudioStore } from "../store/studioStore.js";
 import { AnnotationPad } from "./AnnotationPad.js";
 import { PreviewResolutionGovernor, previewSize } from "./adaptivePreview.js";
 import { ensureSceneSand3dAssetsHydrated } from "./sand3dClientHydrator.js";
+import { ensureStageAssets, stageAssetsReady } from "./stageAssets.js";
 import { a11y } from "../i18n/a11yCopy.js";
 import { brandFontsReady, useBrandOverlay } from "../settings/studioSettings.js";
 
@@ -159,8 +159,8 @@ export function StageCanvas() {
     if (movedOnly) runtime.renderAt(useStudioStore.getState().playheadSec);
     const timer = setTimeout(() => {
       if (cancelled || !stageRef.current || useStudioStore.getState().isExportingMp4) return;
-      if (!isCatalogGlbLibraryReady()) {
-        void ensureCatalogGlbLibrary().then(() => {
+      if (!stageAssetsReady(scene)) {
+        void ensureStageAssets(scene).then(() => {
           if (!cancelled) setLibraryTick((t) => t + 1);
         });
         return;

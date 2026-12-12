@@ -1,5 +1,6 @@
 import { type CatalogPropEntry, findCatalogProp, getAllAvailableCatalogProps } from "@mehan-studio/assets-core";
 import type { PropSpec } from "@mehan-studio/schema";
+import { installNounKit, matchNoun, type NounMatch } from "../registries/nounKit/index.js";
 
 /**
  * Resolve an intent prop ("Bowl of dough", "Rescue dog") to something the engine can draw.
@@ -8,8 +9,12 @@ import type { PropSpec } from "@mehan-studio/schema";
  * random archetype: a bus in a battery film is worse than a plain box.
  */
 
+/** Where a noun's model comes from (the order resolution tries them in). */
+export type AssetLayer = "library" | "catalog" | "ai_recipe" | "sand3d" | "stand_in";
+
 export interface ResolvedProp {
   source: PropSpec["source"];
+  layer: AssetLayer;
   /** Catalog entry whose size and sockets the layout uses (the match, or the fallback). */
   entry: CatalogPropEntry;
   exact: boolean;
@@ -30,7 +35,8 @@ function words(text: string): string[] {
     .replace(/[^a-z0-9\s-]/g, " ")
     .split(/[\s-]+/)
     .filter((w) => w.length >= 2 && !STOP.has(w))
-    .map((w) => (w.length > 4 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w));
+    // Plurals lose their s; Latin and Greek singulars (abacus, chassis, cosmos) keep it.
+    .map((w) => (w.length > 4 && w.endsWith("s") && !/(ss|us|is|os)$/.test(w) ? w.slice(0, -1) : w));
 }
 
 export interface MatchContext {
@@ -86,6 +92,7 @@ export function findBestCatalogMatch(
   let best: { entry: CatalogPropEntry; score: number } | null = null;
   for (const e of catalog) {
     if (e.stageRole === "vignette") continue;
+    if (e.sourceOrigin === "noun_kit") continue; // the kit is matched by name, never by tags
     if (e.id.startsWith("alamehan")) continue; // characters are cast, never props
     const s = scoreCatalogMatch(e, text, ctx);
     if (s > (best?.score ?? 0)) best = { entry: e, score: s };
@@ -94,6 +101,8 @@ export function findBestCatalogMatch(
 }
 
 const STRONG = 40;
+/** A catalog name plus another word of the phrase (or an exact name). */
+const CATALOG_SURE = 52;
 const SAME_KIND = 25;
 
 export function resolveIntentProp(
@@ -101,15 +110,44 @@ export function resolveIntentProp(
   catalogId?: string,
   opts: { assetPolicy?: "local_only" | "smart_hybrid" | "custom_code"; catalog?: readonly CatalogPropEntry[]; context?: MatchContext } = {},
 ): ResolvedProp {
+  installNounKit();
+  const resolved = (entry: CatalogPropEntry, score: number, layer: AssetLayer): ResolvedProp => ({
+    source: { type: "catalog", assetId: entry.id },
+    layer,
+    entry,
+    exact: true,
+    score,
+    sizeClass: entrySizeClass(entry),
+  });
+  const layerOf = (e: CatalogPropEntry): AssetLayer =>
+    e.sourceOrigin === "noun_kit" ? "ai_recipe" : e.sourceOrigin === "local_bank" ? "library" : "catalog";
   if (catalogId) {
     const direct = findCatalogProp(catalogId);
-    if (direct) return { source: { type: "catalog", assetId: direct.id }, entry: direct, exact: true, score: 100, sizeClass: entrySizeClass(direct) };
+    if (direct) return resolved(direct, 100, layerOf(direct));
   }
   const best = findBestCatalogMatch(name, opts.catalog, opts.context);
-  if (best && best.score >= STRONG) {
-    return { source: { type: "catalog", assetId: best.entry.id }, entry: best.entry, exact: true, score: best.score, sizeClass: entrySizeClass(best.entry) };
+  // 1) The Owner's own library, when it names the thing.
+  if (best && best.score >= STRONG && best.entry.sourceOrigin === "local_bank") return resolved(best.entry, best.score, "library");
+  // 2) A known name for the whole phrase (kit recipe or curated catalog name), in EN or ID.
+  const noun = matchNoun(name);
+  const fromNoun = (m: NounMatch | null): ResolvedProp | null => {
+    if (!m) return null;
+    const entry = findCatalogProp(m.assetId);
+    if (!entry) return null;
+    return resolved(entry, m.how === "phrase" ? 90 : 60, layerOf(entry));
+  };
+  if (noun?.how === "phrase") {
+    const r = fromNoun(noun);
+    if (r) return r;
   }
-  // Same kind of thing (weaker match) or a neutral shape; the noun itself goes to Sand3D.
+  // 3) The catalog's own words, when they name the thing and more of the phrase.
+  if (best && best.score >= CATALOG_SURE) return resolved(best.entry, best.score, layerOf(best.entry));
+  // 4) A known name inside the phrase ("rescue dog with a vest" → dog), before a catalog entry
+  //    that only shares one word with it ("guitar case" is not a display case).
+  const inner = noun?.how === "head" ? fromNoun(noun) : null;
+  if (inner) return inner;
+  if (best && best.score >= STRONG) return resolved(best.entry, best.score, layerOf(best.entry));
+  // 5) Same kind of thing (weaker match) or a neutral shape; the noun itself goes to Sand3D.
   const sizeClass = guessSizeClass(name);
   const fallbackId = best && best.score >= SAME_KIND ? best.entry.id : NEUTRAL_FALLBACK[sizeClass];
   const fallback = findCatalogProp(fallbackId) ?? findCatalogProp(NEUTRAL_FALLBACK.medium)!;
@@ -118,11 +156,11 @@ export function resolveIntentProp(
   const [headPart = name, complement = ""] = name.toLowerCase().split(/\s+with\s+/)[0]!.split(/\s+of\s+/);
   const query = [...words(complement), ...words(headPart)].join(" ") || name.toLowerCase();
   if (opts.assetPolicy === "local_only") {
-    return { source: { type: "catalog", assetId: fallback.id }, entry: fallback, exact: false, score: best?.score ?? 0, sizeClass };
+    return { source: { type: "catalog", assetId: fallback.id }, layer: "stand_in", entry: fallback, exact: false, score: best?.score ?? 0, sizeClass };
   }
   // The fetched model is scaled to the stand-in the shots were planned with.
   const fitMaxDimM = Math.round(Math.max(...fallback.dimensions) * 100) / 100;
-  return { source: { type: "sand3d", query, fallbackAssetId: fallback.id, fitMaxDimM }, entry: fallback, exact: false, score: best?.score ?? 0, sizeClass };
+  return { source: { type: "sand3d", query, fallbackAssetId: fallback.id, fitMaxDimM }, layer: "sand3d", entry: fallback, exact: false, score: best?.score ?? 0, sizeClass };
 }
 
 const TALL_WORDS = /\b(tower|pole|post|tree|lighthouse|statue|column|mast|antenna|lamp ?post|streetlight)\b/i;

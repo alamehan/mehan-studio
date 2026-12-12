@@ -1,7 +1,6 @@
 import type { CatalogPropEntry } from "@mehan-studio/assets-core";
 import { FoundryRigContractSchema, type MaterialRole } from "@mehan-studio/schema";
 import * as THREE from "three";
-import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { z } from "zod";
 import {
   type LocalAssetBankEntry,
@@ -11,6 +10,7 @@ import {
   compileAuthoringToStrictSpec,
   extractJsonFromAiReply,
 } from "./AuthoringCompiler.js";
+import { buildFoundryShapeGeometry, DeclarativeFoundryShapeSchema } from "./FoundryShapes.js";
 import {
   type FoundryValidationReport,
   validateStrictFoundrySpec,
@@ -183,36 +183,64 @@ const HexColorIntSchema = z.preprocess((val) => {
   return val;
 }, z.number().int().min(0).max(0xffffff));
 
-export const DeclarativeFoundryShapeSchema = z.discriminatedUnion("kind", [
+export { DeclarativeFoundryShapeSchema } from "./FoundryShapes.js";
+
+/**
+ * A part that moves on its own while the film plays (closed-form in time):
+ * `spin` turns around its axis (fans, wheels, propellers, clock hands; `drive: "travel"` turns
+ * only while the prop travels, by distance over `wheelRadiusM`), `crank` circles with a wheel
+ * (coupling rods), `tread` runs around a track loop (tank tracks), `wave` ripples a flag's cloth,
+ * `bob` floats up and down, `swing` rocks back and forth (pendulums, signs, lanterns).
+ */
+export const FoundryMechSchema = z.discriminatedUnion("kind", [
   z.object({
-    kind: z.literal("box"),
-    size: z.tuple([z.number().positive(), z.number().positive(), z.number().positive()]),
+    kind: z.literal("spin"),
+    axis: z.tuple([z.number(), z.number(), z.number()]),
+    rateHz: z.number().min(-20).max(20).default(0.5),
+    drive: z.enum(["always", "travel"]).default("always"),
+    wheelRadiusM: z.number().positive().optional(),
   }),
   z.object({
-    kind: z.literal("rounded_box"),
-    size: z.tuple([z.number().positive(), z.number().positive(), z.number().positive()]),
-    radius: z.number().nonnegative().default(0.015),
-    segments: z.number().int().min(1).max(6).default(2),
-  }),
-  z.object({
-    kind: z.literal("cylinder"),
-    radiusTop: z.number().nonnegative(),
-    radiusBottom: z.number().nonnegative(),
-    height: z.number().positive(),
-    radialSegments: z.number().int().min(6).max(64).default(20),
-  }),
-  z.object({
-    kind: z.literal("sphere"),
+    kind: z.literal("crank"),
+    /** The plane the crank turns in: "yz" for wheels on an x axle, "xy" for a z axle. */
+    plane: z.enum(["yz", "xy"]).default("yz"),
     radius: z.number().positive(),
-    segments: z.number().int().min(8).max(48).default(20),
+    rateHz: z.number().min(-20).max(20).default(0.5),
+    phaseDeg: z.number().default(0),
+    drive: z.enum(["always", "travel"]).default("always"),
+    wheelRadiusM: z.number().positive().optional(),
   }),
   z.object({
-    kind: z.literal("torus"),
+    kind: z.literal("tread"),
+    index: z.number().int().nonnegative(),
+    count: z.number().int().positive(),
+    /** Track loop in the yz plane: straight length and end radius, centred on the node's parent. */
+    length: z.number().positive(),
     radius: z.number().positive(),
-    tube: z.number().positive(),
-    arcDeg: z.number().positive().max(360).default(360),
+    speedMps: z.number().min(-20).max(20).default(0.6),
+    drive: z.enum(["always", "travel"]).default("always"),
+  }),
+  z.object({
+    kind: z.literal("wave"),
+    amplitude: z.number().min(0).max(1).default(0.12),
+    rateHz: z.number().min(0).max(6).default(1.1),
+  }),
+  z.object({
+    kind: z.literal("bob"),
+    amplitude: z.number().min(0).max(2).default(0.05),
+    rateHz: z.number().min(0).max(6).default(0.4),
+  }),
+  z.object({
+    kind: z.literal("swing"),
+    axis: z.tuple([z.number(), z.number(), z.number()]),
+    amplitudeDeg: z.number().min(0).max(90).default(12),
+    /** Up to 20 Hz: an insect's wings beat. */
+    rateHz: z.number().min(0).max(20).default(0.6),
   }),
 ]);
+
+/** Authoring form: fields with defaults may be left out. */
+export type FoundryMech = z.input<typeof FoundryMechSchema>;
 
 export interface DeclarativeFoundryNode {
   name: string;
@@ -243,6 +271,7 @@ export interface DeclarativeFoundryNode {
     distance?: number;
   };
   explodeVec?: [number, number, number];
+  mech?: FoundryMech;
   children?: DeclarativeFoundryNode[];
 }
 
@@ -292,6 +321,7 @@ export const DeclarativeFoundryNodeSchema: z.ZodType<DeclarativeFoundryNode> = z
       })
       .optional(),
     explodeVec: z.tuple([z.number(), z.number(), z.number()]).optional(),
+    mech: FoundryMechSchema.optional(),
     children: z.array(DeclarativeFoundryNodeSchema).optional(),
   }),
 );
@@ -318,40 +348,6 @@ export const DeclarativeFoundrySpecSchema = z.object({
 });
 
 export type DeclarativeFoundrySpec = z.infer<typeof DeclarativeFoundrySpecSchema>;
-
-function buildGeometryFromShape(
-  shape: NonNullable<DeclarativeFoundryNode["shape"]>,
-): THREE.BufferGeometry {
-  switch (shape.kind) {
-    case "box":
-      return new THREE.BoxGeometry(shape.size[0], shape.size[1], shape.size[2]);
-    case "rounded_box":
-      return new RoundedBoxGeometry(
-        shape.size[0],
-        shape.size[1],
-        shape.size[2],
-        shape.segments ?? 2,
-        shape.radius ?? 0.015,
-      );
-    case "cylinder":
-      return new THREE.CylinderGeometry(
-        shape.radiusTop,
-        shape.radiusBottom,
-        shape.height,
-        shape.radialSegments ?? 20,
-      );
-    case "sphere":
-      return new THREE.SphereGeometry(shape.radius, shape.segments ?? 20, shape.segments ?? 20);
-    case "torus":
-      return new THREE.TorusGeometry(
-        shape.radius,
-        shape.tube,
-        14,
-        28,
-        ((shape.arcDeg ?? 360) * Math.PI) / 180,
-      );
-  }
-}
 
 export interface CompiledFoundryBankRecord {
   entry: LocalAssetBankEntry;
@@ -544,7 +540,7 @@ export function compileDeclarativeFoundrySpecToBankRecord(
     }
 
     if (node.shape) {
-      const srcGeo = buildGeometryFromShape(node.shape);
+      const srcGeo = buildFoundryShapeGeometry(node.shape);
       const nonIdx = srcGeo.index ? srcGeo.toNonIndexed() : srcGeo.clone();
       srcGeo.dispose();
       if (!nonIdx.getAttribute("normal")) nonIdx.computeVertexNormals();
@@ -658,6 +654,7 @@ export function compileDeclarativeFoundrySpecToBankRecord(
         initial: node.joint.initial ?? 0,
       };
     }
+    if (node.mech) extras.s3d_mech = node.mech;
     if (node.light) {
       extras.s3d_light = {
         colorHex: node.light.colorHex,

@@ -3,12 +3,12 @@ import {
   HUMANOID_RESERVED_JOINT_SET,
 } from "@mehan-studio/schema";
 import * as THREE from "three";
-import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import {
   type DeclarativeFoundryNode,
   type DeclarativeFoundrySpec,
   DeclarativeFoundrySpecSchema,
 } from "./CustomAssetFoundry.js";
+import { buildFoundryShapeGeometry, foundryShapeTriangles } from "./FoundryShapes.js";
 
 export interface FoundryValidationReport {
   ok: boolean;
@@ -206,62 +206,8 @@ const HUMANOID_TABLE: Record<
   },
 };
 
-export function computeExactShapeTriangles(
-  shape: NonNullable<DeclarativeFoundryNode["shape"]>,
-): number {
-  switch (shape.kind) {
-    case "box":
-      return 12;
-    case "rounded_box": {
-      const s = shape.segments ?? 2;
-      return 12 * (2 * s + 1) * (2 * s + 1);
-    }
-    case "cylinder": {
-      const r = shape.radialSegments ?? 20;
-      const isCone = shape.radiusTop === 0 || shape.radiusBottom === 0;
-      return isCone ? 2 * r : 4 * r;
-    }
-    case "sphere": {
-      const s = shape.segments ?? 20;
-      return 2 * s * (s - 1);
-    }
-    case "torus":
-      return 784;
-  }
-}
-
-function buildTempGeo(
-  shape: NonNullable<DeclarativeFoundryNode["shape"]>,
-): THREE.BufferGeometry {
-  switch (shape.kind) {
-    case "box":
-      return new THREE.BoxGeometry(shape.size[0], shape.size[1], shape.size[2]);
-    case "rounded_box":
-      return new RoundedBoxGeometry(
-        shape.size[0],
-        shape.size[1],
-        shape.size[2],
-        shape.segments ?? 2,
-        shape.radius ?? 0.015,
-      );
-    case "cylinder":
-      return new THREE.CylinderGeometry(
-        shape.radiusTop,
-        shape.radiusBottom,
-        shape.height,
-        shape.radialSegments ?? 20,
-      );
-    case "sphere":
-      return new THREE.SphereGeometry(shape.radius, shape.segments ?? 20, shape.segments ?? 20);
-    case "torus":
-      return new THREE.TorusGeometry(
-        shape.radius,
-        shape.tube,
-        14,
-        28,
-        ((shape.arcDeg ?? 360) * Math.PI) / 180,
-      );
-  }
+export function computeExactShapeTriangles(shape: NonNullable<DeclarativeFoundryNode["shape"]>): number {
+  return foundryShapeTriangles(shape);
 }
 
 /**
@@ -440,7 +386,7 @@ export function validateStrictFoundrySpec(rawSpec: unknown): FoundryValidationRe
 
       if (n.shape) {
         triangleCount += computeExactShapeTriangles(n.shape);
-        const geo = buildTempGeo(n.shape);
+        const geo = buildFoundryShapeGeometry(n.shape);
         const posAttr = geo.getAttribute("position");
         for (let i = 0; i < posAttr.count; i += 1) {
           vTmp.set(posAttr.getX(i), posAttr.getY(i), posAttr.getZ(i)).applyMatrix4(worldMat);

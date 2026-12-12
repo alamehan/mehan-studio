@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { installNounKit } from "@mehan-studio/pipeline";
 import type { ScenePatchOperation } from "@mehan-studio/schema";
 import {
   runAlignCommand,
@@ -16,6 +17,9 @@ import {
   startTurboNode,
 } from "./commands/episodeCommands.js";
 import { startMcpStdioServer } from "./mcp/mcpServer.js";
+
+// Noun Kit models (`kit-*`) are built on demand: render, bake and lint read them like catalog props.
+installNounKit();
 
 const VALUE_FLAGS = new Set([
   "--site",

@@ -158,6 +158,7 @@ export {
   type PropXrayConfig,
   parseGlbToTemplateSync,
   registerExternalGlbBytes,
+  registerGlbProvider,
   registerExternalGlbProxyBytes,
   resolveSand3dRuntimeAssetId,
 } from "./world/ArticulatedGlb.js";

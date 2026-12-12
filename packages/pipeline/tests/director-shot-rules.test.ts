@@ -42,7 +42,10 @@ describe("Director shot rules", () => {
   });
 
   it("sizes a fetched model to the stand-in the shots were planned with", () => {
-    const { scene } = directFilm(intentOf("rainy-street", "16:9"), { slug: "rainy" });
+    // A prop nobody has modelled yet (no Noun Kit recipe) is fetched from Sand3D.
+    const base = intentOf("rainy-street", "16:9");
+    const intent = { ...base, props: [...base.props, { ...base.props[0]!, id: "gyro", name: "Brass gyroscope", importance: "support" as const }] };
+    const { scene } = directFilm(intent, { slug: "rainy" });
     const fetched = (scene.scenes ?? [scene]).flatMap((a) => a.props).filter((p) => p.source.type === "sand3d");
     expect(fetched.length).toBeGreaterThan(0);
     for (const p of fetched) {

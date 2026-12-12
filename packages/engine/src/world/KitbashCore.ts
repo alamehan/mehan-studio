@@ -88,7 +88,8 @@ export interface BuiltCatalogProp {
   getNodeWorldTransform?(
     nodeName: string,
   ): { position: THREE.Vector3; quaternion: THREE.Quaternion } | null;
-  updateAt?(timeSec: number): void;
+  /** Ambient motion and self-moving parts; `travelM` is how far the prop has travelled. */
+  updateAt?(timeSec: number, travelM?: number): void;
   /** Nodes that move on their own (joints): anchors for batching rigid parts. */
   isMovableNode?(node: THREE.Object3D): boolean;
 }
@@ -2619,7 +2620,7 @@ export function buildCatalogPropObject(options: {
       recolorMatchingParts: (resolver) => inst.recolorMatchingParts?.(resolver),
       applyCharacterGouacheToonAndInk: (opts) => inst.applyCharacterGouacheToonAndInk?.(opts),
       getNodeWorldTransform: (nodeName) => inst.getNodeWorldTransform(nodeName),
-      updateAt: (timeSec) => inst.updateAmbientAt(timeSec, seed),
+      updateAt: (timeSec, travelM) => inst.updateAmbientAt(timeSec, seed, travelM ?? 0),
       isMovableNode: (node) => inst.isMovableNode?.(node) ?? true,
     };
   }

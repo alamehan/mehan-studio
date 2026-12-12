@@ -411,15 +411,15 @@ def Xform "ViolinAsset"
 
       const violinProps = [
         { id: "violin", name: "violin", importance: "hero" },
-        { id: "helicopter", name: "helicopter" },
+        { id: "gyroscope", name: "gyroscope" },
         { id: "sofa", name: "sofa" },
       ];
-      const violinLines: [string, string] = ["A creator plays a violin beside a helicopter and a sofa.", "The music fills the room."];
+      const violinLines: [string, string] = ["A creator plays a violin beside a gyroscope and a sofa.", "The music fills the room."];
       const creator = [{ id: "creator", name: "Creator", look: "main" }];
       const localOnlyScene = compileOneRoomFilm("local-only-policy-test", violinProps, violinLines, "local_only", creator);
       const localOnlyProps = allPropsOf(localOnlyScene);
       expect(localOnlyScene.assetPolicy).toBe("local_only");
-      // ZERO online `sand3d` queries allowed under `local_only` (even for "helicopter")!
+      // ZERO online `sand3d` queries allowed under `local_only` (even for "gyroscope")!
       expect(localOnlyProps.every((p) => p.source.type === "catalog")).toBe(true);
       expect(
         localOnlyProps.some(
@@ -432,7 +432,7 @@ def Xform "ViolinAsset"
         ),
       ).toBe(true);
 
-      // Under `smart_hybrid`, "violin" & "sofa" come from Local Bank while "helicopter" queries 100K Sand3D Hub!
+      // Under `smart_hybrid`, "violin" & "sofa" come from Local Bank while "gyroscope" (no model yet) queries 100K Sand3D Hub!
       const hybridScene = compileOneRoomFilm("smart-hybrid-policy-test", violinProps, violinLines, "smart_hybrid", creator);
       const hybridProps = allPropsOf(hybridScene);
       expect(hybridScene.assetPolicy).toBe("smart_hybrid");
@@ -443,7 +443,7 @@ def Xform "ViolinAsset"
       ).toBe(true);
       expect(
         hybridProps.some(
-          (p) => p.source.type === "sand3d" && p.source.query === "helicopter",
+          (p) => p.source.type === "sand3d" && p.source.query === "gyroscope",
         ),
       ).toBe(true);
 

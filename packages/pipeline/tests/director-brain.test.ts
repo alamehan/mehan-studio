@@ -102,14 +102,24 @@ describe("prop resolution", () => {
     const flour = resolveIntentProp("Bag of flour");
     const flourAsset = flour.source.type === "catalog" ? flour.source.assetId : flour.source.type === "sand3d" ? flour.source.fallbackAssetId : undefined;
     expect(flourAsset).not.toBe("travel-backpack");
+    // A Noun Kit recipe is a real model of the thing (layer ai_recipe), not a stand-in.
     const battery = resolveIntentProp("Battery cell cutaway", undefined, { context: { setting: "abstract" } });
-    expect(battery.exact).toBe(false);
+    expect(battery.source).toEqual({ type: "catalog", assetId: "kit-battery" });
+    expect(battery.layer).toBe("ai_recipe");
+    expect(battery.exact).toBe(true);
     expect(battery.sizeClass).toBe("small");
+    // A thing nobody has modelled yet is never passed off as exact.
+    const unknown = resolveIntentProp("Brass gyroscope", undefined, { context: { setting: "abstract" } });
+    expect(unknown.exact).toBe(false);
+    expect(unknown.layer).toBe("sand3d");
   });
 
   it("asks the asset library with the head noun last", () => {
-    const r = resolveIntentProp("Bowl of dough");
-    expect(r.source.type === "sand3d" ? r.source.query : "").toBe("dough bowl");
+    const r = resolveIntentProp("Gyroscope of brass");
+    expect(r.source.type === "sand3d" ? r.source.query : "").toBe("brass gyroscope");
+    // A singular that ends in s is not a plural.
+    const a = resolveIntentProp("Abacus of jade");
+    expect(a.source.type === "sand3d" ? a.source.query : "").toBe("jade abacus");
   });
 });
 

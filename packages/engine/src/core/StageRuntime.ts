@@ -1037,7 +1037,7 @@ export class StageRuntime {
       }
 
       builtCat?.setExplode01?.(propSpec.explode01 ?? 0);
-      builtCat?.updateAt?.(this.currentTimeSec);
+      builtCat?.updateAt?.(this.currentTimeSec, solved.travelDistanceM ?? 0);
       customMounted?.definition.update?.(this.currentTimeSec, customMounted.ctx, customMounted.root);
 
       // reference-style Translucent Cyan X-Ray Blueprint Reveal (`propSpec.xray` + dynamic `propActions[].xray` + localized `bounds`)

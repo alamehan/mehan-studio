@@ -10,6 +10,7 @@ import {
   INTENT_DURATION_SEC,
   type InfographicHudWidget,
   type IntentBeat,
+  type PropDecalSpec,
   type PropSpec,
   type SceneBeat,
   type SceneDocumentV1,
@@ -23,9 +24,11 @@ import { intentToWorldKit } from "../intent/FilmIntentCompat.js";
 import { directorViewOfIntent, locationKey, toFilmIntentV3 } from "../intent/FilmIntentVersions.js";
 import { accessoryForRole, crowdArea, planCrowd } from "../registries/crowds.js";
 import { musicForMood } from "../registries/music.js";
+import { kitOpenJoints } from "../registries/nounKit/index.js";
 import { environmentZoneBreach, isIndoorOnlyAsset, zoneAssetKey } from "../lint/EnvironmentZoneRules.js";
 import { buildPacedWordMap, evaluateFraming } from "../qa/FramingGate.js";
 import { isLightSourceName, resolveLightPlan } from "./LookResolver.js";
+import { SIGN_LIKE, splitInWorldText, textDecalFor } from "./InWorldText.js";
 import { entrySizeClass, isCarrierEntry, type ResolvedProp, resolveIntentProp } from "./PropResolver.js";
 
 /**
@@ -53,7 +56,7 @@ export interface StagedPropReport {
   intentId: string | null;
   name: string;
   importance: StagedProp["importance"];
-  source: "library" | "catalog" | "sand3d" | "stand_in";
+  source: "library" | "catalog" | "ai_recipe" | "sand3d" | "stand_in";
   assetId: string;
 }
 
@@ -162,6 +165,8 @@ interface StagedProp {
   intentId: string | null;
   id: string;
   resolved: ResolvedProp;
+  /** Words the prop carries (a sign's text), on its text panel. */
+  decals?: PropDecalSpec[];
   importance: "hero" | "support" | "dressing" | "carrier";
   /** Set when the prop belongs to one act only (a landmark added for it). */
   actId?: string;
@@ -761,6 +766,45 @@ const EVENT_MOTION: Record<PhysicsEvent, NonNullable<SceneBeat["propActions"][nu
   shatter: "shatter",
 };
 
+const OPEN_WORDS =
+  /\b(open|opens|opened|opening|swings? open|lifts?|lifted|raises?|raised|lowers?|lowered|unlocks?|unlocked|buka|membuka|dibuka|terbuka|diangkat|mengangkat|diturunkan|menurunkan)\b/i;
+const CLOSE_WORDS = /\b(close|closes|closed|closing|shuts?|shut|tutup|menutup|ditutup|tertutup)\b/i;
+
+/**
+ * Hinges a beat moves: when its words open (or close) a thing that has doors, a gate, a barrier
+ * arm or a ramp, the thing's joints swing to their open pose (or back to rest). The thing is the
+ * beat's subject, else a prop the beat names.
+ */
+function jointActionsForBeat(
+  b: Pick<IntentBeat, "visual" | "narration">,
+  subject: string,
+  staged: readonly StagedProp[],
+  namesById: ReadonlyMap<string, string>,
+  opened: Set<string>,
+): { propId: string; joint: string; target: number }[] {
+  const text = `${b.visual} ${b.narration}`;
+  const opening = OPEN_WORDS.test(text);
+  const closing = CLOSE_WORDS.test(text);
+  if (opening === closing) return [];
+  const low = text.toLowerCase();
+  const names = (p: StagedProp): boolean => {
+    const name = (p.intentId && namesById.get(p.intentId)) || "";
+    return name.toLowerCase().split(/[^a-z]+/).some((w) => w.length >= 4 && low.includes(w));
+  };
+  const assetOf = (p: StagedProp): string => (p.resolved.source.type === "catalog" ? p.resolved.source.assetId : "");
+  const withJoints = staged.filter((p) => kitOpenJoints(assetOf(p)).length > 0);
+  const chosen = withJoints.filter((p) => p.id === subject);
+  if (chosen.length === 0) chosen.push(...withJoints.filter(names));
+  const out: { propId: string; joint: string; target: number }[] = [];
+  for (const p of chosen) {
+    if (opening === opened.has(p.id)) continue;
+    for (const j of kitOpenJoints(assetOf(p))) out.push({ propId: p.id, joint: j.joint, target: opening ? j.target : 0 });
+    if (opening) opened.add(p.id);
+    else opened.delete(p.id);
+  }
+  return out;
+}
+
 /** The physics event a beat shows on its subject: the one asked for, else one the visual names on it. */
 export function physicsEventForBeat(b: IntentBeat, subjectName: string | null): PhysicsEvent | undefined {
   if (b.event) return b.event;
@@ -898,11 +942,31 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
     warnings.push("The film was re-directed from the new intent; earlier manual locks were not carried over.");
   }
   const staged: StagedProp[] = intent.props.map((p) => {
-    const resolved = resolveIntentProp(p.name, p.catalogId, {
+    // A thing named with its words ("a sign saying 'Open'") is the thing plus a text decal.
+    const words = splitInWorldText(p.name);
+    const resolveOpts = {
       ...(opts.assetPolicy ? { assetPolicy: opts.assetPolicy } : {}),
       ...(catalog ? { catalog } : {}),
       context,
-    });
+    };
+    let resolved = resolveIntentProp(words.name, p.catalogId, resolveOpts);
+    let decals: PropDecalSpec[] | undefined;
+    if (words.text) {
+      const assetOf = (r: ResolvedProp) => (r.source.type === "catalog" ? r.source.assetId : "");
+      let decal = textDecalFor(assetOf(resolved), words.text);
+      // A sign whose model has no face for words is shown as a signboard that has one.
+      if (!decal && SIGN_LIKE.test(words.name) && !p.catalogId) {
+        const board = resolveIntentProp("signboard", undefined, resolveOpts);
+        const boardDecal = textDecalFor(assetOf(board), words.text);
+        if (boardDecal) {
+          resolved = board;
+          decal = boardDecal;
+        }
+      }
+      if (decal) decals = [decal];
+      else warnings.push(`"${p.name}": the model has no surface for words, so "${words.text}" is not shown.`);
+      if (words.truncated) warnings.push(`"${p.name}": the words are shortened to fit the sign.`);
+    }
     if (!resolved.exact) {
       warnings.push(
         resolved.source.type === "sand3d"
@@ -910,7 +974,7 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
           : `"${p.name}" has no catalog model; a ${resolved.entry.id} stands in.`,
       );
     }
-    return { intentId: p.id, id: safeId(p.id, taken, "prop"), resolved, importance: p.importance };
+    return { intentId: p.id, id: safeId(p.id, taken, "prop"), resolved, importance: p.importance, ...(decals ? { decals } : {}) };
   });
   const propMap = new Map(staged.filter((p) => p.intentId).map((p) => [p.intentId!, p.id]));
   // Characters that are objects (a talking clock): no body; their prop gets a face that speaks.
@@ -943,7 +1007,7 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
     staged.push({
       intentId: null,
       id: safeId("set-table", taken, "set"),
-      resolved: { source: { type: "catalog", assetId: entry.id }, entry, exact: true, score: 100, sizeClass: "medium" },
+      resolved: { source: { type: "catalog", assetId: entry.id }, layer: "catalog", entry, exact: true, score: 100, sizeClass: "medium" },
       importance: "carrier",
     });
   }
@@ -1035,7 +1099,7 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
       const landmark: StagedProp = {
         intentId: null,
         id: safeId(`${actId}-landmark`, taken, "set"),
-        resolved: { source: { type: "catalog", assetId: entry.id }, entry, exact: false, score: 0, sizeClass: entrySizeClass(entry) },
+        resolved: { source: { type: "catalog", assetId: entry.id }, layer: "stand_in", entry, exact: false, score: 0, sizeClass: entrySizeClass(entry) },
         importance: "carrier",
         actId,
       };
@@ -1084,6 +1148,8 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
   const namesById = new Map(intent.props.map((p) => [p.id, p.name]));
   const hudTrack: InfographicHudWidget[] = [];
   let clock = 0;
+  // Doors, gates, barriers and ramps open when a beat says so, and stay open until one closes them.
+  const opened = new Set<string>();
   const beats: SceneBeat[] = intent.beats.map((b) => {
     const actId = beatAct.get(b.id)!;
     // "place" is about the set: frame it wide around the film's hero, not around a table.
@@ -1165,6 +1231,9 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
         propActions.push({ at: { ...at, offsetSec: event === "fall" ? 0.93 : 0.6 }, propId: subject, vfx: "impact_dust", durationSec: 0.9 });
       }
     }
+    for (const j of jointActionsForBeat(b, subject, staged, namesById, opened)) {
+      propActions.push({ at: { ...at, offsetSec: 0.3 }, ...j, durationSec: 1.2 });
+    }
     // Effects on the prop the beat is about (or, for a beat about a person or the place, the
     // act's hero prop).
     const fxProp = staged.find((p) => p.id === subject) ?? staged.find((p) => p.id === actHero.get(actId));
@@ -1209,6 +1278,8 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
     for (const p of act.props) {
       const f = faceFor.get(p.id);
       if (f) p.face = { ...(f.speakerId ? { speakerId: f.speakerId } : {}), expression: "happy", heightFrac: 0.62 };
+      const words = staged.find((x) => x.id === p.id)?.decals;
+      if (words) p.decals = words;
     }
   }
 
@@ -1352,7 +1423,7 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
     const ordered = [...fresh, ...candidates.filter((c) => !fresh.includes(c))];
 
     let best: { kf: CameraKeyframe; fails: number; cost: number } | null = null;
-    for (const c of ordered.slice(0, 8)) {
+    for (const c of ordered.slice(0, 10)) {
       const kf: CameraKeyframe = {
         id: `cam-${b.id}`,
         at: { kind: "word", beatId: b.id, wordIndex: 0, offsetSec: 0 },
@@ -1378,8 +1449,10 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
       ).filter((x) => x.beatId === b.id);
       const fails = mine.filter((x) => x.severity === "fail").length;
       // Hard defects first; then composition (a person sliced by the frame edge, a small subject).
+      // Repeating the previous beat's shot costs more than a composition flaw, less than a defect.
       const cost =
         fails * 100 +
+        (c.shot === prevShot ? 20 : 0) +
         mine.filter((x) => x.code === "EDGE_CUT_PERSON" || x.code === "SUBJECT_TOO_SMALL" || x.code === "FOREGROUND_OCCLUDER").length;
       if (!best || cost < best.cost) best = { kf, fails, cost };
       if (cost === 0) break;
@@ -1406,7 +1479,7 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
     const src = p.resolved.source;
     const assetId = src.type === "catalog" ? src.assetId : src.type === "sand3d" ? src.query : p.resolved.entry.id;
     const source: StagedPropReport["source"] =
-      src.type === "sand3d" ? "sand3d" : !p.resolved.exact ? "stand_in" : bankIds.has(p.resolved.entry.id) ? "library" : "catalog";
+      src.type === "sand3d" ? "sand3d" : !p.resolved.exact ? "stand_in" : bankIds.has(p.resolved.entry.id) ? "library" : p.resolved.layer === "stand_in" ? "stand_in" : p.resolved.layer;
     const name = intent.props.find((ip) => ip.id === p.intentId)?.name ?? p.resolved.entry.titleEn ?? p.resolved.entry.id;
     return { id: p.id, intentId: p.intentId, name, importance: p.importance, source, assetId };
   });

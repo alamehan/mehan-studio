@@ -1,5 +1,4 @@
 import {
-  ensureCatalogGlbLibrary,
   getCanvasSafeZoneSpec,
   IndexedDbRenderPacketStore,
   MemoryRenderPacketStore,
@@ -17,6 +16,7 @@ import {
   studioPostJson,
 } from "../security/studioRpcClient.js";
 import { ensureSceneSand3dAssetsHydrated } from "../viewport/sand3dClientHydrator.js";
+import { ensureStageAssets } from "../viewport/stageAssets.js";
 import { brandFontsReady, getActiveBrandOverlay } from "../settings/studioSettings.js";
 
 export interface BrowserMp4ExportOptions {
@@ -122,7 +122,7 @@ export async function exportEpisodeMp4InBrowser(
   let streamId: string | null = null;
   try {
     await ensureSceneSand3dAssetsHydrated(scene);
-    await ensureCatalogGlbLibrary();
+    await ensureStageAssets(scene);
     const totalFrames = Math.max(1, Math.round(wordMap.totalDurationSec * fps));
     const pcm = await buildEpisodeStereoPcmAsync(scene.episodeSlug, scene, wordMap, "", {
       skipColdBrowserModelDownload: quality === "draft",

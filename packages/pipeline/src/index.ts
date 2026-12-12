@@ -298,6 +298,7 @@ export {
 } from "./qa/FramingGate.js";
 
 export { findBestCatalogMatch, resolveIntentProp, scoreCatalogMatch } from "./director/PropResolver.js";
+export { installNounKit } from "./registries/nounKit/index.js";
 export {
   type DirectedFilm,
   type DirectFilmOptions,

@@ -184,16 +184,20 @@ export function solveFitPose(
   const dyn = options.dynamicEntityPositions?.get(framing.subjectId);
   const offset = subject && dyn ? dyn.clone().sub(new THREE.Vector3(...subject.position)) : undefined;
   const u = Math.max(0, Math.min(1, options.shotProgress01 ?? 0));
+  // A crane in a short shot rises less far: its reach scales with the shot's length (full by 3 s),
+  // so the lens never races away from the subject in the last beat of a quick cut.
+  const craneU = u * Math.min(1, Math.max(0.5, options.shotDurationSec ?? 3) / 3);
 
   // Framed region: the subject (cropped for people), plus close context for wider shots.
   const region = subject ? regionOf(subject, prof.actorCrop, offset) : new THREE.Box3(new THREE.Vector3(-0.3, 0, -0.3), new THREE.Vector3(0.3, 1.6, 0.3));
   const subjectCentre = region.getCenter(new THREE.Vector3());
   const subjectH = region.max.y - region.min.y;
+  const subjectSize = region.getSize(new THREE.Vector3());
   // Portrait frames are narrow: neighbours are only pulled in from half as far.
   let contextM = prof.contextM * (aspect < 1 ? 0.5 : 1);
   const indoor = (options.wallBoxes?.length ?? 0) > 0;
   // Indoors the crane only rises to a gentle high angle: a room seen from above its walls reads empty.
-  if (framing.shot === "crane_reveal") contextM = (indoor ? 2.5 : 5) * u * (aspect < 1 ? 0.5 : 1);
+  if (framing.shot === "crane_reveal") contextM = (indoor ? 2.5 : 5) * craneU * (aspect < 1 ? 0.5 : 1);
   if (contextM > 0 && subject) {
     for (const e of layout.entities.values()) {
       if (e.visible === false || e.id === subject.id) continue;
@@ -203,8 +207,9 @@ export function solveFitPose(
       // Wide context keeps people whole; tall scenery is framed only from the ground up to 2.6 m.
       const b = regionOf(e, framing.shot === "medium_two_shot" ? "upper" : "full");
       b.max.y = Math.min(b.max.y, Math.max(region.max.y, 2.6));
-      // A rising crane takes its neighbours in gradually (over 1.5 m of reach), not in one jump.
-      const w = framing.shot === "crane_reveal" ? Math.min(1, (contextM - d) / 1.5) : 1;
+      // A rising crane takes its neighbours in gradually (over 1.5 m of reach, twice that in a
+      // narrow portrait frame, where each metre of width costs several metres of distance).
+      const w = framing.shot === "crane_reveal" ? Math.min(1, (contextM - d) / (aspect < 1 ? 3 : 1.5)) : 1;
       const grown = region.clone().union(b);
       region.min.lerp(grown.min, w);
       region.max.lerp(grown.max, w);
@@ -223,7 +228,7 @@ export function solveFitPose(
   const craneTop = indoor
     ? prof.elevDeg + 13
     : Math.max(prof.elevDeg + 8, Math.min(prof.elevDeg + 30, fovDeg / 2 - 3));
-  let elevDeg = framing.shot === "crane_reveal" ? prof.elevDeg + (craneTop - prof.elevDeg) * u : prof.elevDeg;
+  let elevDeg = framing.shot === "crane_reveal" ? prof.elevDeg + (craneTop - prof.elevDeg) * craneU : prof.elevDeg;
   // A thing resting on a table is seen from above its surface: from below the table top a
   // low angle shows only the underside of the object and the edge of the table.
   if (subject?.carrierId) elevDeg = Math.max(elevDeg, 12);
@@ -232,8 +237,15 @@ export function solveFitPose(
   const baseYaw = subject
     ? ((subject.rotationDeg[1] + (subject.kind === "prop" ? (subject.frontYawOffsetDeg ?? 0) : 0)) * Math.PI) / 180
     : 0;
-  const fill = framing.shot === "crane_reveal" ? prof.fill / (1 + (indoor ? 0.6 : 1.4) * u) : prof.fill;
+  const fill = framing.shot === "crane_reveal" ? prof.fill / (1 + (indoor ? 0.6 : 1.4) * craneU) : prof.fill;
 
+  // Distance that would frame the whole region (subject plus context), before the subject-share cap.
+  const regionDistance = (yaw: number): number => {
+    const sx = Math.abs(Math.cos(yaw)) * size.x + Math.abs(Math.sin(yaw)) * size.z;
+    const depth = Math.abs(Math.sin(yaw)) * size.x + Math.abs(Math.cos(yaw)) * size.z;
+    const apparentH = size.y * Math.cos(elev) + depth * Math.abs(Math.sin(elev));
+    return Math.max(apparentH / (2 * Math.tan(vHalf) * fill), sx / (2 * Math.tan(hHalf) * fill)) + depth * 0.5;
+  };
   const fitDistance = (yaw: number): number => {
     // Apparent extent of the region seen from this direction.
     const sx = Math.abs(Math.cos(yaw)) * size.x + Math.abs(Math.sin(yaw)) * size.z;
@@ -241,8 +253,12 @@ export function solveFitPose(
     const apparentH = size.y * Math.cos(elev) + depth * Math.abs(Math.sin(elev));
     const dH = apparentH / (2 * Math.tan(vHalf) * fill);
     const dW = sx / (2 * Math.tan(hHalf) * fill);
-    // Context never shrinks the subject below its share of the frame for this kind of shot.
-    const maxD = subjectH / (2 * Math.tan(vHalf) * MIN_SUBJECT_SHARE[shotClass(framing.shot)]);
+    // Context never shrinks the subject below its share of the frame for this kind of shot, as
+    // seen from this camera: a flat thing (a puddle, a bowl) is as tall in frame as its depth
+    // looks from above, not as its few centimetres of height.
+    const subjectDepth = Math.abs(Math.sin(yaw)) * subjectSize.x + Math.abs(Math.cos(yaw)) * subjectSize.z;
+    const subjectApparentH = subjectH * Math.cos(elev) + subjectDepth * Math.abs(Math.sin(elev));
+    const maxD = subjectApparentH / (2 * Math.tan(vHalf) * MIN_SUBJECT_SHARE[shotClass(framing.shot)]);
     return Math.min(Math.max(dH, dW) + depth * 0.5, Math.max(maxD, 0.3));
   };
 
@@ -250,7 +266,11 @@ export function solveFitPose(
   const poseAt = (yaw: number, distScale = 1): { position: THREE.Vector3; aim: THREE.Vector3; dist: number } => {
     const dist = Math.max(minDist, fitDistance(yaw) * distScale);
     const dir = new THREE.Vector3(Math.sin(yaw) * Math.cos(elev), Math.sin(elev), Math.cos(yaw) * Math.cos(elev));
-    const aim = target.clone();
+    // When the subject-share cap holds the lens closer than the context needs, the context no
+    // longer fits: aim toward the subject in the same proportion, so the subject stays in frame
+    // (a bowl on a table is not lost above the frame while the lens aims at the table's middle).
+    const keep = Math.min(1, fitDistance(yaw) / Math.max(1e-3, regionDistance(yaw)));
+    const aim = subjectCentre.clone().lerp(target, keep);
     // Rule of thirds on wide frames: put the subject off centre, toward the orbit side.
     if (prof.thirds > 0 && aspect > 1.05) {
       const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));

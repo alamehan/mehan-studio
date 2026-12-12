@@ -1,6 +1,7 @@
-import { ensureCatalogGlbLibrary, getCanvasSafeZoneSpec, StageRuntime } from "@mehan-studio/engine";
+import { getCanvasSafeZoneSpec, StageRuntime } from "@mehan-studio/engine";
 import type { EpisodeWordMap, SceneDocumentV1 } from "@mehan-studio/schema";
 import { brandFontsReady, getActiveBrandOverlay } from "../settings/studioSettings.js";
+import { ensureStageAssets } from "../viewport/stageAssets.js";
 
 /** The cover: one Final-quality frame of the hook (with the Brand Kit overlay), as a PNG. */
 export async function renderCoverPng(scene: SceneDocumentV1, wordMap: EpisodeWordMap, atSec?: number): Promise<Blob> {
@@ -8,7 +9,7 @@ export async function renderCoverPng(scene: SceneDocumentV1, wordMap: EpisodeWor
   const canvas = document.createElement("canvas");
   canvas.width = spec.widthPx;
   canvas.height = spec.heightPx;
-  await ensureCatalogGlbLibrary();
+  await ensureStageAssets(scene);
   const stage = new StageRuntime({ canvas, quality: "ultra" });
   try {
     const brand = getActiveBrandOverlay(scene.episodeSlug);
