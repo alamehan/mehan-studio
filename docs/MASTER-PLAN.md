@@ -192,6 +192,29 @@ Phases run in order, each on its own branch; all gates pass, then a fast-forward
   - Layout: moving `packages/studio` to `apps/web` is deferred to F3, which rewrites the screens anyway; moving it now would change Vite, Playwright, CI and Pages paths twice.
   - E2E: golden path and Desk pass on desktop and phone (CI settings, locally and on CI). The full desktop suite ran 20/24 before the draft fix; its three F1 regressions (multi-place ideas, named objects, a spec reading too early) are fixed and covered by unit tests, but the full suite was not re-run (stopped by low memory on this PC). `wave4b` still fails as before F0.
 
+- **F2 Light:** done in code (2026-12-12); branch `v2-f2`.
+  - Playback draws from its own loop (the store follows about 15 times a second); only the lights a style pack made shadow casters cast shadows (fill, rim and point lights cast too: up to nine extra shadow passes); sets and characters are batched into one mesh per material (between joints for characters); frustum culling stays on in Final; every act is pre-warmed once with its exact look.
+  - Draft = Final content: real models, full foliage and dressing, practical lights; only resolution and samples differ.
+  - Workers: Kokoro voices (cached in Cache Storage, made as soon as a film loads) and the audio mix.
+  - Edits: the old scene graph is disposed after the new one has drawn (disposing first recompiled every shader); moving props or the camera re-solves the layout without a rebuild, and the full rebuild follows when edits settle (700 ms). The static backend keeps the workspace in memory and reuses the word map when the beats did not change.
+  - PWA: manifest, icons and a service worker (`dist-web/sw.js`, written by `build:web`): app shell precached, page network-first, ONNX runtime cached; the app opens offline (`tests/e2e/pwa-offline.spec.ts`).
+  - WebGPU spike: available on this PC (Chrome, Intel Gen12LP, f16 and timestamp queries). Final export is bound by GPU shading, not draw calls (172 per frame now), so WebGPU on the same GPU would not cut it much, while porting needs 9 GLSL shader materials, 3 `onBeforeCompile` patches and the whole post chain rewritten in TSL. Decision: stay on WebGL2; revisit in F8 only for a look feature that needs it.
+  - Probe: `PERF=1 npx playwright test tests/e2e/perf-probe.spec.ts` (frame times, draw calls, profiles, edit latency, export curve; `PERF_CHANNEL=chrome` for installed Chrome).
+  - E2E (`CI=1`, software GL, desktop): 19 passed, 6 failed: five on export or boot time under software GL, `wave4b` as before F0. Four of the five passed with the GPU (P3 resume, Phase 6 cold boot, Phase 7 banner, Phase 7 static MP4); the re-run of Wave C Gate 2 and the closing gate was stopped by low memory on this PC.
+
+### F2 results (this PC, kitchen film unless noted)
+
+| Metric | F0 | F2 | Target |
+|---|---|---|---|
+| Initial download | 740 KB gz | 734 KB gz | ≤1 MB |
+| Studio playback, desktop | 33 fps | 58–59 fps (snow, autumn field, rainy street 58–59; coast at dusk 57) | ≥55 |
+| Draw calls per frame | 1,512 | 172 | |
+| Stage frame (CPU) | 16.6 ms | 5 ms | |
+| Edit → visible (move a prop) | ~900 ms | 42–95 ms | ≤150 ms |
+| Final export, 60 s @ 30 fps | ≈12.7 min | ≈6.8 min render (GPU-bound: ~230 ms a frame, 8 sub-frames) + voices | ≤8 min |
+
+Phone targets (≥30 fps, ≤6 s) need a real phone; the phone viewport on this PC is not a measurement.
+
 ### Baseline (F0, this PC, headless Chromium)
 
 | Metric | Desktop | Phone viewport | Target |

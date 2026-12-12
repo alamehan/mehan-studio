@@ -114,6 +114,19 @@ export interface StageMemoryStats {
   programs: number;
 }
 
+/** The film without prop placements, the camera track or locks: what a placement edit may change. */
+function withoutPlacements(scene: SceneDocumentV1): unknown {
+  const stripProps = (props: readonly { placement: unknown }[] | undefined) =>
+    props?.map((p) => ({ ...p, placement: null }));
+  return {
+    ...scene,
+    cameraTrack: null,
+    userLockedPaths: null,
+    props: stripProps(scene.props),
+    scenes: scene.scenes?.map((sc) => ({ ...sc, props: stripProps(sc.props) })),
+  };
+}
+
 interface MountedActStage {
   act: ResolvedStorySceneAct;
   group: THREE.Group;
@@ -334,8 +347,12 @@ export class StageRuntime {
     const validatedScene = SceneDocumentV1Schema.parse(options.scene);
     this.activeLoad = { ...options, scene: validatedScene };
     this.resizeToFormat(validatedScene.canvasFormat);
-    this.rebuildSceneGraph();
-    this.renderAt(0);
+    const retired = this.rebuildSceneGraph();
+    try {
+      this.renderAt(0);
+    } finally {
+      retired.disposeAll();
+    }
   }
 
   /**
@@ -350,6 +367,28 @@ export class StageRuntime {
         cameraTrack,
       },
     };
+  }
+
+  /**
+   * Fast path for moving props (a drag on the floor): when the only difference from the loaded
+   * film is where props stand (and the camera track), the layouts are solved again and nothing
+   * is rebuilt. Returns false when the edit needs a full `loadEpisode`. The caller still runs a
+   * full load once the edits settle, so effects placed from the layout catch up.
+   */
+  applyPlacementEdit(next: SceneDocumentV1, wordMap: EpisodeWordMap): boolean {
+    const load = this.activeLoad;
+    if (!load || this.actStages.size === 0) return false;
+    if (JSON.stringify(wordMap) !== JSON.stringify(load.wordMap)) return false;
+    if (JSON.stringify(withoutPlacements(next)) !== JSON.stringify(withoutPlacements(load.scene))) return false;
+    const acts = resolveEffectiveSceneActs(next, wordMap);
+    if (acts.length !== this.actStages.size || acts.some((a) => !this.actStages.has(a.id))) return false;
+    this.activeLoad = { ...load, scene: next, wordMap };
+    for (const act of acts) {
+      const stage = this.actStages.get(act.id)!;
+      stage.act = act;
+      stage.baseLayoutAtZero = solveActPlacements(next, act, 0, new Map(), stage.customSocketsMap);
+    }
+    return true;
   }
 
   resizeToFormat(canvasFormat: SceneDocumentV1["canvasFormat"]): void {
@@ -384,8 +423,9 @@ export class StageRuntime {
         styleParams: styleParams ?? this.activeLoad.scene.styleParams,
       },
     };
-    this.rebuildSceneGraph();
+    const retired = this.rebuildSceneGraph();
     this.renderAt(this.currentTimeSec);
+    retired.disposeAll();
   }
 
   setQuality(quality: StyleQualityTier): void {
@@ -393,8 +433,9 @@ export class StageRuntime {
     this.quality = quality;
     this.postProcessor.setMultisampleCount(quality === "ultra" ? 2 : 0);
     if (this.activeLoad) {
-      this.rebuildSceneGraph();
+      const retired = this.rebuildSceneGraph();
       this.renderAt(this.currentTimeSec);
+      retired.disposeAll();
     }
   }
 
@@ -404,8 +445,9 @@ export class StageRuntime {
    */
   refreshHydratedAssets(): void {
     if (!this.activeLoad) return;
-    this.rebuildSceneGraph();
+    const retired = this.rebuildSceneGraph();
     this.renderAt(this.currentTimeSec);
+    retired.disposeAll();
   }
 
   seek(timeSec: number): void {
@@ -504,57 +546,7 @@ export class StageRuntime {
     );
     const activeStage =
       this.actStages.get(activeAct.id) ?? this.actStages.values().next().value!;
-    for (const [actId, stage] of this.actStages) {
-      const isActActive = actId === activeStage.act.id;
-      stage.group.visible = isActActive;
-      // Only the lights the pack made shadow casters cast, and only on the visible act: every
-      // light has a `.shadow`, and a fill, rim or point light casting would add whole shadow
-      // passes (six for a point light) and stray double shadows.
-      for (const light of stage.shadowCasters) light.castShadow = isActActive;
-    }
-    this.scene3d.background =
-      activeStage.act.environment.lightPlan?.indoor && activeStage.planFog
-        ? activeStage.planFog.color
-        : (activeStage.lightingRig.backgroundTexture ?? activeStage.lightingRig.backgroundColor);
-    this.scene3d.fog =
-      activeStage.planFog ??
-      (activeStage.horizonDome && activeStage.act.environment.builder !== "interior_room"
-        ? activeStage.horizonDome.matchingFog
-        : activeStage.lightingRig.fog);
-    this.postProcessor.setExposure(activeStage.act.environment.lightPlan?.exposure ?? 1);
-    this.eyeLight.intensity = activeStage.act.environment.lightPlan?.cameraFill ?? 0;
-    {
-      // Unlit puff sprites (steam, dust) take the set's overall light level.
-      const plan = activeStage.act.environment.lightPlan;
-      activeStage.microVfx.setLightLevel(plan ? (plan.key * 0.35 + plan.hemi * 0.65) / 1.4 : 1);
-    }
-    if (scene.styleId === "ink-storybook" || scene.styleId === "illustrated-2d") {
-      this.scene3d.environment = null;
-      this.scene3d.environmentIntensity = 1.0;
-    } else if (
-      scene.styleId === "cinema-3d" &&
-      activeStage.act.environment.builder !== "interior_room" &&
-      activeStage.act.environment.builder !== "editorial_cyclorama" &&
-      activeStage.act.environment.builder !== "whitebox_arena"
-    ) {
-      this.scene3d.environment = this.getOrBakeCinemaSkyEnvTexture(
-        activeStage.act.environment.lightMood,
-        activeStage.act.environment.timeOfDay01,
-      );
-      this.scene3d.environmentIntensity =
-        activeStage.act.environment.lightMood === "daylight" ||
-        activeStage.act.environment.lightMood === "studio_bright"
-          ? 0.34
-          : 0.62;
-    } else {
-      this.scene3d.environment = this.studioEnvTarget.texture;
-      this.scene3d.environmentIntensity = 0.75;
-    }
-    // Image-based light is sky bounce too: a planned night or a dim room gets less of it.
-    const activePlan = activeStage.act.environment.lightPlan;
-    if (activePlan && this.scene3d.environment) {
-      this.scene3d.environmentIntensity = Math.min(1, Math.max(0.04, activePlan.hemi * 0.42));
-    }
+    this.applyActLook(activeStage, scene.styleId);
     activeStage.updateEnvironmentAt?.(this.currentTimeSec);
     this.activeWallBoxes = activeStage.wallBoxes;
     this.activeLayout = activeStage.hasWalkTo
@@ -1630,7 +1622,12 @@ export class StageRuntime {
     };
   }
 
-  private clearSceneGraphResources(): void {
+  /**
+   * Detaches the current scene graph. Its GPU resources are handed back, not disposed: a rebuild
+   * disposes them only after the new graph is compiled, so shader programs that both use stay
+   * alive (disposing first made every edit recompile every shader).
+   */
+  private clearSceneGraphResources(): DisposablePool {
     this.takePlayer.clear();
     for (const stage of this.actStages.values()) {
       stage.lightingRig.dispose();
@@ -1653,12 +1650,19 @@ export class StageRuntime {
     this.activeHudOverlays = [];
     this.activeLayout = null;
     this.activeWallBoxes = [];
-    this.scenePool.disposeAll();
+    const retired = this.scenePool.handOff();
     this.renderer.renderLists.dispose();
+    return retired;
   }
 
-  private rebuildSceneGraph(): void {
-    this.clearSceneGraphResources();
+  /** Builds the new graph; the old one's resources come back for the caller to dispose after a frame. */
+  private rebuildSceneGraph(): DisposablePool {
+    const retired = this.clearSceneGraphResources();
+    this.buildSceneGraph();
+    return retired;
+  }
+
+  private buildSceneGraph(): void {
     if (!this.activeLoad) return;
 
     const { scene, wordMap, customProps, customBeats, bakedTracks } = this.activeLoad;
@@ -2074,35 +2078,89 @@ export class StageRuntime {
     this.prewarmActs();
   }
 
-  private prewarmActs(): void {
-    const wasVisible = new Map<THREE.Object3D, boolean>();
-    for (const stage of this.actStages.values()) {
-      wasVisible.set(stage.group, stage.group.visible);
-      stage.group.visible = true;
+  /**
+   * Shows one act and puts the scene into its look (visibility, shadow casters, background, fog,
+   * exposure, image-based light). Rendering and shader pre-warming both go through here, so
+   * pre-warmed programs are exactly the ones a frame uses.
+   */
+  private applyActLook(active: MountedActStage, styleId: string): void {
+    for (const [actId, stage] of this.actStages) {
+      const isActActive = actId === active.act.id;
+      stage.group.visible = isActActive;
+      // Only the lights the pack made shadow casters cast, and only on the visible act: every
+      // light has a `.shadow`, and a fill, rim or point light casting would add whole shadow
+      // passes (six for a point light) and stray double shadows.
+      for (const light of stage.shadowCasters) light.castShadow = isActActive;
     }
-    try {
-      this.renderer.compile(this.scene3d, this.camera);
-      const seen = new Set<THREE.Texture>();
-      this.scene3d.traverse((obj) => {
-        const mat = (obj as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
-        if (!mat) return;
-        for (const m of Array.isArray(mat) ? mat : [mat]) {
-          for (const value of Object.values(m)) {
-            const tex = value as THREE.Texture;
-            if (tex?.isTexture && !seen.has(tex) && tex.image) {
-              seen.add(tex);
-              this.renderer.initTexture(tex);
-            }
-          }
-        }
-      });
-    } finally {
-      for (const [group, visible] of wasVisible) group.visible = visible;
+    this.scene3d.background =
+      active.act.environment.lightPlan?.indoor && active.planFog
+        ? active.planFog.color
+        : (active.lightingRig.backgroundTexture ?? active.lightingRig.backgroundColor);
+    this.scene3d.fog =
+      active.planFog ??
+      (active.horizonDome && active.act.environment.builder !== "interior_room"
+        ? active.horizonDome.matchingFog
+        : active.lightingRig.fog);
+    this.postProcessor.setExposure(active.act.environment.lightPlan?.exposure ?? 1);
+    this.eyeLight.intensity = active.act.environment.lightPlan?.cameraFill ?? 0;
+    {
+      // Unlit puff sprites (steam, dust) take the set's overall light level.
+      const plan = active.act.environment.lightPlan;
+      active.microVfx.setLightLevel(plan ? (plan.key * 0.35 + plan.hemi * 0.65) / 1.4 : 1);
+    }
+    if (styleId === "ink-storybook" || styleId === "illustrated-2d") {
+      this.scene3d.environment = null;
+      this.scene3d.environmentIntensity = 1.0;
+    } else if (
+      styleId === "cinema-3d" &&
+      active.act.environment.builder !== "interior_room" &&
+      active.act.environment.builder !== "editorial_cyclorama" &&
+      active.act.environment.builder !== "whitebox_arena"
+    ) {
+      this.scene3d.environment = this.getOrBakeCinemaSkyEnvTexture(
+        active.act.environment.lightMood,
+        active.act.environment.timeOfDay01,
+      );
+      this.scene3d.environmentIntensity =
+        active.act.environment.lightMood === "daylight" ||
+        active.act.environment.lightMood === "studio_bright"
+          ? 0.34
+          : 0.62;
+    } else {
+      this.scene3d.environment = this.studioEnvTarget.texture;
+      this.scene3d.environmentIntensity = 0.75;
+    }
+    // Image-based light is sky bounce too: a planned night or a dim room gets less of it.
+    const activePlan = active.act.environment.lightPlan;
+    if (activePlan && this.scene3d.environment) {
+      this.scene3d.environmentIntensity = Math.min(1, Math.max(0.04, activePlan.hemi * 0.42));
     }
   }
 
+  private prewarmActs(): void {
+    const styleId = this.activeLoad?.scene.styleId ?? "";
+    for (const stage of this.actStages.values()) {
+      this.applyActLook(stage, styleId);
+      this.renderer.compile(this.scene3d, this.camera);
+    }
+    const seen = new Set<THREE.Texture>();
+    this.scene3d.traverse((obj) => {
+      const mat = (obj as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+      if (!mat) return;
+      for (const m of Array.isArray(mat) ? mat : [mat]) {
+        for (const value of Object.values(m)) {
+          const tex = value as THREE.Texture;
+          if (tex?.isTexture && !seen.has(tex) && tex.image) {
+            seen.add(tex);
+            this.renderer.initTexture(tex);
+          }
+        }
+      }
+    });
+  }
+
   dispose(): void {
-    this.clearSceneGraphResources();
+    this.clearSceneGraphResources().disposeAll();
     this.scene3d.environment = null;
     for (const target of this.skyEnvCache.values()) {
       target.dispose();

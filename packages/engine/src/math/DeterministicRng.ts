@@ -67,6 +67,14 @@ export class DisposablePool {
     this.items.clear();
   }
 
+  /** Moves every tracked resource into a new pool (to dispose later) and empties this one. */
+  handOff(): DisposablePool {
+    const next = new DisposablePool();
+    for (const item of this.items) next.items.add(item);
+    this.items.clear();
+    return next;
+  }
+
   get size(): number {
     return this.items.size;
   }

@@ -70,7 +70,7 @@ import {
   WorldKitV1Schema,
 } from "@mehan-studio/schema";
 import { BUILTIN_STYLE_PACKS } from "@mehan-studio/styles";
-import { fetchAndDecodeBeatWav, setCustomBeatAudio } from "../audio/BeatVoiceStore.js";
+import { fetchAndDecodeBeatWav, getVoiceCacheRevision, setCustomBeatAudio } from "../audio/BeatVoiceStore.js";
 import {
   collectReferencedAssetIds,
   decodeMehanProject,
@@ -115,10 +115,21 @@ function computeStaticLintSummary(scene: SceneDocumentV1, wordMap: EpisodeWordMa
   };
 }
 
-async function alignSceneInBrowserAsync(
-  slug: string,
-  scene: SceneDocumentV1,
-): Promise<EpisodeWordMap> {
+// Alignment reads only the beats, the slug, the length cap and the voices: an edit that changes
+// none of them (moving a prop, the camera, the look) reuses the last word map.
+const wordMapMemo = new Map<string, EpisodeWordMap>();
+
+async function alignSceneInBrowserAsync(slug: string, scene: SceneDocumentV1): Promise<EpisodeWordMap> {
+  const key = `${slug}|${getVoiceCacheRevision()}|${scene.episodeSlug}|${scene.maxDurationSec ?? ""}|${JSON.stringify(scene.beats)}`;
+  const hit = wordMapMemo.get(key);
+  if (hit) return hit;
+  const wm = await alignSceneUncached(slug, scene);
+  if (wordMapMemo.size >= 16) wordMapMemo.delete(wordMapMemo.keys().next().value!);
+  wordMapMemo.set(key, wm);
+  return wm;
+}
+
+async function alignSceneUncached(slug: string, scene: SceneDocumentV1): Promise<EpisodeWordMap> {
   const beatAudios = new Map<string, StereoAudioBuffer>();
   for (let idx = 0; idx < scene.beats.length; idx += 1) {
     const b = scene.beats[idx]!;
@@ -183,7 +194,23 @@ function mergeLegacyWorkspaces(
   return base;
 }
 
+// The workspace stays in memory between requests (reading the whole store back on every edit
+// cost more than the edit). Another tab that saves tells this one to read it again.
+let memoryDb: StaticWorkspaceDb | null = null;
+const dbChannel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("mehan-studio-db") : null;
+if (dbChannel) {
+  dbChannel.onmessage = () => {
+    memoryDb = null;
+  };
+}
+
 async function loadDb(): Promise<StaticWorkspaceDb> {
+  if (memoryDb) return memoryDb;
+  memoryDb = await readDb();
+  return memoryDb;
+}
+
+async function readDb(): Promise<StaticWorkspaceDb> {
   const stored = await kvGet<StaticWorkspaceDb>(STORAGE_KEY);
   if (stored?.episodes && Object.keys(stored.episodes).length > 0) return stored;
   // First run on this device (or after an upgrade): pull data out of localStorage.
@@ -200,7 +227,15 @@ async function loadDb(): Promise<StaticWorkspaceDb> {
 
 /** Persist the workspace. Rejects with a clear error when the device is out of space. */
 async function saveDb(db: StaticWorkspaceDb): Promise<void> {
-  await kvSet(STORAGE_KEY, db);
+  try {
+    await kvSet(STORAGE_KEY, db);
+  } catch (err) {
+    // Not saved: the next request reads what is really stored.
+    memoryDb = null;
+    throw err;
+  }
+  memoryDb = db;
+  dbChannel?.postMessage("saved");
 }
 
 function pushHistory(rec: StoredEpisodeRecord, nextDoc: SceneDocumentV1): void {
@@ -551,6 +586,20 @@ export async function handleStaticStudioGet<T>(pathUrl: string): Promise<T> {
 }
 
 export async function handleStaticStudioPost<T>(
+  pathUrl: string,
+  rawBody: unknown,
+  HttpErrorCtor: new (status: number, payload: Record<string, unknown>) => Error,
+): Promise<T> {
+  try {
+    return await handleStaticStudioPostInner<T>(pathUrl, rawBody, HttpErrorCtor);
+  } catch (err) {
+    // A failed request may have changed the in-memory workspace without saving it.
+    memoryDb = null;
+    throw err;
+  }
+}
+
+async function handleStaticStudioPostInner<T>(
   pathUrl: string,
   rawBody: unknown,
   HttpErrorCtor: new (status: number, payload: Record<string, unknown>) => Error,

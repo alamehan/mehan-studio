@@ -21,6 +21,7 @@ const MIME: Record<string, string> = {
   ".wav": "audio/wav",
   ".json": "application/json",
   ".glb": "model/gltf-binary",
+  ".webmanifest": "application/manifest+json",
 };
 
 export async function serveDistWeb(): Promise<{ origin: string; url: string; close: () => Promise<void> }> {

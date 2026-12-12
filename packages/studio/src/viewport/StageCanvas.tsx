@@ -49,6 +49,9 @@ export function StageCanvas() {
   // Adaptive preview resolution, starting at the device profile's scale.
   const governorRef = useRef<PreviewResolutionGovernor | null>(null);
   const loopRenderedSecRef = useRef(-1);
+  // Inputs (other than the film) of the last full stage load: a film-only change may take the
+  // placement fast path.
+  const loadedDepsRef = useRef("");
   const profileScale = deviceProfile?.preview.renderScale ?? 1;
   if (!governorRef.current || governorRef.current.scale > profileScale) {
     governorRef.current = new PreviewResolutionGovernor({ maxScale: profileScale });
@@ -117,7 +120,8 @@ export function StageCanvas() {
     setWebglMountCount((c) => c + 1);
     // `?perf` exposes the stage to the performance probe (tests/e2e/perf-probe.spec.ts).
     if (new URLSearchParams(window.location.search).has("perf")) {
-      (window as unknown as { __mehanStage?: StageRuntime }).__mehanStage = runtime;
+      (window as unknown as { __mehanStage?: StageRuntime; __mehanStore?: typeof useStudioStore }).__mehanStage = runtime;
+      (window as unknown as { __mehanStore?: typeof useStudioStore }).__mehanStore = useStudioStore;
     }
 
     return () => {
@@ -132,7 +136,13 @@ export function StageCanvas() {
     if (!runtime || !scene || !wordMap || isExportingMp4) return;
 
     let cancelled = false;
-    // Yield one frame so initial Porcelain Studio DOM (`stage-container`, timeline, history badge) paints immediately
+    // Moving props (a drag) only re-solves the layout and draws at once; the full rebuild follows
+    // when the edits settle. Anything else rebuilds after one frame (so the DOM paints first).
+    const deps = `${quality}|${sand3dHydrationTick}|${profileScale}|${libraryTick}`;
+    const sameInputs = loadedDepsRef.current === deps;
+    loadedDepsRef.current = deps;
+    const movedOnly = sameInputs && runtime.applyPlacementEdit(scene, wordMap);
+    if (movedOnly) runtime.renderAt(useStudioStore.getState().playheadSec);
     const timer = setTimeout(() => {
       if (cancelled || !stageRef.current || useStudioStore.getState().isExportingMp4) return;
       if (!isCatalogGlbLibraryReady()) {
@@ -171,7 +181,7 @@ export function StageCanvas() {
           stageRef.current.renderAt(useStudioStore.getState().playheadSec);
         }
       });
-    }, 16);
+    }, movedOnly ? 700 : 16);
 
     return () => {
       cancelled = true;

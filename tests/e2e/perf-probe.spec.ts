@@ -224,6 +224,52 @@ test("perf probe: playback and export hot paths", async ({ page }, info) => {
   out.playProfile = playProfile;
   await page.getByTestId("play-pause-btn").click();
 
+  // Edit -> visible, end to end: move a prop through the store (as a gizmo drag does) and time
+  // until the stage has drawn the new scene.
+  out.editToVisibleMs = await page.evaluate(async () => {
+    type Store = { getState(): { scene: Record<string, unknown> | null; patchScene(ops: Array<{ path: string; value: unknown }>, o?: { unlock?: boolean }): Promise<boolean> } };
+    const w = window as unknown as { __mehanStore?: Store; __mehanStage?: { renderAt(t: number): void } };
+    const store = w.__mehanStore;
+    const stage = w.__mehanStage;
+    if (!store || !stage) return null;
+    // A ground prop moves along x (what dragging it on the floor does).
+    type P = { placement?: { mode?: string; x?: number } };
+    const scene = store.getState().scene as { props?: P[]; scenes?: Array<{ props?: P[] }> };
+    let path = "";
+    let x0 = 0;
+    const pick = (list: P[] | undefined, prefix: string) =>
+      list?.forEach((p, i) => {
+        if (!path && p.placement?.mode === "ground" && typeof p.placement.x === "number") {
+          path = `${prefix}${i}.placement.x`;
+          x0 = p.placement.x;
+        }
+      });
+    pick(scene.props, "props.");
+    scene.scenes?.forEach((sc, si) => pick(sc.props, `scenes.${si}.props.`));
+    if (!path) return null;
+    // Drawn = the first stage frame after the store holds the edited film.
+    const proto = Object.getPrototypeOf(stage) as { renderAt: (...a: unknown[]) => void };
+    const orig = proto.renderAt;
+    const runs: number[] = [];
+    for (let k = 0; k < 3; k += 1) {
+      const before = store.getState().scene;
+      const drawn = new Promise<number>((resolve) => {
+        proto.renderAt = function (this: unknown, ...a: unknown[]) {
+          orig.apply(this, a);
+          if (store.getState().scene !== before) resolve(performance.now());
+        };
+        setTimeout(() => resolve(-1), 5000);
+      });
+      const t0 = performance.now();
+      await store.getState().patchScene([{ path, value: x0 + 0.05 * (k + 1) }], { unlock: true });
+      const t1 = performance.now();
+      const at = await drawn;
+      runs.push(at < 0 ? -1 : Math.round(at - t0));
+      runs.push(Math.round(t1 - t0));
+    }
+    proto.renderAt = orig;
+    return runs;
+  });
   // Export (Final, 30 fps): profile the first 30 s, read progress, then cancel.
   await page.getByTestId("tab-pipeline").click();
   await page.getByTestId("desk-export-mp4").click();
@@ -281,6 +327,34 @@ test("perf probe: playback and export hot paths", async ({ page }, info) => {
   }
   await page.getByTestId("desk-export-cancel").click();
 
+  // What an edit costs today: a full loadEpisode + one frame, profiled.
+  const rebuildRun = () =>
+    page.evaluate(() => {
+      const rt = (window as unknown as { __mehanStage?: { activeLoad: object; loadEpisode(o: object): void; renderAt(t: number): void } }).__mehanStage;
+      if (!rt) return null;
+      const times: number[] = [];
+      for (let i = 0; i < 4; i += 1) {
+        const t0 = performance.now();
+        rt.loadEpisode({ ...rt.activeLoad });
+        rt.renderAt(1.5);
+        times.push(performance.now() - t0);
+      }
+      return times.map((t) => Math.round(t));
+    });
+  out.rebuildMs = await rebuildRun();
+  out.programChurn = await page.evaluate(() => {
+    const rt = (window as unknown as { __mehanStage?: { activeLoad: object; loadEpisode(o: object): void; renderAt(t: number): void; renderer: { info: { programs: Array<{ cacheKey: string; name: string }> } } } }).__mehanStage;
+    if (!rt) return null;
+    const before = new Set(rt.renderer.info.programs.map((p) => p.cacheKey));
+    rt.loadEpisode({ ...rt.activeLoad });
+    rt.renderAt(1.5);
+    const after = rt.renderer.info.programs;
+    const fresh = after.filter((p) => !before.has(p.cacheKey));
+    return { before: before.size, after: after.length, fresh: fresh.length, samples: fresh.slice(0, 6).map((p) => `${p.name} :: ${p.cacheKey.slice(0, 260)}`) };
+  });
+  out.rebuildProfile = await profile(cdp, 0, async () => {
+    await rebuildRun();
+  });
   mkdirSync(path.join(repoRoot, "test-results"), { recursive: true });
   writeFileSync(path.join(repoRoot, "test-results", `perf-probe-${info.project.name}.json`), `${JSON.stringify(out, null, 2)}\n`);
   console.log(JSON.stringify({ filmSec: (out.stage as { filmSec?: number } | null)?.filmSec, exportCurve: out.exportCurve, idle: out.idleFrames, play: out.playFrames, progress: out.exportProgressText }));
