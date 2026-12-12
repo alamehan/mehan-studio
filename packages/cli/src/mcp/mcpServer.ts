@@ -344,7 +344,7 @@ export async function handleMcpJsonRpcRequest(
         }
         case "apply_film_intent": {
           const reply = typeof args.intent === "string" ? args.intent : JSON.stringify(args.intent ?? {});
-          payload = runIntentApplyCommand({
+          payload = await runIntentApplyCommand({
             workspaceDir,
             reply,
             ...(typeof args.slug === "string" && args.slug.trim() ? { slug: args.slug.trim() } : {}),

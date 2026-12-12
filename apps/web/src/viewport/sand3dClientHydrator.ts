@@ -1,3 +1,5 @@
+import { hydrateScultaProps } from "@mehan-studio/pipeline/browser";
+import { browserScultaCompilerOrNull } from "./scultaBrowser.js";
 import { type CatalogPropEntry, registerCustomCatalogProps } from "@mehan-studio/assets-core";
 import {
   hasRegisteredGlbAsset,
@@ -105,9 +107,23 @@ export async function hydrateSingleLocalBankAsset(assetId: string): Promise<bool
  * (`bank-*`) catalog assets referenced in `scene` are registered synchronously in `ArticulatedGlb`.
  * Returns `true` if at least one new `.glb` asset was registered during this pass.
  */
-export async function ensureSceneSand3dAssetsHydrated(
-  scene: SceneDocumentV1,
-): Promise<boolean> {
+export async function ensureSceneSand3dAssetsHydrated(scene: SceneDocumentV1): Promise<boolean> {
+  // The AI's own models (Sculta) compile on this device; a script that fails was already
+  // reported when the film was built, and its stand-in stays.
+  let sculpted = false;
+  if (sceneHasSculpts(scene)) {
+    const compile = await browserScultaCompilerOrNull();
+    if (compile) sculpted = (await hydrateScultaProps(scene, compile)).compiled > 0;
+  }
+  const fetched = await ensureSand3dAndBankAssets(scene);
+  return sculpted || fetched;
+}
+
+export function sceneHasSculpts(scene: SceneDocumentV1): boolean {
+  return [...scene.props, ...scene.scenes.flatMap((s) => s.props)].some((p) => p.source.type === "sculta");
+}
+
+async function ensureSand3dAndBankAssets(scene: SceneDocumentV1): Promise<boolean> {
   const allProps = [...scene.props, ...scene.scenes.flatMap((s) => s.props)];
   const pendingSources =
     scene.assetPolicy === "local_only"

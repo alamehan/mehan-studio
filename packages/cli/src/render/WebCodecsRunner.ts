@@ -7,7 +7,7 @@ import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { registerCustomCatalogProps } from "@mehan-studio/assets-core";
-import { getCanvasSafeZoneSpec } from "@mehan-studio/engine";
+import { getCanvasSafeZoneSpec, resolveScultaRuntimeAssetId } from "@mehan-studio/engine";
 import {
   alignEpisodeBeats,
   type BeatVoiceClip,
@@ -31,6 +31,7 @@ import {
   selectKokoroVoiceForBeat,
   synthesizeDeterministicDraftSpeech,
   synthesizeKokoroNeuralNode,
+  loadScultaCompilerNode,
 } from "@mehan-studio/pipeline";
 import type { EpisodeWordMap, SceneDocumentV1 } from "@mehan-studio/schema";
 import { BUILTIN_STYLE_PACKS, type StyleQualityTier } from "@mehan-studio/styles";
@@ -472,6 +473,18 @@ export async function resolveSand3dGlbBase64ForRender(
         extractSand3dPackAssetGlbSync(workspaceDir, prop.source.assetId);
       if (bankGlb && !out[prop.source.assetId]) {
         out[prop.source.assetId] = Buffer.from(bankGlb).toString("base64");
+      }
+      continue;
+    }
+    if (prop.source.type === "sculta") {
+      // The AI's own model, compiled here so the render page needs no engine of its own.
+      const runtimeId = resolveScultaRuntimeAssetId(prop.source);
+      if (out[runtimeId]) continue;
+      try {
+        const compile = await loadScultaCompilerNode();
+        out[runtimeId] = Buffer.from(await compile(prop.source.script)).toString("base64");
+      } catch {
+        // Reported when the film was built; the stand-in renders.
       }
       continue;
     }

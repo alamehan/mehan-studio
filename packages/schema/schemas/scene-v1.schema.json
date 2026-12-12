@@ -1807,6 +1807,40 @@
                   "query"
                 ],
                 "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "sculta"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "script": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 12000
+                  },
+                  "fallbackAssetId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "fitMaxDimM": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 200
+                  }
+                },
+                "required": [
+                  "type",
+                  "name",
+                  "script"
+                ],
+                "additionalProperties": false
               }
             ]
           },
@@ -4127,6 +4161,40 @@
                       "required": [
                         "type",
                         "query"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "const": "sculta"
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        "script": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 12000
+                        },
+                        "fallbackAssetId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "fitMaxDimM": {
+                          "type": "number",
+                          "exclusiveMinimum": 0,
+                          "maximum": 200
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "name",
+                        "script"
                       ],
                       "additionalProperties": false
                     }

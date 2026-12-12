@@ -35,6 +35,7 @@ export function isIndoorOnlyAsset(assetKey: string): boolean {
 export function zoneAssetKey(source: PropSpec["source"], fallbackId: string): string {
   if (source.type === "catalog") return source.assetId;
   if (source.type === "sand3d") return `${source.query} ${source.entryId ?? ""}`;
+  if (source.type === "sculta") return source.name;
   return fallbackId;
 }
 

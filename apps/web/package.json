@@ -31,6 +31,7 @@
     "onnxruntime-web": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
+    "sculta-3d": "0.4.6",
     "three": "catalog:",
     "zod": "catalog:",
     "zustand": "catalog:"

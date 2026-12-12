@@ -338,3 +338,14 @@ export {
   inferWorldFromIdea,
 } from "./compiler/FilmService.js";
 export { buildFlagshipFilmIntent } from "./showcase/flagshipIntent.js";
+
+export {
+  buildFilmWithSculpts,
+  hydrateScultaProps,
+  type ScultaCompiler,
+  type ScultaEngineLike,
+  type ScultaFailure,
+  type ScultaHydration,
+  scultaCompilerFor,
+} from "./compiler/ScultaPrepare.js";
+export { loadScultaCompilerNode } from "./compiler/ScultaNode.js";

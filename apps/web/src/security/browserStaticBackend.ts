@@ -11,7 +11,7 @@ import {
   applyFoundryPatch,
   autoSnapAuthoringToGround,
   buildFlagshipShowcaseTemplates,
-  buildFilm,
+  buildFilmWithSculpts,
   intakeFilmIntent,
   buildMigrationTableFromStrictSpec,
   classifyExternalAiJsonPayload,
@@ -50,6 +50,7 @@ import {
   synthesizeKokoroNeuralInBrowser,
   validateStrictFoundrySpec,
 } from "@mehan-studio/pipeline/browser";
+import { browserScultaCompilerOrNull } from "../viewport/scultaBrowser.js";
 import {
   type ChannelBrand,
   ChannelBrandSchema,
@@ -715,13 +716,13 @@ async function handleStaticStudioPostInner<T>(
     const extraLocalCatalogProps = bankRecs.map((r) => r.entry.catalogEntry);
     registerCustomCatalogProps(extraLocalCatalogProps);
     const opts = filmOptionsFromBody(body);
-    const built = buildFilm({
+    const built = await buildFilmWithSculpts({
       slug,
       idea: String(body.prompt ?? "").slice(0, 4000),
       ...opts,
       assetPolicy: opts.assetPolicy ?? db.channelBrand.defaultAssetPolicy ?? "smart_hybrid",
       extraLocalCatalogProps,
-    });
+    }, browserScultaCompilerOrNull);
     if (!built.ok) throw new HttpErrorCtor(400, { error: built.intake.errors[0] ?? "The idea could not become a film.", intake: intakeReportOf(built.intake) });
     const { film } = built;
     const scene = SceneDocumentV1Schema.parse({ ...film.scene, episodeSlug: slug });
@@ -757,14 +758,14 @@ async function handleStaticStudioPostInner<T>(
     const extraLocalCatalogProps = bankRecs.map((r) => r.entry.catalogEntry);
     registerCustomCatalogProps(extraLocalCatalogProps);
     const opts = filmOptionsFromBody(body);
-    const built = buildFilm({
+    const built = await buildFilmWithSculpts({
       slug,
       storedIntent: rec.filmIntent,
       idea: String(body.prompt ?? "").trim() || current.title || slug,
       ...opts,
       assetPolicy: opts.assetPolicy ?? current.assetPolicy ?? "smart_hybrid",
       extraLocalCatalogProps,
-    });
+    }, browserScultaCompilerOrNull);
     if (!built.ok) throw new HttpErrorCtor(400, { error: built.intake.errors[0] ?? "The film could not be re-built.", intake: intakeReportOf(built.intake) });
     const { film } = built;
     let nextDoc = SceneDocumentV1Schema.parse({ ...film.scene, episodeSlug: slug });
@@ -890,14 +891,14 @@ async function handleStaticStudioPostInner<T>(
     });
     if (!intakeOnly.ok || !intakeOnly.intent) return { ok: false, intake: intakeReportOf(intakeOnly) } as unknown as T;
     const slug = existing ? existing.slug : uniqueSlug(slugFromTitle(intakeOnly.intent.title), (s) => s in db.episodes);
-    const built = buildFilm({
+    const built = await buildFilmWithSculpts({
       slug,
       intent: intakeOnly.intent,
       ...opts,
       assetPolicy: opts.assetPolicy ?? db.channelBrand.defaultAssetPolicy ?? "smart_hybrid",
       extraLocalCatalogProps,
       ...(existing ? { baseScene: SceneDocumentV1Schema.parse(existing.history[existing.cursor - 1]) } : {}),
-    });
+    }, browserScultaCompilerOrNull);
     if (!built.ok) return { ok: false, intake: intakeReportOf(built.intake) } as unknown as T;
     const { film } = built;
     const scene = SceneDocumentV1Schema.parse({ ...film.scene, episodeSlug: slug });

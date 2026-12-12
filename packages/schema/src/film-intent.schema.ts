@@ -127,6 +127,11 @@ export const IntentPropSchema = z.object({
   catalogId: z.string().max(80).optional(),
   /** Give the object a cartoon face (eyes and a mouth). */
   face: z.boolean().optional(),
+  /**
+   * The AI's own model of an unusual object, as a Sculta-Pipe script (Z-up metres, named parts,
+   * `mat` colours). Used when the library, the catalog and the Noun Kit do not know the thing.
+   */
+  sculpt: z.string().min(1).max(6000).optional(),
 });
 export type IntentProp = z.infer<typeof IntentPropSchema>;
 

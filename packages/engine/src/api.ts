@@ -161,6 +161,9 @@ export {
   registerGlbProvider,
   registerExternalGlbProxyBytes,
   resolveSand3dRuntimeAssetId,
+  resolveScultaRuntimeAssetId,
+  externalPropAsset,
+  type ExternalPropAsset,
 } from "./world/ArticulatedGlb.js";
 export {
   type BuiltCatalogProp,

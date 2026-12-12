@@ -41,6 +41,7 @@
     "cmu-pronouncing-dictionary": "catalog:",
     "jolt-physics": "catalog:",
     "onnxruntime-web": "catalog:",
+    "sculta-3d": "0.4.6",
     "three": "catalog:",
     "typescript": "catalog:",
     "zod": "catalog:"

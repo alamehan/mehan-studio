@@ -235,7 +235,7 @@ async function main(): Promise<void> {
         if (!source) throw new Error("Usage: mstudio intent apply <reply.json|-> [--slug <film>] [--idea <text>] [--lang en|id] [--aspect ...] [--duration ...]");
         const slug = readFlag(argv, "--slug");
         const idea = readFlag(argv, "--idea");
-        const res = runIntentApplyCommand({
+        const res = await runIntentApplyCommand({
           workspaceDir,
           reply: readReplySource(source),
           ...(slug ? { slug } : {}),

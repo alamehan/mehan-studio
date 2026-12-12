@@ -1,4 +1,5 @@
 import { type CatalogPropEntry, findCatalogProp, getAllAvailableCatalogProps } from "@mehan-studio/assets-core";
+import { getOrParseCatalogGlbTemplate, hasRegisteredGlbAsset, resolveScultaRuntimeAssetId } from "@mehan-studio/engine";
 import type { PropSpec } from "@mehan-studio/schema";
 import { installNounKit, matchNoun, type NounMatch } from "../registries/nounKit/index.js";
 
@@ -10,7 +11,7 @@ import { installNounKit, matchNoun, type NounMatch } from "../registries/nounKit
  */
 
 /** Where a noun's model comes from (the order resolution tries them in). */
-export type AssetLayer = "library" | "catalog" | "ai_recipe" | "sand3d" | "stand_in";
+export type AssetLayer = "library" | "catalog" | "ai_recipe" | "sculta" | "sand3d" | "stand_in";
 
 export interface ResolvedProp {
   source: PropSpec["source"];
@@ -108,7 +109,13 @@ const SAME_KIND = 25;
 export function resolveIntentProp(
   name: string,
   catalogId?: string,
-  opts: { assetPolicy?: "local_only" | "smart_hybrid" | "custom_code"; catalog?: readonly CatalogPropEntry[]; context?: MatchContext } = {},
+  opts: {
+    assetPolicy?: "local_only" | "smart_hybrid" | "custom_code";
+    catalog?: readonly CatalogPropEntry[];
+    context?: MatchContext;
+    /** The AI's own Sculta-Pipe model of the thing, used after the library, catalog and kit. */
+    sculpt?: string;
+  } = {},
 ): ResolvedProp {
   installNounKit();
   const resolved = (entry: CatalogPropEntry, score: number, layer: AssetLayer): ResolvedProp => ({
@@ -146,8 +153,38 @@ export function resolveIntentProp(
   //    that only shares one word with it ("guitar case" is not a display case).
   const inner = noun?.how === "head" ? fromNoun(noun) : null;
   if (inner) return inner;
+  // 5) The AI's own model, compiled on this device (no network, so any asset policy allows it),
+  //    before a catalog entry that only shares a word with the thing.
+  const sculpt = opts.sculpt?.trim();
+  if (sculpt) {
+    const guessed = guessSizeClass(name);
+    const fallbackId = best && best.score >= SAME_KIND ? best.entry.id : NEUTRAL_FALLBACK[guessed];
+    const fallback = findCatalogProp(fallbackId) ?? findCatalogProp(NEUTRAL_FALLBACK.medium)!;
+    // Once compiled (the second direction pass), the shots are planned on the model's own size:
+    // a 25 cm piggy bank is a small thing that sits on a table, whatever the stand-in was.
+    const runtimeId = resolveScultaRuntimeAssetId({ script: sculpt });
+    const tpl = hasRegisteredGlbAsset(runtimeId) ? getOrParseCatalogGlbTemplate(runtimeId) : undefined;
+    const entry: CatalogPropEntry = tpl
+      ? {
+          ...fallback,
+          dimensions: [0, 1, 2].map((i) => Math.max(0.02, +(tpl.boundsMax[i]! - tpl.boundsMin[i]!).toFixed(3))) as [number, number, number],
+          sockets: {
+            ...fallback.sockets,
+            top_surface: { position: [0, Math.max(0.02, tpl.boundsMax[1]!), 0], rotationDeg: [0, 0, 0] },
+          },
+        }
+      : fallback;
+    return {
+      source: { type: "sculta", name: name.slice(0, 100), script: sculpt, fallbackAssetId: fallback.id },
+      layer: "sculta",
+      entry,
+      exact: true,
+      score: best?.score ?? 0,
+      sizeClass: tpl ? entrySizeClass(entry) : guessed,
+    };
+  }
   if (best && best.score >= STRONG) return resolved(best.entry, best.score, layerOf(best.entry));
-  // 5) Same kind of thing (weaker match) or a neutral shape; the noun itself goes to Sand3D.
+  // 6) Same kind of thing (weaker match) or a neutral shape; the noun itself goes to Sand3D.
   const sizeClass = guessSizeClass(name);
   const fallbackId = best && best.score >= SAME_KIND ? best.entry.id : NEUTRAL_FALLBACK[sizeClass];
   const fallback = findCatalogProp(fallbackId) ?? findCatalogProp(NEUTRAL_FALLBACK.medium)!;

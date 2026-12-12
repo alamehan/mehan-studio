@@ -279,6 +279,45 @@ export function resolveSand3dRuntimeAssetId(source: {
   return `sand3d--q--${sanitizeSand3dSegment(source.query)}`;
 }
 
+/** Runtime key of an AI-written Sculta model: the same script always maps to the same model. */
+export function resolveScultaRuntimeAssetId(source: { script: string }): string {
+  const text = source.script.trim();
+  let a = 0x811c9dc5;
+  let b = 0x5bd1e995;
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text.charCodeAt(i);
+    a = Math.imul(a ^ c, 0x01000193);
+    b = Math.imul(b ^ c, 0x01000193) ^ (b >>> 13);
+  }
+  return `sculta--${(a >>> 0).toString(16).padStart(8, "0")}${(b >>> 0).toString(16).padStart(8, "0")}`;
+}
+
+/** A prop whose model arrives at runtime (Sand3D or Sculta): its key, stand-in and fit. */
+export interface ExternalPropAsset {
+  runtimeId: string;
+  /** The words that name it (the search or the noun). */
+  hint: string;
+  fallbackAssetId?: string;
+  fitMaxDimM?: number;
+}
+
+export function externalPropAsset(
+  source:
+    | { type: "sand3d"; query: string; dataset?: string; entryId?: string; fallbackAssetId?: string; fitMaxDimM?: number }
+    | { type: "sculta"; name: string; script: string; fallbackAssetId?: string; fitMaxDimM?: number }
+    | { type: string },
+): ExternalPropAsset | null {
+  if (source.type === "sand3d") {
+    const s = source as { query: string; dataset?: string; entryId?: string; fallbackAssetId?: string; fitMaxDimM?: number };
+    return { runtimeId: resolveSand3dRuntimeAssetId(s), hint: `${s.query} ${s.entryId ?? ""}`.trim(), fallbackAssetId: s.fallbackAssetId, fitMaxDimM: s.fitMaxDimM };
+  }
+  if (source.type === "sculta") {
+    const s = source as { name: string; script: string; fallbackAssetId?: string; fitMaxDimM?: number };
+    return { runtimeId: resolveScultaRuntimeAssetId(s), hint: s.name, fallbackAssetId: s.fallbackAssetId, fitMaxDimM: s.fitMaxDimM };
+  }
+  return null;
+}
+
 export function getOrParseCatalogGlbTemplate(
   assetId: string,
   preferProxy = false,

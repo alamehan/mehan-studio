@@ -11,7 +11,7 @@ import { STUDIO_COPY } from "../i18n/copy.js";
 import { useStudioStore } from "../store/studioStore.js";
 import { AnnotationPad } from "./AnnotationPad.js";
 import { PreviewResolutionGovernor, previewSize } from "./adaptivePreview.js";
-import { ensureSceneSand3dAssetsHydrated } from "./sand3dClientHydrator.js";
+import { ensureSceneSand3dAssetsHydrated, sceneHasSculpts } from "./sand3dClientHydrator.js";
 import { ensureStageAssets, stageAssetsReady } from "./stageAssets.js";
 import { a11y } from "../i18n/a11yCopy.js";
 import { brandFontsReady, useBrandOverlay } from "../settings/studioSettings.js";
@@ -178,7 +178,7 @@ export function StageCanvas() {
       const st = useStudioStore.getState();
       const hasLocalVaultOrBank =
         (st.sand3dPackStats?.totalAssets ?? 0) > 0 || st.localAssetBank.length > 0;
-      if (!hasLocalVaultOrBank) return;
+      if (!hasLocalVaultOrBank && !sceneHasSculpts(scene)) return;
 
       void ensureSceneSand3dAssetsHydrated(scene).then((didHydrate) => {
         if (

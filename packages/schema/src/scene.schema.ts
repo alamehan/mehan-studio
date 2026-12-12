@@ -209,6 +209,19 @@ export const PropSourceSchema = z.discriminatedUnion("type", [
      */
     fitMaxDimM: z.number().positive().max(200).optional(),
   }),
+  z.object({
+    /**
+     * A model the film's AI wrote as a Sculta-Pipe script (Z-up metres, named parts with `mat`
+     * colours), compiled on this device by the Sculta WASM engine. No network; the stand-in
+     * shows until it compiles, and a script that does not compile stays a visible stand-in.
+     */
+    type: z.literal("sculta"),
+    /** What the thing is (the intent's noun), for the stand-in and for search. */
+    name: z.string().min(1).max(100),
+    script: z.string().min(1).max(12000),
+    fallbackAssetId: z.string().min(1).optional(),
+    fitMaxDimM: z.number().positive().max(200).optional(),
+  }),
 ]);
 
 export type PropSource = z.infer<typeof PropSourceSchema>;

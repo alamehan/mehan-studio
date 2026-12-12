@@ -37,7 +37,8 @@ import {
   autoSnapAuthoringToGround,
   buildFlagshipShowcaseTemplates,
   buildHeroAssetWithScultaSync,
-  buildFilm,
+  buildFilmWithSculpts,
+  loadScultaCompilerNode,
   type CompiledFilm,
   filmOptionsFromBody,
   intakeReportOf,
@@ -91,6 +92,8 @@ import {
   synthesizeKokoroNeuralNode,
   validateStrictFoundrySpec,
 } from "@mehan-studio/pipeline";
+
+const loadScultaCompilerNodeOrNull = () => loadScultaCompilerNode().catch(() => null);
 import {
   ActiveContextSchema,
   type AssetAssemblyPolicy,
@@ -1251,13 +1254,13 @@ export async function startStudioServer(options: {
           mkdirSync(epDir, { recursive: true });
           const idea = String(body.prompt ?? "").slice(0, 4000);
           const opts = filmOptionsFromBody(body);
-          const built = buildFilm({
+          const built = await buildFilmWithSculpts({
             slug,
             idea,
             ...opts,
             assetPolicy: opts.assetPolicy ?? workspaceDefaultAssetPolicy(workspaceDir),
             extraLocalCatalogProps: workspaceCatalogFor(workspaceDir, idea),
-          });
+          }, loadScultaCompilerNodeOrNull);
           if (!built.ok) {
             return sendJson(res, 400, { ok: false, error: built.intake.errors[0] ?? "The idea could not become a film.", intake: intakeReportOf(built.intake) });
           }
@@ -1296,14 +1299,14 @@ export async function startStudioServer(options: {
             const intentPath = path.join(epDir, "00-film-intent.json");
             const storedIntent = existsSync(intentPath) ? JSON.parse(readFileSync(intentPath, "utf8")) : undefined;
             const idea = promptText || current.title || slug;
-            const built = buildFilm({
+            const built = await buildFilmWithSculpts({
               slug,
               storedIntent,
               idea,
               ...opts,
               assetPolicy: opts.assetPolicy ?? current.assetPolicy ?? "smart_hybrid",
               extraLocalCatalogProps: workspaceCatalogFor(workspaceDir, idea),
-            });
+            }, loadScultaCompilerNodeOrNull);
             if (!built.ok) {
               return sendJson(res, 400, { ok: false, error: built.intake.errors[0] ?? "The film could not be re-built.", intake: intakeReportOf(built.intake) });
             }
@@ -1874,14 +1877,14 @@ export async function startStudioServer(options: {
           const baseScene = replacing
             ? SceneDocumentV1Schema.parse(JSON.parse(readFileSync(path.join(epDir, "scene.json"), "utf8")))
             : undefined;
-          const built = buildFilm({
+          const built = await buildFilmWithSculpts({
             slug,
             intent: intake.intent,
             ...opts,
             assetPolicy: opts.assetPolicy ?? workspaceDefaultAssetPolicy(workspaceDir),
             extraLocalCatalogProps: workspaceCatalogFor(workspaceDir),
             ...(baseScene ? { baseScene } : {}),
-          });
+          }, loadScultaCompilerNodeOrNull);
           if (!built.ok) return sendJson(res, 200, { ok: false, intake: intakeReportOf(built.intake) });
           const saved = await persistCompiledFilm(workspaceDir, epDir, slug, built.film, replacing);
           return sendJson(res, 200, {

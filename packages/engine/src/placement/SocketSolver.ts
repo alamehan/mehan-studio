@@ -9,7 +9,7 @@ import {
 import * as THREE from "three";
 import {
   getOrParseCatalogGlbTemplate,
-  resolveSand3dRuntimeAssetId,
+  externalPropAsset,
 } from "../world/ArticulatedGlb.js";
 import { evaluateWorldSplineAt } from "../world/WorldSplineEvaluator.js";
 
@@ -76,9 +76,8 @@ function isWatercraftProp(prop: PropSpec): boolean {
   if (prop.source.type === "catalog") {
     return rx.test(prop.source.assetId);
   }
-  if (prop.source.type === "sand3d") {
-    return rx.test(prop.source.query) || rx.test(prop.source.entryId ?? "");
-  }
+  const ext = externalPropAsset(prop.source);
+  if (ext) return rx.test(ext.hint);
   return rx.test(prop.id);
 }
 
@@ -324,15 +323,16 @@ export function solveActPlacements(
         gripPointOffset: computeGripOffset(fallbackDims, fallbackSockets, prop.id),
       };
     }
-    if (prop.source.type === "sand3d") {
-      const runtimeId = resolveSand3dRuntimeAssetId(prop.source);
+    const ext = externalPropAsset(prop.source);
+    if (ext) {
+      const runtimeId = ext.runtimeId;
       const hydrated = getOrParseCatalogGlbTemplate(runtimeId);
       if (hydrated) {
         const w = Math.max(0.05, hydrated.boundsMax[0] - hydrated.boundsMin[0]);
         const h = Math.max(0.05, hydrated.boundsMax[1] - hydrated.boundsMin[1]);
         const d = Math.max(0.05, hydrated.boundsMax[2] - hydrated.boundsMin[2]);
         const topY = Math.max(0.05, hydrated.boundsMax[1]);
-        const fit = prop.source.fitMaxDimM;
+        const fit = ext.fitMaxDimM;
         return {
           dims: [w, h, d] as [number, number, number],
           ...(fit ? { scaleMul: fit / Math.max(w, h, d) } : {}),
@@ -347,8 +347,8 @@ export function solveActPlacements(
         };
       }
       const fallbackCat =
-        (prop.source.fallbackAssetId ? findCatalogProp(prop.source.fallbackAssetId) : undefined) ??
-        matchUniversalCatalogArchetype(prop.source.query);
+        (ext.fallbackAssetId ? findCatalogProp(ext.fallbackAssetId) : undefined) ??
+        matchUniversalCatalogArchetype(ext.hint);
       return {
         dims: fallbackCat.dimensions,
         sockets: fallbackCat.sockets,

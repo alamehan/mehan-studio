@@ -3,11 +3,12 @@ import path from "node:path";
 import {
   buildExpressIntentPrompt,
   buildStepIntentPrompt,
-  compileFilm,
+  buildFilmWithSculpts,
   type IntentIntakeResult,
   type IntentStepId,
   intakeFilmIntent,
   INTENT_STEPS,
+  loadScultaCompilerNode,
   loadWorkspaceAssetBankSync,
 } from "@mehan-studio/pipeline";
 import type { FilmIntentV3 } from "@mehan-studio/schema";
@@ -76,7 +77,7 @@ function titleSlug(title: string): string {
   );
 }
 
-export function runIntentApplyCommand(opts: IntentApplyCommandOptions): IntentApplyCommandResult {
+export async function runIntentApplyCommand(opts: IntentApplyCommandOptions): Promise<IntentApplyCommandResult> {
   const intake = intakeFilmIntent(opts.reply, {
     ...(opts.lang ? { lang: opts.lang } : {}),
     ...(opts.aspect ? { aspect: opts.aspect } : {}),
@@ -105,11 +106,19 @@ export function runIntentApplyCommand(opts: IntentApplyCommandOptions): IntentAp
   mkdirSync(epDir, { recursive: true });
 
   const bank = loadWorkspaceAssetBankSync(opts.workspaceDir);
-  const film = compileFilm(intake.intent, {
-    slug,
-    extraLocalCatalogProps: bank.manifest.entries.map((e) => e.catalogEntry),
-    ...(replacing ? { baseScene: loadEpisodeScene(epDir) } : {}),
-  });
+  // The same build as the apps: the AI's own models (Sculta) are compiled and the film is
+  // framed on them; a script that does not compile is reported and its stand-in stays.
+  const built = await buildFilmWithSculpts(
+    {
+      slug,
+      intent: intake.intent,
+      extraLocalCatalogProps: bank.manifest.entries.map((e) => e.catalogEntry),
+      ...(replacing ? { baseScene: loadEpisodeScene(epDir) } : {}),
+    },
+    () => loadScultaCompilerNode().catch(() => null),
+  );
+  if (!built.ok) return { ok: false, intake: report };
+  const film = built.film;
   const write = (name: string, value: unknown) => writeFileSync(path.join(epDir, name), `${JSON.stringify(value, null, 2)}\n`, "utf8");
   write("00-film-intent.json", film.intent);
   write("00-film-ir.json", film.ir);

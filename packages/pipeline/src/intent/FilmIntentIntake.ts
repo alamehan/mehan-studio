@@ -340,6 +340,7 @@ const ALIASES: Record<string, Record<string, string[]>> = {
     importance: ["priority", "role", "method"],
     catalogId: ["assetid", "catalog", "catalogprop"],
     face: ["hasface", "eyes", "talking", "anthropomorphic", "alive", "wajah", "bermuka", "hidup"],
+    sculpt: ["sculta", "scultapipe", "script", "model", "modelscript", "pipe"],
   },
   beats: {
     id: ["beatid"],
@@ -549,6 +550,14 @@ function normalizeIntentObject(root: Obj, opts: IntentIntakeOptions, fx: Fixer):
 
   // Props.
   const propsIn = Array.isArray(r.props) ? r.props : [];
+  // A Sculta-Pipe script: a string, or lines; a fenced block loses its fence.
+  const sculptScript = (v: unknown, at: string, fixes: Fixer): string | undefined => {
+    const raw = Array.isArray(v) ? v.filter((l) => typeof l === "string").join("\n") : str(v);
+    if (!raw) return undefined;
+    const text = raw.replace(/^\s*```[a-z-]*\s*\n?/i, "").replace(/\n?\s*```\s*$/, "").trim();
+    if (!text) return undefined;
+    return clip(text, 6000, at, fixes);
+  };
   const props: Obj[] = [];
   propsIn.slice(0, 40).forEach((p, i) => {
     const m = isObj(p) ? canonicalize(p, "props", `props.${i}.`, fx) : { name: str(p) };
@@ -560,6 +569,7 @@ function normalizeIntentObject(root: Obj, opts: IntentIntakeOptions, fx: Fixer):
       importance: enumField("importance", m.importance, `props.${i}.importance`, fx),
       catalogId: clip(str(m.catalogId), 80, `props.${i}.catalogId`, fx),
       face: flag(m.face),
+      sculpt: sculptScript(m.sculpt, `props.${i}.sculpt`, fx),
     });
   });
   if (propsIn.length > 40) fx.add("props", `kept the first 40 of ${propsIn.length} props`);

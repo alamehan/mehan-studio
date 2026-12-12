@@ -55,7 +55,7 @@ export const FilmIrCastSchema = z.object({
 });
 
 /** Where a noun's model comes from (MASTER-PLAN pillar 3; later layers arrive in F7). */
-export const FilmIrAssetLayerSchema = z.enum(["library", "vault", "catalog", "sand3d", "ai_recipe", "ai_3d", "stand_in"]);
+export const FilmIrAssetLayerSchema = z.enum(["library", "vault", "catalog", "sand3d", "ai_recipe", "sculta", "ai_3d", "stand_in"]);
 
 export const FilmIrAssetSchema = z.object({
   id,

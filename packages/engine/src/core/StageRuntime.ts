@@ -87,7 +87,7 @@ import {
   applyObjectCutawayPlane,
   getOrParseCatalogGlbTemplate,
   hasRegisteredGlbAsset,
-  resolveSand3dRuntimeAssetId,
+  externalPropAsset,
 } from "../world/ArticulatedGlb.js";
 import { InfiniteHorizonDome } from "../world/InfiniteHorizonDome.js";
 import {
@@ -1999,12 +1999,12 @@ export class StageRuntime {
             }
           }
           actGroup.add(built.root);
-        } else if (propSpec.source.type === "sand3d") {
-          const runtimeId = resolveSand3dRuntimeAssetId(propSpec.source);
+        } else if (propSpec.source.type === "sand3d" || propSpec.source.type === "sculta") {
+          const ext = externalPropAsset(propSpec.source)!;
+          const runtimeId = ext.runtimeId;
           const effectiveAssetId = hasRegisteredGlbAsset(runtimeId)
             ? runtimeId
-            : (propSpec.source.fallbackAssetId ??
-              matchUniversalCatalogArchetype(propSpec.source.query).id);
+            : (ext.fallbackAssetId ?? matchUniversalCatalogArchetype(ext.hint).id);
           const built = buildCatalogPropObject({
             propId: propSpec.id,
             assetId: effectiveAssetId,

@@ -66,7 +66,7 @@ export interface StagedPropReport {
   intentId: string | null;
   name: string;
   importance: StagedProp["importance"];
-  source: "library" | "catalog" | "ai_recipe" | "sand3d" | "stand_in";
+  source: "library" | "catalog" | "ai_recipe" | "sculta" | "sand3d" | "stand_in";
   assetId: string;
 }
 
@@ -972,7 +972,7 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
       ...(catalog ? { catalog } : {}),
       context,
     };
-    let resolved = resolveIntentProp(words.name, p.catalogId, resolveOpts);
+    let resolved = resolveIntentProp(words.name, p.catalogId, { ...resolveOpts, ...(p.sculpt ? { sculpt: p.sculpt } : {}) });
     let decals: PropDecalSpec[] | undefined;
     if (words.text) {
       const assetOf = (r: ResolvedProp) => (r.source.type === "catalog" ? r.source.assetId : "");
@@ -1615,9 +1615,9 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
   const bankIds = new Set((opts.extraLocalCatalogProps ?? []).map((e) => e.id));
   const props: StagedPropReport[] = staged.map((p) => {
     const src = p.resolved.source;
-    const assetId = src.type === "catalog" ? src.assetId : src.type === "sand3d" ? src.query : p.resolved.entry.id;
+    const assetId = src.type === "catalog" ? src.assetId : src.type === "sand3d" ? src.query : src.type === "sculta" ? src.name : p.resolved.entry.id;
     const source: StagedPropReport["source"] =
-      src.type === "sand3d" ? "sand3d" : !p.resolved.exact ? "stand_in" : bankIds.has(p.resolved.entry.id) ? "library" : p.resolved.layer === "stand_in" ? "stand_in" : p.resolved.layer;
+      src.type === "sand3d" ? "sand3d" : src.type === "sculta" ? "sculta" : !p.resolved.exact ? "stand_in" : bankIds.has(p.resolved.entry.id) ? "library" : p.resolved.layer === "stand_in" ? "stand_in" : p.resolved.layer;
     const name = intent.props.find((ip) => ip.id === p.intentId)?.name ?? p.resolved.entry.titleEn ?? p.resolved.entry.id;
     return { id: p.id, intentId: p.intentId, name, importance: p.importance, source, assetId };
   });

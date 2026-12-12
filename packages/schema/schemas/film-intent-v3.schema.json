@@ -277,6 +277,11 @@
           },
           "face": {
             "type": "boolean"
+          },
+          "sculpt": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 6000
           }
         },
         "required": [
