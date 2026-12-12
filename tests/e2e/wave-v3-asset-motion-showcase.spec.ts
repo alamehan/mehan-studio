@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { runInitCommand } from "@mehan-studio/cli";
 import { startStudioServer } from "@mehan-studio/studio";
 import { expect, test } from "@playwright/test";
+import { pickPref } from "./support/prefs.js";
 import { gotoStudio } from "./support/gotoStudio.js";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -157,8 +158,8 @@ test("Iteration V3 E2E: 75-Prop Local Bank, 64+16 3D Audition Stage, Permanent P
       });
 
       // Switch to Dark + Bahasa Indonesia (`ID`) and capture bilingual visual QA screenshots
-      await page.getByTestId("theme-dark").click();
-      await page.getByTestId("locale-id").click();
+      await pickPref(page, "theme", "dark");
+      await pickPref(page, "locale", "id");
       await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
       await expect(page.locator("html")).toHaveAttribute("lang", "id");
 

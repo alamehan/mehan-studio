@@ -1122,7 +1122,7 @@ export function StudioTab() {
 
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
           <span
-            className={`ms-badge ${lintSummary.ok ? "is-success" : "is-warning"} ms-hide-mobile`}
+            className={`mh-badge ${lintSummary.ok ? "mh-badge-success" : "mh-badge-warning"} ms-hide-mobile`}
             data-testid="lint-status-badge"
           >
             {lintSummary.ok
@@ -1257,7 +1257,7 @@ export function StudioTab() {
                             <div style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
                               <button
                                 type="button"
-                                className="ms-badge is-primary ms-mono"
+                                className="mh-badge mh-badge-accent ms-mono"
                                 style={{ border: 0, cursor: "pointer" }}
                                 onClick={() => {
                                   if (timing) {
@@ -1270,7 +1270,7 @@ export function StudioTab() {
                                 {beat.id}
                               </button>
                               {isMultiSceneDoc && beatSceneFilter === "all" && beatActIdx >= 0 ? (
-                                <span className="ms-badge">
+                                <span className="mh-badge">
                                   {isId ? `Adegan ${beatActIdx + 1}` : `Scene ${beatActIdx + 1}`}
                                 </span>
                               ) : null}
@@ -1534,7 +1534,7 @@ export function StudioTab() {
                  ============================================================ */}
               {inspectorTab === "stage" ? (
                 <>
-                  <div className="ms-field">
+                  <div className="mh-field">
                     <div
                       style={{
                         display: "flex",
@@ -1647,7 +1647,7 @@ export function StudioTab() {
                   <div className="ms-section-divider" />
 
                   {/* Entities in Active Scene: Actors & Props */}
-                  <div className="ms-field">
+                  <div className="mh-field">
                     <div
                       style={{
                         display: "flex",
@@ -1695,7 +1695,7 @@ export function StudioTab() {
                           >
                             <User size={13} />
                             <span>{actor.displayName || actor.id}</span>
-                            <span className="ms-badge" style={{ marginLeft: "auto" }}>
+                            <span className="mh-badge" style={{ marginLeft: "auto" }}>
                               {actor.rigStyle === "alamehan"
                                 ? "Alamehan"
                                 : actor.rigStyle === "alamehan_npc" || actor.rigStyle === "mannequin"
@@ -2179,7 +2179,7 @@ export function StudioTab() {
                             justifyContent: "space-between",
                           }}
                         >
-                          <span className="ms-label">{t.cutawayLabel}</span>
+                          <span className="mh-label">{t.cutawayLabel}</span>
                           <Switch
                             checked={Boolean(selectedProp.cutaway?.enabled)}
                             ariaLabel={t.cutawayLabel}
@@ -2288,7 +2288,7 @@ export function StudioTab() {
                  ============================================================ */}
               {inspectorTab === "sound" ? (
                 <>
-                  <div className="ms-field">
+                  <div className="mh-field">
                     <span className="ms-eyebrow">
                       {isId ? "Musik, Efek Suara & Subtitel" : "Music, Sound Effects & Subtitles"}
                     </span>
@@ -2338,7 +2338,7 @@ export function StudioTab() {
                         justifyContent: "space-between",
                       }}
                     >
-                      <span className="ms-label">
+                      <span className="mh-label">
                         {isId ? "Efek Suara Otomatis (SFX)" : "Auto Sound Effects (SFX)"}
                       </span>
                       <Switch

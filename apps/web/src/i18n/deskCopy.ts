@@ -10,6 +10,8 @@ export interface DeskCopy {
   stepOf: (n: number) => string;
   done: string;
   autopilot: string;
+  back: string;
+  next: (step: string) => string;
   autopilotHelp: string;
   noFilm: string;
   setup: {
@@ -117,7 +119,7 @@ export const DESK_COPY: Record<StudioLocale, DeskCopy> = {
   en: {
     tab: "Director's Desk",
     title: "Director's Desk",
-    lede: "Five steps from an idea to a finished film. You write the idea and approve the plan; any AI writes the story; Mehan Studio directs, lights and frames every shot.",
+    lede: "From an idea to a finished film in five steps.",
     stepsNav: "Steps",
     steps: [
       { id: "setup", title: "Setup", hint: "Format, look, captions, character" },
@@ -129,6 +131,8 @@ export const DESK_COPY: Record<StudioLocale, DeskCopy> = {
     stepOf: (n) => `Step ${n} of 5`,
     done: "Done",
     autopilot: "Autopilot",
+    back: "Back",
+    next: (step) => `Next: ${step}`,
     autopilotHelp: "When the film is built, render the shot stills and go straight to Pre-production.",
     noFilm: "Write the story in step 2 first, or open a film from Home.",
     setup: {
@@ -234,7 +238,7 @@ export const DESK_COPY: Record<StudioLocale, DeskCopy> = {
   id: {
     tab: "Meja Sutradara",
     title: "Meja Sutradara",
-    lede: "Lima langkah dari ide sampai film jadi. Kamu menulis ide dan menyetujui rencana; AI mana pun menulis ceritanya; Mehan Studio menyutradarai, menata cahaya, dan membingkai setiap shot.",
+    lede: "Dari ide sampai film jadi dalam lima langkah.",
     stepsNav: "Langkah",
     steps: [
       { id: "setup", title: "Setup", hint: "Format, gaya, caption, tokoh" },
@@ -246,6 +250,8 @@ export const DESK_COPY: Record<StudioLocale, DeskCopy> = {
     stepOf: (n) => `Langkah ${n} dari 5`,
     done: "Selesai",
     autopilot: "Autopilot",
+    back: "Kembali",
+    next: (step) => `Lanjut: ${step}`,
     autopilotHelp: "Begitu film jadi, render still setiap shot lalu langsung ke Pra-produksi.",
     noFilm: "Tulis ceritanya di langkah 2 dulu, atau buka film dari Beranda.",
     setup: {

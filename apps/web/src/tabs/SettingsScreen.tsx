@@ -14,7 +14,7 @@ import { UPSTREAM_STEM_PACKS } from "@mehan-studio/assets-core";
 import { EDGE_ID_VOICES, KOKORO_VOICES } from "@mehan-studio/pipeline/browser";
 import type { EpisodeWordMap } from "@mehan-studio/schema";
 import { cinema3dStylePack } from "@mehan-studio/styles";
-import { Button, ColorSwatch, Segmented, Select, Slider, Switch, TextField } from "@mehan-studio/ui";
+import { Button, ColorSwatch, Segmented, Select, Slider, Switch, Tabs, TextField } from "@mehan-studio/ui";
 import { Globe2, ImagePlus, KeyRound, RotateCcw, Trash2, Type } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { AI_PROVIDERS, forgetAiKey, loadAiConnection, maskKey } from "../ai/aiProviders.js";
@@ -57,13 +57,17 @@ function pickFile(accept: string): Promise<File | null> {
   });
 }
 
-function Card(props: { id: string; title: string; help?: string; children?: ReactNode }) {
+type SettingsSection = "general" | "film" | "brand" | "voice" | "storage";
+
+function Card(props: { id: string; title: string; help?: string; hidden?: boolean; children?: ReactNode }) {
   return (
-    <section className="ms-desk-card" aria-labelledby={`${props.id}-title`} data-testid={props.id}>
+    <section hidden={props.hidden} className="ms-desk-card" aria-labelledby={`${props.id}-title`} data-testid={props.id}>
       <div className="ms-desk-card-head">
-        <h3 id={`${props.id}-title`}>{props.title}</h3>
+        <h3 id={`${props.id}-title`} className="mh-h2">
+          {props.title}
+        </h3>
       </div>
-      {props.help ? <p style={{ margin: 0 }}>{props.help}</p> : null}
+      {props.help ? <p className="mh-muted">{props.help}</p> : null}
       {props.children}
     </section>
   );
@@ -170,19 +174,36 @@ export function SettingsScreen({ onOpenInfo }: { onOpenInfo: () => void }) {
   const library = useMemo(() => characterLibrary(bank), [bank]);
   const fail = (err: unknown) => showToast(err instanceof Error ? err.message : String(err));
   const fontOptions = [...HOUSE_FONTS, ...fonts.map((f) => f.family)];
+  const [section, setSection] = useState<SettingsSection>("general");
 
   return (
     <main className="ms-desk" data-testid="settings-screen" aria-labelledby="settings-title">
       <div className="ms-desk-inner">
         <header className="ms-desk-head">
-          <h2 id="settings-title">{c.title}</h2>
-          <p>{c.lede}</p>
+          <h2 id="settings-title" className="mh-h1">
+            {c.title}
+          </h2>
+          <p className="mh-muted">{c.lede}</p>
         </header>
 
-        <Card id="settings-general" title={c.general}>
+        <Tabs<SettingsSection>
+          ariaLabel={c.title}
+          activeId={section}
+          onSelect={setSection}
+          testIdPrefix="settings-tab"
+          tabs={[
+            { id: "general", label: c.general },
+            { id: "film", label: c.defaults },
+            { id: "brand", label: c.brand },
+            { id: "voice", label: isId ? "Suara & AI" : "Voice & AI" },
+            { id: "storage", label: c.storage },
+          ]}
+        />
+
+        <Card id="settings-general" title={c.general} hidden={section !== "general"}>
           <div className="ms-settings-grid">
-            <div className="ms-field">
-              <span className="ms-label">{c.language}</span>
+            <div className="mh-field">
+              <span className="mh-label">{c.language}</span>
               <Segmented
                 ariaLabel={c.language}
                 value={locale}
@@ -194,8 +215,8 @@ export function SettingsScreen({ onOpenInfo }: { onOpenInfo: () => void }) {
                 testIdPrefix="settings-locale"
               />
             </div>
-            <div className="ms-field">
-              <span className="ms-label">{c.theme}</span>
+            <div className="mh-field">
+              <span className="mh-label">{c.theme}</span>
               <Segmented
                 ariaLabel={c.theme}
                 value={theme}
@@ -210,10 +231,10 @@ export function SettingsScreen({ onOpenInfo }: { onOpenInfo: () => void }) {
           </div>
         </Card>
 
-        <Card id="settings-defaults" title={c.defaults} help={c.defaultsHelp}>
+        <Card id="settings-defaults" title={c.defaults} help={c.defaultsHelp} hidden={section !== "film"}>
           <div className="ms-settings-grid">
-            <div className="ms-field">
-              <span className="ms-label">{c.aspect}</span>
+            <div className="mh-field">
+              <span className="mh-label">{c.aspect}</span>
               <Segmented<FilmAspect>
                 ariaLabel={c.aspect}
                 value={settings.defaults.aspect}
@@ -226,8 +247,8 @@ export function SettingsScreen({ onOpenInfo }: { onOpenInfo: () => void }) {
                 testIdPrefix="settings-aspect"
               />
             </div>
-            <div className="ms-field">
-              <span className="ms-label">{c.length}</span>
+            <div className="mh-field">
+              <span className="mh-label">{c.length}</span>
               <Select<FilmLength>
                 ariaLabel={c.length}
                 value={settings.defaults.length}
@@ -237,8 +258,8 @@ export function SettingsScreen({ onOpenInfo }: { onOpenInfo: () => void }) {
                 testId="settings-length"
               />
             </div>
-            <div className="ms-field">
-              <span className="ms-label">{c.filmLanguage}</span>
+            <div className="mh-field">
+              <span className="mh-label">{c.filmLanguage}</span>
               <Select<FilmLanguage>
                 ariaLabel={c.filmLanguage}
                 value={settings.defaults.language}
@@ -252,8 +273,8 @@ export function SettingsScreen({ onOpenInfo }: { onOpenInfo: () => void }) {
                 testId="settings-film-language"
               />
             </div>
-            <div className="ms-field">
-              <span className="ms-label">{c.look}</span>
+            <div className="mh-field">
+              <span className="mh-label">{c.look}</span>
               <Select
                 ariaLabel={c.look}
                 value={settings.defaults.styleId}
@@ -263,8 +284,8 @@ export function SettingsScreen({ onOpenInfo }: { onOpenInfo: () => void }) {
                 testId="settings-style"
               />
             </div>
-            <div className="ms-field">
-              <span className="ms-label">{c.fps}</span>
+            <div className="mh-field">
+              <span className="mh-label">{c.fps}</span>
               <Segmented<"30" | "60">
                 ariaLabel={c.fps}
                 value={String(exportFps) as "30" | "60"}
@@ -277,10 +298,10 @@ export function SettingsScreen({ onOpenInfo }: { onOpenInfo: () => void }) {
               />
             </div>
           </div>
-          <span className="ms-help">{c.fpsHelp}</span>
+          <span className="mh-muted">{c.fpsHelp}</span>
           <div className="ms-settings-grid">
-            <div className="ms-field">
-              <span className="ms-label">{d.music}</span>
+            <div className="mh-field">
+              <span className="mh-label">{d.music}</span>
               <Select
                 ariaLabel={d.music}
                 value={settings.defaults.music}
@@ -303,12 +324,12 @@ export function SettingsScreen({ onOpenInfo }: { onOpenInfo: () => void }) {
           </label>
         </Card>
 
-        <Card id="settings-brand" title={c.brand} help={c.brandHelp}>
+        <Card id="settings-brand" title={c.brand} help={c.brandHelp} hidden={section !== "brand"}>
           <div className="ms-desk-row" style={{ alignItems: "flex-start", gap: 20 }}>
-            <div className="ms-field" style={{ flex: "1 1 320px", minWidth: 0, gap: 14 }}>
+            <div className="mh-field" style={{ flex: "1 1 320px", minWidth: 0, gap: 14 }}>
               <TextField label={c.brandName} value={brand.name} maxLength={60} onChange={(e) => setBrand({ name: e.target.value })} testId="settings-brand-name" />
 
-              <span className="ms-label">{c.captions}</span>
+              <span className="mh-label">{c.captions}</span>
               <label className="ms-desk-actions" style={{ gap: 8 }}>
                 <Switch checked={brand.captionsOn} onChange={(captionsOn) => setBrand({ captionsOn })} ariaLabel={c.captionsOn} testId="settings-captions-on" />
                 <span className="ms-desk-text" style={{ margin: 0 }}>
@@ -316,8 +337,8 @@ export function SettingsScreen({ onOpenInfo }: { onOpenInfo: () => void }) {
                 </span>
               </label>
               <div className="ms-settings-grid">
-                <div className="ms-field">
-                  <span className="ms-label">{c.preset}</span>
+                <div className="mh-field">
+                  <span className="mh-label">{c.preset}</span>
                   <Select<CaptionPresetId>
                     ariaLabel={c.preset}
                     value={brand.captionPresetId}
@@ -327,8 +348,8 @@ export function SettingsScreen({ onOpenInfo }: { onOpenInfo: () => void }) {
                     testId="settings-caption-preset"
                   />
                 </div>
-                <div className="ms-field">
-                  <span className="ms-label">{c.font}</span>
+                <div className="mh-field">
+                  <span className="mh-label">{c.font}</span>
                   <Select
                     ariaLabel={c.font}
                     value={cap.fontFamily}
@@ -338,8 +359,8 @@ export function SettingsScreen({ onOpenInfo }: { onOpenInfo: () => void }) {
                     testId="settings-caption-font"
                   />
                 </div>
-                <div className="ms-field">
-                  <span className="ms-label">{c.words}</span>
+                <div className="mh-field">
+                  <span className="mh-label">{c.words}</span>
                   <Segmented<"1" | "2" | "3" | "4">
                     ariaLabel={c.words}
                     value={String(cap.maxWords) as "1" | "2" | "3" | "4"}
@@ -348,8 +369,8 @@ export function SettingsScreen({ onOpenInfo }: { onOpenInfo: () => void }) {
                     testIdPrefix="settings-caption-words"
                   />
                 </div>
-                <div className="ms-field">
-                  <span className="ms-label">{c.position}</span>
+                <div className="mh-field">
+                  <span className="mh-label">{c.position}</span>
                   <Segmented<"upper" | "middle" | "lower">
                     ariaLabel={c.position}
                     value={cap.position}
@@ -376,8 +397,8 @@ export function SettingsScreen({ onOpenInfo }: { onOpenInfo: () => void }) {
                   ["accentCss", c.accentColour],
                 ] as const
               ).map(([key, label]) => (
-                <div key={key} className="ms-field">
-                  <span className="ms-label">{label}</span>
+                <div key={key} className="mh-field">
+                  <span className="mh-label">{label}</span>
                   <div className="ms-desk-actions" style={{ gap: 6 }}>
                     {CAPTION_COLOURS.map((col) => (
                       <ColorSwatch
@@ -392,7 +413,7 @@ export function SettingsScreen({ onOpenInfo }: { onOpenInfo: () => void }) {
                   </div>
                 </div>
               ))}
-              <div className="ms-field">
+              <div className="mh-field">
                 <div className="ms-desk-actions">
                   <Button
                     variant="secondary"
@@ -420,10 +441,10 @@ export function SettingsScreen({ onOpenInfo }: { onOpenInfo: () => void }) {
                     </Button>
                   ))}
                 </div>
-                <span className="ms-help">{c.fontHelp}</span>
+                <span className="mh-muted">{c.fontHelp}</span>
               </div>
 
-              <span className="ms-label">{c.watermark}</span>
+              <span className="mh-label">{c.watermark}</span>
               <Segmented<"off" | "text" | "image">
                 ariaLabel={c.watermark}
                 value={wm.kind}
@@ -439,7 +460,7 @@ export function SettingsScreen({ onOpenInfo }: { onOpenInfo: () => void }) {
                 <TextField label={c.wmTextLabel} value={wm.text} maxLength={40} placeholder={c.wmTextPlaceholder} onChange={(e) => setWm({ text: e.target.value })} testId="settings-wm-text" />
               ) : null}
               {wm.kind === "image" ? (
-                <div className="ms-field">
+                <div className="mh-field">
                   <div className="ms-desk-actions">
                     <Button
                       variant="secondary"
@@ -462,13 +483,13 @@ export function SettingsScreen({ onOpenInfo }: { onOpenInfo: () => void }) {
                       </>
                     ) : null}
                   </div>
-                  <span className="ms-help">{c.logoHelp}</span>
+                  <span className="mh-muted">{c.logoHelp}</span>
                 </div>
               ) : null}
               {wm.kind !== "off" ? (
                 <>
-                  <div className="ms-field">
-                    <span className="ms-label" id="settings-wm-pos-label">
+                  <div className="mh-field">
+                    <span className="mh-label" id="settings-wm-pos-label">
                       {c.wmPosition}: {b.positions[wm.position]}
                     </span>
                     <div className="ms-wm-grid" role="radiogroup" aria-labelledby="settings-wm-pos-label">
@@ -488,8 +509,8 @@ export function SettingsScreen({ onOpenInfo }: { onOpenInfo: () => void }) {
                   </div>
                   <Slider label={c.wmSize} value={wm.sizePct} min={2} max={20} step={1} unit="%" onChange={(sizePct) => setWm({ sizePct })} testId="settings-wm-size" />
                   <Slider label={c.wmOpacity} value={wm.opacityPct} min={10} max={100} step={5} unit="%" onChange={(opacityPct) => setWm({ opacityPct })} testId="settings-wm-opacity" />
-                  <div className="ms-field">
-                    <span className="ms-label">{c.wmDisplay}</span>
+                  <div className="mh-field">
+                    <span className="mh-label">{c.wmDisplay}</span>
                     <Select<"always" | "end" | "start-end">
                       ariaLabel={c.wmDisplay}
                       value={wm.display}
@@ -512,17 +533,17 @@ export function SettingsScreen({ onOpenInfo }: { onOpenInfo: () => void }) {
                 </>
               ) : null}
             </div>
-            <div className="ms-field" style={{ flex: "0 1 280px", minWidth: 0 }}>
-              <span className="ms-label">{c.preview}</span>
+            <div className="mh-field" style={{ flex: "0 1 280px", minWidth: 0 }}>
+              <span className="mh-label">{c.preview}</span>
               <BrandPreview aspect={settings.defaults.aspect} />
             </div>
           </div>
         </Card>
 
-        <Card id="settings-character" title={c.characters} help={c.charactersHelp}>
+        <Card id="settings-character" title={c.characters} help={c.charactersHelp} hidden={section !== "film"}>
           <div className="ms-settings-grid">
-            <div className="ms-field">
-              <span className="ms-label">{c.characters}</span>
+            <div className="mh-field">
+              <span className="mh-label">{c.characters}</span>
               <Select
                 ariaLabel={c.characters}
                 value={settings.mainCharacter.id}
@@ -535,15 +556,15 @@ export function SettingsScreen({ onOpenInfo }: { onOpenInfo: () => void }) {
                 testId="settings-main-character"
               />
             </div>
-            <span className="ms-help">{c.followLatest}</span>
+            <span className="mh-muted">{c.followLatest}</span>
           </div>
-          {library.length === 1 ? <span className="ms-help">{c.noImported}</span> : null}
+          {library.length === 1 ? <span className="mh-muted">{c.noImported}</span> : null}
         </Card>
 
-        <Card id="settings-voice" title={c.voice} help={c.voiceHelp}>
+        <Card id="settings-voice" title={c.voice} help={c.voiceHelp} hidden={section !== "voice"}>
           <div className="ms-settings-grid">
-            <div className="ms-field">
-              <span className="ms-label">{c.narratorId}</span>
+            <div className="mh-field">
+              <span className="mh-label">{c.narratorId}</span>
               <Select<"id-ID-ArdiNeural" | "id-ID-GadisNeural">
                 ariaLabel={c.narratorId}
                 value={settings.voices.narratorId}
@@ -553,8 +574,8 @@ export function SettingsScreen({ onOpenInfo }: { onOpenInfo: () => void }) {
                 testId="settings-narrator-id"
               />
             </div>
-            <div className="ms-field">
-              <span className="ms-label">{c.narratorEn}</span>
+            <div className="mh-field">
+              <span className="mh-label">{c.narratorEn}</span>
               <Select
                 ariaLabel={c.narratorEn}
                 value={settings.voices.narratorEn}
@@ -567,7 +588,7 @@ export function SettingsScreen({ onOpenInfo }: { onOpenInfo: () => void }) {
           </div>
         </Card>
 
-        <Card id="settings-ai" title={c.ai} help={c.aiHelp}>
+        <Card id="settings-ai" title={c.ai} help={c.aiHelp} hidden={section !== "voice"}>
           <div className="ms-desk-actions">
             <KeyRound size={14} aria-hidden="true" />
             <span className="ms-desk-text ms-mono" style={{ margin: 0 }} data-testid="settings-ai-status">
@@ -591,7 +612,7 @@ export function SettingsScreen({ onOpenInfo }: { onOpenInfo: () => void }) {
           </div>
         </Card>
 
-        <Card id="settings-storage" title={c.storage} help={c.storageHelp}>
+        <Card id="settings-storage" title={c.storage} help={c.storageHelp} hidden={section !== "storage"}>
           <div className="ms-desk-actions">
             <Button variant="secondary" size="sm" onClick={onOpenInfo} data-testid="settings-open-sync">
               <Globe2 size={13} aria-hidden="true" />

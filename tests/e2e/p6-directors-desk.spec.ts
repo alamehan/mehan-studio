@@ -50,17 +50,22 @@ test("P6: one front door, idea to reviewed film on the Director's Desk", async (
   await expect(page.getByTestId("itf-idea")).toBeFocused();
 
   // Setup: the recommended defaults in one line; Change opens the choices for this film.
+  await page.getByTestId("desk-rail-setup").click();
   await expect(page.getByTestId("desk-setup-summary")).toContainText("9:16");
   await page.getByTestId("desk-setup-change").click();
   await expect(page.getByTestId("desk-setup-form")).toBeVisible();
   await page.getByTestId("desk-setup-change").click();
+  await page.getByTestId("desk-rail-story").click();
 
   // 2. Idea and a plan from "any chat AI" (Express): the prompt is ready once there is an idea.
   const intent = { ...INTENTS["kitchen-day"]!, aspect: info.project.name.startsWith("mobile") ? "9:16" : "16:9" };
   await page.getByTestId("itf-idea").fill("Why does bread rise in a warm kitchen?");
   await expect(page.getByTestId("itf-copy-prompt")).toBeEnabled();
   await page.getByTestId("itf-reply").fill(`Here is the plan:\n\`\`\`json\n${JSON.stringify(intent, null, 2)}\n\`\`\``);
+  // Autopilot is on by default; it lives with the advanced tools.
+  await page.getByTestId("desk-advanced-trigger").click();
   await expect(page.getByTestId("desk-autopilot")).toHaveAttribute("aria-checked", "true");
+  await page.getByTestId("desk-advanced-trigger").click();
   await page.getByTestId("itf-build").click();
 
   // 3. Autopilot: the film is built, every shot's still rendered, Pre-production open.
@@ -75,15 +80,21 @@ test("P6: one front door, idea to reviewed film on the Director's Desk", async (
   await expect(stills.first().locator("img")).toHaveAttribute("alt", /Shot 1/);
 
   // 4. Approve & lock opens Production; unlocking closes it again.
+  await page.getByTestId("desk-rail-production").click();
   await expect(page.getByTestId("desk-production-needs-approval")).toBeVisible();
+  await page.getByTestId("desk-rail-preproduction").click();
   await page.getByTestId("desk-approve-lock").click();
   await expect(page.getByTestId("desk-rail-preproduction")).toHaveClass(/is-done/);
   await expect(page.getByTestId("desk-export-mp4")).toBeEnabled();
+  await page.getByTestId("desk-rail-preproduction").click();
   await page.getByTestId("desk-unlock").click();
+  await page.getByTestId("desk-rail-production").click();
   await expect(page.getByTestId("desk-production-needs-approval")).toBeVisible();
+  await page.getByTestId("desk-rail-preproduction").click();
   await page.getByTestId("desk-approve-lock").click();
 
   // 5. Result: the project file and subtitles download before any render.
+  await page.getByTestId("desk-rail-result").click();
   const download = page.waitForEvent("download");
   await page.getByTestId("desk-save-project").click();
   expect((await download).suggestedFilename()).toMatch(/\.mehan$/);
@@ -114,12 +125,13 @@ test("P6: one front door, idea to reviewed film on the Director's Desk", async (
   // status never widens the page (it once zoomed the phone layout out of reach).
   await page.getByTestId("pipeline-stage-card-scene").click();
   await page.getByTestId("pipeline-paste-textarea").fill('Here you go:\n```json\n{ "styleId": "pixel-diorama", "beats": [ { "id": "b01", }, ], }\n```');
-  await expect(page.getByTestId("pipeline-paste-kind")).toHaveClass(/is-primary/);
+  await expect(page.getByTestId("pipeline-paste-kind")).toHaveClass(/mh-badge-accent/);
   expect(await overflowOffenders(page)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth && window.innerWidth <= screen.width)).toBe(true);
   await page.getByTestId("pipeline-paste-textarea").fill("");
 
   // 6. From Review straight into the Studio on that film.
+  await page.getByTestId("desk-rail-preproduction").click();
   await page.getByTestId("desk-open-studio").click();
   await expect(page.getByTestId("panel-studio")).toBeVisible();
 });
@@ -141,6 +153,7 @@ test("P6: every screen, light and dark, EN and ID: axe AA, no overflow, no clipp
         else await page.getByTestId(`tab-${tab}`).click();
         if (tab === "settings") {
           await expect(page.getByTestId("settings-screen")).toBeVisible();
+          await page.getByTestId("settings-tab-brand").click();
           await page.getByTestId("settings-wm-kind-text").click();
         }
         if (tab === "pipeline") {

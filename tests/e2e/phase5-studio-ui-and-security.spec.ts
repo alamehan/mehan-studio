@@ -144,6 +144,8 @@ test("Phase 5 Gate A: Closure CSRF isolation, HTTP 403/409 security boundaries, 
       await page.getByTestId(`entity-actor-${firstActorId}`).click();
       await expect(page.getByTestId(`entity-actor-${firstActorId}`)).toHaveClass(/is-active/);
 
+      await page.getByTestId("stage-view-menu-trigger").click();
+
       await page.getByTestId("toggle-annotate-btn").click();
       await expect(page.getByTestId("annotation-pad-overlay")).toBeVisible();
       await page

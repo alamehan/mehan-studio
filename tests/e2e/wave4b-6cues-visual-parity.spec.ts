@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { startStudioServer } from "@mehan-studio/studio";
 import { expect, test } from "@playwright/test";
+import { pickPref } from "./support/prefs.js";
 import { gotoStudio } from "./support/gotoStudio.js";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -132,8 +133,8 @@ test("Wave 4B Gate: Full-res 1080x1920 4x-MSAA default, 6-Cues visual metrics (c
     expect(harborMetrics.skyDiff).toBeGreaterThan(18);
 
     // 4. Switch to Dark Theme + Indonesian (`ID`) across Studio & unified Asset Library
-    await page.getByTestId("theme-dark").click();
-    await page.getByTestId("locale-id").click();
+    await pickPref(page, "theme", "dark");
+    await pickPref(page, "locale", "id");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await expect(page.locator("html")).toHaveAttribute("lang", "id");
 

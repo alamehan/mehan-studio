@@ -14,12 +14,11 @@ export function DeskStepHead(props: {
   return (
     <div className="ms-desk-card-head">
       <div>
-        <span className="ms-eyebrow">{props.stepOf}</span>
-        <h3 id={props.titleId}>
+        <h3 id={props.titleId} className="mh-h2">
           {props.icon}
           {props.title}
           {props.done ? (
-            <span className="ms-badge is-success">
+            <span className="mh-badge mh-badge-success">
               <CheckCircle2 size={12} aria-hidden="true" />
               {props.done}
             </span>

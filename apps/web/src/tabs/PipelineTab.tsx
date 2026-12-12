@@ -308,7 +308,7 @@ export function PipelineStagesPanel({
   const currentSpeed = scene?.speechSpeed ?? 1.18;
 
   return (
-    <div data-testid="pipeline-dashboard" className="ms-field" style={{ gap: 14 }}>
+    <div data-testid="pipeline-dashboard" className="mh-field" style={{ gap: 14 }}>
       {/* 6-Stage Interactive Stepper Rail */}
       <div role="tablist" aria-label={isId ? "Tahap produksi" : "Production stages"} className="ms-desk-stage-rail">
         {STAGE_META.map((st) => {
@@ -354,7 +354,7 @@ export function PipelineStagesPanel({
                 >
                   {st.num}
                 </span>
-                <span className={`ms-badge ${isReady ? "is-success" : status === "inferred" || status === "partial" ? "is-warning" : ""}`}>
+                <span className={`mh-badge ${isReady ? "mh-badge-success" : status === "inferred" || status === "partial" ? "mh-badge-warning" : ""}`}>
                   {isReady
                     ? isId
                       ? "✓ Siap"
@@ -669,14 +669,14 @@ export function PipelineStagesPanel({
               </h3>
               {detectedPaste ? (
                 detectedPaste.kind === "unknown" && selectedStage === "scene" ? (
-                  <span className="ms-badge is-primary" data-testid="pipeline-paste-kind">
+                  <span className="mh-badge mh-badge-accent ms-wrap-text" data-testid="pipeline-paste-kind">
                     {isId
                       ? "Bukan scene lengkap: akan dipulihkan dan digabung ke film ini."
                       : "Not a full scene: it will be repaired and merged into this film."}
                   </span>
                 ) : (
                   <span
-                    className={`ms-badge ${detectedPaste.kind === "unknown" ? "is-danger" : "is-primary"}`}
+                    className={`mh-badge ms-wrap-text ${detectedPaste.kind === "unknown" ? "mh-badge-danger" : "mh-badge-accent"}`}
                     data-testid="pipeline-paste-kind"
                   >
                     {detectedPaste.summary}
@@ -756,7 +756,7 @@ export function PipelineStagesPanel({
             {lastSuccessMsg ? (
               <div
                 role="status"
-                className="ms-badge is-success"
+                className="mh-badge mh-badge-success"
                 style={{ alignSelf: "flex-start", whiteSpace: "normal", padding: "6px 10px" }}
                 data-testid="pipeline-import-success"
                 data-salvage-layers={lastSalvageLayers.join(" ")}

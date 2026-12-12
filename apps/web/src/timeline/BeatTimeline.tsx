@@ -115,7 +115,7 @@ export function BeatTimeline() {
             <RotateCw size={14} />
           </IconButton>
 
-          <span className="ms-badge ms-mono" data-testid="history-cursor-badge">
+          <span className="mh-badge ms-mono" data-testid="history-cursor-badge">
             {historyMeta.cursor}/{historyMeta.count}
           </span>
         </div>

@@ -24,7 +24,7 @@ export function ProfileGrid({ scene }: { scene: SceneDocumentV1 }) {
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }} data-testid="profile-grid-simulator">
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
         <span className="ms-eyebrow">{t.profileGridHeading}</span>
-        <span className="ms-mono ms-help">
+        <span className="ms-mono mh-muted">
           {channelBrand?.watermarkHandle || "@mehanstudio"}
         </span>
       </div>

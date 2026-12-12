@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
+import { pickPref } from "./support/prefs.js";
 import { runInitCommand } from "../../packages/cli/dist/commands/episodeCommands.js";
 import { startStudioServer } from "../../apps/web/dist/server/studioRpcPlugin.js";
 import { gotoStudio } from "./support/gotoStudio.js";
@@ -251,8 +252,8 @@ test("Wave E E2E: v5.0 Fenced Authoring Import, Surgical Patch, Motion Library I
     await expect(page.getByTestId("motion-preview-subject-select")).toBeVisible();
 
     // 6. Switch to ID + Dark mode and verify Motions tab custom character audition + 0px overflow
-    await page.getByTestId("locale-id").click();
-    await page.getByTestId("theme-dark").click();
+    await pickPref(page, "locale", "id");
+    await pickPref(page, "theme", "dark");
     await page.screenshot({ path: path.join(shotsDir, "03-id-dark-motions-custom-character.png") });
 
     // 7. Mobile 375x812 responsive check (`0px` horizontal overflow)

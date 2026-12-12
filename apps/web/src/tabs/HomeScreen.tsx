@@ -1,5 +1,5 @@
-import { Button, Select, TextField } from "@mehan-studio/ui";
-import { CheckCircle2, FolderOpen, Lock, Plus, Settings2, Sparkles } from "lucide-react";
+import { Button, IconButton, Select, TextField } from "@mehan-studio/ui";
+import { CheckCircle2, FolderOpen, Lock, Plus, Settings2, Sparkles, Tag } from "lucide-react";
 import { useMemo, useState } from "react";
 import { BRAND_COPY } from "../i18n/brandCopy.js";
 import { useFilmSetup } from "../settings/filmSetup.js";
@@ -65,9 +65,23 @@ export function HomeScreen({ onImport }: { onImport: () => void }) {
   return (
     <main className="ms-desk" data-testid="home-screen" aria-labelledby="home-title">
       <div className="ms-desk-inner">
-        <header className="ms-desk-head">
-          <h2 id="home-title">{c.title}</h2>
-          <p>{c.lede}</p>
+        <header className="mh-between ms-desk-head">
+          <div className="mh-stack" style={{ gap: 4 }}>
+            <h2 id="home-title" className="mh-h1">
+              {c.title}
+            </h2>
+            <p className="mh-muted">{c.lede}</p>
+          </div>
+          <div className="mh-row">
+            <Button variant="primary" onClick={newFilm} data-testid="home-new-film">
+              <Plus size={15} aria-hidden="true" />
+              <span>{c.newFilm}</span>
+            </Button>
+            <Button variant="secondary" onClick={onImport} data-testid="home-import">
+              <FolderOpen size={15} aria-hidden="true" />
+              <span>{c.import}</span>
+            </Button>
+          </div>
         </header>
 
         {!settings.firstRunDone ? (
@@ -79,11 +93,6 @@ export function HomeScreen({ onImport }: { onImport: () => void }) {
               </h3>
             </div>
             <p style={{ margin: 0 }}>{c.setupLede}</p>
-            <ol className="ms-desk-text" style={{ margin: 0, paddingInlineStart: 20, display: "grid", gap: 4 }}>
-              <li>{c.setupBrand}</li>
-              <li>{c.setupVoice}</li>
-              <li>{c.setupAi}</li>
-            </ol>
             <div className="ms-desk-actions">
               <Button
                 variant="primary"
@@ -113,26 +122,25 @@ export function HomeScreen({ onImport }: { onImport: () => void }) {
           </section>
         ) : null}
 
-        <div className="ms-desk-actions">
-          <Button variant="primary" onClick={newFilm} data-testid="home-new-film">
-            <Plus size={15} aria-hidden="true" />
-            <span>{c.newFilm}</span>
-          </Button>
-          <Button variant="secondary" onClick={onImport} data-testid="home-import">
-            <FolderOpen size={15} aria-hidden="true" />
-            <span>{c.import}</span>
-          </Button>
-        </div>
 
         {episodes.length > 0 ? (
           <>
-            <div className="ms-desk-row" style={{ alignItems: "end" }}>
-              <div style={{ flex: "1 1 220px", minWidth: 0 }}>
-                <TextField label={c.search} value={query} onChange={(e) => setQuery(e.target.value)} type="search" testId="home-search" />
-              </div>
+            <div className="mh-between">
+              <span className="mh-h3" data-testid="home-film-count">
+                {c.filmCount(films.length)}
+              </span>
+              <div className="mh-row" style={{ flex: "0 1 420px", flexWrap: "nowrap" }}>
+                <TextField
+                  aria-label={c.search}
+                  placeholder={c.search}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  type="search"
+                  compact
+                  testId="home-search"
+                />
               {allTags.length > 0 ? (
-                <div className="ms-field" style={{ minWidth: 160 }}>
-                  <span className="ms-label">{c.tagFilter}</span>
+                <div style={{ minWidth: 150 }}>
                   <Select
                     ariaLabel={c.tagFilter}
                     value={tag}
@@ -143,9 +151,7 @@ export function HomeScreen({ onImport }: { onImport: () => void }) {
                   />
                 </div>
               ) : null}
-              <span className="ms-help" data-testid="home-film-count">
-                {c.filmCount(films.length)}
-              </span>
+              </div>
             </div>
             {films.length > 0 ? (
               <ul className="ms-home-grid" data-testid="home-film-grid">
@@ -153,18 +159,15 @@ export function HomeScreen({ onImport }: { onImport: () => void }) {
                   <li key={f.slug} style={{ display: "flex", minWidth: 0 }}>
                     <article className={`ms-home-film ${f.slug === activeSlug ? "is-active" : ""}`} style={{ flex: 1 }} data-testid={`home-film-${f.slug}`}>
                       <h3>{f.title}</h3>
-                      <span className="ms-help ms-mono" style={{ overflowWrap: "anywhere" }}>
-                        {f.slug}
-                      </span>
                       <div className="ms-desk-actions" style={{ gap: 6 }}>
                         {f.meta?.lock ? (
-                          <span className="ms-badge is-success">
+                          <span className="mh-badge mh-badge-success">
                             <Lock size={11} aria-hidden="true" />
                             {c.approved}
                           </span>
                         ) : null}
                         {(f.meta?.tags ?? []).map((t) => (
-                          <span key={t} className="ms-badge">
+                          <span key={t} className="mh-badge">
                             {t}
                           </span>
                         ))}
@@ -187,17 +190,16 @@ export function HomeScreen({ onImport }: { onImport: () => void }) {
                         <Button variant={f.slug === activeSlug ? "primary" : "secondary"} size="sm" onClick={() => void open(f.slug)} data-testid={`home-open-${f.slug}`}>
                           <span>{f.slug === activeSlug ? c.continueLabel : c.open}</span>
                         </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
+                        <IconButton
+                          ariaLabel={c.tagsLabel}
                           onClick={() => {
                             setTagDraft((f.meta?.tags ?? []).join(", "));
                             setEditing(f.slug);
                           }}
                           data-testid={`home-tags-${f.slug}`}
                         >
-                          <span>{c.tagsLabel}</span>
-                        </Button>
+                          <Tag size={14} aria-hidden="true" />
+                        </IconButton>
                       </div>
                     </article>
                   </li>

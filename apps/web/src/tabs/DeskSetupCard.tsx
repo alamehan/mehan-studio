@@ -68,11 +68,11 @@ export function DeskSetupCard({ done }: { done: boolean }) {
         </Button>
       </div>
       {open ? (
-        <div className="ms-field" style={{ gap: 14 }} data-testid="desk-setup-form">
-          <span className="ms-help">{c.help}</span>
+        <div className="mh-field" style={{ gap: 14 }} data-testid="desk-setup-form">
+          <span className="mh-muted">{c.help}</span>
           <div className="ms-desk-row">
-            <div className="ms-field">
-              <span className="ms-label">{c.aspect}</span>
+            <div className="mh-field">
+              <span className="mh-label">{c.aspect}</span>
               <Segmented<FilmAspect>
                 ariaLabel={c.aspect}
                 value={setup.aspect}
@@ -85,8 +85,8 @@ export function DeskSetupCard({ done }: { done: boolean }) {
                 testIdPrefix="setup-aspect"
               />
             </div>
-            <div className="ms-field" style={{ minWidth: 150 }}>
-              <span className="ms-label">{c.length}</span>
+            <div className="mh-field" style={{ minWidth: 150 }}>
+              <span className="mh-label">{c.length}</span>
               <Select<FilmLength>
                 ariaLabel={c.length}
                 value={setup.length}
@@ -96,8 +96,8 @@ export function DeskSetupCard({ done }: { done: boolean }) {
                 testId="setup-length"
               />
             </div>
-            <div className="ms-field" style={{ minWidth: 150 }}>
-              <span className="ms-label">{c.language}</span>
+            <div className="mh-field" style={{ minWidth: 150 }}>
+              <span className="mh-label">{c.language}</span>
               <Select<FilmLanguage>
                 ariaLabel={c.language}
                 value={setup.language}
@@ -113,8 +113,8 @@ export function DeskSetupCard({ done }: { done: boolean }) {
             </div>
           </div>
           <div className="ms-desk-row">
-            <div className="ms-field" style={{ minWidth: 170 }}>
-              <span className="ms-label">{c.style}</span>
+            <div className="mh-field" style={{ minWidth: 170 }}>
+              <span className="mh-label">{c.style}</span>
               <Select
                 ariaLabel={c.style}
                 value={setup.styleId}
@@ -124,8 +124,8 @@ export function DeskSetupCard({ done }: { done: boolean }) {
                 testId="setup-style"
               />
             </div>
-            <div className="ms-field" style={{ minWidth: 170 }}>
-              <span className="ms-label">{c.captions}</span>
+            <div className="mh-field" style={{ minWidth: 170 }}>
+              <span className="mh-label">{c.captions}</span>
               <Select<CaptionPresetId | "off">
                 ariaLabel={c.captions}
                 value={setup.caption}
@@ -135,8 +135,8 @@ export function DeskSetupCard({ done }: { done: boolean }) {
                 testId="setup-caption"
               />
             </div>
-            <div className="ms-field" style={{ minWidth: 170 }}>
-              <span className="ms-label">{c.character}</span>
+            <div className="mh-field" style={{ minWidth: 170 }}>
+              <span className="mh-label">{c.character}</span>
               <Select
                 ariaLabel={c.character}
                 value={character.id}
@@ -147,8 +147,8 @@ export function DeskSetupCard({ done }: { done: boolean }) {
               />
             </div>
           </div>
-          <div className="ms-field" style={{ minWidth: 170, maxWidth: 360 }}>
-            <span className="ms-label">{c.music}</span>
+          <div className="mh-field" style={{ minWidth: 170, maxWidth: 360 }}>
+            <span className="mh-label">{c.music}</span>
             <Select
               ariaLabel={c.music}
               value={setup.music}
@@ -165,7 +165,7 @@ export function DeskSetupCard({ done }: { done: boolean }) {
           <label className="ms-desk-actions" style={{ gap: 8 }}>
             <Switch checked={setup.pinCharacter} onChange={(pinCharacter) => patch({ pinCharacter })} ariaLabel={c.pin} testId="setup-pin-character" />
             <span className="ms-desk-text" style={{ margin: 0 }}>
-              {c.pin} <span className="ms-help">{c.pinHelp}</span>
+              {c.pin} <span className="mh-muted">{c.pinHelp}</span>
             </span>
           </label>
           <Collapsible title={c.advanced} testId="setup-advanced">
@@ -175,8 +175,8 @@ export function DeskSetupCard({ done }: { done: boolean }) {
                 {c.sfx}
               </span>
             </label>
-            <div className="ms-field">
-              <span className="ms-label">{b.settings.fps}</span>
+            <div className="mh-field">
+              <span className="mh-label">{b.settings.fps}</span>
               <Segmented<"30" | "60">
                 ariaLabel={b.settings.fps}
                 value={String(exportFps) as "30" | "60"}
@@ -187,7 +187,7 @@ export function DeskSetupCard({ done }: { done: boolean }) {
                 ]}
                 testIdPrefix="setup-fps"
               />
-              <span className="ms-help">{b.settings.fpsHelp}</span>
+              <span className="mh-muted">{b.settings.fpsHelp}</span>
             </div>
           </Collapsible>
           <div className="ms-desk-actions">

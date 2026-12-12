@@ -47,7 +47,7 @@ export function VoiceStatusLine({ slug, scene }: { slug: string; scene: SceneDoc
 
   return (
     <div className="ms-desk-actions" data-testid="desk-voice-status" data-state={failed.length ? "failed" : web.length ? "web-voice" : current.length < total ? "making" : "ready"}>
-      <span className="ms-help" role="status">
+      <span className="mh-muted" role="status">
         {text}
       </span>
       {failed.length > 0 || web.length > 0 ? (

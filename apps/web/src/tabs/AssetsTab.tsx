@@ -2393,7 +2393,7 @@ export function AssetsTab() {
                 data-testid="foundry-validation-summary"
               >
                 <span
-                  className={`ms-badge ${
+                  className={`mh-badge ${
                     activeAuthoringBundle.validation.contractCompliant
                       ? "is-success"
                       : "is-primary"
@@ -2406,7 +2406,7 @@ export function AssetsTab() {
                   {activeAuthoringBundle.validation.contractCompliant ? " · mehan-rig/v1 ✓" : ""}
                 </span>
                 {activeAuthoringBundle.validation.warnings.slice(0, 3).map((w, wIdx) => (
-                  <span key={wIdx} className="ms-help" style={{ fontSize: 11 }}>
+                  <span key={wIdx} className="mh-muted" style={{ fontSize: 11 }}>
                     ⚠ {w}
                   </span>
                 ))}
@@ -2522,7 +2522,7 @@ export function AssetsTab() {
                         {partName}
                       </span>
                       {alreadyJointed ? (
-                        <span className="ms-badge is-primary" style={{ fontSize: 10 }}>
+                        <span className="mh-badge mh-badge-accent">
                           {isId ? "Bersendi" : "Jointed"}
                         </span>
                       ) : (
@@ -2648,7 +2648,7 @@ export function AssetsTab() {
                   }}
                 >
                   <span
-                    className="ms-help"
+                    className="mh-muted"
                     style={{ display: "inline-flex", alignItems: "center", gap: 5, fontWeight: 600 }}
                   >
                     <Zap size={12} />
@@ -2860,7 +2860,7 @@ export function AssetsTab() {
                     testId="character-search-input"
                   />
                 </div>
-                <span className="ms-badge is-primary">
+                <span className="mh-badge mh-badge-accent">
                   {displayedCharacterCards.length} {isId ? "karakter" : "characters"}
                 </span>
               </div>
@@ -2879,7 +2879,7 @@ export function AssetsTab() {
                     testId="local-prop-search-input"
                   />
                 </div>
-                <span className="ms-badge is-primary" data-testid="prop-total-count-badge">
+                <span className="mh-badge mh-badge-accent" data-testid="prop-total-count-badge">
                   {displayedObjects.length > 0
                     ? isId
                       ? `1–${displayedObjects.length.toLocaleString("id-ID")} dari ${totalMatchingPropsCount.toLocaleString("id-ID")}`
@@ -2902,7 +2902,7 @@ export function AssetsTab() {
                     testId="motion-search-input"
                   />
                 </div>
-                <span className="ms-badge is-primary">
+                <span className="mh-badge mh-badge-accent">
                   {filteredUnifiedMotions.length} {isId ? "gerak" : "motions"}
                 </span>
               </div>
@@ -2967,21 +2967,21 @@ export function AssetsTab() {
                         <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
                           {card.isCustom ? (
                             <>
-                              <span className="ms-badge is-success" style={{ fontSize: 10 }}>
+                              <span className="mh-badge mh-badge-success">
                                 {isId ? "Kustom 3D" : "Custom 3D"}
                               </span>
                               {jointCount > 0 ? (
-                                <span className="ms-badge is-primary" style={{ fontSize: 10 }}>
+                                <span className="mh-badge mh-badge-accent">
                                   ⚡ {jointCount} {isId ? "sendi" : "joints"}
                                 </span>
                               ) : null}
                             </>
                           ) : (
-                            <span className="ms-badge" style={{ fontSize: 10 }}>
+                            <span className="mh-badge">
                               {isId ? "Rig Bawaan" : "Built-in Rig"}
                             </span>
                           )}
-                          <span className="ms-help" style={{ fontSize: 10.5 }}>
+                          <span className="mh-muted" style={{ fontSize: 10.5 }}>
                             {isId ? card.subtitleId : card.subtitleEn}
                           </span>
                         </div>
@@ -3070,21 +3070,21 @@ export function AssetsTab() {
 
                           <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
                             {jointCount > 0 ? (
-                              <span className="ms-badge is-primary" style={{ fontSize: 10 }}>
+                              <span className="mh-badge mh-badge-accent">
                                 ⚡ {jointCount} {isId ? "sendi" : jointCount === 1 ? "joint" : "joints"}
                               </span>
                             ) : null}
                             {isPinned ? (
-                              <span className="ms-badge is-success" style={{ fontSize: 10 }}>
+                              <span className="mh-badge mh-badge-success">
                                 {isId ? "Simpanan" : "Saved"}
                               </span>
                             ) : null}
                             {dimsLabel ? (
-                              <span className="ms-mono ms-help" style={{ fontSize: 10.5 }}>
+                              <span className="ms-mono mh-muted" style={{ fontSize: 10.5 }}>
                                 {dimsLabel}
                               </span>
                             ) : (
-                              <span className="ms-help" style={{ fontSize: 10.5 }}>
+                              <span className="mh-muted" style={{ fontSize: 10.5 }}>
                                 {prop.isBaked === false ? "DNA Offline" : "GLB"}
                               </span>
                             )}
@@ -3150,20 +3150,20 @@ export function AssetsTab() {
                       </div>
                       <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
                         {card.isCustom ? (
-                          <span className="ms-badge is-success" style={{ fontSize: 10 }}>
+                          <span className="mh-badge mh-badge-success">
                             ★ {isId ? "Kustom" : "Custom"}
                           </span>
                         ) : card.badgeEn ? (
-                          <span className="ms-badge is-primary" style={{ fontSize: 10 }}>
+                          <span className="mh-badge mh-badge-accent">
                             {isId ? card.badgeId : card.badgeEn}
                           </span>
                         ) : null}
                         {card.worksSeated ? (
-                          <span className="ms-badge" style={{ fontSize: 10 }}>
+                          <span className="mh-badge">
                             {isId ? "Bisa Duduk" : "Seated OK"}
                           </span>
                         ) : null}
-                        <span className="ms-mono ms-help" style={{ fontSize: 10.5 }}>
+                        <span className="ms-mono mh-muted" style={{ fontSize: 10.5 }}>
                           {card.codeLabel}
                         </span>
                       </div>
@@ -3306,7 +3306,7 @@ export function AssetsTab() {
                   {isFullscreen ? (
                     <span className="ms-stage-hud-pill" style={{ padding: "5px 11px", gap: 8 }}>
                       <strong style={{ fontSize: 13 }}>{stageHeaderTitle}</strong>
-                      <span className="ms-help" style={{ fontSize: 11 }}>
+                      <span className="mh-muted" style={{ fontSize: 11 }}>
                         {isId
                           ? "Scroll: Zoom · Shift+Drag: Geser · Esc: Tutup"
                           : "Scroll: Zoom · Shift+Drag: Pan · Esc: Exit"}
@@ -3314,7 +3314,7 @@ export function AssetsTab() {
                     </span>
                   ) : rigCalibrationActive && rigCalibrationCaption ? (
                     <span
-                      className="ms-badge is-primary"
+                      className="mh-badge mh-badge-accent"
                       style={{
                         maxWidth: "calc(100% - 130px)",
                         overflow: "hidden",
@@ -3327,7 +3327,7 @@ export function AssetsTab() {
                     </span>
                   ) : hydratingPropId && hydratingPropId === activeStageGlbId ? (
                     <span
-                      className="ms-badge is-primary"
+                      className="mh-badge mh-badge-accent"
                       style={{ display: "inline-flex", alignItems: "center", gap: 5 }}
                     >
                       <RefreshCw size={11} />
@@ -3464,7 +3464,7 @@ export function AssetsTab() {
                     <span>{isId ? "Hapus" : "Remove"}</span>
                   </Button>
                 ) : (
-                  <span className="ms-help" style={{ fontSize: 11.5 }}>
+                  <span className="mh-muted" style={{ fontSize: 11.5 }}>
                     {isId ? "Rig Karakter Bawaan" : "Built-in Film Actor"}
                   </span>
                 )}
@@ -3501,7 +3501,7 @@ export function AssetsTab() {
                     <span>{isId ? "Hapus" : "Remove"}</span>
                   </Button>
                 ) : (
-                  <span className="ms-mono ms-help" style={{ fontSize: 11 }}>
+                  <span className="ms-mono mh-muted" style={{ fontSize: 11 }}>
                     {formatDimensionsCompact(activeSelectedObjectProp.dimensions) ??
                       activeSelectedObjectProp.license}
                   </span>
@@ -3563,7 +3563,7 @@ export function AssetsTab() {
                       <button
                         key={chip.val}
                         type="button"
-                        className={`ms-chip ${formatClipSelectValue(charTestMotion) === chip.val ? "is-active" : ""}`}
+                        className={`mh-chip ${formatClipSelectValue(charTestMotion) === chip.val ? "is-active" : ""}`}
                         onClick={() => handleSelectCharacterSurfaceMotion(chip.val)}
                       >
                         <span>{isId ? chip.idLbl : chip.en}</span>
@@ -3574,12 +3574,12 @@ export function AssetsTab() {
                   {/* Live 2.5D reference-short Comic Face Expressions, Lip-Sync, Jacket Accent & Accessories */}
                   <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 8 }}>
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-                      <span className="ms-label" style={{ margin: 0 }}>
+                      <span className="mh-label" style={{ margin: 0 }}>
                         {isId ? "Ekspresi Wajah 2.5D" : "2.5D Face Expression"}
                       </span>
                       <button
                         type="button"
-                        className={`ms-chip ${auditionTalkDemo ? "is-active" : ""}`}
+                        className={`mh-chip ${auditionTalkDemo ? "is-active" : ""}`}
                         onClick={() => setAuditionTalkDemo((v) => !v)}
                         data-testid="audition-talk-lipsync-toggle"
                       >
@@ -3591,7 +3591,7 @@ export function AssetsTab() {
                         <button
                           key={expr.id}
                           type="button"
-                          className={`ms-chip ${auditionExpression === expr.id ? "is-active" : ""}`}
+                          className={`mh-chip ${auditionExpression === expr.id ? "is-active" : ""}`}
                           onClick={() => setAuditionExpression(expr.id)}
                           data-testid={`audition-expr-${expr.id}`}
                         >
@@ -3663,7 +3663,7 @@ export function AssetsTab() {
                   <div className="ms-quick-chips">
                     <button
                       type="button"
-                      className={`ms-chip ${auditionActionMotion === "drop_bounce" ? "is-active" : ""}`}
+                      className={`mh-chip ${auditionActionMotion === "drop_bounce" ? "is-active" : ""}`}
                       onClick={() => handleSelectObjectSurfaceMotion("action:drop_bounce")}
                       data-testid="audition-object-motion-drop_bounce"
                     >
@@ -3671,7 +3671,7 @@ export function AssetsTab() {
                     </button>
                     <button
                       type="button"
-                      className={`ms-chip ${auditionIdleMotion === "spin_turntable" ? "is-active" : ""}`}
+                      className={`mh-chip ${auditionIdleMotion === "spin_turntable" ? "is-active" : ""}`}
                       onClick={() =>
                         handleSelectObjectSurfaceMotion(
                           auditionIdleMotion === "spin_turntable" ? "rest" : "idle:spin_turntable",
@@ -3683,7 +3683,7 @@ export function AssetsTab() {
                     {compatibleObjectClips[0] ? (
                       <button
                         type="button"
-                        className={`ms-chip ${auditionLibraryClipId === compatibleObjectClips[0].id ? "is-active" : ""}`}
+                        className={`mh-chip ${auditionLibraryClipId === compatibleObjectClips[0].id ? "is-active" : ""}`}
                         onClick={() =>
                           handleSelectObjectSurfaceMotion(`clip:${compatibleObjectClips[0]!.id}`)
                         }
@@ -3749,10 +3749,10 @@ export function AssetsTab() {
                       flexWrap: "wrap",
                     }}
                   >
-                    <span className="ms-mono ms-help" style={{ fontSize: 11 }}>
+                    <span className="ms-mono mh-muted" style={{ fontSize: 11 }}>
                       {activeMotionCard.codeLabel}
                     </span>
-                    <span className="ms-badge" style={{ fontSize: 10 }}>
+                    <span className="mh-badge">
                       {activeMotionCard.scope === "character"
                         ? isId
                           ? "Gerak Karakter"
@@ -3874,7 +3874,7 @@ export function AssetsTab() {
                 ? "Tarik file ke sini atau pilih dari perangkat"
                 : "Drop a file here or browse from device"}
             </strong>
-            <span className="ms-help">
+            <span className="mh-muted">
               {isId
                 ? "Mendukung jawaban AI utuh (```json), Authoring JSON, Patch Bedah, Preset Gerak (mehan.motion-library/v1), .glb, atau #usda."
                 : "Supports raw AI replies (```json), Authoring JSON, Surgical Patches, Motion Libraries (mehan.motion-library/v1), .glb, or #usda."}
@@ -3915,7 +3915,7 @@ export function AssetsTab() {
               }}
             >
               <span
-                className={`ms-badge ${parsedDraftPreview.ok ? "is-success" : "is-danger"}`}
+                className={`mh-badge ${parsedDraftPreview.ok ? "mh-badge-success" : "mh-badge-danger"}`}
                 style={{ fontSize: 11.5 }}
                 data-testid="import-draft-preview-badge"
               >
@@ -3929,7 +3929,7 @@ export function AssetsTab() {
             </div>
             {parsedDraftPreview.validation?.warnings
               ? parsedDraftPreview.validation.warnings.slice(0, 2).map((w, idx) => (
-                  <span key={idx} className="ms-help" style={{ fontSize: 11 }}>
+                  <span key={idx} className="mh-muted" style={{ fontSize: 11 }}>
                     ⚠ {w}
                   </span>
                 ))
@@ -3938,7 +3938,7 @@ export function AssetsTab() {
         ) : null}
 
         {importErrorText ? (
-          <span className="ms-badge is-danger" style={{ fontSize: 11.5 }}>
+          <span className="mh-badge mh-badge-danger">
             {importErrorText}
           </span>
         ) : null}

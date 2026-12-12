@@ -55,17 +55,17 @@ export function Button({
   ensureStudioCraftCss();
   const variantCls =
     variant === "primary"
-      ? "ms-btn-primary"
+      ? "mh-btn-primary"
       : variant === "ghost"
-        ? "ms-btn-ghost"
+        ? "mh-btn-ghost"
         : variant === "danger"
-          ? "ms-btn-danger"
-          : "ms-btn-secondary";
-  const sizeCls = size === "sm" ? "ms-btn-sm" : size === "lg" ? "ms-btn-lg" : "";
+          ? "mh-btn-danger"
+          : "mh-btn-secondary";
+  const sizeCls = size === "sm" ? "mh-btn-sm" : size === "lg" ? "mh-btn-lg" : "";
   return (
     <button
       type={type}
-      className={`ms-btn ${variantCls} ${sizeCls} ${className}`.trim()}
+      className={`mh-btn ${variantCls} ${sizeCls} ${className}`.trim()}
       {...rest}
     >
       {children}
@@ -92,7 +92,7 @@ export function IconButton({
       type={type}
       aria-label={ariaLabel}
       title={rest.title ?? ariaLabel}
-      className={`ms-icon-btn ${raised ? "is-raised" : ""} ${className}`.trim()}
+      className={`mh-icon-btn ${raised ? "" : "is-ghost"} ${className}`.trim()}
       {...rest}
     >
       {children}
@@ -243,7 +243,7 @@ export function Segmented<T extends string>({
   return (
     <div
       ref={groupRef}
-      className="ms-seg"
+      className="mh-seg"
       role="radiogroup"
       aria-label={ariaLabel}
       onKeyDown={handleKeyDown}
@@ -295,7 +295,7 @@ export function Switch({
       aria-label={ariaLabel}
       aria-checked={checked}
       disabled={disabled}
-      className="ms-switch"
+      className="mh-switch"
       onClick={() => onChange(!checked)}
       data-testid={testId}
     />
@@ -349,7 +349,7 @@ export function Tabs<T extends string = string>({
   return (
     <div
       ref={listRef}
-      className="ms-tabs"
+      className="mh-tabs"
       role="tablist"
       aria-label={ariaLabel}
       onKeyDown={handleKeyDown}
@@ -363,7 +363,7 @@ export function Tabs<T extends string = string>({
             role="tab"
             aria-selected={active}
             tabIndex={active ? 0 : -1}
-            className={`ms-tab ${active ? "is-active" : ""}`}
+            className={`mh-tab ${active ? "is-active" : ""}`}
             onClick={() => onSelect(tab.id)}
             data-testid={`${testIdPrefix}-${tab.id}`}
           >
@@ -396,18 +396,18 @@ export function TextField({
   const inputEl = (
     <input
       type={rest.type ?? "text"}
-      className={`ms-input ${compact ? "is-compact" : ""} ${className}`.trim()}
-      style={style}
+      className={`mh-input ${className}`.trim()}
+      style={compact ? { height: "var(--mh-ctrl-sm)", ...style } : style}
       data-testid={testId}
       {...rest}
     />
   );
   if (!label && !helpText) return inputEl;
   return (
-    <label className="ms-field">
-      {label ? <span className="ms-label">{label}</span> : null}
+    <label className="mh-field">
+      {label ? <span className="mh-label">{label}</span> : null}
       {inputEl}
-      {helpText ? <span className="ms-help">{helpText}</span> : null}
+      {helpText ? <span className="mh-muted">{helpText}</span> : null}
     </label>
   );
 }
@@ -430,24 +430,24 @@ export function Textarea({
   ensureStudioCraftCss();
   const areaEl = (
     <textarea
-      className={`ms-textarea ${mono ? "is-mono" : ""} ${className}`.trim()}
+      className={`mh-textarea ${mono ? "mh-mono" : ""} ${className}`.trim()}
       data-testid={testId}
       {...rest}
     />
   );
   if (!label && !helpText) return areaEl;
   return (
-    <label className="ms-field">
-      {label ? <span className="ms-label">{label}</span> : null}
+    <label className="mh-field">
+      {label ? <span className="mh-label">{label}</span> : null}
       {areaEl}
-      {helpText ? <span className="ms-help">{helpText}</span> : null}
+      {helpText ? <span className="mh-muted">{helpText}</span> : null}
     </label>
   );
 }
 
 export function Kbd({ children, className = "" }: { children: ReactNode; className?: string }) {
   ensureStudioCraftCss();
-  return <kbd className={`ms-kbd ${className}`.trim()}>{children}</kbd>;
+  return <kbd className={`mh-kbd ${className}`.trim()}>{children}</kbd>;
 }
 
 export interface SliderProps {
@@ -577,8 +577,8 @@ export function Slider({
   const canReset = defaultValue !== undefined && Math.abs(effectiveVal - defaultValue) > 1e-4;
 
   return (
-    <div className="ms-field">
-      <div className="ms-label">
+    <div className="mh-field">
+      <div className="mh-label">
         <span>{label}</span>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
           <span className="ms-mono" style={{ fontSize: 11.5 }}>
@@ -656,7 +656,7 @@ export function PropertyRow({ label, children }: PropertyRowProps) {
         minHeight: 32,
       }}
     >
-      <span className="ms-label" style={{ fontSize: 12 }}>
+      <span className="mh-label" style={{ fontSize: 12 }}>
         {label}
       </span>
       <div style={{ minWidth: 0 }}>{children}</div>

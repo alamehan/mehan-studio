@@ -54,12 +54,12 @@ export const STUDIO_EMPTY_SCENE_SVG = /* html */ `<svg xmlns="http://www.w3.org/
   </style>
   <defs>
     <linearGradient id="mst-blue-frame" x1="0.15" y1="0" x2="0.85" y2="1">
-      <stop offset="0" stop-color="var(--tw-blue-500)" />
-      <stop offset="1" stop-color="var(--tw-blue-700)" />
+      <stop offset="0" stop-color="var(--mh-scene-accent)" />
+      <stop offset="1" stop-color="var(--mh-scene-accent-lip)" />
     </linearGradient>
     <linearGradient id="mst-amber-gem" x1="0.15" y1="0" x2="0.85" y2="1">
-      <stop offset="0" stop-color="var(--tw-amber-300)" />
-      <stop offset="1" stop-color="var(--tw-amber-500)" />
+      <stop offset="0" stop-color="var(--mh-scene-accent-soft)" />
+      <stop offset="1" stop-color="var(--mh-scene-accent)" />
     </linearGradient>
     <linearGradient id="mst-viewport-face" x1="0.1" y1="0" x2="0.9" y2="1">
       <stop offset="0" stop-color="var(--tfe-card-bg)" />
@@ -72,18 +72,18 @@ export const STUDIO_EMPTY_SCENE_SVG = /* html */ `<svg xmlns="http://www.w3.org/
   <rect x="144" y="48" width="116" height="92" rx="22" fill="var(--tfe-glass-fill)" stroke="var(--tfe-glass-edge)" stroke-width="2" />
 
   <g class="mst-stage">
-    <rect x="180" y="68" width="148" height="108" rx="24" fill="var(--tw-blue-900)" />
+    <rect x="180" y="68" width="148" height="108" rx="24" fill="var(--mh-scene-accent-lip)" />
     <rect x="180" y="60" width="148" height="108" rx="24" fill="url(#mst-blue-frame)" />
     <rect x="194" y="74" width="120" height="80" rx="15" fill="url(#mst-viewport-face)" />
     <circle cx="282" cy="99" r="11" fill="url(#mst-amber-gem)" />
-    <path d="M208 140 L236 112 L260 132 L282 118 L302 140 Z" fill="var(--tw-blue-400)" opacity="0.86" />
+    <path d="M208 140 L236 112 L260 132 L282 118 L302 140 Z" fill="var(--mh-accent)" opacity="0.86" />
   </g>
 
-  <circle class="mst-ring" cx="170" cy="144" r="22" stroke="var(--tw-blue-400)" stroke-width="2.4" opacity="0" />
+  <circle class="mst-ring" cx="170" cy="144" r="22" stroke="var(--mh-accent)" stroke-width="2.4" opacity="0" />
   <g class="mst-clap">
-    <rect x="146" y="124" width="48" height="46" rx="16" fill="var(--tw-amber-600)" />
-    <rect x="146" y="119" width="48" height="46" rx="16" fill="url(#mst-amber-gem)" stroke="var(--tw-white)" stroke-width="2.2" />
-    <polygon points="164,132 181,142 164,152" fill="var(--tw-white)" />
+    <rect x="146" y="124" width="48" height="46" rx="16" fill="var(--mh-scene-accent-lip)" />
+    <rect x="146" y="119" width="48" height="46" rx="16" fill="url(#mst-amber-gem)" stroke="var(--mh-scene-card-bg)" stroke-width="2.2" />
+    <polygon points="164,132 181,142 164,152" fill="var(--mh-scene-card-bg)" />
   </g>
 </svg>`;
 
@@ -127,35 +127,35 @@ export function MehanStudioMark({ size = 32 }: { size?: number }) {
       `}</style>
       <defs>
         <linearGradient id="ms-tile-bg" x1="0.15" y1="0" x2="0.85" y2="1">
-          <stop offset="0" stopColor="var(--tw-blue-500)" />
-          <stop offset="1" stopColor="var(--tw-blue-700)" />
+          <stop offset="0" stopColor="#326ff2" />
+          <stop offset="1" stopColor="#114ed3" />
         </linearGradient>
         <linearGradient id="ms-amber-lens" x1="0.2" y1="0" x2="0.8" y2="1">
-          <stop offset="0" stopColor="var(--tw-amber-300)" />
-          <stop offset="1" stopColor="var(--tw-amber-500)" />
+          <stop offset="0" stopColor="#fcd34d" />
+          <stop offset="1" stopColor="#f59e0b" />
         </linearGradient>
       </defs>
 
       {/* 2.5D Extruded Tile Base + Perceptual Lip */}
-      <rect x="4" y="7" width="56" height="53" rx="15" fill="var(--tw-blue-900)" />
+      <rect x="4" y="7" width="56" height="53" rx="15" fill="#1042ae" />
       <rect x="4" y="4" width="56" height="53" rx="15" fill="url(#ms-tile-bg)" />
 
       {/* 2.5D Slate Body */}
-      <rect x="14" y="25" width="36" height="24" rx="6" fill="var(--tw-blue-950)" opacity="0.36" />
-      <rect x="14" y="23" width="36" height="24" rx="6" fill="var(--tw-white)" />
+      <rect x="14" y="25" width="36" height="24" rx="6" fill="#0e2963" opacity="0.36" />
+      <rect x="14" y="23" width="36" height="24" rx="6" fill="#ffffff" />
 
       {/* Articulated Top Clapper Bar */}
       <g className="ms-mark-clap">
-        <rect x="14" y="15" width="36" height="8" rx="3.5" fill="var(--tw-blue-100)" />
-        <path d="M21 15L17 23M31 15L27 23M41 15L37 23" stroke="var(--tw-blue-700)" strokeWidth="2.6" />
+        <rect x="14" y="15" width="36" height="8" rx="3.5" fill="#ebf2ff" />
+        <path d="M21 15L17 23M31 15L27 23M41 15L37 23" stroke="#114ed3" strokeWidth="2.6" />
       </g>
 
       {/* Glowing Amber Keyframe Prism Lens */}
-      <circle className="ms-mark-ring" cx="41" cy="40" r="8" stroke="var(--tw-amber-300)" strokeWidth="2" opacity="0" />
+      <circle className="ms-mark-ring" cx="41" cy="40" r="8" stroke="#fcd34d" strokeWidth="2" opacity="0" />
       <g className="ms-mark-lens">
-        <circle cx="41" cy="41.5" r="8.5" fill="var(--tw-amber-700)" />
-        <circle cx="41" cy="40" r="8.5" fill="url(#ms-amber-lens)" stroke="var(--tw-white)" strokeWidth="1.8" />
-        <polygon points="39,36.5 45.2,40 39,43.5" fill="var(--tw-white)" />
+        <circle cx="41" cy="41.5" r="8.5" fill="#b45309" />
+        <circle cx="41" cy="40" r="8.5" fill="url(#ms-amber-lens)" stroke="#ffffff" strokeWidth="1.8" />
+        <polygon points="39,36.5 45.2,40 39,43.5" fill="#ffffff" />
       </g>
     </svg>
   );

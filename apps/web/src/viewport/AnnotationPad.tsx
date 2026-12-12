@@ -87,7 +87,7 @@ export function AnnotationPad() {
           height: `${Math.min(1 - box.y, box.height) * 100}%`,
           borderRadius: 10,
           boxShadow: "0 0 0 2px var(--mds-primary-line)",
-          background: "color-mix(in srgb, var(--tw-blue-500) 18%, transparent)",
+          background: "color-mix(in srgb, var(--mh-accent) 18%, transparent)",
           pointerEvents: "none",
         }}
       />

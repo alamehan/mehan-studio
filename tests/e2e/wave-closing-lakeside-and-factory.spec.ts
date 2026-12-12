@@ -83,6 +83,7 @@ test("Closing Master Gate: 100% offline Sovereign Sand3D Lakeside Sunset (16:9 C
       // Verify 1-click HD Frame snapshot triggers a real PNG download even when back in Draft mode
       await page.getByTestId("quality-draft").click();
       const downloadPromise = page.waitForEvent("download");
+      await page.getByTestId("stage-view-menu-trigger").click();
       await page.getByTestId("hd-snapshot-btn").click();
       const download = await downloadPromise;
       expect(download.suggestedFilename()).toContain("alamehan-sand-locomotive-hd-");

@@ -6,6 +6,7 @@ import { runInitCommand } from "@mehan-studio/cli";
 import type { SceneDocumentV1 } from "@mehan-studio/schema";
 import { startStudioServer } from "@mehan-studio/studio";
 import { expect, test } from "@playwright/test";
+import { pickPref } from "./support/prefs.js";
 import { gotoStudio } from "./support/gotoStudio.js";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -102,8 +103,8 @@ test("Wave 4A Gate: De-biased universal prompt staging, automatic Kokoro-82M hum
       await expect(page.getByTestId("panel-studio")).toBeVisible();
 
       // 4. Verify Indonesian (`ID`) + Dark mode layout with 0px horizontal overflow
-      await page.getByTestId("locale-id").click();
-      await page.getByTestId("theme-dark").click();
+      await pickPref(page, "locale", "id");
+      await pickPref(page, "theme", "dark");
       await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 
       const horizOverflowPx = await page.evaluate(

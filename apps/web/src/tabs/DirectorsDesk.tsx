@@ -1,9 +1,11 @@
 import { buildContextualStagePrompt } from "@mehan-studio/pipeline/browser";
-import { Button, Collapsible, Segmented, Switch } from "@mehan-studio/ui";
+import { Button, Collapsible, IconButton, Segmented, Switch } from "@mehan-studio/ui";
 import {
   AlertTriangle,
   Camera,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clapperboard,
   Copy,
   Download,
@@ -83,7 +85,10 @@ export function DirectorsDesk({ onOpenInfo }: { onOpenInfo?: () => void }) {
   const copy = DESK_COPY[locale];
   const isId = locale === "id";
 
-  const [current, setCurrent] = useState<DeskStepId>("setup");
+  const [current, setCurrent] = useState<DeskStepId>(() => {
+    const st = useStudioStore.getState();
+    return st.activeSlug && st.scene ? "preproduction" : "story";
+  });
   const [pendingAutopilot, setPendingAutopilot] = useState<string | null>(null);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [advancedStage, setAdvancedStage] = useState<"story" | "scene">("story");
@@ -92,12 +97,13 @@ export function DirectorsDesk({ onOpenInfo }: { onOpenInfo?: () => void }) {
 
   const goTo = useCallback((step: DeskStepId, focus = false) => {
     setCurrent(step);
-    const el = document.getElementById(`desk-step-${step}`);
-    el?.scrollIntoView({ behavior: "smooth", block: "start" });
-    if (focus) {
+    document.querySelector(".ms-desk")?.scrollTo({ top: 0 });
+    if (!focus) return;
+    window.setTimeout(() => {
+      const el = document.getElementById(`desk-step-${step}`);
       const target = el?.querySelector<HTMLElement>("textarea, input, button:not([disabled])");
       target?.focus({ preventScroll: true });
-    }
+    }, 80);
   }, []);
 
   // Front doors: New film lands on the Story step with the idea field focused; the Studio's JSON
@@ -233,49 +239,42 @@ export function DirectorsDesk({ onOpenInfo }: { onOpenInfo?: () => void }) {
     <main className="ms-desk" data-testid="directors-desk" aria-labelledby="desk-title">
       <div className="ms-desk-inner">
         <header className="ms-desk-head">
-          <h2 id="desk-title">{copy.title}</h2>
-          <p>{copy.lede}</p>
+          <h2 id="desk-title" className="mh-h1">
+            {copy.title}
+          </h2>
+          <p className="mh-muted">{hasFilm ? filmTitle : copy.lede}</p>
         </header>
 
         <nav aria-label={copy.stepsNav}>
-          <ol className="ms-desk-rail" data-testid="desk-rail">
+          <ol className="mh-stepper ms-desk-stepper" data-testid="desk-rail">
             {copy.steps.map((st, i) => (
-              <li key={st.id} style={{ minWidth: 0, display: "flex" }}>
+              <li key={st.id}>
                 <button
                   type="button"
-                  className={`ms-desk-rail-item ${doneSteps[st.id] ? "is-done" : ""}`}
-                  style={{ flex: 1 }}
+                  className={`mh-step ms-step-link ${current === st.id ? "is-active" : ""} ${doneSteps[st.id] ? "is-done" : ""}`}
+                  data-step={doneSteps[st.id] && current !== st.id ? "✓" : String(i + 1)}
                   aria-current={current === st.id ? "step" : undefined}
+                  title={st.hint}
                   onClick={() => goTo(st.id, true)}
                   data-testid={`desk-rail-${st.id}`}
                 >
-                  <span className="ms-desk-num" aria-hidden="true">
-                    {doneSteps[st.id] ? <CheckCircle2 size={14} /> : i + 1}
-                  </span>
-                  <span className="ms-desk-rail-text">
-                    <span className="ms-desk-rail-title">{st.title}</span>
-                    <span className="ms-desk-rail-hint">{st.hint}</span>
-                  </span>
-                  {doneSteps[st.id] ? <span className="ms-visually-hidden">{` (${copy.done})`}</span> : null}
+                  <span className="ms-step-label">{st.title}</span>
+                  {doneSteps[st.id] ? <span className="mh-sr-only">{` (${copy.done})`}</span> : null}
                 </button>
               </li>
             ))}
           </ol>
         </nav>
 
-        <div className="ms-desk-actions" style={{ gap: 10 }}>
-          <label className="ms-desk-actions" style={{ gap: 8, color: "var(--mds-ink)", font: "600 13px/1.3 var(--mds-font-ui)" }}>
-            <Switch checked={autopilot} onChange={setAutopilot} ariaLabel={copy.autopilot} testId="desk-autopilot" />
-            {copy.autopilot}
-          </label>
-          <span className="ms-help">{copy.autopilotHelp}</span>
+        <div hidden={current !== "setup"}>
+          <DeskSetupCard done={doneSteps.setup} />
         </div>
 
-        <DeskSetupCard done={doneSteps.setup} />
+        <div hidden={current !== "story"}>
+          <IdeaToFilmPanel onBuilt={onBuilt} builtSlug={builtSlug} />
+        </div>
 
-        <IdeaToFilmPanel onBuilt={onBuilt} builtSlug={builtSlug} />
-
-        <section className="ms-desk-card" id="desk-step-preproduction" data-testid="desk-step-preproduction" aria-labelledby="desk-step-preproduction-title">
+        <section hidden={current !== "preproduction"} className="ms-desk-card" id="desk-step-preproduction" data-testid="desk-step-preproduction" aria-labelledby="desk-step-preproduction-title">
           <DeskStepHead
             n={3}
             stepOf={copy.stepOf(3)}
@@ -285,7 +284,7 @@ export function DirectorsDesk({ onOpenInfo }: { onOpenInfo?: () => void }) {
             done={doneSteps.preproduction ? copy.done : null}
             aside={
               hasFilm ? (
-                <span className={`ms-badge ${lintSummary.ok ? "is-success" : "is-warning"}`} data-testid="desk-gate-badge">
+                <span className={`mh-badge ${lintSummary.ok ? "mh-badge-success" : "mh-badge-warning"}`} data-testid="desk-gate-badge">
                   {lintSummary.ok ? <CheckCircle2 size={12} aria-hidden="true" /> : <AlertTriangle size={12} aria-hidden="true" />}
                   {lintSummary.ok ? copy.review.gateOk : copy.review.gateIssues(lintSummary.errorCount, lintSummary.warnCount)}
                 </span>
@@ -294,15 +293,15 @@ export function DirectorsDesk({ onOpenInfo }: { onOpenInfo?: () => void }) {
           />
           {hasFilm && scene ? (
             <>
-              <div className="ms-field" style={{ gap: 6 }} data-testid="desk-pre-summary">
-                <span className="ms-label">{copy.pre.summary}</span>
+              <div className="mh-field" style={{ gap: 6 }} data-testid="desk-pre-summary">
+                <span className="mh-label">{copy.pre.summary}</span>
                 <p data-testid="desk-film-line" style={{ margin: 0 }}>
                   {copy.review.filmLine(filmTitle, scene.beats.length, scene.cameraTrack.length, scene.canvasFormat)} ·{" "}
                   {copy.pre.locations(locations)} · {copy.pre.cast(scene.cast.length)}
                 </p>
                 {activeSlug ? <VoiceStatusLine slug={activeSlug} scene={scene} /> : null}
                 <div className="ms-desk-actions">
-                  <span className="ms-help" data-testid="desk-pre-standins">
+                  <span className="mh-muted" data-testid="desk-pre-standins">
                     {standIns.length > 0 ? copy.pre.standIns(standIns.join(", ")) : copy.pre.noStandIns}
                   </span>
                   {standIns.length > 0 ? (
@@ -318,58 +317,9 @@ export function DirectorsDesk({ onOpenInfo }: { onOpenInfo?: () => void }) {
                   ) : null}
                 </div>
               </div>
-              <div className="ms-desk-actions">
-                <Button variant="secondary" size="sm" disabled={rendering} onClick={() => void handleRenderStills()} data-testid="pipeline-render-stills-btn">
-                  <RefreshCw size={13} aria-hidden="true" />
-                  <span>{rendering ? copy.review.rendering(stills.length + 1 > total ? total : stills.length + 1, total) : copy.review.renderStills}</span>
-                </Button>
-                <Button variant="secondary" size="sm" onClick={playAnimatic} data-testid="desk-play-animatic" title={copy.pre.animaticHelp}>
-                  <Play size={13} aria-hidden="true" />
-                  <span>{copy.pre.animatic}</span>
-                </Button>
-                <Button variant="ghost" size="sm" onClick={() => setActiveTab("studio")} data-testid="desk-open-studio">
-                  <Clapperboard size={13} aria-hidden="true" />
-                  <span>{copy.review.openStudio}</span>
-                </Button>
-              </div>
-              {stills.length > 0 ? (
-                <ul className="ms-desk-stills" data-testid="pipeline-shot-stills-grid" style={{ listStyle: "none", margin: 0, padding: 0 }}>
-                  {stills.map((shot, idx) => (
-                    <li key={shot.keyframeId} style={{ minWidth: 0, display: "flex" }}>
-                      <figure className="ms-desk-still" style={{ flex: 1 }}>
-                        <img src={shot.dataUrl} alt={copy.review.shotAlt(idx + 1, shot.label)} style={{ aspectRatio }} />
-                        <figcaption>
-                          <span>
-                            {idx + 1}. {shot.label}
-                          </span>
-                          <span className="ms-desk-still-meta ms-mono">{shot.timeSec.toFixed(1)} s</span>
-                          <span className="ms-desk-actions" style={{ gap: 6 }}>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => {
-                                setPlayheadSec(shot.timeSec);
-                                setActiveTab("studio");
-                              }}
-                            >
-                              <span>{copy.review.jump}</span>
-                            </Button>
-                            <Button size="sm" variant="ghost" onClick={() => void copyRepair(shot.keyframeId, shot.label, shot.timeSec)}>
-                              <Copy size={12} aria-hidden="true" />
-                              <span>{copy.review.repair}</span>
-                            </Button>
-                          </span>
-                        </figcaption>
-                      </figure>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <div className="ms-desk-empty">{copy.review.stillsEmpty}</div>
-              )}
               <div className="ms-desk-callout" data-testid="desk-approval" style={{ display: "grid", gap: 8 }}>
                 <div className="ms-desk-actions">
-                  <span className={`ms-badge ${approved ? "is-success" : changedSinceApproval ? "is-warning" : ""}`} data-testid="desk-approval-status">
+                  <span className={`mh-badge ${approved ? "mh-badge-success" : changedSinceApproval ? "mh-badge-warning" : ""}`} data-testid="desk-approval-status">
                     {approved ? <Lock size={12} aria-hidden="true" /> : changedSinceApproval ? <AlertTriangle size={12} aria-hidden="true" /> : null}
                     {approved ? copy.pre.approved(lockedWhen) : changedSinceApproval ? copy.pre.changedSinceApproval : copy.pre.notApproved}
                   </span>
@@ -385,15 +335,60 @@ export function DirectorsDesk({ onOpenInfo }: { onOpenInfo?: () => void }) {
                     </Button>
                   )}
                 </div>
-                <span className="ms-help">{copy.pre.approveHelp}</span>
+                <span className="mh-muted">{copy.pre.approveHelp}</span>
               </div>
+              <div className="ms-desk-actions">
+                <Button variant="secondary" size="sm" onClick={playAnimatic} data-testid="desk-play-animatic" title={copy.pre.animaticHelp}>
+                  <Play size={13} aria-hidden="true" />
+                  <span>{copy.pre.animatic}</span>
+                </Button>
+                <Button variant="ghost" size="sm" disabled={rendering} onClick={() => void handleRenderStills()} data-testid="pipeline-render-stills-btn">
+                  <RefreshCw size={13} aria-hidden="true" />
+                  <span>{rendering ? copy.review.rendering(stills.length + 1 > total ? total : stills.length + 1, total) : copy.review.renderStills}</span>
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => setActiveTab("studio")} data-testid="desk-open-studio">
+                  <Clapperboard size={13} aria-hidden="true" />
+                  <span>{copy.review.openStudio}</span>
+                </Button>
+              </div>
+              {stills.length > 0 ? (
+                <ul className={`ms-desk-stills ${scene.canvasFormat === "16:9" ? "is-wide" : ""}`} data-testid="pipeline-shot-stills-grid">
+                  {stills.map((shot, idx) => (
+                    <li key={shot.keyframeId}>
+                      <figure className="ms-desk-still">
+                        <button
+                          type="button"
+                          className="ms-desk-still-open"
+                          title={copy.review.jump}
+                          onClick={() => {
+                            setPlayheadSec(shot.timeSec);
+                            setActiveTab("studio");
+                          }}
+                        >
+                          <img src={shot.dataUrl} alt={copy.review.shotAlt(idx + 1, shot.label)} style={{ aspectRatio }} />
+                        </button>
+                        <figcaption>
+                          <span className="ms-desk-still-label">
+                            {idx + 1}. {shot.label}
+                          </span>
+                          <IconButton ariaLabel={copy.review.repair} onClick={() => void copyRepair(shot.keyframeId, shot.label, shot.timeSec)}>
+                            <Copy size={12} aria-hidden="true" />
+                          </IconButton>
+                        </figcaption>
+                      </figure>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div className="ms-desk-empty">{rendering ? copy.review.rendering(stills.length + 1 > total ? total : stills.length + 1, total) : copy.review.stillsEmpty}</div>
+              )}
             </>
           ) : (
             <div className="ms-desk-empty">{copy.noFilm}</div>
           )}
         </section>
 
-        <section className="ms-desk-card" id="desk-step-production" data-testid="desk-step-production" aria-labelledby="desk-step-production-title">
+        <section hidden={current !== "production"} className="ms-desk-card" id="desk-step-production" data-testid="desk-step-production" aria-labelledby="desk-step-production-title">
           <DeskStepHead
             n={4}
             stepOf={copy.stepOf(4)}
@@ -406,13 +401,13 @@ export function DirectorsDesk({ onOpenInfo }: { onOpenInfo?: () => void }) {
             <div className="ms-desk-empty">{copy.noFilm}</div>
           ) : !approved ? (
             <div className="ms-desk-actions" data-testid="desk-production-needs-approval">
-              <span className="ms-help">{changedSinceApproval ? copy.pre.changedSinceApproval : copy.production.needsApproval}</span>
+              <span className="mh-muted">{changedSinceApproval ? copy.pre.changedSinceApproval : copy.production.needsApproval}</span>
               <Button variant="secondary" size="sm" onClick={() => goTo("preproduction")}>
                 <span>{copy.production.approveFirst}</span>
               </Button>
             </div>
           ) : (
-            <div className="ms-field">
+            <div className="mh-field">
               <div className="ms-desk-actions">
                 <Button variant="primary" size="sm" disabled={isExportingMp4} onClick={() => void handleExport()} data-testid="desk-export-mp4">
                   <Download size={13} aria-hidden="true" />
@@ -436,12 +431,12 @@ export function DirectorsDesk({ onOpenInfo }: { onOpenInfo?: () => void }) {
                   />
                 )}
               </div>
-              <span className="ms-help">{copy.export.finalHelp}</span>
+              <span className="mh-muted">{copy.export.finalHelp}</span>
             </div>
           )}
         </section>
 
-        <section className="ms-desk-card" id="desk-step-result" data-testid="desk-step-result" aria-labelledby="desk-step-result-title">
+        <section hidden={current !== "result"} className="ms-desk-card" id="desk-step-result" data-testid="desk-step-result" aria-labelledby="desk-step-result-title">
           <DeskStepHead
             n={5}
             stepOf={copy.stepOf(5)}
@@ -451,14 +446,14 @@ export function DirectorsDesk({ onOpenInfo }: { onOpenInfo?: () => void }) {
             done={doneSteps.result ? copy.done : null}
           />
           {hasFilm && scene && wordMap ? (
-            <div className="ms-field" style={{ gap: 14 }}>
+            <div className="mh-field" style={{ gap: 14 }}>
               {resultFile ? (
                 <div className="ms-desk-actions" data-testid="desk-result-ready">
-                  <span className="ms-badge is-success">
+                  <span className="mh-badge mh-badge-success">
                     <CheckCircle2 size={12} aria-hidden="true" />
                     {copy.result.ready}
                   </span>
-                  <span className="ms-help ms-mono">
+                  <span className="mh-muted ms-mono">
                     {resultFile.fileName} · {(resultFile.byteLength / (1024 * 1024)).toFixed(1)} MB · {resultFile.fps} fps
                   </span>
                   {resultFile.blob || resultFile.downloadUrl ? (
@@ -469,10 +464,10 @@ export function DirectorsDesk({ onOpenInfo }: { onOpenInfo?: () => void }) {
                   ) : null}
                 </div>
               ) : (
-                <span className="ms-help">{copy.result.empty}</span>
+                <span className="mh-muted">{copy.result.empty}</span>
               )}
-              <div className="ms-field" style={{ gap: 4 }}>
-                <span className="ms-label">{copy.result.score}</span>
+              <div className="mh-field" style={{ gap: 4 }}>
+                <span className="mh-label">{copy.result.score}</span>
                 <span data-testid="desk-result-score">{copy.result.scoreLine(score, lintSummary.errorCount, lintSummary.warnCount, standIns.length)}</span>
               </div>
               <div className="ms-desk-actions">
@@ -503,7 +498,7 @@ export function DirectorsDesk({ onOpenInfo }: { onOpenInfo?: () => void }) {
                   <span>{copy.result.titleIdeas}</span>
                 </Button>
               </div>
-              <div className="ms-field">
+              <div className="mh-field">
                 <div className="ms-desk-actions">
                   <Button variant="secondary" size="sm" onClick={() => void downloadProjectFile(activeSlug, isId, showToast)} data-testid="desk-save-project">
                     <FileDown size={13} aria-hidden="true" />
@@ -514,13 +509,36 @@ export function DirectorsDesk({ onOpenInfo }: { onOpenInfo?: () => void }) {
                     <span>{copy.export.anywhere}</span>
                   </Button>
                 </div>
-                <span className="ms-help">{copy.export.saveProjectHelp}</span>
+                <span className="mh-muted">{copy.export.saveProjectHelp}</span>
               </div>
             </div>
           ) : (
             <div className="ms-desk-empty">{copy.noFilm}</div>
           )}
         </section>
+
+        <div className="mh-between ms-desk-pager">
+          {STEP_ORDER.indexOf(current) > 0 ? (
+            <Button variant="ghost" size="sm" onClick={() => goTo(STEP_ORDER[STEP_ORDER.indexOf(current) - 1]!)} data-testid="desk-back">
+              <ChevronLeft size={14} aria-hidden="true" />
+              <span>{copy.back}</span>
+            </Button>
+          ) : (
+            <span />
+          )}
+          {STEP_ORDER.indexOf(current) < STEP_ORDER.length - 1 ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={current === "story" && !hasFilm}
+              onClick={() => goTo(STEP_ORDER[STEP_ORDER.indexOf(current) + 1]!)}
+              data-testid="desk-next"
+            >
+              <span>{copy.next(copy.steps[STEP_ORDER.indexOf(current) + 1]!.title)}</span>
+              <ChevronRight size={14} aria-hidden="true" />
+            </Button>
+          ) : null}
+        </div>
 
         <Collapsible
           title={copy.advanced}
@@ -529,7 +547,14 @@ export function DirectorsDesk({ onOpenInfo }: { onOpenInfo?: () => void }) {
           onOpenChange={setAdvancedOpen}
           testId="desk-advanced"
         >
-          <div className="ms-field" id="desk-stage-files" style={{ gap: 12 }}>
+          <div className="mh-field" id="desk-stage-files" style={{ gap: 12 }}>
+            <div className="ms-desk-actions" style={{ gap: 10 }}>
+              <label className="ms-desk-actions" style={{ gap: 8, color: "var(--mds-ink)", font: "600 13px/1.3 var(--mds-font-ui)" }}>
+                <Switch checked={autopilot} onChange={setAutopilot} ariaLabel={copy.autopilot} testId="desk-autopilot" />
+                {copy.autopilot}
+              </label>
+              <span className="mh-muted">{copy.autopilotHelp}</span>
+            </div>
             <p className="ms-desk-text">{copy.advancedHelp}</p>
             <PipelineStagesPanel onGoToStep={(st) => goTo(st)} initialStage={advancedStage} />
           </div>

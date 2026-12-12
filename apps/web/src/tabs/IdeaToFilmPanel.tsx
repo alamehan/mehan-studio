@@ -310,54 +310,9 @@ export function IdeaToFilmPanel({ onBuilt, builtSlug }: IdeaToFilmProps = {}) {
           placeholder={tr("e.g. Why does ice float on water?", "Mis. Kenapa es bisa mengapung di air?")}
           testId="itf-idea"
         />
-        <p className="ms-help" style={{ margin: 0 }}>
-          {tr(
-            "Any AI writes the story: beats, places and cast. Mehan Studio checks it, fixes what it can and builds the film as soon as you paste the answer.",
-            "AI mana pun menulis ceritanya: beat, tempat, dan tokoh. Mehan Studio memeriksanya, memperbaiki yang bisa, dan membangun filmnya begitu jawabannya kamu tempel.",
-          )}
-        </p>
-        <div className="ms-desk-row">
-          <div className="ms-field">
-            <span className="ms-label">{tr("Which AI", "AI yang dipakai")}</span>
-            <Segmented
-              ariaLabel={tr("AI path", "Jalur AI")}
-              value={path}
-              onChange={(p) => {
-                setPath(p);
-                setReport(null);
-                setError(null);
-                setWarnings([]);
-              }}
-              options={[
-                { value: "copy", label: <span style={plain}><Copy size={13} aria-hidden="true" />{tr("Any chat AI", "AI chat apa pun")}</span>, ariaLabel: tr("Copy the prompt to any chat AI", "Salin prompt ke AI chat apa pun") },
-                { value: "api", label: <span style={plain}><KeyRound size={13} aria-hidden="true" />{tr("My API key", "API key saya")}</span>, ariaLabel: tr("Use my API key", "Pakai API key saya") },
-                { value: "agent", label: <span style={plain}><Bot size={13} aria-hidden="true" />{tr("AI agent", "AI agent")}</span>, ariaLabel: tr("Use an AI agent", "Pakai AI agent") },
-              ]}
-              testIdPrefix="itf-path"
-            />
-          </div>
-          {path !== "agent" && (
-            <div className="ms-field">
-              <span className="ms-label">{tr("How the AI answers", "Cara AI menjawab")}</span>
-              <Segmented
-                ariaLabel={tr("Prompt mode", "Mode prompt")}
-                value={mode}
-                onChange={(m) => {
-                  setMode(m);
-                  setStepIndex(0);
-                }}
-                options={[
-                  { value: "express", label: tr("Express", "Ekspres"), ariaLabel: tr("Express: one prompt for the whole plan", "Ekspres: satu prompt untuk seluruh rencana") },
-                  { value: "step", label: tr("Step by step", "Bertahap"), ariaLabel: tr("Step by step: three short prompts", "Bertahap: tiga prompt pendek") },
-                ]}
-                testIdPrefix="itf-mode"
-              />
-            </div>
-          )}
-        </div>
 
         {path === "copy" && (
-          <div className="ms-field" style={{ gap: 12 }} data-testid="itf-copy">
+          <div className="mh-field" style={{ gap: 12 }} data-testid="itf-copy">
             {mode === "step" && (
               <Segmented
                 ariaLabel={tr("Step", "Langkah")}
@@ -381,7 +336,7 @@ export function IdeaToFilmPanel({ onBuilt, builtSlug }: IdeaToFilmProps = {}) {
                       : tr("Copy prompt", "Salin prompt")}
                 </span>
               </Button>
-              <span className="ms-help">
+              <span className="mh-muted">
                 {currentPrompt
                   ? tr(
                       `Paste it into ChatGPT, Claude, Gemini, DeepSeek… (~${Math.ceil(currentPrompt.length / 4)} tokens)`,
@@ -445,10 +400,10 @@ export function IdeaToFilmPanel({ onBuilt, builtSlug }: IdeaToFilmProps = {}) {
         )}
 
         {path === "api" && (
-          <div className="ms-field" style={{ gap: 12 }} data-testid="itf-api">
+          <div className="mh-field" style={{ gap: 12 }} data-testid="itf-api">
             <div className="ms-desk-row">
-              <div className="ms-field" style={{ minWidth: 180 }}>
-                <span className="ms-label">{tr("Provider", "Penyedia")}</span>
+              <div className="mh-field" style={{ minWidth: 180 }}>
+                <span className="mh-label">{tr("Provider", "Penyedia")}</span>
                 <Select
                   ariaLabel={tr("AI provider", "Penyedia AI")}
                   value={provider}
@@ -462,7 +417,7 @@ export function IdeaToFilmPanel({ onBuilt, builtSlug }: IdeaToFilmProps = {}) {
                   testId="itf-provider"
                 />
               </div>
-              <div className="ms-field" style={{ flex: "1 1 220px" }}>
+              <div className="mh-field" style={{ flex: "1 1 220px" }}>
                 <TextField
                   label={tr("API key", "API key")}
                   type="password"
@@ -486,10 +441,10 @@ export function IdeaToFilmPanel({ onBuilt, builtSlug }: IdeaToFilmProps = {}) {
               />
             )}
             <div className="ms-desk-row">
-              <div className="ms-field" style={{ flex: "1 1 240px" }}>
+              <div className="mh-field" style={{ flex: "1 1 240px" }}>
                 {models.length > 0 ? (
                   <>
-                    <span className="ms-label">{tr("Model", "Model")}</span>
+                    <span className="mh-label">{tr("Model", "Model")}</span>
                     <Select
                       ariaLabel={tr("Model", "Model")}
                       value={model}
@@ -526,7 +481,7 @@ export function IdeaToFilmPanel({ onBuilt, builtSlug }: IdeaToFilmProps = {}) {
                 </Button>
               )}
             </div>
-            <p className="ms-help">
+            <p className="mh-muted">
               {tr(
                 "Your key stays in this browser only. It is sent straight to the provider, never to Mehan Studio, and never saved in project files.",
                 "Key kamu hanya tersimpan di browser ini. Key dikirim langsung ke penyedia, tidak pernah ke Mehan Studio, dan tidak pernah ikut tersimpan di file proyek.",
@@ -539,7 +494,7 @@ export function IdeaToFilmPanel({ onBuilt, builtSlug }: IdeaToFilmProps = {}) {
               </Button>
               {progress && progress.phase !== "done" && (
                 <>
-                  <span role="status" className="ms-help">
+                  <span role="status" className="mh-muted">
                     {progressText}
                   </span>
                   <Button variant="ghost" size="sm" onClick={() => abortRef.current?.abort()}>
@@ -553,7 +508,7 @@ export function IdeaToFilmPanel({ onBuilt, builtSlug }: IdeaToFilmProps = {}) {
         )}
 
         {path === "agent" && (
-          <div className="ms-field" style={{ gap: 10 }} data-testid="itf-agent">
+          <div className="mh-field" style={{ gap: 10 }} data-testid="itf-agent">
             <p>
               {isStaticWebStudioMode
                 ? tr(
@@ -582,24 +537,71 @@ export function IdeaToFilmPanel({ onBuilt, builtSlug }: IdeaToFilmProps = {}) {
           </div>
         )}
 
-        {activeSlug && path !== "agent" && (
-          <div className="ms-field">
-            <span className="ms-label">{tr("Result goes to", "Hasilnya masuk ke")}</span>
-            <Segmented
-              ariaLabel={tr("Where to put the film", "Tujuan film")}
-              value={target}
-              onChange={setTarget}
-              options={[
-                { value: "new", label: tr("A new film", "Film baru") },
-                { value: "current", label: tr("This film", "Film ini"), ariaLabel: tr(`Replace "${activeSlug}" (undo-able)`, `Ganti "${activeSlug}" (bisa di-undo)`) },
-              ]}
-              testIdPrefix="itf-target"
-            />
-            {target === "current" && (
-              <span className="ms-help">{tr(`Replaces "${activeSlug}". You can undo it.`, `Mengganti "${activeSlug}". Bisa di-undo.`)}</span>
+
+        <Collapsible
+          title={`${tr("AI options", "Opsi AI")} · ${path === "copy" ? tr("any chat AI", "AI chat apa pun") : path === "api" ? tr("my API key", "API key saya") : tr("AI agent", "AI agent")}${path !== "agent" ? ` · ${mode === "express" ? tr("one prompt", "satu prompt") : tr("step by step", "bertahap")}` : ""}`}
+          testId="itf-options"
+        >
+          <div className="mh-stack">
+            <div className="ms-desk-row">
+              <div className="mh-field">
+                <span className="mh-label">{tr("Which AI", "AI yang dipakai")}</span>
+                <Segmented
+                  ariaLabel={tr("AI path", "Jalur AI")}
+                  value={path}
+                  onChange={(p) => {
+                    setPath(p);
+                    setReport(null);
+                    setError(null);
+                    setWarnings([]);
+                  }}
+                  options={[
+                    { value: "copy", label: <span style={plain}><Copy size={13} aria-hidden="true" />{tr("Any chat AI", "AI chat apa pun")}</span>, ariaLabel: tr("Copy the prompt to any chat AI", "Salin prompt ke AI chat apa pun") },
+                    { value: "api", label: <span style={plain}><KeyRound size={13} aria-hidden="true" />{tr("My API key", "API key saya")}</span>, ariaLabel: tr("Use my API key", "Pakai API key saya") },
+                    { value: "agent", label: <span style={plain}><Bot size={13} aria-hidden="true" />{tr("AI agent", "AI agent")}</span>, ariaLabel: tr("Use an AI agent", "Pakai AI agent") },
+                  ]}
+                  testIdPrefix="itf-path"
+                />
+              </div>
+              {path !== "agent" && (
+                <div className="mh-field">
+                  <span className="mh-label">{tr("How the AI answers", "Cara AI menjawab")}</span>
+                  <Segmented
+                    ariaLabel={tr("Prompt mode", "Mode prompt")}
+                    value={mode}
+                    onChange={(m) => {
+                      setMode(m);
+                      setStepIndex(0);
+                    }}
+                    options={[
+                      { value: "express", label: tr("Express", "Ekspres"), ariaLabel: tr("Express: one prompt for the whole plan", "Ekspres: satu prompt untuk seluruh rencana") },
+                      { value: "step", label: tr("Step by step", "Bertahap"), ariaLabel: tr("Step by step: three short prompts", "Bertahap: tiga prompt pendek") },
+                    ]}
+                    testIdPrefix="itf-mode"
+                  />
+                </div>
+              )}
+            </div>
+                {activeSlug && path !== "agent" && (
+              <div className="mh-field">
+                <span className="mh-label">{tr("Result goes to", "Hasilnya masuk ke")}</span>
+                <Segmented
+                  ariaLabel={tr("Where to put the film", "Tujuan film")}
+                  value={target}
+                  onChange={setTarget}
+                  options={[
+                    { value: "new", label: tr("A new film", "Film baru") },
+                    { value: "current", label: tr("This film", "Film ini"), ariaLabel: tr(`Replace "${activeSlug}" (undo-able)`, `Ganti "${activeSlug}" (bisa di-undo)`) },
+                  ]}
+                  testIdPrefix="itf-target"
+                />
+                {target === "current" && (
+                  <span className="mh-muted">{tr(`Replaces "${activeSlug}". You can undo it.`, `Mengganti "${activeSlug}". Bisa di-undo.`)}</span>
+                )}
+              </div>
             )}
-          </div>
-        )}
+              </div>
+        </Collapsible>
 
         {error && (
           <div role="alert" className="ms-desk-callout" data-testid="itf-error">
@@ -609,7 +611,7 @@ export function IdeaToFilmPanel({ onBuilt, builtSlug }: IdeaToFilmProps = {}) {
         )}
 
         {report && (
-          <div className="ms-field" style={{ gap: 8 }} data-testid="itf-report">
+          <div className="mh-field" style={{ gap: 8 }} data-testid="itf-report">
             {report.errors.length === 0 && !error && (
               <p style={{ color: "var(--mds-ink)" }}>
                 <Check size={13} aria-hidden="true" style={{ verticalAlign: "-2px", color: "var(--mds-success)" }} />{" "}
@@ -633,7 +635,7 @@ export function IdeaToFilmPanel({ onBuilt, builtSlug }: IdeaToFilmProps = {}) {
               </ul>
             )}
             {report.fixes.length > 0 && (
-              <Collapsible title={tr("Fixed automatically", "Diperbaiki otomatis")} badge={<span className="ms-badge">{report.fixes.length}</span>} testId="itf-fixes">
+              <Collapsible title={tr("Fixed automatically", "Diperbaiki otomatis")} badge={<span className="mh-badge">{report.fixes.length}</span>} testId="itf-fixes">
                 <ul className="ms-desk-text" style={{ paddingLeft: 18, fontSize: 12 }}>
                   {report.fixes.slice(0, 60).map((f, i) => (
                     // biome-ignore lint/suspicious/noArrayIndexKey: fixes may repeat the same text at different paths
@@ -650,7 +652,7 @@ export function IdeaToFilmPanel({ onBuilt, builtSlug }: IdeaToFilmProps = {}) {
                   {copied === "repair" ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
                   <span>{copied === "repair" ? tr("Copied", "Tersalin") : tr("Copy fix prompt", "Salin prompt perbaikan")}</span>
                 </Button>
-                <span className="ms-help">{tr("Send it to the same AI, then paste the new answer above.", "Kirim ke AI yang sama, lalu tempel jawaban barunya di atas.")}</span>
+                <span className="mh-muted">{tr("Send it to the same AI, then paste the new answer above.", "Kirim ke AI yang sama, lalu tempel jawaban barunya di atas.")}</span>
               </div>
             )}
           </div>

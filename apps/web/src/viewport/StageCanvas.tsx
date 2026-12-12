@@ -4,8 +4,8 @@ import {
   StageRuntime,
 } from "@mehan-studio/engine";
 import { resolveTimeAnchor } from "@mehan-studio/schema";
-import { Button, Segmented } from "@mehan-studio/ui";
-import { Camera, Orbit, PenTool, ShieldCheck, Unlock } from "lucide-react";
+import { Button, Popover, Segmented } from "@mehan-studio/ui";
+import { Camera, Orbit, PenTool, ShieldCheck, SlidersHorizontal, Unlock } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { STUDIO_COPY } from "../i18n/copy.js";
 import { useStudioStore } from "../store/studioStore.js";
@@ -557,54 +557,65 @@ export function StageCanvas() {
               { value: "ultra", label: tTop.qualityUltra },
             ]}
           />
-          <Segmented<"director" | "world_orbit">
-            ariaLabel={locale === "id" ? "Mode Kamera Viewport" : "Viewport Camera Mode"}
-            value={cameraMode}
-            onChange={setCameraMode}
-            testIdPrefix="camera-mode"
-            options={[
-              { value: "director", label: locale === "id" ? "Kamera Film" : "Director Cam" },
-              { value: "world_orbit", label: locale === "id" ? "Orbit Dunia" : "World Orbit" },
-            ]}
-          />
-          <Button
+          <Popover
+            triggerLabel={locale === "id" ? "Tampilan" : "View"}
+            triggerIcon={<SlidersHorizontal size={13} aria-hidden="true" />}
+            ariaLabel={locale === "id" ? "Opsi tampilan viewport" : "Viewport view options"}
+            align="start"
             variant="ghost"
-            size="sm"
-            onClick={handleCaptureHdSnapshot}
-            title={
-              locale === "id"
-                ? "Render & unduh 1 frame Cinema HD 1080p penuh"
-                : "Render & save 1 full 1080p Cinema HD frame"
-            }
-            data-testid="hd-snapshot-btn"
+            testId="stage-view-menu"
           >
-            <Camera size={13} />
-            <span>{locale === "id" ? "Foto HD" : "HD Frame"}</span>
-          </Button>
-          <Button
-            variant={safeZoneVisible ? "secondary" : "ghost"}
-            size="sm"
-            onClick={() => setSafeZoneVisible(!safeZoneVisible)}
-            data-testid="toggle-safezone-btn"
-          >
-            <ShieldCheck size={13} />
-            <span>{tStage.safeZone}</span>
-          </Button>
-          <Button
-            variant={annotationMode ? "primary" : "secondary"}
-            size="sm"
-            onClick={() => setAnnotationMode(!annotationMode)}
-            data-testid="toggle-annotate-btn"
-          >
-            <PenTool size={13} />
-            <span>{tStage.annotate}</span>
-          </Button>
+            <div className="mh-stack" style={{ gap: 10, minWidth: 220 }}>
+              <Segmented<"director" | "world_orbit">
+                ariaLabel={locale === "id" ? "Mode Kamera Viewport" : "Viewport Camera Mode"}
+                value={cameraMode}
+                onChange={setCameraMode}
+                testIdPrefix="camera-mode"
+                options={[
+                  { value: "director", label: locale === "id" ? "Kamera Film" : "Director Cam" },
+                  { value: "world_orbit", label: locale === "id" ? "Orbit Dunia" : "World Orbit" },
+                ]}
+              />
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handleCaptureHdSnapshot}
+                title={
+                  locale === "id"
+                    ? "Render & unduh 1 frame Cinema HD 1080p penuh"
+                    : "Render & save 1 full 1080p Cinema HD frame"
+                }
+                data-testid="hd-snapshot-btn"
+              >
+                <Camera size={13} />
+                <span>{locale === "id" ? "Foto HD" : "HD Frame"}</span>
+              </Button>
+              <Button
+                variant={safeZoneVisible ? "secondary" : "ghost"}
+                size="sm"
+                onClick={() => setSafeZoneVisible(!safeZoneVisible)}
+                data-testid="toggle-safezone-btn"
+              >
+                <ShieldCheck size={13} />
+                <span>{tStage.safeZone}</span>
+              </Button>
+              <Button
+                variant={annotationMode ? "primary" : "secondary"}
+                size="sm"
+                onClick={() => setAnnotationMode(!annotationMode)}
+                data-testid="toggle-annotate-btn"
+              >
+                <PenTool size={13} />
+                <span>{tStage.annotate}</span>
+              </Button>
+            </div>
+          </Popover>
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           {activeCamLocked ? (
             <>
-              <span className="ms-badge is-primary" data-testid="camera-locked-badge">
+              <span className="mh-badge mh-badge-accent" data-testid="camera-locked-badge">
                 {tStage.cameraLocked}
               </span>
               <Button
@@ -618,7 +629,7 @@ export function StageCanvas() {
               </Button>
             </>
           ) : (
-            <span className="ms-help ms-hide-mobile">{tStage.gizmoHint}</span>
+            <span className="mh-muted ms-hide-mobile">{tStage.gizmoHint}</span>
           )}
         </div>
       </div>

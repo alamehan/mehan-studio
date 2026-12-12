@@ -66,7 +66,6 @@ export function App() {
   ensureStudioCraftCss();
 
   const locale = useStudioStore((s) => s.locale);
-  const setLocale = useStudioStore((s) => s.setLocale);
   const theme = useStudioStore((s) => s.theme);
   const setTheme = useStudioStore((s) => s.setTheme);
   const activeTab = useStudioStore((s) => s.activeTab);
@@ -169,13 +168,13 @@ export function App() {
     { id: "home", label: BRAND_COPY[locale].nav.home, icon: <Home size={14} /> },
     {
       id: "pipeline",
-      label: DESK_COPY[locale].tab,
+      label: isId ? "Meja" : "Desk",
       icon: <Workflow size={14} />,
     },
     { id: "studio", label: t.tabs.studio, icon: <Clapperboard size={14} /> },
     {
       id: "assets",
-      label: isId ? "Pustaka Aset" : "Asset Library",
+      label: t.tabs.assets,
       icon: <Box size={14} />,
     },
   ];
@@ -386,30 +385,13 @@ export function App() {
             </Button>
           ) : null}
 
-          {/* On a phone, language and theme live in Settings; the top bar keeps room for the film's actions. */}
-          <span className="ms-hide-mobile" style={{ display: "contents" }}>
-          <Segmented
-            ariaLabel={a11y("Language")}
-            value={locale}
-            onChange={setLocale}
-            testIdPrefix="locale"
-            options={[
-              { value: "en", label: "EN" },
-              { value: "id", label: "ID" },
-            ]}
-          />
-
-          <Segmented
-            ariaLabel={a11y("Theme")}
-            value={theme}
-            onChange={setTheme}
-            testIdPrefix="theme"
-            options={[
-              { value: "light", label: <Sun size={14} />, ariaLabel: t.topbar.light },
-              { value: "dark", label: <Moon size={14} />, ariaLabel: t.topbar.dark },
-            ]}
-          />
-          </span>
+          <IconButton
+            ariaLabel={theme === "dark" ? t.topbar.light : t.topbar.dark}
+            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+            data-testid="theme-toggle"
+          >
+            {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
+          </IconButton>
 
           <IconButton
             ariaLabel={BRAND_COPY[locale].nav.settings}
@@ -476,7 +458,7 @@ export function App() {
         onClose={() => setNewFilmOpen(false)}
         testId="new-film-dialog"
       >
-        <div className="ms-field" style={{ gap: 8 }}>
+        <div className="mh-field" style={{ gap: 8 }}>
           <Button
             variant="primary"
             onClick={() => {
@@ -489,18 +471,18 @@ export function App() {
             <Workflow size={14} aria-hidden="true" />
             <span>{DESK_COPY[locale].frontDoor}</span>
           </Button>
-          <span className="ms-help">{DESK_COPY[locale].frontDoorHelp}</span>
+          <span className="mh-muted">{DESK_COPY[locale].frontDoorHelp}</span>
         </div>
         <div className="ms-section-divider" />
         <span className="ms-eyebrow">{DESK_COPY[locale].quickStart}</span>
-        <div className="ms-field">
-          <span className="ms-label">{t.newFilmModal.quickBriefLabel}</span>
+        <div className="mh-field">
+          <span className="mh-label">{t.newFilmModal.quickBriefLabel}</span>
           <div className="ms-quick-chips">
             {t.newFilmModal.starters.map((st) => (
               <button
                 key={st.id}
                 type="button"
-                className={`ms-chip ${newSlug === st.slug ? "is-active" : ""}`}
+                className={`mh-chip ${newSlug === st.slug ? "is-active" : ""}`}
                 onClick={() => {
                   setNewSlug(st.slug);
                   setNewStyleId(st.styleId);
@@ -532,8 +514,8 @@ export function App() {
           testId="new-film-prompt-input"
         />
 
-        <div className="ms-field">
-          <span className="ms-label">{t.newFilmModal.formatLabel}</span>
+        <div className="mh-field">
+          <span className="mh-label">{t.newFilmModal.formatLabel}</span>
           <ChoiceTiles<"9:16" | "16:9" | "1:1">
             ariaLabel={t.newFilmModal.formatLabel}
             columns={3}
@@ -549,8 +531,8 @@ export function App() {
           />
         </div>
 
-        <div className="ms-field">
-          <span className="ms-label">
+        <div className="mh-field">
+          <span className="mh-label">
             {isId ? "Durasi & Skala Adegan" : "Duration & Scene Scope"}
           </span>
           <Segmented<PromptDurationTarget>
@@ -575,8 +557,8 @@ export function App() {
           />
         </div>
 
-        <div className="ms-field">
-          <span className="ms-label">
+        <div className="mh-field">
+          <span className="mh-label">
             {isId ? "Mode Pemeran" : "Cast Mode"}
           </span>
           <Segmented<CastModeChoice>
@@ -597,8 +579,8 @@ export function App() {
           />
         </div>
 
-        <div className="ms-field">
-          <span className="ms-label">{t.newFilmModal.styleLabel}</span>
+        <div className="mh-field">
+          <span className="mh-label">{t.newFilmModal.styleLabel}</span>
           <ChoiceTiles
             ariaLabel={t.newFilmModal.styleLabel}
             columns={2}
@@ -851,11 +833,11 @@ export function App() {
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
             {isStaticWebStudioMode ? null : (
               <>
-                <span className="ms-badge is-success">
+                <span className="mh-badge mh-badge-success">
                   <Lock size={11} />
                   <span>127.0.0.1 Localhost</span>
                 </span>
-                <span className="ms-badge is-primary">
+                <span className="mh-badge mh-badge-accent">
                   <Cpu size={11} />
                   <span>
                     {agyStatus.connected
@@ -869,7 +851,7 @@ export function App() {
             )}
             {deviceProfile ? (
               <span
-                className="ms-badge is-primary"
+                className="mh-badge mh-badge-accent"
                 data-testid="info-device-profile"
                 title={deviceProfile.reasons.join("\n")}
               >
@@ -891,7 +873,7 @@ export function App() {
               </span>
             ) : null}
             {sand3dPackStats && sand3dPackStats.totalAssets > 0 ? (
-              <span className="ms-badge is-primary">
+              <span className="mh-badge mh-badge-accent">
                 <span>
                   Vault: {sand3dPackStats.totalAssets.toLocaleString()}{" "}
                   {isId ? "aset lokal" : "local assets"}

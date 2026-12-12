@@ -143,7 +143,7 @@ export function PromptKitDialog(props: PromptKitDialogProps) {
               <button
                 key={card.id}
                 type="button"
-                className={`ms-chip ${active ? "is-active" : ""}`}
+                className={`mh-chip ${active ? "is-active" : ""}`}
                 onClick={() => {
                   setActiveCardId(card.id);
                   setCopiedTick(false);
@@ -195,7 +195,7 @@ export function PromptKitDialog(props: PromptKitDialogProps) {
             ) : null}
           </div>
 
-          <span className="ms-help" style={{ fontSize: 11.5 }}>
+          <span className="mh-muted" style={{ fontSize: 11.5 }}>
             {isId ? activeCard.summaryId : activeCard.summaryEn}
           </span>
 
@@ -220,7 +220,7 @@ export function PromptKitDialog(props: PromptKitDialogProps) {
 
           {prefillStatusLabel ? (
             <span
-              className={`ms-badge ${
+              className={`mh-badge ${
                 prefillStatusLabel.startsWith("✓") ? "is-success" : "is-primary"
               }`}
               style={{ fontSize: 11, alignSelf: "flex-start" }}
@@ -283,7 +283,7 @@ export function PromptKitDialog(props: PromptKitDialogProps) {
                 <button
                   key={card.id}
                   type="button"
-                  className={`ms-chip ${active ? "is-active" : ""}`}
+                  className={`mh-chip ${active ? "is-active" : ""}`}
                   onClick={() => {
                     setActiveCardId(card.id);
                     setCopiedTick(false);
@@ -309,7 +309,7 @@ export function PromptKitDialog(props: PromptKitDialogProps) {
             flexWrap: "wrap",
           }}
         >
-          <span className="ms-help" style={{ fontSize: 11 }}>
+          <span className="mh-muted" style={{ fontSize: 11 }}>
             {isId
               ? "Setelah AI selesai menjawab, tempel langsung seluruh jawabannya ke + Impor Aset AI."
               : "Once external AI replies, paste its entire response straight into + Import AI Asset."}

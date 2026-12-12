@@ -89,11 +89,13 @@ test("golden path: idea to a probed MP4 on the static site", async ({ page }, in
   await expect(page.getByTestId("pipeline-shot-stills-grid").locator("li")).toHaveCount(stillCount);
 
   // 4. Production renders only an approved plan; approval is the scene's hash.
+  await page.getByTestId("desk-rail-production").click();
   await expect(page.getByTestId("desk-production-needs-approval")).toBeVisible();
   await expect(page.getByTestId("desk-export-mp4")).toHaveCount(0);
+  await page.getByTestId("desk-rail-preproduction").click();
   await page.getByTestId("desk-approve-lock").click();
   await expect(page.getByTestId("desk-rail-preproduction")).toHaveClass(/is-done/);
-  await expect(page.getByTestId("desk-approval-status")).toBeVisible();
+  await expect(page.getByTestId("desk-step-production")).toBeVisible();
 
   // 5. Export at the default 30 fps: only a finished download marks the step done.
   await expect(page.getByTestId("desk-export-fps-30")).toHaveAttribute("aria-checked", "true");

@@ -33,6 +33,7 @@ test("F3: idea to MP4 in six interactions, Brand Kit on the film", async ({ page
 
   // Brand Kit (setup, not counted): Comic captions and a text watermark bottom right.
   await page.getByTestId("settings-btn").click();
+  await page.getByTestId("settings-tab-brand").click();
   await page.getByTestId("settings-caption-preset").click();
   await page.getByTestId("settings-caption-preset-opt-comic").click();
   await page.getByTestId("settings-wm-kind-text").click();

@@ -160,7 +160,7 @@ export function AnywherePanel({ isId }: { isId: boolean }) {
       <span className="ms-eyebrow">{tr("Continue on any device", "Lanjutkan di perangkat mana pun")}</span>
       {!connected ? (
         <div style={{ display: "grid", gap: 6 }}>
-          <p className="ms-help" style={{ margin: 0 }}>
+          <p className="mh-muted" style={{ margin: 0 }}>
             {tr(
               "Sync films through a private GitHub repository you own. Use a fine-grained token limited to that one repo (Contents: read and write). The token stays on this device.",
               "Sinkron film lewat repo GitHub privat milikmu. Pakai fine-grained token yang hanya untuk repo itu (Contents: read and write). Token hanya tersimpan di perangkat ini.",
@@ -179,7 +179,7 @@ export function AnywherePanel({ isId }: { isId: boolean }) {
       ) : (
         <div style={{ display: "grid", gap: 6 }}>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-            <span className="ms-badge is-success" data-testid="sync-connected">
+            <span className="mh-badge mh-badge-success" data-testid="sync-connected">
               <Cloud size={11} />
               <span>{connected}</span>
             </span>
@@ -235,7 +235,7 @@ export function AnywherePanel({ isId }: { isId: boolean }) {
               </div>
             </div>
           )}
-          {remote && remote.length === 0 && <p className="ms-help" style={{ margin: 0 }}>{tr("No films in the repo yet.", "Belum ada film di repo.")}</p>}
+          {remote && remote.length === 0 && <p className="mh-muted" style={{ margin: 0 }}>{tr("No films in the repo yet.", "Belum ada film di repo.")}</p>}
           {remote && remote.length > 0 && (
             <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 4 }} data-testid="sync-remote-list">
               {remote.map((f) => (
@@ -258,7 +258,7 @@ export function AnywherePanel({ isId }: { isId: boolean }) {
       <div className="ms-section-divider" />
       <span className="ms-eyebrow">{tr("Turbo (render on your PC)", "Turbo (render di PC-mu)")}</span>
       {!turbo ? (
-        <p className="ms-help" style={{ margin: 0 }} data-testid="turbo-howto">
+        <p className="mh-muted" style={{ margin: 0 }} data-testid="turbo-howto">
           {tr(
             "On your PC run `mstudio node`, then open the link it prints. Final renders then run on the PC and the video comes back here.",
             "Di PC jalankan `mstudio node`, lalu buka link yang dicetaknya. Render Final berjalan di PC dan videonya kembali ke sini.",
@@ -267,7 +267,7 @@ export function AnywherePanel({ isId }: { isId: boolean }) {
       ) : (
         <div style={{ display: "grid", gap: 6 }}>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-            <span className={`ms-badge ${turboOnline === false ? "is-danger" : "is-success"}`} data-testid="turbo-status">
+            <span className={`mh-badge ${turboOnline === false ? "mh-badge-danger" : "mh-badge-success"}`} data-testid="turbo-status">
               <Cpu size={11} />
               <span>{turboOnline === false ? tr("PC not reachable", "PC tidak terjangkau") : tr("Paired with your PC", "Terhubung ke PC")}</span>
             </span>
@@ -293,7 +293,7 @@ export function AnywherePanel({ isId }: { isId: boolean }) {
               <div className="ms-progress-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
                 <div className="ms-progress-fill" style={{ width: `${pct}%` }} />
               </div>
-              <span className="ms-help">
+              <span className="mh-muted">
                 {pct}% · {turboJob.elapsedSec}s
               </span>
             </div>
