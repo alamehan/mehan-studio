@@ -881,11 +881,27 @@ export function buildFlagshipShowcaseTemplates(options?: {
         focusTargetId: "blue-loco-s1",
         shakePreset: "handheld_subtle",
       },
+      // Second shot on the phrase near the middle of the beat (editing tempo, as directed films).
+      {
+        id: "cam-01b-red-loco-s1",
+        at: { kind: "word", beatId: "b01", wordIndex: 6 },
+        framing: { kind: "preset", shot: "telephoto_chase", subjectId: "red-loco-s1", orbitDeg: -36, fovDeg: 30 },
+        focusTargetId: "red-loco-s1",
+        shakePreset: "handheld_subtle",
+      },
       {
         id: "cam-02-vance-cab",
         at: { kind: "word", beatId: "b02", wordIndex: 0 },
         framing: { kind: "preset", shot: "low_angle_close_up", subjectId: "vance", orbitDeg: -10, fovDeg: 34 },
         focusTargetId: "vance",
+        shakePreset: "handheld_subtle",
+      },
+      // Second shot on the phrase near the middle of the beat (editing tempo, as directed films).
+      {
+        id: "cam-02b-red-loco-s1",
+        at: { kind: "word", beatId: "b02", wordIndex: 7 },
+        framing: { kind: "preset", shot: "telephoto_chase", subjectId: "red-loco-s1", orbitDeg: -24, fovDeg: 28 },
+        focusTargetId: "red-loco-s1",
         shakePreset: "handheld_subtle",
       },
       {
@@ -895,6 +911,14 @@ export function buildFlagshipShowcaseTemplates(options?: {
         focusTargetId: "red-loco-s2",
         shakePreset: "tense_pulse",
       },
+      // Second shot on the phrase near the middle of the beat (editing tempo, as directed films).
+      {
+        id: "cam-03b-blue-loco-s2",
+        at: { kind: "word", beatId: "b03", wordIndex: 7 },
+        framing: { kind: "preset", shot: "telephoto_chase", subjectId: "blue-loco-s2", orbitDeg: 64, fovDeg: 30 },
+        focusTargetId: "blue-loco-s2",
+        shakePreset: "handheld_subtle",
+      },
       {
         id: "cam-04-vance-panic",
         at: { kind: "word", beatId: "b04", wordIndex: 0 },
@@ -902,10 +926,26 @@ export function buildFlagshipShowcaseTemplates(options?: {
         focusTargetId: "vance",
         shakePreset: "tense_pulse",
       },
+      // Second shot on the phrase near the middle of the beat (editing tempo, as directed films).
+      {
+        id: "cam-04b-red-loco-s2",
+        at: { kind: "word", beatId: "b04", wordIndex: 6 },
+        framing: { kind: "preset", shot: "telephoto_chase", subjectId: "red-loco-s2", orbitDeg: -70, fovDeg: 30 },
+        focusTargetId: "red-loco-s2",
+        shakePreset: "handheld_subtle",
+      },
       {
         id: "cam-05-alamehan-lever",
         at: { kind: "word", beatId: "b05", wordIndex: 0 },
         framing: { kind: "preset", shot: "low_angle_close_up", subjectId: "alamehan", orbitDeg: 10, fovDeg: 32 },
+        focusTargetId: "alamehan",
+        shakePreset: "handheld_subtle",
+      },
+      // Second shot on the phrase near the middle of the beat (editing tempo, as directed films).
+      {
+        id: "cam-05b-alamehan",
+        at: { kind: "word", beatId: "b05", wordIndex: 7 },
+        framing: { kind: "preset", shot: "low_angle_close_up", subjectId: "alamehan", orbitDeg: -28, fovDeg: 28 },
         focusTargetId: "alamehan",
         shakePreset: "handheld_subtle",
       },
@@ -916,10 +956,26 @@ export function buildFlagshipShowcaseTemplates(options?: {
         focusTargetId: "blue-loco-s2",
         shakePreset: "handheld_subtle",
       },
+      // Second shot on the phrase near the middle of the beat (editing tempo, as directed films).
+      {
+        id: "cam-06b-blue-loco-s2",
+        at: { kind: "word", beatId: "b06", wordIndex: 7 },
+        framing: { kind: "preset", shot: "follow_spline", subjectId: "blue-loco-s2", orbitDeg: -60, fovDeg: 32 },
+        focusTargetId: "blue-loco-s2",
+        shakePreset: "handheld_subtle",
+      },
       {
         id: "cam-07-tele-climb",
         at: { kind: "word", beatId: "b07", wordIndex: 0 },
         framing: { kind: "preset", shot: "follow_spline", subjectId: "blue-loco-s3", orbitDeg: 40, fovDeg: 28 },
+        focusTargetId: "blue-loco-s3",
+        shakePreset: "handheld_subtle",
+      },
+      // Second shot on the phrase near the middle of the beat (editing tempo, as directed films).
+      {
+        id: "cam-07b-blue-loco-s3",
+        at: { kind: "word", beatId: "b07", wordIndex: 5 },
+        framing: { kind: "preset", shot: "telephoto_chase", subjectId: "blue-loco-s3", orbitDeg: -35, fovDeg: 26 },
         focusTargetId: "blue-loco-s3",
         shakePreset: "handheld_subtle",
       },
@@ -929,6 +985,14 @@ export function buildFlagshipShowcaseTemplates(options?: {
         framing: { kind: "preset", shot: "crane_reveal", subjectId: "blue-loco-s3", orbitDeg: 36, fovDeg: 28 },
         focusTargetId: "blue-loco-s3",
         shakePreset: "none",
+      },
+      // Second shot on the phrase near the middle of the beat (editing tempo, as directed films).
+      {
+        id: "cam-08b-alamehan",
+        at: { kind: "word", beatId: "b08", wordIndex: 6 },
+        framing: { kind: "preset", shot: "low_angle_close_up", subjectId: "alamehan", orbitDeg: 14, fovDeg: 34 },
+        focusTargetId: "alamehan",
+        shakePreset: "handheld_subtle",
       },
     ],
     music: {
