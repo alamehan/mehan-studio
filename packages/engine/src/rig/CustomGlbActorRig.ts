@@ -2,6 +2,7 @@ import { findCatalogProp, findMotionClipById } from "@mehan-studio/assets-core";
 import type { CastAccessory, FoundryRigContract } from "@mehan-studio/schema";
 import type { StylePackDefinition, StyleQualityTier } from "@mehan-studio/styles";
 import * as THREE from "three";
+import { buildAccessoryGroup, KIT_ONLY_ACCESSORIES, measureHeadFit } from "./AccessoryKit.js";
 import { batchRigidMeshes } from "../core/StaticBatcher.js";
 import type { DisposablePool } from "../math/DeterministicRng.js";
 import { evaluateMotionClipsAt } from "../math/MotionClipEvaluator.js";
@@ -326,6 +327,22 @@ export class CustomGlbActorRig implements StageCastActor {
         clip.position.set(0, 0.165 * scaleK, 0.142 * scaleK);
         accGrp.add(knot, blade, clip);
         (torsoPivotObj as THREE.Object3D).add(accGrp);
+      } else if (KIT_ONLY_ACCESSORIES.includes(acc)) {
+        // Character Kit pieces (hats, crown, helmets, moustache, beard, scarf), in head units.
+        // Hats sit on the hair's top (measured), face pieces on the skull.
+        const fit = measureHeadFit(
+          headPivotObj as THREE.Object3D,
+          { centre: craniumCenter, radius: (craniumRx + craniumRy) * 0.5 },
+          new Set(this.faceOverlay ? [this.faceOverlay.mesh] : []),
+        );
+        const kit = buildAccessoryGroup(acc, {
+          pool: options.pool,
+          stylePack: options.stylePack,
+          ...(options.styleParams ? { styleParams: options.styleParams } : {}),
+          accentHex,
+          fit,
+        });
+        if (kit) (headPivotObj as THREE.Object3D).add(kit);
       }
     }
 

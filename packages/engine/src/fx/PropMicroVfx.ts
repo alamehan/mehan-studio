@@ -88,6 +88,8 @@ export class PropMicroVfxSystem {
   private readonly speedLinePositions: Float32Array;
   private readonly speedLineGeo: THREE.BufferGeometry;
   private readonly speedLines: THREE.LineSegments;
+  private readonly shards: THREE.InstancedMesh;
+  private readonly shardCount = 48;
 
   constructor(pool: DisposablePool) {
     this.root.name = "prop-micro-vfx-system";
@@ -169,6 +171,34 @@ export class PropMicroVfxSystem {
       this.root.add(m);
       this.sandMeshes.push(m);
     }
+
+    // 5. Shards of an object that bursts (`shatter_burst`): thrown out, tumbling, bouncing to rest.
+    const shardGeo = pool.track(new THREE.TetrahedronGeometry(0.07, 0));
+    const shardMat = pool.track(new THREE.MeshStandardMaterial({ color: 0xe8edf2, roughness: 0.3, metalness: 0.05 }));
+    this.shards = new THREE.InstancedMesh(shardGeo, shardMat, this.shardCount);
+    this.shards.frustumCulled = false;
+    this.shards.castShadow = true;
+    this.shards.visible = false;
+    this.root.add(this.shards);
+  }
+
+  private evaluateShards(cue: ActivePropVfxCue): void {
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const e = new THREE.Euler();
+    const p = new THREE.Vector3();
+    const sc = new THREE.Vector3();
+    // Shards lie on the ground for a while, then shrink away.
+    const fade = cue.localSec > cue.durationSec - 0.5 ? Math.max(0, (cue.durationSec - cue.localSec) / 0.5) : 1;
+    for (let i = 0; i < this.shardCount; i += 1) {
+      const st = shardStateAt(i, cue.localSec, cue.seed, cue.dims);
+      p.set(cue.origin.x + st.position[0], cue.origin.y + st.position[1], cue.origin.z + st.position[2]);
+      q.setFromEuler(e.set(st.spin[0], st.spin[1], st.spin[2]));
+      sc.setScalar(st.scale * fade);
+      this.shards.setMatrixAt(i, m.compose(p, q, sc));
+    }
+    this.shards.instanceMatrix.needsUpdate = true;
+    this.shards.visible = fade > 0;
   }
 
   /**
@@ -190,6 +220,10 @@ export class PropMicroVfxSystem {
     for (const m of this.steamMeshes) m.visible = false;
     for (const m of this.sandMeshes) m.visible = false;
     this.speedLines.visible = false;
+    this.shards.visible = false;
+
+    const shatterCue = cues.find((c) => c.kind === "shatter_burst");
+    if (shatterCue) this.evaluateShards(shatterCue);
 
     const sparkCues = cues.filter((c) => c.kind === "wheel_sparks");
     if (sparkCues.length > 0) {
@@ -374,6 +408,62 @@ export class PropMicroVfxSystem {
     }
     this.speedLines.visible = anySpeedLines;
   }
+}
+
+export interface ShardState {
+  position: [number, number, number];
+  spin: [number, number, number];
+  scale: number;
+}
+
+/**
+ * One shard of a burst object, `localSec` after the burst: thrown outward and up from the object's
+ * middle, falling under gravity, losing most of its speed at each ground bounce, then lying still.
+ */
+export function shardStateAt(i: number, localSec: number, seed: number, dims: readonly [number, number, number]): ShardState {
+  const g = 9.81;
+  const ang = hash01(i * 3, seed) * Math.PI * 2;
+  const out = 1.2 + hash01(i * 5 + 1, seed) * 2.6;
+  const up = 1.4 + hash01(i * 7 + 2, seed) * 3.2;
+  const y0 = Math.max(0.12, dims[1] * (0.3 + hash01(i * 11 + 3, seed) * 0.5));
+  const vx = Math.cos(ang) * out;
+  const vz = Math.sin(ang) * out;
+  // Vertical: piecewise parabolas with restitution 0.3; horizontal speed halves at each bounce.
+  let t = localSec;
+  let y = y0;
+  let vy = up;
+  let px = Math.cos(ang) * dims[0] * 0.3;
+  let pz = Math.sin(ang) * dims[2] * 0.3;
+  let hspeed = 1;
+  let resting = false;
+  for (let k = 0; k < 5; k += 1) {
+    const tHit = (vy + Math.sqrt(vy * vy + 2 * g * y)) / g;
+    if (t < tHit) {
+      px += vx * hspeed * t;
+      pz += vz * hspeed * t;
+      y = y + vy * t - 0.5 * g * t * t;
+      t = 0;
+      break;
+    }
+    px += vx * hspeed * tHit;
+    pz += vz * hspeed * tHit;
+    t -= tHit;
+    vy = (g * tHit - vy) * 0.3;
+    y = 0;
+    hspeed *= 0.35;
+    if (vy < 0.3) {
+      resting = true;
+      break;
+    }
+  }
+  if (t > 0 && !resting) resting = true;
+  const spinT = Math.min(localSec, 1.6);
+  const spinK = 4 + hash01(i * 13, seed) * 9;
+  return {
+    position: [px, Math.max(0.03, y + 0.03), pz],
+    spin: [spinT * spinK, spinT * spinK * 0.7 + i, spinT * spinK * 0.4],
+    scale: (0.55 + hash01(i * 17, seed) * 0.9) * Math.max(0.6, Math.min(2.4, dims[0] * 1.6)),
+  };
 }
 
 export function evaluateMechanicalVibrationOffset(

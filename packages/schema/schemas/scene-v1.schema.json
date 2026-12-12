@@ -1458,7 +1458,16 @@
               "cap",
               "tie",
               "headband",
-              "hardhat"
+              "hardhat",
+              "moustache",
+              "beard",
+              "top_hat",
+              "straw_hat",
+              "crown",
+              "chef_hat",
+              "helmet",
+              "space_helmet",
+              "scarf"
             ]
           },
           "costumeId": {
@@ -1477,6 +1486,10 @@
           },
           "voiceProfileId": {
             "type": "string"
+          },
+          "embodiedPropId": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
           },
           "initialPlacement": {
             "default": {
@@ -2239,6 +2252,37 @@
             "type": "number",
             "minimum": 0,
             "maximum": 1
+          },
+          "face": {
+            "type": "object",
+            "properties": {
+              "speakerId": {
+                "type": "string",
+                "pattern": "^[a-z0-9-]+$"
+              },
+              "expression": {
+                "default": "happy",
+                "type": "string",
+                "enum": [
+                  "happy",
+                  "neutral",
+                  "surprised",
+                  "worried",
+                  "sleepy"
+                ]
+              },
+              "heightFrac": {
+                "default": 0.62,
+                "type": "number",
+                "minimum": 0.1,
+                "maximum": 0.95
+              }
+            },
+            "required": [
+              "expression",
+              "heightFrac"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -2247,6 +2291,188 @@
           "placement",
           "scale",
           "explode01"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "crowds": {
+      "default": [],
+      "maxItems": 12,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "sceneId": {
+            "type": "string",
+            "pattern": "^s\\d{2,3}$"
+          },
+          "species": {
+            "type": "string",
+            "enum": [
+              "person",
+              "dog",
+              "cat",
+              "horse",
+              "cow",
+              "sheep",
+              "pig",
+              "deer",
+              "elephant",
+              "mammoth",
+              "camel",
+              "bear",
+              "rabbit",
+              "chicken",
+              "bird",
+              "eagle",
+              "duck",
+              "penguin",
+              "fish",
+              "shark",
+              "ant",
+              "bee",
+              "butterfly"
+            ]
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 240
+          },
+          "formation": {
+            "default": "cluster",
+            "type": "string",
+            "enum": [
+              "cluster",
+              "line",
+              "rows",
+              "ring",
+              "scatter",
+              "march",
+              "swarm"
+            ]
+          },
+          "activity": {
+            "default": "idle",
+            "type": "string",
+            "enum": [
+              "idle",
+              "walk",
+              "work",
+              "cheer",
+              "graze",
+              "fly",
+              "swim"
+            ]
+          },
+          "area": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "z": {
+                "type": "number"
+              },
+              "width": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 120
+              },
+              "depth": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 120
+              }
+            },
+            "required": [
+              "x",
+              "z",
+              "width",
+              "depth"
+            ],
+            "additionalProperties": false
+          },
+          "altitude": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 60
+              },
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 80
+              }
+            ],
+            "items": false,
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "facingDeg": {
+            "default": 0,
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          },
+          "sizeScale": {
+            "default": 1,
+            "type": "number",
+            "minimum": 0.05,
+            "maximum": 40
+          },
+          "palette": {
+            "maxItems": 8,
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 16777215
+            }
+          },
+          "accessory": {
+            "type": "string",
+            "enum": [
+              "none",
+              "glasses",
+              "cap",
+              "tie",
+              "headband",
+              "hardhat",
+              "moustache",
+              "beard",
+              "top_hat",
+              "straw_hat",
+              "crown",
+              "chef_hat",
+              "helmet",
+              "space_helmet",
+              "scarf"
+            ]
+          },
+          "seed": {
+            "default": 1,
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id",
+          "species",
+          "count",
+          "formation",
+          "activity",
+          "area",
+          "facingDeg",
+          "sizeScale",
+          "seed"
         ],
         "additionalProperties": false
       }
@@ -4348,6 +4574,37 @@
                   "type": "number",
                   "minimum": 0,
                   "maximum": 1
+                },
+                "face": {
+                  "type": "object",
+                  "properties": {
+                    "speakerId": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9-]+$"
+                    },
+                    "expression": {
+                      "default": "happy",
+                      "type": "string",
+                      "enum": [
+                        "happy",
+                        "neutral",
+                        "surprised",
+                        "worried",
+                        "sleepy"
+                      ]
+                    },
+                    "heightFrac": {
+                      "default": 0.62,
+                      "type": "number",
+                      "minimum": 0.1,
+                      "maximum": 0.95
+                    }
+                  },
+                  "required": [
+                    "expression",
+                    "heightFrac"
+                  ],
+                  "additionalProperties": false
                 }
               },
               "required": [
@@ -4572,6 +4829,20 @@
                     "focused",
                     "idea",
                     "tired"
+                  ]
+                },
+                "emote": {
+                  "type": "string",
+                  "enum": [
+                    "exclaim",
+                    "question",
+                    "idea",
+                    "love",
+                    "angry",
+                    "sweat",
+                    "sparkle",
+                    "music",
+                    "sleep"
                   ]
                 }
               },
@@ -4817,7 +5088,10 @@
                     "hop_attention",
                     "spin_once",
                     "tip_over",
-                    "rise_up"
+                    "rise_up",
+                    "fall",
+                    "bounce",
+                    "shatter"
                   ]
                 },
                 "clip": {
@@ -4906,7 +5180,8 @@
                     "mechanical_vibrate",
                     "sand_stream",
                     "drizzle_spray",
-                    "speed_lines"
+                    "speed_lines",
+                    "shatter_burst"
                   ]
                 },
                 "durationSec": {
@@ -5607,6 +5882,7 @@
     "splines",
     "cast",
     "props",
+    "crowds",
     "scenes",
     "bakedTracks",
     "beats",

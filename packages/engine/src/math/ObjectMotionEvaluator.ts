@@ -28,6 +28,43 @@ function easeOutCubic(u: number): number {
   return 1 - inv * inv * inv;
 }
 
+const GRAVITY = 9.81;
+/** A falling object starts this high above where it lands. */
+export const FALL_HEIGHT_M = 2.6;
+/** A shattering object swells for this long, then is gone (its shards fly). */
+const SHATTER_SWELL_SEC = 0.07;
+
+/**
+ * Height of a body thrown up at `v0` from `h0` above the ground, bouncing with restitution `e`
+ * (closed form: the flight segments are summed, so any time can be evaluated directly). Also
+ * returns the seconds since the last ground contact (Infinity before the first one).
+ */
+export function bouncingHeightAt(
+  t: number,
+  v0: number,
+  h0: number,
+  e: number,
+): { y: number; sinceImpact: number; impacts: number } {
+  if (t <= 0) return { y: h0, sinceImpact: Number.POSITIVE_INFINITY, impacts: 0 };
+  // First flight: from h0 with upward speed v0 until it reaches the ground.
+  const tFirst = (v0 + Math.sqrt(v0 * v0 + 2 * GRAVITY * h0)) / GRAVITY;
+  if (t < tFirst) return { y: h0 + v0 * t - 0.5 * GRAVITY * t * t, sinceImpact: Number.POSITIVE_INFINITY, impacts: 0 };
+  let vImpact = GRAVITY * tFirst - v0;
+  let tc = tFirst;
+  for (let k = 1; k < 12; k += 1) {
+    const v = vImpact * e;
+    const flight = (2 * v) / GRAVITY;
+    if (v < 0.25 || t < tc + flight) {
+      if (v < 0.25) return { y: 0, sinceImpact: t - tc, impacts: k };
+      const tl = t - tc;
+      return { y: v * tl - 0.5 * GRAVITY * tl * tl, sinceImpact: tl, impacts: k };
+    }
+    tc += flight;
+    vImpact = v;
+  }
+  return { y: 0, sinceImpact: t - tc, impacts: 12 };
+}
+
 /**
  * Pure, stateless, closed-form evaluator for all 16 Universal Object Motion Formulas:
  * - 6 ambient loops (`ObjectIdleMotion`)
@@ -128,6 +165,13 @@ export function evaluateObjectMotionsAt(options: {
       act.startSec <= sceneStartSec + 1.25;
 
     if (timeSec < act.startSec) {
+      // A falling object drops into the shot from above: before its moment it is not there yet.
+      if (act.motion === "fall" && (sceneStartSec === undefined || timeSec >= sceneStartSec - 1e-4)) {
+        dy += FALL_HEIGHT_M;
+        sx *= 0.001;
+        sy *= 0.001;
+        sz *= 0.001;
+      }
       if (isStaggeredSceneEntrance && timeSec >= sceneStartSec - 1e-4) {
         if (act.motion === "drop_bounce") {
           dy += 0.48;
@@ -263,6 +307,43 @@ export function evaluateObjectMotionsAt(options: {
         }
         rz += tip01 * 1.48;
         dx += tip01 * 0.08;
+        break;
+      }
+      case "fall": {
+        const tl = timeSec - act.startSec;
+        const h = bouncingHeightAt(tl, 0, FALL_HEIGHT_M, 0.36);
+        dy += h.y;
+        const squash = Number.isFinite(h.sinceImpact) ? Math.exp(-h.sinceImpact * 14) * 0.22 * Math.pow(0.5, h.impacts - 1) : 0;
+        sy *= 1 - squash;
+        sx *= 1 + squash * 0.55;
+        sz *= 1 + squash * 0.55;
+        // A little tumble while airborne that settles once it lands.
+        rx += h.impacts === 0 ? tl * 1.1 : Math.sin(Math.min(tl, 3) * 9) * Math.exp(-h.sinceImpact * 3) * 0.08;
+        break;
+      }
+      case "bounce": {
+        const tl = timeSec - act.startSec;
+        const h = bouncingHeightAt(tl, 3.4, 0, 0.58);
+        dy += h.y;
+        const squash = Number.isFinite(h.sinceImpact) ? Math.exp(-h.sinceImpact * 16) * 0.2 * Math.pow(0.6, h.impacts - 1) : 0;
+        sy *= 1 - squash;
+        sx *= 1 + squash * 0.55;
+        sz *= 1 + squash * 0.55;
+        ry += Math.min(tl, 2.2) * 1.4;
+        break;
+      }
+      case "shatter": {
+        const tl = timeSec - act.startSec;
+        if (tl < SHATTER_SWELL_SEC) {
+          const s = 1 + (tl / SHATTER_SWELL_SEC) * 0.09;
+          sx *= s;
+          sy *= s;
+          sz *= s;
+        } else {
+          sx *= 0.0001;
+          sy *= 0.0001;
+          sz *= 0.0001;
+        }
         break;
       }
       case "rise_up": {

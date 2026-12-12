@@ -18,6 +18,9 @@ function mapObjectMotionToCueKind(
     case "drop_bounce":
     case "shake_impact":
     case "tip_over":
+    case "fall":
+    case "bounce":
+    case "shatter":
       return "impact";
     case "tilt_reveal":
       return "shimmer";
@@ -232,10 +235,12 @@ export function deriveEffectiveSoundPlan(
                   ? "shimmer"
                   : "tick"
               : "tick";
-      if (overlapsSilenceDrop(paSec, sfxId)) continue;
+      // A falling object is heard when it lands (it drops FALL_HEIGHT_M = 2.6 m: sqrt(2h/g) s).
+      const hitSec = pa.motion === "fall" ? paSec + Math.sqrt((2 * 2.6) / 9.81) : paSec;
+      if (overlapsSilenceDrop(hitSec, sfxId)) continue;
       autoCandidates.push({
         beatId: beat.id,
-        atSec: paSec,
+        atSec: hitSec,
         sfxId,
         gainDb: -7.0,
         source: "auto",

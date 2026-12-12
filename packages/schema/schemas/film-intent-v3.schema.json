@@ -219,8 +219,21 @@
               "cap",
               "tie",
               "headband",
-              "hardhat"
+              "hardhat",
+              "moustache",
+              "beard",
+              "top_hat",
+              "straw_hat",
+              "crown",
+              "chef_hat",
+              "helmet",
+              "space_helmet",
+              "scarf"
             ]
+          },
+          "prop": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,47}$"
           },
           "voice": {
             "type": "string",
@@ -261,11 +274,99 @@
           "catalogId": {
             "type": "string",
             "maxLength": 80
+          },
+          "face": {
+            "type": "boolean"
           }
         },
         "required": [
           "id",
           "name"
+        ]
+      }
+    },
+    "crowds": {
+      "default": [],
+      "maxItems": 8,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,47}$"
+          },
+          "what": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "species": {
+            "type": "string",
+            "enum": [
+              "person",
+              "dog",
+              "cat",
+              "horse",
+              "cow",
+              "sheep",
+              "pig",
+              "deer",
+              "elephant",
+              "mammoth",
+              "camel",
+              "bear",
+              "rabbit",
+              "chicken",
+              "bird",
+              "eagle",
+              "duck",
+              "penguin",
+              "fish",
+              "shark",
+              "ant",
+              "bee",
+              "butterfly"
+            ]
+          },
+          "count": {
+            "default": 12,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          },
+          "formation": {
+            "type": "string",
+            "enum": [
+              "cluster",
+              "line",
+              "rows",
+              "ring",
+              "scatter",
+              "march",
+              "swarm"
+            ]
+          },
+          "activity": {
+            "type": "string",
+            "enum": [
+              "idle",
+              "walk",
+              "work",
+              "cheer",
+              "graze",
+              "fly",
+              "swim"
+            ]
+          },
+          "location": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,47}$"
+          }
+        },
+        "required": [
+          "id",
+          "what"
         ]
       }
     },
@@ -360,6 +461,15 @@
           "sfx": {
             "type": "string",
             "maxLength": 120
+          },
+          "event": {
+            "type": "string",
+            "enum": [
+              "fall",
+              "topple",
+              "bounce",
+              "shatter"
+            ]
           }
         },
         "required": [

@@ -43,5 +43,15 @@ export async function serveDistWeb(): Promise<{ origin: string; url: string; clo
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  return { origin, url: `${origin}/mehan-studio/`, close: () => new Promise<void>((r) => server.close(() => r())) };
+  // Close idle and open keep-alive connections too (a page's workers may still hold one), so
+  // closing never waits for the browser.
+  return {
+    origin,
+    url: `${origin}/mehan-studio/`,
+    close: () =>
+      new Promise<void>((r) => {
+        server.close(() => r());
+        server.closeAllConnections();
+      }),
+  };
 }

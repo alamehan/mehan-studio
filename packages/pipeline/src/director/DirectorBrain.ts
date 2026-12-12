@@ -4,6 +4,7 @@ import { getEnvironmentStageZones, getEnvironmentStructureBoxes, planInteriorDre
 import {
   type CameraKeyframe,
   type CastMember,
+  type CrowdSpec,
   type FilmIntentV2,
   type FilmIntentV3,
   INTENT_DURATION_SEC,
@@ -20,6 +21,7 @@ import {
 import { createFilmSkeleton, environmentForIntent } from "../compiler/FilmSkeleton.js";
 import { intentToWorldKit } from "../intent/FilmIntentCompat.js";
 import { directorViewOfIntent, locationKey, toFilmIntentV3 } from "../intent/FilmIntentVersions.js";
+import { accessoryForRole, crowdArea, planCrowd } from "../registries/crowds.js";
 import { musicForMood } from "../registries/music.js";
 import { environmentZoneBreach, isIndoorOnlyAsset, zoneAssetKey } from "../lint/EnvironmentZoneRules.js";
 import { buildPacedWordMap, evaluateFraming } from "../qa/FramingGate.js";
@@ -725,6 +727,54 @@ const EXPRESSION: Partial<Record<IntentBeat["function"], SceneBeat["actions"][nu
   introduce: "happy",
 };
 
+const STOP_WORDS = new Set(["the", "and", "with", "from", "for", "that", "this", "very", "old", "new", "big", "small", "tiny", "tall", "little", "his", "her", "their", "our", "yang", "dan", "dengan", "sebuah", "seorang", "tua", "kecil", "besar"]);
+
+type EmoteKind = NonNullable<SceneBeat["actions"][number]["emote"]>;
+
+/** A symbol over the performer's head for the moments that earn one (a question, an idea, a shock). */
+export function emoteForBeat(b: IntentBeat, expression: SceneBeat["actions"][number]["expression"] | undefined): EmoteKind | undefined {
+  if (b.speaker !== "narrator" && /\?\s*["'”’)]?\s*$/.test(b.narration.trim())) return "question";
+  switch (expression) {
+    case "idea":
+      return "idea";
+    case "shock":
+      return "exclaim";
+    case "panic_sweat":
+      return "sweat";
+    case "angry":
+      return "angry";
+    case "tired":
+      return "sleep";
+    default:
+      break;
+  }
+  if (/\b(love|loves|heart|cinta|sayang|suka sekali)\b/i.test(b.narration)) return "love";
+  if (/\b(sing\w*|song|music|nyanyi\w*|lagu|musik)\b/i.test(b.visual)) return "music";
+  return undefined;
+}
+
+type PhysicsEvent = NonNullable<IntentBeat["event"]>;
+const EVENT_MOTION: Record<PhysicsEvent, NonNullable<SceneBeat["propActions"][number]["motion"]>> = {
+  fall: "fall",
+  topple: "tip_over",
+  bounce: "bounce",
+  shatter: "shatter",
+};
+
+/** The physics event a beat shows on its subject: the one asked for, else one the visual names on it. */
+export function physicsEventForBeat(b: IntentBeat, subjectName: string | null): PhysicsEvent | undefined {
+  if (b.event) return b.event;
+  if (!subjectName) return undefined;
+  const text = b.visual.toLowerCase();
+  const nameWords = subjectName.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3);
+  if (!nameWords.some((w) => text.includes(w))) return undefined;
+  if (/\b(shatter\w*|smash\w*|burst\w*|breaks? apart|pecah\w*|hancur\w*|remuk)\b/.test(text)) return "shatter";
+  if (/\b(topple\w*|tips? over|tipped over|knock\w* over|roboh|terguling|tumbang|terjungkal)\b/.test(text)) return "topple";
+  if (/\b(bounc\w*|memantul|melambung|terpental)\b/.test(text)) return "bounce";
+  if (/\b(falls?|falling|fell|drops?|dropping|dropped|plummet\w*|jatuh|terjatuh|menjatuhkan)\b/.test(text)) return "fall";
+  return undefined;
+}
+
 const PROP_MOTION: Partial<Record<IntentBeat["function"], NonNullable<SceneBeat["propActions"][number]["motion"]>>> = {
   reveal: "tilt_reveal",
   insert: "spin_once",
@@ -830,7 +880,8 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
       rigStyle: mainModel ? "custom_glb" : npc ? "alamehan_npc" : "alamehan",
       assetId: mainModel ?? (npc ? "alamehan-npc" : "alamehan-character"),
       accentColor: ACCENTS[i % ACCENTS.length]!,
-      accessory: c.accessory,
+      // Character Kit: the role dresses the character (a king's crown, a chef's hat) unless one was asked for.
+      accessory: accessoryForRole(c.accessory, c.role, c.name),
       costumeId: baseActor?.costumeId ?? "casual-hoodie",
       bodyBuild: (["regular", "slim", "stocky"] as const)[i % 3]!,
       initialPlacement: { mode: "ground", x: 0, z: 0, yawDeg: 0 },
@@ -862,6 +913,27 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
     return { intentId: p.id, id: safeId(p.id, taken, "prop"), resolved, importance: p.importance };
   });
   const propMap = new Map(staged.filter((p) => p.intentId).map((p) => [p.intentId!, p.id]));
+  // Characters that are objects (a talking clock): no body; their prop gets a face that speaks.
+  const embodied = new Map<string, string>();
+  const faceFor = new Map<string, { speakerId?: string }>();
+  intent.cast.forEach((c, i) => {
+    if (!c.prop) return;
+    const pid = propMap.get(c.prop);
+    if (!pid) {
+      warnings.push(`"${c.name}" is meant to be the prop "${c.prop}", which is not in the film; they get a body instead.`);
+      return;
+    }
+    cast[i]!.embodiedPropId = pid;
+    embodied.set(cast[i]!.id, pid);
+    faceFor.set(pid, { speakerId: cast[i]!.id });
+  });
+  for (const p of intent.props) {
+    const pid = propMap.get(p.id);
+    if (p.face && pid && !faceFor.has(pid)) faceFor.set(pid, {});
+  }
+  /** Where to look or frame for an id: a character that is an object is its prop. */
+  const bodyOf = (id: string): string => embodied.get(id) ?? id;
+  const bodies = cast.filter((c) => !c.embodiedPropId);
   const needsCarrier =
     intent.world.setting !== "abstract" &&
     staged.some((p) => p.importance !== "dressing" && p.resolved.sizeClass === "small") &&
@@ -878,7 +950,7 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
 
   const resolveFocus = (focus: string | undefined, fallbackHero: string | null): string => {
     const f = (focus ?? "place").trim();
-    if (castMap.has(f)) return castMap.get(f)!;
+    if (castMap.has(f)) return bodyOf(castMap.get(f)!);
     if (propMap.has(f)) return propMap.get(f)!;
     const fuzzy = intent.props.find((p) => p.id.includes(f) || f.includes(p.id) || p.name.toLowerCase().includes(f.toLowerCase()));
     if (fuzzy) return propMap.get(fuzzy.id)!;
@@ -897,6 +969,37 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
     else groups[groups.length - 1]!.push(b);
     if (loc) lastLoc = loc;
   }
+  // Who and what each act needs (multi-location films): a character who speaks, is the focus or
+  // is named there; a prop that is the focus or named there. A prop named nowhere dresses the first
+  // act only; a set table follows the small things it carries.
+  const multiAct = groups.length > 1;
+  const escapeRx = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const headWords = (...texts: string[]) =>
+    [...new Set(texts.flatMap((t) => {
+      const ws = t.toLowerCase().split(/[^a-z0-9\u00c0-\u024f]+/).filter((w) => w.length >= 3 && !STOP_WORDS.has(w));
+      return ws.length > 0 ? [ws[ws.length - 1]!] : [];
+    }))];
+  const named = (g: readonly IntentBeat[], words: readonly string[]) =>
+    words.length > 0 && g.some((b) => words.some((w) => new RegExp(`\\b${escapeRx(w)}s?\\b`, "i").test(`${b.narration} ${b.visual}`)));
+  const castWords = new Map(intent.cast.map((c) => [c.id, [...headWords(c.role), ...c.id.split("-").filter((w) => w.length >= 3), ...c.name.toLowerCase().split(/\s+/).filter((w) => w.length >= 3)]]));
+  const castInGroup = (g: readonly IntentBeat[], intentCastId: string) =>
+    g.some((b) => b.speaker === `actor:${intentCastId}` || b.focus === intentCastId) || named(g, castWords.get(intentCastId) ?? []);
+  const propWords = new Map(intent.props.map((p) => [p.id, [...headWords(p.name), ...p.id.split("-").filter((w) => w.length >= 3)]]));
+  const embodiedBy = new Map(intent.cast.filter((c) => c.prop).map((c) => [c.prop!, c.id]));
+  const propInGroup = (g: readonly IntentBeat[], intentPropId: string) =>
+    g.some((b) => b.focus === intentPropId) || named(g, propWords.get(intentPropId) ?? []) || (embodiedBy.has(intentPropId) && castInGroup(g, embodiedBy.get(intentPropId)!));
+  const propNamedAnywhere = new Set(intent.props.filter((p) => groups.some((g) => propInGroup(g, p.id))).map((p) => p.id));
+  const crowdLocations = new Set(v3.crowds.map((c) => c.location ?? v3.locations[0]!.id));
+  const v3LocOfBeat = new Map<string, string>();
+  {
+    let cur = v3.locations[0]!.id;
+    for (const b of v3.beats) {
+      if (b.location) cur = b.location;
+      v3LocOfBeat.set(b.id, cur);
+    }
+  }
+  const mainBody = bodies.find((c) => v3.cast[cast.indexOf(c)]?.look === "main") ?? bodies[0];
+
   const baseAct = scene.scenes[0]!;
   const area = stageArea(baseAct.environment.builder, baseAct.environment.worldKit?.interiorFinish);
   const acts: StorySceneAct[] = [];
@@ -909,11 +1012,26 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
     const actArea = i === 0 ? area : stageArea(actEnv.builder, actEnv.worldKit?.interiorFinish);
     // Only what can stand in this set: indoor-only things stay out of outdoor scenes.
     const actIndoor = getEnvironmentStageZones(actEnv.builder).isIndoor;
-    const actProps = staged.filter((p) => p.actId === undefined || p.actId === actId).filter((p) => actIndoor || !isIndoorOnlyAsset(zoneAssetKey(p.resolved.source, p.id)));
+    const belongs = (p: StagedProp): boolean => {
+      if (!multiAct || p.actId !== undefined || !p.intentId) return true;
+      return propNamedAnywhere.has(p.intentId) ? propInGroup(g, p.intentId) : i === 0;
+    };
+    const fits = (p: StagedProp) => actIndoor || !isIndoorOnlyAsset(zoneAssetKey(p.resolved.source, p.id));
+    const actProps = staged.filter((p) => (p.actId === undefined || p.actId === actId) && fits(p) && (p.intentId !== null || p.actId !== undefined) && belongs(p));
+    // A set table only where something small stands on it.
+    if (actProps.some((p) => p.importance !== "dressing" && p.resolved.sizeClass === "small")) {
+      for (const p of staged) if (p.intentId === null && p.actId === undefined && p.importance === "carrier" && fits(p)) actProps.push(p);
+    }
+    const crowdHere = g.some((b) => crowdLocations.has(v3LocOfBeat.get(b.id) ?? ""));
+    const namedBodies = bodies.filter((c) => castInGroup(g, intent.cast[cast.indexOf(c)]!.id));
+    const aboutThings = g.every((b) => b.focus !== "place" && propMap.has(b.focus));
+    const actBodies = !multiAct ? bodies : namedBodies.length > 0 ? namedBodies : crowdHere || aboutThings || !mainBody ? [] : [mainBody];
     // Nothing to film here (no cast, nothing that can stand on this set): a landmark that fits the
     // place is the subject, flagged as a stand-in so the user knows to name what the scene is about.
-    if (actProps.length === 0 && cast.length === 0) {
-      const entry = findCatalogProp(actIndoor ? carrierForPlace(actIntent) : "wooden-signpost")!;
+    // A crowd scene with nothing of its own on the ground gets a rock (outdoors) or a table
+    // (indoors) to frame its wide shots around, the crowd gathered behind it.
+    if (actProps.length === 0 && (actBodies.length === 0 || crowdHere)) {
+      const entry = findCatalogProp(actIndoor ? carrierForPlace(actIntent) : crowdHere ? "boulder-formation" : "wooden-signpost")!;
       const landmark: StagedProp = {
         intentId: null,
         id: safeId(`${actId}-landmark`, taken, "set"),
@@ -923,7 +1041,7 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
       };
       staged.push(landmark);
       actProps.push(landmark);
-      warnings.push(`${actId}: nothing named can stand in this scene; a ${entry.id} stands in as what the camera frames.`);
+      if (!crowdHere) warnings.push(`${actId}: nothing named can stand in this scene; a ${entry.id} stands in as what the camera frames.`);
     }
     const needed = new Set(g.map((b) => resolveFocus(b.focus, null)));
     const outOfRealm = staged.filter((p) => !actProps.includes(p) && (needed.has(p.id) || p.id === filmHero));
@@ -935,8 +1053,13 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
     const heroId = i === 0 ? (inAct(filmHero) ?? focusProp ?? null) : (focusProp ?? inAct(filmHero) ?? null);
     const opener = g[0]!;
     const openerActor = opener.speaker.startsWith("actor:") ? castMap.get(opener.speaker.slice(6)) : undefined;
-    const entrance = ENTRANCE_FUNCTIONS.has(opener.function) ? (openerActor ?? cast[0]?.id) : undefined;
-    const st = stageAct(actIntent, actArea, actProps, cast.map((c) => c.id), heroId, seed + i * 7919, entrance, needed);
+    const entranceActor = openerActor && actBodies.some((c) => c.id === openerActor) ? openerActor : actBodies[0]?.id;
+    const entrance = ENTRANCE_FUNCTIONS.has(opener.function) ? entranceActor : undefined;
+    const st = stageAct(actIntent, actArea, actProps, actBodies.map((c) => c.id), heroId, seed + i * 7919, entrance, needed);
+    // Characters not in this act stand nowhere in it.
+    for (const c of bodies) {
+      if (!actBodies.includes(c)) st.castPlacements.push({ actorId: c.id, placement: { mode: "ground", x: 0, z: 0, yawDeg: 0 }, visible: false });
+    }
     if (st.leftOut.length > 0) warnings.push(`${actId}: no room on this set for ${st.leftOut.join(", ")}; left out of this scene.`);
     if (st.crowded.length > 0) warnings.push(`${actId}: ${st.crowded.join(", ")} could only stand crowded; the set is too small for everything.`);
     actHero.set(actId, st.heroId);
@@ -952,7 +1075,7 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
     for (const b of g) beatAct.set(b.id, actId);
   });
   for (const c of cast) {
-    const first = acts[0]!.castPlacements.find((p) => p.actorId === c.id);
+    const first = acts.flatMap((a) => a.castPlacements).find((p) => p.actorId === c.id && p.visible !== false) ?? acts[0]!.castPlacements.find((p) => p.actorId === c.id);
     if (first) c.initialPlacement = first.placement;
   }
 
@@ -968,23 +1091,32 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
     const act = acts.find((a) => a.id === actId)!;
     const onSet = (id: string) => act.props.some((p) => p.id === id) || act.castPlacements.some((c) => c.actorId === id);
     const wanted = resolveFocus(b.focus, filmHero ?? actHero.get(actId) ?? null);
-    const subject = onSet(wanted)
-      ? wanted
-      : [actHero.get(actId), act.castPlacements[0]?.actorId, act.props[0]?.id].find((id): id is string => Boolean(id && onSet(id))) ?? wanted;
+    // A beat about a place with a crowd frames the set's things (the crowd stands behind them), not a person.
+    const crowdAct = crowdLocations.has(v3LocOfBeat.get(b.id) ?? "");
+    const aboutPlaceHere = !b.focus || b.focus.trim().toLowerCase() === "place";
+    const fallbacks = crowdAct && aboutPlaceHere ? [actHero.get(actId), act.props[0]?.id, act.castPlacements[0]?.actorId] : [actHero.get(actId), act.castPlacements[0]?.actorId, act.props[0]?.id];
+    const subject =
+      crowdAct && aboutPlaceHere
+        ? (fallbacks.find((id): id is string => Boolean(id && onSet(id))) ?? wanted)
+        : onSet(wanted)
+          ? wanted
+          : (fallbacks.find((id): id is string => Boolean(id && onSet(id))) ?? wanted);
     focusByBeat[b.id] = subject;
     const at = { kind: "word" as const, beatId: b.id, wordIndex: 0, offsetSec: 0 };
     const speakerActor = b.speaker.startsWith("actor:") ? castMap.get(b.speaker.slice(6)) : undefined;
     if (b.speaker.startsWith("actor:") && !speakerActor) warnings.push(`${b.id}: no character "${b.speaker.slice(6)}"; the narrator reads it.`);
-    const performer = speakerActor ?? cast[0]?.id;
+    const present = new Set(act.castPlacements.filter((c) => c.visible !== false).map((c) => c.actorId));
+    const performers = cast.filter((c) => present.has(c.id) || c.embodiedPropId);
+    const performer = speakerActor ?? performers.find((c) => !c.embodiedPropId)?.id ?? performers[0]?.id;
     // Performance phrase by phrase: the performer gestures through the narration and turns
     // between the subject and the other actor (or straight out, delivering); listeners
     // react, nod and follow whoever is speaking or what is shown.
     const phraseStarts = beatSeconds(b) >= 2.4 ? narrationPhraseStarts(b.narration) : [0];
     const beatIdx = intent.beats.indexOf(b);
     const actions: SceneBeat["actions"] = [];
-    cast.forEach((c, ci) => {
+    performers.forEach((c, ci) => {
       const isPerformer = c.id === performer;
-      const other = cast.find((o) => o.id !== c.id)?.id;
+      const other = performers.find((o) => o.id !== c.id)?.id;
       const together = b.function === "react" || b.function === "climax";
       phraseStarts.forEach((wordIndex, k) => {
         const pat = { ...at, wordIndex };
@@ -1007,13 +1139,31 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
           look = k % 2 === 0 ? (subjectLook ?? performer) : (performer !== c.id ? performer : subjectLook);
         }
         const expression = k === 0 && (isPerformer || together) ? EXPRESSION[b.function] : undefined;
-        actions.push({ at: pat, actorId: c.id, clip, ...(look ? { lookAtId: look } : {}), ...(expression ? { expression } : {}) });
+        const emote = k === 0 && isPerformer ? emoteForBeat(b, expression) : undefined;
+        const lookAt = look && look !== "forward" ? bodyOf(look) : look;
+        actions.push({
+          at: pat,
+          actorId: c.id,
+          clip,
+          ...(lookAt && lookAt !== bodyOf(c.id) ? { lookAtId: lookAt } : {}),
+          ...(expression ? { expression } : {}),
+          ...(emote ? { emote } : {}),
+        });
       });
     });
     const propActions: SceneBeat["propActions"] = [];
-    const motion = PROP_MOTION[b.function];
-    if (motion && staged.some((p) => p.id === subject)) {
-      propActions.push({ at: { ...at, offsetSec: 0.2 }, propId: subject, motion, durationSec: motion === "tilt_reveal" ? 0.9 : 0.7 });
+    const subjectStaged = staged.find((p) => p.id === subject);
+    const subjectName = subjectStaged ? `${(subjectStaged.intentId && namesById.get(subjectStaged.intentId)) ?? ""} ${subjectStaged.resolved.entry.id}` : null;
+    const event = subjectStaged ? physicsEventForBeat(b, subjectName) : undefined;
+    const motion = event ? EVENT_MOTION[event] : PROP_MOTION[b.function];
+    if (motion && subjectStaged) {
+      const durationSec = event === "shatter" ? 3.2 : event ? 2.4 : motion === "tilt_reveal" ? 0.9 : 0.7;
+      propActions.push({ at: { ...at, offsetSec: 0.2 }, propId: subject, motion, durationSec });
+      if (event === "shatter") propActions.push({ at: { ...at, offsetSec: 0.27 }, propId: subject, vfx: "shatter_burst", durationSec: 3.2 });
+      if (event === "fall" || event === "topple") {
+        // Dust where it lands (a fall from 2.6 m lands after about 0.73 s).
+        propActions.push({ at: { ...at, offsetSec: event === "fall" ? 0.93 : 0.6 }, propId: subject, vfx: "impact_dust", durationSec: 0.9 });
+      }
     }
     // Effects on the prop the beat is about (or, for a beat about a person or the place, the
     // act's hero prop).
@@ -1049,6 +1199,78 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
       sfxCues,
     };
   });
+
+  // Faces on objects: their acts' prop specs carry the face. A character that is an object
+  // has no body to stand anywhere.
+  for (const act of acts) {
+    for (const id of embodied.keys()) {
+      act.castPlacements.push({ actorId: id, placement: { mode: "ground", x: 0, z: 0, yawDeg: 0 }, visible: false });
+    }
+    for (const p of act.props) {
+      const f = faceFor.get(p.id);
+      if (f) p.face = { ...(f.speakerId ? { speakerId: f.speakerId } : {}), expression: "happy", heightFrac: 0.62 };
+    }
+  }
+
+  // Crowds, herds, flocks and swarms: in every act of their location, behind the action.
+  const locationOfBeat = new Map<string, string>();
+  let currentLoc = v3.locations[0]!.id;
+  for (const b of v3.beats) {
+    if (b.location) currentLoc = b.location;
+    locationOfBeat.set(b.id, currentLoc);
+  }
+  const crowds: CrowdSpec[] = [];
+  const perAct = new Map<string, number>();
+  for (const c of v3.crowds) {
+    const loc = c.location ?? v3.locations[0]!.id;
+    const actIds = [...new Set(v3.beats.filter((b) => locationOfBeat.get(b.id) === loc).map((b) => beatAct.get(b.id)!))].filter(Boolean);
+    if (actIds.length === 0) {
+      warnings.push(`The crowd "${c.what}" is at "${loc}", where no scene takes place; left out.`);
+      continue;
+    }
+    for (const actId of actIds) {
+      const act = acts.find((a) => a.id === actId)!;
+      const used = perAct.get(actId) ?? 0;
+      const count = Math.min(c.count, 240 - used);
+      if (count <= 0) {
+        warnings.push(`${actId}: no room for more figures; "${c.what}" left out of this scene.`);
+        continue;
+      }
+      perAct.set(actId, used + count);
+      const plan = planCrowd({
+        what: c.what,
+        ...(c.species ? { species: c.species } : {}),
+        ...(c.activity ? { activity: c.activity } : {}),
+        ...(c.formation ? { formation: c.formation } : {}),
+        builder: act.environment.builder,
+      });
+      const sa = stageArea(act.environment.builder, act.environment.worldKit?.interiorFinish);
+      const where = crowdArea(plan, count, {
+        anchorX: sa.anchorX,
+        anchorZ: sa.anchorZ,
+        minX: sa.minX,
+        maxX: sa.maxX,
+        minZ: sa.minZ,
+        maxZ: sa.maxZ,
+        indoor: getEnvironmentStageZones(act.environment.builder).isIndoor,
+      });
+      crowds.push({
+        id: safeId(`${c.id}-${actId}`, taken, "crowd"),
+        sceneId: actId,
+        species: plan.species,
+        count,
+        formation: plan.formation,
+        activity: plan.activity,
+        ...where,
+        facingDeg: plan.facingDeg,
+        sizeScale: plan.sizeScale,
+        ...(plan.palette ? { palette: plan.palette } : {}),
+        ...(plan.accessory ? { accessory: plan.accessory } : {}),
+        seed: hashString(`${c.id}:${actId}`) % 100000,
+      });
+    }
+  }
+  scene.crowds = crowds;
 
   scene.cast = cast;
   scene.props = [];
@@ -1108,6 +1330,8 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
     const kind = kindOf(subject);
     const aboutPlace = !b.focus || b.focus.trim().toLowerCase() === "place";
     let shots = [...SHOTS[aboutPlace ? "establish" : b.function][kind]];
+    // A crowd, herd or flock is part of the place: show it wide.
+    if (aboutPlace && crowds.some((c) => c.sceneId === beatAct.get(b.id))) shots = ["establishing_wide", "crane_reveal", ...shots.filter((x) => x !== "establishing_wide" && x !== "crane_reveal")];
     if (wide && (b.function === "establish" || b.function === "outro") && kind !== "small") shots = ["crane_reveal", ...shots.filter((s) => s !== "crane_reveal")];
     if (i === 0 && kind === "small" && cast.length === 0) shots = ["isometric_telephoto", "establishing_wide", ...shots];
     // A subject that may render as a neutral stand-in (no exact model yet) is shown with its

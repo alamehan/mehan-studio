@@ -7,6 +7,8 @@ import {
   IntentAspectSchema,
   IntentBeatFunctionSchema,
   IntentCastLookV3Schema,
+  IntentCrowdSchema,
+  IntentCrowdSpeciesSchema,
   IntentDurationSchema,
   IntentEnergySchema,
   IntentGenreSchema,
@@ -179,7 +181,38 @@ const SYNONYMS: Record<string, Record<string, string>> = {
     npc: "alamehan_npc", side: "alamehan_npc", support: "alamehan_npc", supporting: "alamehan_npc", extra: "alamehan_npc", background: "alamehan_npc",
     custom: "custom_glb", glb: "custom_glb", model: "custom_glb",
   },
-  accessory: { hat: "cap", helmet: "hardhat", spectacles: "glasses", eyeglasses: "glasses", necktie: "tie", bandana: "headband", kacamata: "glasses", topi: "cap", dasi: "tie" },
+  accessory: {
+    hat: "cap", baseballcap: "cap", spectacles: "glasses", eyeglasses: "glasses", necktie: "tie", bandana: "headband", kacamata: "glasses", topi: "cap", dasi: "tie",
+    helmet: "helmet", hardhat: "hardhat", safetyhelmet: "hardhat", helm: "helmet", helmproyek: "hardhat",
+    mustache: "moustache", kumis: "moustache", janggut: "beard", jenggot: "beard",
+    tophat: "top_hat", topitinggi: "top_hat", strawhat: "straw_hat", topijerami: "straw_hat", caping: "straw_hat",
+    tiara: "crown", mahkota: "crown", chefhat: "chef_hat", topikoki: "chef_hat", toque: "chef_hat",
+    spacehelmet: "space_helmet", helmastronot: "space_helmet", syal: "scarf", muffler: "scarf",
+  },
+  species: {
+    people: "person", persons: "person", human: "person", humans: "person", man: "person", woman: "person", men: "person", women: "person", orang: "person", manusia: "person",
+    dogs: "dog", anjing: "dog", wolf: "dog", cats: "cat", kucing: "cat", horses: "horse", kuda: "horse", cows: "cow", cattle: "cow", sapi: "cow",
+    sheep: "sheep", domba: "sheep", goat: "sheep", kambing: "sheep", pigs: "pig", babi: "pig", reindeer: "deer", rusa: "deer",
+    elephants: "elephant", gajah: "elephant", mammoths: "mammoth", mamut: "mammoth", camels: "camel", unta: "camel", bears: "bear", beruang: "bear",
+    rabbits: "rabbit", kelinci: "rabbit", hen: "chicken", chickens: "chicken", ayam: "chicken", birds: "bird", burung: "bird", eagles: "eagle", elang: "eagle",
+    ducks: "duck", bebek: "duck", penguins: "penguin", pinguin: "penguin", fishes: "fish", ikan: "fish", sharks: "shark", hiu: "shark",
+    ants: "ant", semut: "ant", bees: "bee", lebah: "bee", butterflies: "butterfly", kupukupu: "butterfly",
+  },
+  formation: { group: "cluster", crowd: "cluster", queue: "line", row: "rows", grid: "rows", circle: "ring", around: "ring", random: "scatter", spread: "scatter", marching: "march", flock: "swarm", school: "swarm", baris: "rows", lingkaran: "ring", acak: "scatter" },
+  activity: {
+    standing: "idle", stand: "idle", rest: "idle", watching: "idle", diam: "idle", berdiri: "idle",
+    walking: "walk", marching: "walk", moving: "walk", migrating: "walk", berjalan: "walk",
+    working: "work", building: "work", digging: "work", bekerja: "work",
+    cheering: "cheer", celebrating: "cheer", bersorak: "cheer",
+    grazing: "graze", eating: "graze", feeding: "graze", merumput: "graze",
+    flying: "fly", terbang: "fly", swimming: "swim", berenang: "swim",
+  },
+  event: {
+    falls: "fall", falling: "fall", drop: "fall", drops: "fall", jatuh: "fall",
+    topples: "topple", tipover: "topple", knockover: "topple", roboh: "topple", terguling: "topple", tumbang: "topple",
+    bounces: "bounce", bouncing: "bounce", memantul: "bounce",
+    shatters: "shatter", smash: "shatter", breaks: "shatter", burst: "shatter", pecah: "shatter", hancur: "shatter",
+  },
   importance: {
     main: "hero", key: "hero", primary: "hero", star: "hero", utama: "hero",
     secondary: "support", supporting: "support", pendukung: "support",
@@ -203,6 +236,10 @@ const ENUMS: Record<string, readonly string[]> = {
   look: IntentCastLookV3Schema.options,
   accessory: IntentAccessorySchema.options,
   importance: IntentPropImportanceSchema.options,
+  species: IntentCrowdSpeciesSchema.options,
+  formation: IntentCrowdSchema.shape.formation.unwrap().options,
+  activity: IntentCrowdSchema.shape.activity.unwrap().options,
+  event: ["fall", "topple", "bounce", "shatter"],
 };
 
 /** Match a free value to an enum: exact, synonym, prefix/contains, then edit distance ≤ 2. */
@@ -255,6 +292,7 @@ const ALIASES: Record<string, Record<string, string[]>> = {
     world: ["location", "environment", "set", "dunia", "worldspec", "look", "scenery"],
     cast: ["characters", "actors", "castplan", "tokoh", "people"],
     props: ["objects", "items", "requiredprops", "properti", "assets"],
+    crowds: ["crowd", "herds", "herd", "flocks", "flock", "swarms", "animals", "extras", "groups", "kerumunan", "hewan", "massa", "binatang"],
     beats: ["scenes", "shots", "script", "storyboard", "segments", "adegan", "storybeats"],
     sources: ["references", "citations", "sumber", "facts"],
   },
@@ -276,12 +314,23 @@ const ALIASES: Record<string, Record<string, string[]>> = {
     look: ["rigstyle", "style", "model", "rig"],
     accessory: ["accessories", "aksesori"],
     voice: ["voiceid", "suara", "gender", "kelamin", "jeniskelamin"],
+    prop: ["object", "embodies", "isprop", "propid", "benda", "objek"],
+  },
+  crowds: {
+    id: ["crowdid", "groupid"],
+    what: ["name", "description", "who", "label", "nama", "apa", "kind"],
+    species: ["animal", "creature", "jenis", "spesies", "type"],
+    count: ["number", "size", "amount", "jumlah", "n", "total"],
+    formation: ["arrangement", "layout", "formasi", "pattern"],
+    activity: ["action", "doing", "behavior", "behaviour", "aktivitas", "kegiatan", "motion"],
+    location: ["place", "scene", "lokasi", "where", "tempat"],
   },
   props: {
     id: ["propid"],
     name: ["nama", "label", "title"],
     importance: ["priority", "role", "method"],
     catalogId: ["assetid", "catalog", "catalogprop"],
+    face: ["hasface", "eyes", "talking", "anthropomorphic", "alive", "wajah", "bermuka", "hidup"],
   },
   beats: {
     id: ["beatid"],
@@ -294,6 +343,7 @@ const ALIASES: Record<string, Record<string, string[]>> = {
     location: ["scene", "scenelocation", "place", "setting", "lokasi"],
     hud: ["overlay", "infographic", "hudidea", "graphic"],
     sfx: ["sound", "soundeffect", "sfxidea", "soundfx", "suara"],
+    event: ["physics", "physicsevent", "peristiwa", "kejadian"],
   },
   hud: { kind: ["type", "widget"], label: ["text", "title", "caption"], value: ["number", "stat", "amount"] },
   sources: { claim: ["fact", "statement", "klaim"], citation: ["source", "url", "reference", "urlorcitation", "title", "link"] },
@@ -464,6 +514,7 @@ function normalizeIntentObject(root: Obj, opts: IntentIntakeOptions, fx: Fixer):
       look: enumField("look", m.look, `cast.${i}.look`, fx) ?? (i === 0 ? "main" : "alamehan_npc"),
       accessory: enumField("accessory", m.accessory, `cast.${i}.accessory`, fx),
       ...(voiceOf(m.voice) ? { voice: voiceOf(m.voice) } : {}),
+      ...(str(m.prop) ? { prop: str(m.prop) } : {}),
     });
   });
   if (castIn.length > 12) fx.add("cast", `kept the first 12 of ${castIn.length} characters`);
@@ -480,6 +531,7 @@ function normalizeIntentObject(root: Obj, opts: IntentIntakeOptions, fx: Fixer):
       name,
       importance: enumField("importance", m.importance, `props.${i}.importance`, fx),
       catalogId: clip(str(m.catalogId), 80, `props.${i}.catalogId`, fx),
+      face: flag(m.face),
     });
   });
   if (propsIn.length > 40) fx.add("props", `kept the first 40 of ${propsIn.length} props`);
@@ -494,6 +546,41 @@ function normalizeIntentObject(root: Obj, opts: IntentIntakeOptions, fx: Fixer):
     propByName.set(normKey(String(p.id)), String(p.id));
     propByName.set(normKey(String(p.name)), String(p.id));
   }
+  // A character that is an object: point it at the prop (by id or name), adding the prop if needed.
+  cast.forEach((c, i) => {
+    if (typeof c.prop !== "string") return;
+    let pid = propByName.get(normKey(c.prop));
+    if (!pid && props.length < 40) {
+      pid = uniq(slug(c.prop, `prop-${props.length + 1}`));
+      props.push({ id: pid, name: c.prop.slice(0, 100), importance: "hero" });
+      propByName.set(normKey(c.prop), pid);
+      fx.add(`cast.${i}.prop`, `added the prop "${c.prop}" that ${String(c.name)} is`);
+    }
+    if (pid) c.prop = pid;
+    else delete c.prop;
+  });
+
+  // Crowds.
+  const crowdsIn = Array.isArray(r.crowds) ? r.crowds : isObj(r.crowds) ? [r.crowds] : [];
+  const crowds: Obj[] = [];
+  crowdsIn.slice(0, 8).forEach((c, i) => {
+    const m = isObj(c) ? canonicalize(c, "crowds", `crowds.${i}.`, fx) : { what: str(c) };
+    const what = clip(str(m.what) ?? str(m.species) ?? str(m.id), 100, `crowds.${i}.what`, fx);
+    if (!what) return;
+    const countRaw = typeof m.count === "number" ? m.count : Number.parseInt(String(m.count ?? ""), 10);
+    const count = Number.isFinite(countRaw) ? Math.max(1, Math.min(200, Math.round(countRaw))) : undefined;
+    if (Number.isFinite(countRaw) && count !== countRaw) fx.add(`crowds.${i}.count`, `count ${String(m.count)} kept within 1..200`);
+    crowds.push({
+      id: uniq(slug(str(m.id) ?? what, `crowd-${i + 1}`)),
+      what,
+      species: enumField("species", m.species, `crowds.${i}.species`, fx),
+      count,
+      formation: enumField("formation", m.formation, `crowds.${i}.formation`, fx),
+      activity: enumField("activity", m.activity, `crowds.${i}.activity`, fx),
+      location: str(m.location),
+    });
+  });
+  if (crowdsIn.length > 8) fx.add("crowds", `kept the first 8 of ${crowdsIn.length} crowds`);
 
   // Beats.
   const beatsIn = Array.isArray(r.beats) ? r.beats : isObj(r.beats) ? Object.values(r.beats) : [];
@@ -557,6 +644,7 @@ function normalizeIntentObject(root: Obj, opts: IntentIntakeOptions, fx: Fixer):
       location: clip(str(m.location), 120, `${path}location`, fx),
       ...(hud && hud.kind !== "none" ? { hud } : {}),
       sfx: clip(str(m.sfx), 120, `${path}sfx`, fx),
+      event: enumField("event", m.event, `${path}event`, fx),
     });
   });
   if (beatsIn.length > 40) fx.add("beats", `kept the first 40 of ${beatsIn.length} beats`);
@@ -628,6 +716,7 @@ function normalizeIntentObject(root: Obj, opts: IntentIntakeOptions, fx: Fixer):
     world: stripUndef(world),
     cast: cast.map(stripUndef),
     props: props.map(stripUndef),
+    crowds: crowds.map(stripUndef),
     beats: beats.map(stripUndef),
     sources,
   };
@@ -696,8 +785,17 @@ function toV3Shape(n: Obj, locationsIn: unknown[] | null, fx: Fixer): Obj {
     }
     return { ...b, location: id };
   });
+  const crowds = ((n.crowds as Obj[] | undefined) ?? []).map((c, i) => {
+    const text = typeof c.location === "string" ? c.location.trim() : "";
+    if (!text) return c;
+    const id = byKey.get(normKey(text));
+    if (id) return { ...c, location: id };
+    const { location: _drop, ...rest } = c;
+    fx.add(`crowds.${i}.location`, `"${text}" is not a location; the crowd stands in the first one`);
+    return rest;
+  });
   const { world: _world, schema: _schema, ...rest } = n;
-  return { ...rest, schema: FILM_INTENT_V3_SCHEMA_ID, locations, beats };
+  return { ...rest, schema: FILM_INTENT_V3_SCHEMA_ID, locations, beats, crowds };
 }
 
 export function intakeFilmIntent(reply: string | unknown, opts: IntentIntakeOptions = {}): IntentIntakeResult {

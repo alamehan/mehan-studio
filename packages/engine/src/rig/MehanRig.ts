@@ -2,6 +2,7 @@ import { findCatalogCostume, resolveCharacterMotionClipId } from "@mehan-studio/
 import type { CastAccessory, CastRigStyle, FaceExpression } from "@mehan-studio/schema";
 import type { StylePackDefinition } from "@mehan-studio/styles";
 import * as THREE from "three";
+import { buildAccessoryGroup, KIT_ONLY_ACCESSORIES } from "./AccessoryKit.js";
 import {
   evaluateAction3Phase,
   evaluateBlink01,
@@ -657,6 +658,15 @@ export class MehanRig {
         band.scale.set(1.065, 0.99, 1.0);
         band.position.set(0, 0.198, 0);
         this.head.add(band);
+      } else if (KIT_ONLY_ACCESSORIES.includes(accessory)) {
+        const kit = buildAccessoryGroup(accessory, {
+          pool,
+          stylePack: options.stylePack,
+          ...(options.styleParams ? { styleParams: options.styleParams } : {}),
+          accentHex,
+          fit: { centre: [0, 0.165, 0.005], radius: 0.162, topY: 0.335, hairRadius: 0.17 },
+        });
+        if (kit) this.head.add(kit);
       }
 
       // Dual-State Expressive 3D Mouth (`stickSmileArc` at rest + dynamic `mouthMark` 3D viseme cavity when speaking!)

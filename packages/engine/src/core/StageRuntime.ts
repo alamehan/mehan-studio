@@ -96,6 +96,8 @@ import {
   buildEnvironmentWorld,
 } from "../world/KitbashCore.js";
 import { buildSurfaceDecal3D } from "../world/StorybookPrimitives.js";
+import { CrowdSystem } from "../fx/CrowdSystem.js";
+import { EmoteBubbles, type EmoteKind, ObjectFace, type ObjectFaceExpression } from "../fx/ObjectFaces.js";
 
 export interface StageInitOptions {
   canvas: HTMLCanvasElement;
@@ -153,6 +155,9 @@ interface MountedActStage {
   hasWalkTo: boolean;
   atmosphereFx: StageAtmosphereFx;
   microVfx: PropMicroVfxSystem;
+  crowds: CrowdSystem;
+  faces: Array<{ propId: string; face: ObjectFace; speakerId?: string; expression: ObjectFaceExpression }>;
+  emotes: EmoteBubbles;
   horizonDome?: InfiniteHorizonDome;
 }
 
@@ -1311,6 +1316,8 @@ export class StageRuntime {
     // 5. Evaluate stateless atmosphere VFX & contextual physical micro-VFX (`sparks`, `dust`, `steam`)
     activeStage.atmosphereFx.evaluateAt(this.currentTimeSec);
     activeStage.microVfx.evaluateCues(activeMicroVfxCues);
+    activeStage.crowds.evaluateAt(this.currentTimeSec);
+    this.evaluateFacesAndEmotes(activeStage, activeBeat?.speaker, rms01, actActionFloorSec);
 
     // 6. Solve deterministic camera pose & frustum (or active Studio World-Orbit inspection view!)
     const camPose = this.worldOrbitOverride
@@ -1501,6 +1508,87 @@ export class StageRuntime {
       whipBlur01,
       hudDirty: hudUpdate.didRedraw,
     });
+  }
+
+  /**
+   * Faces on objects (lip-sync while their character speaks, the character's latest expression)
+   * and emote bubbles over heads (the latest beat action with an emote, for about two seconds).
+   */
+  private evaluateFacesAndEmotes(
+    stage: MountedActStage,
+    speaker: string | undefined,
+    rms01: number,
+    floorSec: number,
+  ): void {
+    if (!this.activeLoad || !this.activeLayout) return;
+    const { scene, wordMap } = this.activeLoad;
+    const t = this.currentTimeSec;
+    const latest = new Map<string, { sec: number; expression?: FaceExpression; emote?: EmoteKind; emoteSec?: number }>();
+    for (const beat of scene.beats) {
+      for (const a of beat.actions) {
+        if (!a.expression && !a.emote) continue;
+        const sec = resolveTimeAnchor(a.at, wordMap).sec;
+        if (sec < floorSec || sec > t + 1e-6) continue;
+        const cur = latest.get(a.actorId) ?? { sec: -1 };
+        if (a.expression && sec >= cur.sec) {
+          cur.expression = a.expression;
+          cur.sec = sec;
+        }
+        if (a.emote && sec >= (cur.emoteSec ?? -1)) {
+          cur.emote = a.emote;
+          cur.emoteSec = sec;
+        }
+        latest.set(a.actorId, cur);
+      }
+    }
+    const faceExpression = (e: FaceExpression | undefined, fallback: ObjectFaceExpression): ObjectFaceExpression => {
+      switch (e) {
+        case "happy":
+        case "laugh":
+        case "smug":
+        case "idea":
+          return "happy";
+        case "shock":
+        case "panic_sweat":
+          return "surprised";
+        case "angry":
+        case "focused":
+          return "worried";
+        case "tired":
+          return "sleepy";
+        case "neutral":
+          return "neutral";
+        default:
+          return fallback;
+      }
+    };
+    for (const f of stage.faces) {
+      const speaking = Boolean(f.speakerId) && speaker === `actor:${f.speakerId}`;
+      f.face.evaluate({
+        timeSec: t,
+        speaking,
+        rms01: speaking ? rms01 : 0,
+        expression: faceExpression(f.speakerId ? latest.get(f.speakerId)?.expression : undefined, f.expression),
+      });
+    }
+
+    stage.emotes.beginFrame();
+    const head = new THREE.Vector3();
+    for (const actor of scene.cast) {
+      const item = latest.get(actor.id);
+      if (!item?.emote || item.emoteSec === undefined) continue;
+      const local = t - item.emoteSec;
+      if (local > 2.2) continue;
+      const anchorId = actor.embodiedPropId ?? actor.id;
+      const solved = this.activeLayout.entities.get(anchorId);
+      if (!solved || solved.visible === false) continue;
+      const rig = this.actors.get(actor.id);
+      const obj = rig?.root ?? stage.catalogProps.get(anchorId)?.root ?? stage.customProps.find((cp) => cp.id === anchorId)?.root;
+      if (!obj || !obj.visible) continue;
+      const height = solved.dimensions[1] * solved.scale;
+      head.set(obj.position.x, obj.position.y + height + 0.08, obj.position.z);
+      stage.emotes.show(actor.id, item.emote, local, head, Math.max(0.6, Math.min(2.2, height)));
+    }
   }
 
   private configureCinemaSkyDome(sky: Sky, mood: LightMood, timeOfDay01: number): void {
@@ -1703,6 +1791,8 @@ export class StageRuntime {
 
     // 1. Build Persistent Cast Rigs (shared across all StorySceneActs in the film!)
     for (const actorSpec of scene.cast) {
+      // A character that is an object has no body: its prop's face speaks for it.
+      if (actorSpec.embodiedPropId) continue;
       const requestedGlbId =
         actorSpec.rigStyle === "custom_glb"
           ? actorSpec.assetId
@@ -1943,6 +2033,37 @@ export class StageRuntime {
       actGroup.add(atmosphereFx.root);
       const microVfx = new PropMicroVfxSystem(this.scenePool);
       actGroup.add(microVfx.root);
+      const crowds = new CrowdSystem({
+        crowds: scene.crowds.filter((c) => c.sceneId === undefined || c.sceneId === act.id),
+        pool: this.scenePool,
+      });
+      actGroup.add(crowds.root);
+      const emotes = new EmoteBubbles(this.scenePool);
+      actGroup.add(emotes.root);
+      // Faces on objects: eyes and a mouth on the prop's front, speaking for its character.
+      const faces: MountedActStage["faces"] = [];
+      for (const propSpec of act.props) {
+        if (!propSpec.face) continue;
+        const root = catalogProps.get(propSpec.id)?.root ?? mountedCustomProps.find((cp) => cp.id === propSpec.id)?.root;
+        const solvedP = baseLayoutAtZero.entities.get(propSpec.id);
+        if (!root || !solvedP) continue;
+        const [w, h, d] = solvedP.dimensions;
+        const face = new ObjectFace({
+          pool: this.scenePool,
+          width: w,
+          height: h,
+          depthZ: d / 2,
+          centreY: h * propSpec.face.heightFrac,
+          seed: (scene.seed + faces.length * 17) >>> 0,
+        });
+        root.add(face.root);
+        faces.push({
+          propId: propSpec.id,
+          face,
+          ...(propSpec.face.speakerId ? { speakerId: propSpec.face.speakerId } : {}),
+          expression: propSpec.face.expression,
+        });
+      }
 
       let horizonDome: InfiniteHorizonDome | undefined;
       if (
@@ -1981,6 +2102,9 @@ export class StageRuntime {
         hasWalkTo,
         atmosphereFx,
         microVfx,
+        crowds,
+        faces,
+        emotes,
         ...(horizonDome ? { horizonDome } : {}),
       });
     }

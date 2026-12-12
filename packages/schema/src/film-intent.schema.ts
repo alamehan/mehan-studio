@@ -67,7 +67,23 @@ export const IntentBeatFunctionSchema = z.enum([
 export const IntentEnergySchema = z.enum(["low", "medium", "high"]);
 export const IntentHudKindSchema = z.enum(["none", "counter", "gauge", "versus", "label", "progress_map"]);
 export const IntentCastLookSchema = z.enum(["alamehan", "alamehan_npc", "custom_glb"]);
-export const IntentAccessorySchema = z.enum(["none", "glasses", "cap", "tie", "headband", "hardhat"]);
+export const IntentAccessorySchema = z.enum([
+  "none",
+  "glasses",
+  "cap",
+  "tie",
+  "headband",
+  "hardhat",
+  "moustache",
+  "beard",
+  "top_hat",
+  "straw_hat",
+  "crown",
+  "chef_hat",
+  "helmet",
+  "space_helmet",
+  "scarf",
+]);
 export const IntentPropImportanceSchema = z.enum(["hero", "support", "dressing"]);
 
 const slugId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/);
@@ -94,6 +110,8 @@ export const IntentCastMemberSchema = z.object({
   role: z.string().max(140).default(""),
   look: IntentCastLookSchema.default("alamehan_npc"),
   accessory: IntentAccessorySchema.default("none"),
+  /** This character is one of the props: the object gets a face and speaks its lines. */
+  prop: slugId.optional(),
 });
 export type IntentCastMember = z.infer<typeof IntentCastMemberSchema>;
 
@@ -103,6 +121,8 @@ export const IntentPropSchema = z.object({
   importance: IntentPropImportanceSchema.default("support"),
   /** Existing catalog id when the AI knows one; otherwise the system picks or builds it. */
   catalogId: z.string().max(80).optional(),
+  /** Give the object a cartoon face (eyes and a mouth). */
+  face: z.boolean().optional(),
 });
 export type IntentProp = z.infer<typeof IntentPropSchema>;
 
@@ -128,7 +148,28 @@ export const IntentBeatSchema = z.object({
   location: z.string().max(120).optional(),
   hud: IntentHudSchema.optional(),
   sfx: z.string().max(120).optional(),
+  /** A physical event on the focus prop during this beat. */
+  event: z.enum(["fall", "topple", "bounce", "shatter"]).optional(),
 });
+
+export const IntentCrowdSpeciesSchema = z.enum([
+  "person", "dog", "cat", "horse", "cow", "sheep", "pig", "deer", "elephant", "mammoth", "camel", "bear", "rabbit",
+  "chicken", "bird", "eagle", "duck", "penguin", "fish", "shark", "ant", "bee", "butterfly",
+]);
+
+/** Many figures at once: a crowd of people, a herd, a flock, a school of fish, a swarm. */
+export const IntentCrowdSchema = z.object({
+  id: slugId,
+  /** What they are, in words: "Roman soldiers", "a herd of mammoths", "worker ants". */
+  what: z.string().min(1).max(100),
+  species: IntentCrowdSpeciesSchema.optional(),
+  count: z.number().int().min(1).max(200).default(12),
+  formation: z.enum(["cluster", "line", "rows", "ring", "scatter", "march", "swarm"]).optional(),
+  activity: z.enum(["idle", "walk", "work", "cheer", "graze", "fly", "swim"]).optional(),
+  /** Location id (multi-location films); omitted: the first location. */
+  location: slugId.optional(),
+});
+export type IntentCrowd = z.infer<typeof IntentCrowdSchema>;
 export type IntentBeat = z.infer<typeof IntentBeatSchema>;
 
 export const FilmIntentV2Schema = z.object({
@@ -143,6 +184,7 @@ export const FilmIntentV2Schema = z.object({
   world: IntentWorldSchema,
   cast: z.array(IntentCastMemberSchema).max(8).default([]),
   props: z.array(IntentPropSchema).max(24).default([]),
+  crowds: z.array(IntentCrowdSchema).max(8).default([]),
   beats: z.array(IntentBeatSchema).min(1).max(40),
   sources: z
     .array(z.object({ claim: z.string().min(1).max(300), citation: z.string().min(1).max(300) }))
@@ -195,6 +237,7 @@ export const FilmIntentV3Schema = z
     locations: z.array(IntentLocationSchema).min(1).max(12),
     cast: z.array(IntentCastMemberV3Schema).max(12).default([]),
     props: z.array(IntentPropSchema).max(40).default([]),
+    crowds: z.array(IntentCrowdSchema).max(8).default([]),
     beats: z.array(IntentBeatV3Schema).min(1).max(60),
     sources: z
       .array(z.object({ claim: z.string().min(1).max(300), citation: z.string().min(1).max(300) }))

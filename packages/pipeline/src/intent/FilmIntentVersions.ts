@@ -39,7 +39,8 @@ export function isFilmIntentV3(raw: unknown): boolean {
   return o.schema === FILM_INTENT_V3_SCHEMA_ID || (Array.isArray(o.locations) && !("world" in o));
 }
 
-export function migrateFilmIntentV2ToV3(v2: FilmIntentV2): FilmIntentV3 {
+/** Intents saved before crowds existed carry none. */
+export function migrateFilmIntentV2ToV3(v2: Omit<FilmIntentV2, "crowds"> & { crowds?: FilmIntentV2["crowds"] }): FilmIntentV3 {
   const taken = new Set<string>();
   const first: IntentLocation = { ...v2.world, id: uniqueId(slugify(v2.world.place, "place"), taken) };
   const locations: IntentLocation[] = [first];
@@ -72,6 +73,7 @@ export function migrateFilmIntentV2ToV3(v2: FilmIntentV2): FilmIntentV3 {
     locations,
     cast: v2.cast,
     props: v2.props,
+    crowds: v2.crowds ?? [],
     beats,
     sources: v2.sources,
   });
@@ -130,6 +132,7 @@ export function directorViewOfIntent(v3: FilmIntentV3): DirectorView {
     world: worldOfLocation(v3.locations[0]!),
     cast: v3.cast.map((c) => ({ ...c, look: c.look === "main" ? "alamehan" : c.look })),
     props: v3.props,
+    crowds: v3.crowds,
     beats,
     sources: v3.sources,
   };

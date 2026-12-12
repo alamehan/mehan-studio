@@ -182,6 +182,10 @@ export const ObjectActionMotionSchema = z.enum([
   "spin_once",
   "tip_over",
   "rise_up",
+  /** Physics events (closed-form gravity, ground bounces): drop from above; hop and settle; burst apart. */
+  "fall",
+  "bounce",
+  "shatter",
 ]);
 
 export type ObjectActionMotion = z.infer<typeof ObjectActionMotionSchema>;
@@ -268,6 +272,8 @@ export const PropVfxKindSchema = z.enum([
   "sand_stream",
   "drizzle_spray",
   "speed_lines",
+  /** Shards thrown out by an object that bursts (glass, pottery, ice), bouncing to rest. */
+  "shatter_burst",
 ]);
 
 export type PropVfxKind = z.infer<typeof PropVfxKindSchema>;
@@ -290,9 +296,19 @@ export const PropSpecSchema = z.object({
     })
     .optional(),
   explode01: z.number().min(0).max(1).default(0),
+  /** A cartoon face on the object; it lip-syncs while its character (`speakerId`) speaks. */
+  face: z
+    .object({
+      speakerId: z.string().regex(/^[a-z0-9-]+$/).optional(),
+      expression: z.enum(["happy", "neutral", "surprised", "worried", "sleepy"]).default("happy"),
+      /** Height of the eyes on the object (fraction of its height). */
+      heightFrac: z.number().min(0.1).max(0.95).default(0.62),
+    })
+    .optional(),
 });
 
 export type PropSpec = z.infer<typeof PropSpecSchema>;
+
 
 export const FaceExpressionSchema = z.enum([
   "neutral",
@@ -325,6 +341,15 @@ export const CastAccessorySchema = z.enum([
   "tie",
   "headband",
   "hardhat",
+  "moustache",
+  "beard",
+  "top_hat",
+  "straw_hat",
+  "crown",
+  "chef_hat",
+  "helmet",
+  "space_helmet",
+  "scarf",
 ]);
 export type CastAccessory = z.infer<typeof CastAccessorySchema>;
 
@@ -345,6 +370,8 @@ export const CastMemberSchema = z.object({
   costumeId: z.string().min(1).default("casual-hoodie"),
   bodyBuild: z.enum(["slim", "regular", "stocky"]).default("regular"),
   voiceProfileId: z.string().optional(),
+  /** This character is an object (a prop id): it has no body, the prop's face speaks its lines. */
+  embodiedPropId: z.string().regex(/^[a-z0-9-]+$/).optional(),
   initialPlacement: SemanticPlacementSchema.default({
     mode: "ground",
     x: -0.65,
@@ -354,6 +381,61 @@ export const CastMemberSchema = z.object({
 });
 
 export type CastMember = z.infer<typeof CastMemberSchema>;
+
+/** Figures a crowd or herd is made of: people, or one kind of animal. */
+export const CrowdSpeciesSchema = z.enum([
+  "person",
+  "dog",
+  "cat",
+  "horse",
+  "cow",
+  "sheep",
+  "pig",
+  "deer",
+  "elephant",
+  "mammoth",
+  "camel",
+  "bear",
+  "rabbit",
+  "chicken",
+  "bird",
+  "eagle",
+  "duck",
+  "penguin",
+  "fish",
+  "shark",
+  "ant",
+  "bee",
+  "butterfly",
+]);
+export type CrowdSpecies = z.infer<typeof CrowdSpeciesSchema>;
+
+/**
+ * A crowd, herd, flock, school or swarm: many light figures drawn together (one draw call per body
+ * part for all of them), arranged in a formation inside an area of the act, each moving on its own.
+ */
+export const CrowdSpecSchema = z.object({
+  id: z.string().regex(/^[a-z0-9-]+$/),
+  /** The act it belongs to; omitted: every act. */
+  sceneId: z.string().regex(/^s\d{2,3}$/).optional(),
+  species: CrowdSpeciesSchema,
+  count: z.number().int().min(1).max(240),
+  formation: z.enum(["cluster", "line", "rows", "ring", "scatter", "march", "swarm"]).default("cluster"),
+  activity: z.enum(["idle", "walk", "work", "cheer", "graze", "fly", "swim"]).default("idle"),
+  /** Ground rectangle (metres): centre x, z and its size. */
+  area: z.object({ x: z.number(), z: z.number(), width: z.number().positive().max(120), depth: z.number().positive().max(120) }),
+  /** Height band for flying and swimming swarms (metres above the ground). */
+  altitude: z.tuple([z.number().min(0).max(60), z.number().min(0).max(80)]).optional(),
+  /** Which way the figures face (degrees; 0 faces +z, toward the usual cameras). */
+  facingDeg: z.number().min(-180).max(180).default(0),
+  /** Size multiplier (an ant is drawn hand-sized; in an insect's world it is far bigger). */
+  sizeScale: z.number().min(0.05).max(40).default(1),
+  /** Outfit colours for people (one per figure, cycled); animals keep their own colours. */
+  palette: z.array(z.number().int().min(0).max(0xffffff)).max(8).optional(),
+  accessory: CastAccessorySchema.optional(),
+  seed: z.number().int().default(1),
+});
+export type CrowdSpec = z.infer<typeof CrowdSpecSchema>;
 
 export const ActorWalkTargetSchema = z.object({
   x: z.number(),
@@ -505,6 +587,8 @@ export const BeatSchema = z.object({
         clip: z.string().min(1),
         lookAtId: z.string().optional(),
         expression: FaceExpressionSchema.optional(),
+        /** A symbol that pops up over the head: surprise, a question, an idea, love... */
+        emote: z.enum(["exclaim", "question", "idea", "love", "angry", "sweat", "sparkle", "music", "sleep"]).optional(),
       }),
     )
     .default([]),
@@ -581,6 +665,7 @@ export const SceneDocumentBaseSchema = z.object({
   splines: z.array(WorldSplineSchema).default([]),
   cast: z.array(CastMemberSchema).default([]),
   props: z.array(PropSpecSchema).default([]),
+  crowds: z.array(CrowdSpecSchema).max(12).default([]),
   scenes: z.array(StorySceneActSchema).default([]),
   bakedTracks: z.array(BakedTrackRefSchema).default([]),
   beats: z.array(BeatSchema).default([]),
