@@ -23,8 +23,10 @@ import {
   type FoliageAvoidZone,
   interiorFinishWallBoxes,
   worldKitFoliageObstacleBoxes,
+  worldKitStructureBoxes,
 } from "./WorldKitCompiler.js";
 import { interiorDressingObstacleBoxes } from "./InteriorDresser.js";
+import { buildCrossSection, buildMicroWorld, buildSpaceVoid, buildUnderwaterReef, CROSS_SECTION_FACE_Z, crossSectionBlockBox } from "./WorldsBeyond.js";
 
 export type EnvironmentZoneKind =
   | "indoor_floor"
@@ -120,6 +122,7 @@ const RAILWAY_CABIN = { x: -9.6, z: 1.2 } as const;
  * through them. Solver, Director and linter all read this one source.
  */
 export function getEnvironmentStructureBoxes(builder: SceneDocumentV1["environment"]["builder"]): THREE.Box3[] {
+  if (builder === "cross_section") return [crossSectionBlockBox()];
   if (builder === "railway_pass") {
     return [
       new THREE.Box3(
@@ -212,8 +215,11 @@ const sceneryCache = new WeakMap<object, THREE.Box3[]>();
  * Unlike walls, it does not make a place indoor.
  */
 export function getActSceneryBoxes(environment: SceneDocumentV1["environment"]): THREE.Box3[] {
-  const structures = getEnvironmentSceneryBoxes(environment.builder);
   const kit = environment.worldKit;
+  const structures =
+    kit && kit.structures.length > 0
+      ? [...getEnvironmentSceneryBoxes(environment.builder), ...worldKitStructureBoxes(kit)]
+      : getEnvironmentSceneryBoxes(environment.builder);
   if (!kit?.foliage?.enabled) return structures;
   let boxes = sceneryCache.get(kit);
   if (!boxes) sceneryCache.set(kit, (boxes = worldKitFoliageObstacleBoxes(kit, foliageAvoidZones(environment.builder))));
@@ -308,6 +314,28 @@ export function getEnvironmentStageZones(
           { id: "valley-east-bank", kind: "meadow_ground", minX: 2.6, maxX: 22, minZ: -68, maxZ: 36, elevationY: 0 },
           { id: "valley-stream", kind: "open_water", minX: -24, maxX: 24, minZ: -17.2, maxZ: -11.4, elevationY: -0.36 },
         ],
+      };
+    case "space_void":
+      // The floating rock: 18 m across, the stage keeps well inside its rim.
+      return {
+        builder,
+        isIndoor: false,
+        safeStageMinX: -11,
+        safeStageMaxX: 11,
+        safeStageMinZ: -11,
+        safeStageMaxZ: 9,
+        zones: [{ id: "rock-top", kind: "meadow_ground", minX: -12.5, maxX: 12.5, minZ: -12.5, maxZ: 11, elevationY: 0 }],
+      };
+    case "cross_section":
+      // The dig floor in front of the cut face.
+      return {
+        builder,
+        isIndoor: false,
+        safeStageMinX: -12,
+        safeStageMaxX: 12,
+        safeStageMinZ: CROSS_SECTION_FACE_Z + 1.1,
+        safeStageMaxZ: 10,
+        zones: [{ id: "dig-floor", kind: "meadow_ground", minX: -16, maxX: 16, minZ: CROSS_SECTION_FACE_Z + 0.4, maxZ: 14, elevationY: 0 }],
       };
     case "railway_pass":
       return {
@@ -1450,6 +1478,18 @@ export function buildEnvironmentWorld(options: {
         hill.position.set(hx, -0.35, hz);
         root.add(hill);
       }
+      break;
+    }
+
+    case "underwater_reef":
+    case "space_void":
+    case "micro_world":
+    case "cross_section": {
+      const ctx = { root, stylePack, styleParams, pool, updateHooks, seed: 0x2f5 };
+      if (environment.builder === "underwater_reef") buildUnderwaterReef(ctx);
+      else if (environment.builder === "space_void") buildSpaceVoid(ctx);
+      else if (environment.builder === "micro_world") buildMicroWorld(ctx);
+      else buildCrossSection(ctx);
       break;
     }
 

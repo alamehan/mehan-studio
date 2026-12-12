@@ -121,7 +121,60 @@ interface WeatherFlakeSpec {
   swayAmp: number;
   swayFreq: number;
   phase: number;
+  /** Sideways wind speed (m/s): blizzard snow crosses the frame. */
+  driftX: number;
 }
+
+interface DriftingHaze {
+  sprite: THREE.Sprite;
+  baseX: number;
+  baseY: number;
+  speed: number;
+  phase: number;
+}
+
+/** Brightness of a lightning flash at `t` (0 none, 1 full): one strike every few seconds, two pulses each. */
+export function lightningFlashAt(t: number, seed: number): number {
+  const period = 4.6;
+  const k = Math.floor(t / period);
+  const h = Math.abs(Math.sin(k * 12.9898 + seed * 0.001) * 43758.5453) % 1;
+  const strike = k * period + 0.6 + h * (period - 1.4);
+  const dt = t - strike;
+  if (dt < 0 || dt > 0.5) return 0;
+  const p1 = Math.exp(-(((dt - 0.03) / 0.035) ** 2));
+  const p2 = Math.exp(-(((dt - 0.2) / 0.05) ** 2)) * 0.7;
+  return Math.max(p1, p2);
+}
+
+const CAUSTICS_VERT = /* glsl */ `
+varying vec2 vXZ;
+varying float vR;
+void main() {
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vXZ = w.xz;
+  vR = length(position.xy);
+  gl_Position = projectionMatrix * viewMatrix * w;
+}
+`;
+
+const CAUSTICS_FRAG = /* glsl */ `
+uniform float uTime;
+uniform vec3 uColor;
+uniform float uRadius;
+varying vec2 vXZ;
+varying float vR;
+float caustic(vec2 p, float t) {
+  float v = sin(p.x * 1.7 + t * 0.9 + sin(p.y * 1.3 + t * 0.6) * 1.6);
+  v += sin(p.y * 2.1 - t * 0.7 + sin(p.x * 1.1 - t * 0.5) * 1.8);
+  v += sin((p.x + p.y) * 1.3 + t * 0.8);
+  return pow(1.0 - abs(v) / 3.0, 7.0);
+}
+void main() {
+  float c = caustic(vXZ * 1.2, uTime) * 0.7 + caustic(vXZ * 0.55 + 3.1, uTime * 0.8) * 0.5;
+  float edge = 1.0 - smoothstep(uRadius * 0.6, uRadius, vR);
+  gl_FragColor = vec4(uColor * c * edge, 1.0);
+}
+`;
 
 interface LandingBurstBinding {
   group: THREE.Group;
@@ -130,13 +183,34 @@ interface LandingBurstBinding {
   puffs: Array<{ mesh: THREE.Mesh; angle: number; lift: number; size: number }>;
 }
 
-type ResolvedWeatherKind = "rain" | "snow" | "embers" | "fireflies" | "autumn_leaves" | "motes";
+type ResolvedWeatherKind =
+  | "rain"
+  | "storm"
+  | "snow"
+  | "blizzard"
+  | "embers"
+  | "fireflies"
+  | "autumn_leaves"
+  | "fog"
+  | "heat"
+  | "overcast"
+  | "underwater"
+  | "space"
+  | "motes";
 
 function resolveWeatherKind(actEnvironment: SceneDocumentV1["environment"]): ResolvedWeatherKind {
   const schemaWeather = String(
     actEnvironment.weather ?? actEnvironment.worldKit?.weather ?? actEnvironment.params?.weather ?? "",
   ).toLowerCase();
-  if (schemaWeather === "rain" || schemaWeather === "drizzle_rain" || schemaWeather === "storm") {
+  // The medium decides first: under water it is bubbles, in space there is no air at all.
+  if (actEnvironment.builder === "underwater_reef") return "underwater";
+  if (actEnvironment.builder === "space_void") return "space";
+  if (schemaWeather === "storm") return "storm";
+  if (schemaWeather === "blizzard") return "blizzard";
+  if (schemaWeather === "fog") return "fog";
+  if (schemaWeather === "heat") return "heat";
+  if (schemaWeather === "overcast") return "overcast";
+  if (schemaWeather === "rain" || schemaWeather === "drizzle_rain") {
     return "rain";
   }
   if (schemaWeather === "autumn_leaves" || schemaWeather === "leaves") return "autumn_leaves";
@@ -182,6 +256,11 @@ export class StageAtmosphereFx {
   private readonly weatherSpecs: WeatherFlakeSpec[] = [];
   private readonly fireflyMaterial: THREE.PointsMaterial | null = null;
   private readonly landingBursts: LandingBurstBinding[] = [];
+  private readonly rainSlant: number = -0.055;
+  private readonly rainLean: number = 0.45;
+  private readonly lightning: { light: THREE.DirectionalLight; bolt: THREE.Line; seed: number } | null = null;
+  private readonly haze: DriftingHaze[] = [];
+  private readonly causticsMaterial: THREE.ShaderMaterial | null = null;
 
   constructor(options: {
     scene: SceneDocumentV1;
@@ -205,7 +284,13 @@ export class StageAtmosphereFx {
     const rng = createMulberry32(((scene.seed + seedSalt * 7919) ^ 0x4b1d9f37) >>> 0);
 
     // 1. 140 Living Air Motes catching the key light (`template_3d.html:224-242` parity)
-    const moteCount = scene.styleId === "whitebox-lab" ? 60 : 140;
+    const preKind = scene.styleId === "whitebox-lab" ? "motes" : resolveWeatherKind(actEnvironment);
+    const moteCount =
+      preKind === "space" || preKind === "underwater" || preKind === "blizzard"
+        ? 0
+        : scene.styleId === "whitebox-lab" || preKind === "overcast"
+          ? 60
+          : 140;
     this.motePositions = new Float32Array(moteCount * 3);
     for (let i = 0; i < moteCount; i += 1) {
       const spec: MoteBaseSpec = {
@@ -252,19 +337,23 @@ export class StageAtmosphereFx {
     this.root.add(points);
 
     // 1b. Stateless Mood-Driven Weather Particles (`rain`, `snow`, `embers`, `fireflies`)
-    this.weatherKind =
-      scene.styleId === "whitebox-lab" ? "motes" : resolveWeatherKind(actEnvironment);
+    this.weatherKind = preKind;
 
-    if (this.weatherKind === "rain") {
-      const dropCount = 340;
+    if (this.weatherKind === "rain" || this.weatherKind === "storm") {
+      const storm = this.weatherKind === "storm";
+      const dropCount = storm ? 780 : 340;
+      if (storm) {
+        this.rainSlant = -0.42;
+        this.rainLean = 1.6;
+      }
       const rainPos = new Float32Array(dropCount * 6);
       for (let i = 0; i < dropCount; i += 1) {
         const spec: RainDropSpec = {
           baseX: (rng() - 0.5) * 28.0,
           baseY: rng() * 11.5,
           baseZ: (rng() - 0.5) * 34.0,
-          speedY: 8.6 + rng() * 3.8,
-          streakLen: 0.34 + rng() * 0.24,
+          speedY: storm ? 12 + rng() * 5 : 8.6 + rng() * 3.8,
+          streakLen: storm ? 0.5 + rng() * 0.35 : 0.34 + rng() * 0.24,
         };
         this.rainSpecs.push(spec);
       }
@@ -294,7 +383,7 @@ export class StageAtmosphereFx {
           side: THREE.DoubleSide,
         }),
       );
-      for (let s = 0; s < 28; s += 1) {
+      for (let s = 0; s < (storm ? 48 : 28); s += 1) {
         const mesh = new THREE.Mesh(ringGeo, ringMat);
         mesh.rotation.x = -Math.PI * 0.5;
         mesh.position.set((rng() - 0.5) * 8.4, 0.014, -3.2 + rng() * 6.4);
@@ -306,14 +395,42 @@ export class StageAtmosphereFx {
           maxScale: 0.9 + rng() * 1.15,
         });
       }
+      if (storm) {
+        // Lightning: a cold light that floods the set for a moment, and the bolt far away.
+        const light = new THREE.DirectionalLight(0xdfe8ff, 0);
+        light.position.set(-18, 40, -30);
+        this.root.add(light);
+        const pts: THREE.Vector3[] = [];
+        let bx = -14 + rng() * 10;
+        for (let y = 46; y >= 0; y -= 4.6) {
+          pts.push(new THREE.Vector3(bx, y, -70));
+          bx += (rng() - 0.5) * 5;
+        }
+        const boltGeo = pool.track(new THREE.BufferGeometry().setFromPoints(pts));
+        const bolt = new THREE.Line(boltGeo, pool.track(new THREE.LineBasicMaterial({ color: 0xf8fbff, transparent: true, opacity: 0.95, fog: false })));
+        bolt.visible = false;
+        bolt.frustumCulled = false;
+        this.root.add(bolt);
+        this.lightning = { light, bolt, seed: scene.seed + seedSalt };
+      }
     } else if (
       this.weatherKind === "snow" ||
+      this.weatherKind === "blizzard" ||
+      this.weatherKind === "heat" ||
+      this.weatherKind === "underwater" ||
       this.weatherKind === "embers" ||
       this.weatherKind === "fireflies" ||
       this.weatherKind === "autumn_leaves"
     ) {
+      const k = this.weatherKind;
       const count =
-        this.weatherKind === "snow"
+        k === "blizzard"
+          ? 700
+          : k === "underwater"
+            ? 240
+            : k === "heat"
+              ? 170
+              : this.weatherKind === "snow"
           ? 190
           : this.weatherKind === "autumn_leaves"
             ? 140
@@ -327,10 +444,17 @@ export class StageAtmosphereFx {
           baseY:
             this.weatherKind === "fireflies"
               ? 0.32 + rng() * 2.55
-              : rng() * (this.weatherKind === "snow" || this.weatherKind === "autumn_leaves" ? 7.5 : 4.2),
+              : rng() * (k === "snow" || k === "blizzard" || k === "underwater" || k === "autumn_leaves" ? 7.5 : 4.2),
           baseZ: (rng() - 0.5) * 26.0,
+          driftX: k === "blizzard" ? 3.6 + rng() * 2.8 : 0,
           speedY:
-            this.weatherKind === "snow"
+            k === "blizzard"
+              ? -(1.1 + rng() * 1.1)
+              : k === "underwater"
+                ? 0.8 + rng() * 0.9
+                : k === "heat"
+                  ? 0.12 + rng() * 0.22
+                  : this.weatherKind === "snow"
               ? -(0.48 + rng() * 0.48)
               : this.weatherKind === "autumn_leaves"
                 ? -(0.62 + rng() * 0.55)
@@ -338,7 +462,11 @@ export class StageAtmosphereFx {
                   ? 0.58 + rng() * 0.82
                   : 0.06 + rng() * 0.09,
           swayAmp:
-            this.weatherKind === "autumn_leaves"
+            k === "blizzard" || k === "underwater"
+              ? 0.12 + rng() * 0.16
+              : k === "heat"
+                ? 0.3 + rng() * 0.3
+                : this.weatherKind === "autumn_leaves"
               ? 0.65 + rng() * 0.6
               : this.weatherKind === "snow"
                 ? 0.28 + rng() * 0.32
@@ -356,7 +484,13 @@ export class StageAtmosphereFx {
       const wGeo = pool.track(new THREE.BufferGeometry());
       wGeo.setAttribute("position", new THREE.BufferAttribute(wPos, 3));
       const wColor =
-        this.weatherKind === "snow"
+        k === "blizzard"
+          ? 0xf1f5f9
+          : k === "underwater"
+            ? 0xe0fbff
+            : k === "heat"
+              ? 0xffe2b0
+              : this.weatherKind === "snow"
           ? 0xe0f2fe
           : this.weatherKind === "autumn_leaves"
             ? 0xd97706
@@ -364,7 +498,13 @@ export class StageAtmosphereFx {
               ? 0xff8a1e
               : 0xfde047;
       const wSize =
-        this.weatherKind === "autumn_leaves"
+        k === "blizzard"
+          ? 0.085
+          : k === "underwater"
+            ? 0.075
+            : k === "heat"
+              ? 0.045
+              : this.weatherKind === "autumn_leaves"
           ? 0.13
           : this.weatherKind === "snow"
             ? 0.072
@@ -372,7 +512,13 @@ export class StageAtmosphereFx {
               ? 0.068
               : 0.095;
       const wOpacity =
-        this.weatherKind === "autumn_leaves"
+        k === "blizzard"
+          ? 0.8
+          : k === "underwater"
+            ? 0.7
+            : k === "heat"
+              ? 0.42
+              : this.weatherKind === "autumn_leaves"
           ? 0.88
           : this.weatherKind === "snow"
             ? 0.68
@@ -400,6 +546,56 @@ export class StageAtmosphereFx {
       this.root.add(wPoints);
       this.weatherPositions = wPos;
       this.weatherGeometry = wGeo;
+    }
+
+    // 1c. Banks of fog and heat haze: big soft sprites drifting low over the ground.
+    if (this.weatherKind === "fog" || this.weatherKind === "heat" || this.weatherKind === "blizzard") {
+      const fog = this.weatherKind === "fog";
+      const heat = this.weatherKind === "heat";
+      const hazeMat = pool.track(
+        new THREE.SpriteMaterial({
+          map: getSharedSoftDotTexture(),
+          color: heat ? 0xffd59a : fog ? 0xdfe6ee : 0xf1f5f9,
+          transparent: true,
+          opacity: heat ? 0.075 : fog ? 0.2 : 0.11,
+          depthWrite: false,
+        }),
+      );
+      const count = fog ? 34 : heat ? 16 : 22;
+      for (let i = 0; i < count; i += 1) {
+        const sprite = new THREE.Sprite(hazeMat);
+        const w = heat ? 7 + rng() * 6 : 6 + rng() * 6;
+        sprite.scale.set(w, heat ? 1.2 + rng() * 0.8 : 2.4 + rng() * 1.8, 1);
+        const baseY = heat ? 0.35 + rng() * 0.8 : 0.6 + rng() * 2.2;
+        const baseX = (rng() - 0.5) * 34;
+        const z = -16 + rng() * 22;
+        sprite.position.set(baseX, baseY, z);
+        sprite.renderOrder = 2;
+        this.root.add(sprite);
+        this.haze.push({ sprite, baseX, baseY, speed: (fog ? 0.22 : heat ? 0.1 : 2.6) * (0.6 + rng() * 0.8), phase: rng() * Math.PI * 2 });
+      }
+    }
+
+    // 1d. Under water: light rippling over the sea floor.
+    if (this.weatherKind === "underwater") {
+      const mat = pool.track(
+        new THREE.ShaderMaterial({
+          vertexShader: CAUSTICS_VERT,
+          fragmentShader: CAUSTICS_FRAG,
+          uniforms: { uTime: { value: 0 }, uColor: { value: new THREE.Color(0x9cecff).multiplyScalar(0.42) }, uRadius: { value: 16 } },
+          transparent: true,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+        }),
+      );
+      const plane = new THREE.Mesh(pool.track(new THREE.CircleGeometry(16, 48)), mat);
+      plane.rotation.x = -Math.PI / 2;
+      plane.position.y = 0.03;
+      plane.renderOrder = 1;
+      this.root.add(plane);
+      this.causticsMaterial = mat;
     }
 
     // 2. Soft Ground Contact Shadow Discs under all ground-placed props
@@ -515,12 +711,12 @@ export class StageAtmosphereFx {
     // Update stateless weather layers (`rain`, `snow`, `embers`, `fireflies`)
     if (this.rainPositions && this.rainGeometry) {
       const spanRainY = 5.6;
-      const windSlantX = -0.055;
+      const windSlantX = this.rainSlant;
       for (let i = 0; i < this.rainSpecs.length; i += 1) {
         const d = this.rainSpecs[i]!;
         const rawY = d.baseY - t * d.speedY;
         const yTop = ((rawY % spanRainY) + spanRainY) % spanRainY;
-        const xTop = d.baseX + (yTop / spanRainY) * 0.45;
+        const xTop = d.baseX + (yTop / spanRainY) * this.rainLean;
         const o = i * 6;
         this.rainPositions[o] = xTop;
         this.rainPositions[o + 1] = yTop;
@@ -538,7 +734,14 @@ export class StageAtmosphereFx {
         sp.mesh.visible = u < 0.78;
       }
     } else if (this.weatherPositions && this.weatherGeometry) {
-      const spanW = this.weatherKind === "snow" ? 4.8 : this.weatherKind === "embers" ? 4.2 : 2.6;
+      const spanW =
+        this.weatherKind === "snow" || this.weatherKind === "blizzard"
+          ? 4.8
+          : this.weatherKind === "underwater"
+            ? 7
+            : this.weatherKind === "embers" || this.weatherKind === "heat"
+              ? 4.2
+              : 2.6;
       for (let i = 0; i < this.weatherSpecs.length; i += 1) {
         const f = this.weatherSpecs[i]!;
         let wx: number;
@@ -560,6 +763,10 @@ export class StageAtmosphereFx {
           const rawY = f.baseY + t * f.speedY;
           wy = 0.08 + (((rawY % spanW) + spanW) % spanW);
           wx = f.baseX + Math.sin(t * f.swayFreq + f.phase) * f.swayAmp;
+          if (f.driftX !== 0) {
+            const span = 26;
+            wx = ((((wx + t * f.driftX + span / 2) % span) + span) % span) - span / 2;
+          }
           wz = f.baseZ + Math.cos(t * f.swayFreq * 0.75 + f.phase) * (f.swayAmp * 0.65);
         }
         this.weatherPositions[i * 3] = wx;
@@ -571,6 +778,19 @@ export class StageAtmosphereFx {
         this.fireflyMaterial.opacity = 0.56 + 0.28 * (0.5 + 0.5 * Math.sin(t * 2.4));
       }
     }
+
+    if (this.lightning) {
+      const flash = lightningFlashAt(t, this.lightning.seed);
+      this.lightning.light.intensity = flash * 5.5;
+      this.lightning.bolt.visible = flash > 0.35;
+    }
+    for (const h of this.haze) {
+      const span = 34;
+      const x = ((((h.baseX + t * h.speed + span / 2) % span) + span) % span) - span / 2;
+      h.sprite.position.x = x;
+      h.sprite.position.y = h.baseY + Math.sin(t * 0.35 + h.phase) * 0.12;
+    }
+    if (this.causticsMaterial) this.causticsMaterial.uniforms.uTime!.value = t;
 
     // Update reaction landing dust puffs (`0..0.46s` window after each `clay_drop` impact)
     for (const burst of this.landingBursts) {

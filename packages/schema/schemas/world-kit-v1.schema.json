@@ -33,7 +33,11 @@
         "forest_clearing",
         "editorial_cyclorama",
         "valley_corridor",
-        "railway_pass"
+        "railway_pass",
+        "underwater_reef",
+        "space_void",
+        "micro_world",
+        "cross_section"
       ]
     },
     "lightMood": {
@@ -71,7 +75,12 @@
         "drizzle_rain",
         "autumn_leaves",
         "snow",
-        "embers"
+        "embers",
+        "overcast",
+        "storm",
+        "blizzard",
+        "fog",
+        "heat"
       ]
     },
     "fogColorHex": {

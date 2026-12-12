@@ -84,16 +84,22 @@ const SYNONYMS: Record<string, Record<string, string>> = {
   setting: {
     interior: "indoor", inside: "indoor", indoors: "indoor", dalamruangan: "indoor", dalam: "indoor", ruangan: "indoor",
     exterior: "outdoor", outside: "outdoor", outdoors: "outdoor", luarruangan: "outdoor", luar: "outdoor", alamterbuka: "outdoor",
-    studio: "abstract", void: "abstract", diagram: "abstract", abstrak: "abstract", infographic: "abstract", microscopic: "abstract", cyclorama: "abstract",
+    studio: "abstract", void: "abstract", diagram: "abstract", abstrak: "abstract", infographic: "abstract", cyclorama: "abstract",
+    underwater: "underwater", undersea: "underwater", seabed: "underwater", seafloor: "underwater", ocean: "underwater", bawahlaut: "underwater", bawahair: "underwater", dasarlaut: "underwater",
+    space: "space", outerspace: "space", orbit: "space", cosmos: "space", luarangkasa: "space", angkasa: "space", antariksa: "space",
+    micro: "micro", microscopic: "micro", insect: "micro", tiny: "micro", mikro: "micro", mikroskopis: "micro",
   },
   scale: {
-    micro: "macro", microscopic: "macro", closeup: "macro", tiny: "macro", mikro: "macro",
+    micro: "macro", microscopic: "macro", closeup: "macro", tiny: "macro", mikro: "macro", insect: "macro",
     table: "tabletop", desk: "tabletop", miniature: "tabletop", meja: "tabletop",
     house: "room", interior: "room", kamar: "room", ruangan: "room", small: "room",
     hall: "building", factory: "building", warehouse: "building", gedung: "building", pabrik: "building",
     city: "street", town: "street", jalan: "street", kota: "street", neighborhood: "street",
+    village: "village", hamlet: "village", desa: "village", kampung: "village", dusun: "village",
+    valley: "valley", canyon: "valley", lembah: "valley", ngarai: "valley",
     field: "landscape", countryside: "landscape", mountain: "landscape", outdoor: "landscape", large: "landscape", pemandangan: "landscape",
-    huge: "vast", epic: "vast", planet: "vast", space: "vast", sky: "vast", luas: "vast", enormous: "vast",
+    huge: "vast", epic: "vast", sky: "vast", luas: "vast", enormous: "vast",
+    planet: "planet", planetary: "planet", global: "planet", world: "planet", orbit: "planet", space: "planet", bumi: "planet",
   },
   timeOfDay: {
     sunrise: "dawn", fajar: "dawn", subuh: "dawn", earlymorning: "dawn",
@@ -108,7 +114,10 @@ const SYNONYMS: Record<string, Record<string, string>> = {
     sunny: "clear", cerah: "clear", none: "clear", clearsky: "clear", fine: "clear",
     cloudy: "overcast", mendung: "overcast", grey: "overcast", gray: "overcast", berawan: "overcast",
     rainy: "rain", hujan: "rain", drizzle: "rain", gerimis: "rain", drizzlerain: "rain", wet: "rain",
-    thunder: "storm", thunderstorm: "storm", badai: "storm", stormy: "storm", hurricane: "storm", blizzard: "storm",
+    thunder: "storm", thunderstorm: "storm", badai: "storm", stormy: "storm", hurricane: "storm", lightning: "storm", petir: "storm",
+    blizzard: "blizzard", whiteout: "blizzard", badaisalju: "blizzard", snowstorm: "blizzard",
+    heat: "heat", hot: "heat", heatwave: "heat", scorching: "heat", panas: "heat", terik: "heat", gerah: "heat",
+    wind: "autumn_leaves", windy: "autumn_leaves", angin: "autumn_leaves", berangin: "autumn_leaves",
     snowy: "snow", salju: "snow", snowfall: "snow",
     mist: "fog", misty: "fog", foggy: "fog", kabut: "fog", haze: "fog", hazy: "fog",
     leaves: "autumn_leaves", fall: "autumn_leaves", autumn: "autumn_leaves", gugur: "autumn_leaves", fallingleaves: "autumn_leaves",
@@ -258,6 +267,7 @@ const ALIASES: Record<string, Record<string, string[]>> = {
     weather: ["cuaca", "climate", "conditions"],
     mood: ["tone", "feeling", "atmosphere", "suasana", "vibe", "emotion"],
     palette: ["colors", "colours", "colorpalette", "palet", "warna"],
+    cutaway: ["crosssection", "cutawayview", "section", "penampang", "irisan", "potongan"],
   },
   cast: {
     id: ["castid", "characterid"],
@@ -401,7 +411,16 @@ function normalizeWorld(raw: Obj, prefix: string, fx: Fixer): Obj {
     weather: enumField("weather", w.weather, `${prefix}weather`, fx),
     mood: enumField("mood", w.mood, `${prefix}mood`, fx),
     palette: clip(str(w.palette), 120, `${prefix}palette`, fx),
+    cutaway: flag(w.cutaway),
   };
+}
+
+/** A yes/no field as the AI may write it ("yes", "ya", 1); anything else is left out. */
+function flag(v: unknown): boolean | undefined {
+  if (typeof v === "boolean") return v || undefined;
+  if (typeof v === "number") return v === 1 || undefined;
+  if (typeof v === "string") return /^(true|yes|ya|y|1|on)$/i.test(v.trim()) || undefined;
+  return undefined;
 }
 
 function normalizeIntentObject(root: Obj, opts: IntentIntakeOptions, fx: Fixer): Obj {

@@ -60,7 +60,9 @@ describe("Film Intent compat", () => {
     expect(resolveIntentLook({ ...base, place: "a frozen lake" }).builder).toBe("open_horizon");
     expect(resolveIntentLook({ ...base, weather: "clear", place: "a calm lake at dawn" }).builder).toBe("coastal_water");
     expect(resolveIntentLook({ ...base, place: "a mountain village" }).builder).toBe("open_horizon");
-    expect(resolveIntentLook({ ...base, scale: "street", place: "a mountain village" }).builder).toBe("exterior_road");
+    // A village is its own set (cottages around a green), at any scale; a town street stays a street.
+    expect(resolveIntentLook({ ...base, scale: "street", place: "a mountain village" }).builder).toBe("open_horizon");
+    expect(resolveIntentLook({ ...base, scale: "street", place: "a busy town street" }).builder).toBe("exterior_road");
   });
 
   it("produces a valid v1 Story Brief with scene changes on new locations", () => {

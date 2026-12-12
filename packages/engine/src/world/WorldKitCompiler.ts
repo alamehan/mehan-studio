@@ -381,6 +381,28 @@ export function worldKitGround(
   return { querySplineCorridor, heightAt };
 }
 
+/** Half footprint (metres, unscaled) and height of each architecture piece. */
+const STRUCTURE_EXTENT: Record<WorldKitV1["structures"][number]["kind"], { half: number; height: number }> = {
+  station_shelter: { half: 3.9, height: 3.2 },
+  stone_cottage: { half: 2.6, height: 4.4 },
+  wooden_fence: { half: 2.45, height: 1.0 },
+  timber_bridge: { half: 3.2, height: 1.6 },
+  water_tank: { half: 1.35, height: 4.9 },
+  lamp_post: { half: 0.3, height: 3.0 },
+};
+
+/** The kit's buildings, fences and posts: the camera must not stand in or look through them. */
+export function worldKitStructureBoxes(worldKit: WorldKitV1): THREE.Box3[] {
+  return worldKit.structures.map((st) => {
+    const e = STRUCTURE_EXTENT[st.kind];
+    const h = e.half * st.scale;
+    return new THREE.Box3(
+      new THREE.Vector3(st.position[0] - h, st.position[1], st.position[2] - h),
+      new THREE.Vector3(st.position[0] + h, st.position[1] + e.height * st.scale, st.position[2] + h),
+    );
+  });
+}
+
 export function worldKitFoliageObstacleBoxes(worldKit: WorldKitV1, avoid: readonly FoliageAvoidZone[] = []): THREE.Box3[] {
   const plan = planWorldKitFoliage(worldKit, "ultra", avoid);
   if (!plan) return [];

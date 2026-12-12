@@ -9,10 +9,32 @@ import { z } from "zod";
 
 export const FILM_INTENT_SCHEMA_ID = "mehan.film_intent/v2";
 
-export const IntentSettingSchema = z.enum(["indoor", "outdoor", "abstract"]);
-export const IntentScaleSchema = z.enum(["macro", "tabletop", "room", "building", "street", "landscape", "vast"]);
+export const IntentSettingSchema = z.enum(["indoor", "outdoor", "abstract", "underwater", "space", "micro"]);
+export const IntentScaleSchema = z.enum([
+  "macro",
+  "tabletop",
+  "room",
+  "building",
+  "street",
+  "village",
+  "valley",
+  "landscape",
+  "vast",
+  "planet",
+]);
 export const IntentTimeOfDaySchema = z.enum(["dawn", "morning", "noon", "afternoon", "golden_hour", "dusk", "night"]);
-export const IntentWeatherSchema = z.enum(["clear", "overcast", "rain", "storm", "snow", "fog", "autumn_leaves", "embers"]);
+export const IntentWeatherSchema = z.enum([
+  "clear",
+  "overcast",
+  "rain",
+  "storm",
+  "snow",
+  "blizzard",
+  "fog",
+  "autumn_leaves",
+  "heat",
+  "embers",
+]);
 export const IntentMoodSchema = z.enum([
   "warm",
   "calm",
@@ -61,6 +83,8 @@ export const IntentWorldSchema = z.object({
   mood: IntentMoodSchema.default("warm"),
   /** Optional palette words ("copper and teal", "pastel"); never hex codes. */
   palette: z.string().max(120).optional(),
+  /** Show the place cut open (a cross-section: earth layers, a building's floors). */
+  cutaway: z.boolean().optional(),
 });
 export type IntentWorld = z.infer<typeof IntentWorldSchema>;
 

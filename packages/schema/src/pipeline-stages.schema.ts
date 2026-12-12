@@ -32,6 +32,11 @@ export const WorldWeatherKindSchema = z.enum([
   "autumn_leaves",
   "snow",
   "embers",
+  "overcast",
+  "storm",
+  "blizzard",
+  "fog",
+  "heat",
 ]);
 export type WorldWeatherKind = z.infer<typeof WorldWeatherKindSchema>;
 
@@ -140,6 +145,10 @@ export const WorldKitV1Schema = z.object({
       "editorial_cyclorama",
       "valley_corridor",
       "railway_pass",
+      "underwater_reef",
+      "space_void",
+      "micro_world",
+      "cross_section",
     ])
     .default("open_horizon"),
   lightMood: z

@@ -173,7 +173,11 @@
             "forest_clearing",
             "editorial_cyclorama",
             "valley_corridor",
-            "railway_pass"
+            "railway_pass",
+            "underwater_reef",
+            "space_void",
+            "micro_world",
+            "cross_section"
           ]
         },
         "params": {
@@ -217,7 +221,12 @@
             "drizzle_rain",
             "autumn_leaves",
             "snow",
-            "embers"
+            "embers",
+            "overcast",
+            "storm",
+            "blizzard",
+            "fog",
+            "heat"
           ]
         },
         "keyFillRatio": {
@@ -451,7 +460,11 @@
                 "forest_clearing",
                 "editorial_cyclorama",
                 "valley_corridor",
-                "railway_pass"
+                "railway_pass",
+                "underwater_reef",
+                "space_void",
+                "micro_world",
+                "cross_section"
               ]
             },
             "lightMood": {
@@ -489,7 +502,12 @@
                 "drizzle_rain",
                 "autumn_leaves",
                 "snow",
-                "embers"
+                "embers",
+                "overcast",
+                "storm",
+                "blizzard",
+                "fog",
+                "heat"
               ]
             },
             "fogColorHex": {
@@ -1251,6 +1269,53 @@
                 },
                 "clouds": {
                   "type": "boolean"
+                },
+                "stars": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "ridges": {
+                  "type": "boolean"
+                },
+                "void": {
+                  "type": "boolean"
+                },
+                "planet": {
+                  "type": "object",
+                  "properties": {
+                    "colorHex": {
+                      "type": "string",
+                      "pattern": "^#[0-9a-fA-F]{6}$"
+                    },
+                    "rimHex": {
+                      "type": "string",
+                      "pattern": "^#[0-9a-fA-F]{6}$"
+                    },
+                    "sizeDeg": {
+                      "type": "number",
+                      "minimum": 1,
+                      "maximum": 70
+                    },
+                    "elevationDeg": {
+                      "type": "number",
+                      "minimum": -60,
+                      "maximum": 85
+                    },
+                    "azimuthDeg": {
+                      "type": "number",
+                      "minimum": -180,
+                      "maximum": 180
+                    }
+                  },
+                  "required": [
+                    "colorHex",
+                    "rimHex",
+                    "sizeDeg",
+                    "elevationDeg",
+                    "azimuthDeg"
+                  ],
+                  "additionalProperties": false
                 }
               },
               "required": [
@@ -2228,7 +2293,11 @@
                   "forest_clearing",
                   "editorial_cyclorama",
                   "valley_corridor",
-                  "railway_pass"
+                  "railway_pass",
+                  "underwater_reef",
+                  "space_void",
+                  "micro_world",
+                  "cross_section"
                 ]
               },
               "params": {
@@ -2272,7 +2341,12 @@
                   "drizzle_rain",
                   "autumn_leaves",
                   "snow",
-                  "embers"
+                  "embers",
+                  "overcast",
+                  "storm",
+                  "blizzard",
+                  "fog",
+                  "heat"
                 ]
               },
               "keyFillRatio": {
@@ -2506,7 +2580,11 @@
                       "forest_clearing",
                       "editorial_cyclorama",
                       "valley_corridor",
-                      "railway_pass"
+                      "railway_pass",
+                      "underwater_reef",
+                      "space_void",
+                      "micro_world",
+                      "cross_section"
                     ]
                   },
                   "lightMood": {
@@ -2544,7 +2622,12 @@
                       "drizzle_rain",
                       "autumn_leaves",
                       "snow",
-                      "embers"
+                      "embers",
+                      "overcast",
+                      "storm",
+                      "blizzard",
+                      "fog",
+                      "heat"
                     ]
                   },
                   "fogColorHex": {
@@ -3306,6 +3389,53 @@
                       },
                       "clouds": {
                         "type": "boolean"
+                      },
+                      "stars": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "ridges": {
+                        "type": "boolean"
+                      },
+                      "void": {
+                        "type": "boolean"
+                      },
+                      "planet": {
+                        "type": "object",
+                        "properties": {
+                          "colorHex": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          },
+                          "rimHex": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          },
+                          "sizeDeg": {
+                            "type": "number",
+                            "minimum": 1,
+                            "maximum": 70
+                          },
+                          "elevationDeg": {
+                            "type": "number",
+                            "minimum": -60,
+                            "maximum": 85
+                          },
+                          "azimuthDeg": {
+                            "type": "number",
+                            "minimum": -180,
+                            "maximum": 180
+                          }
+                        },
+                        "required": [
+                          "colorHex",
+                          "rimHex",
+                          "sizeDeg",
+                          "elevationDeg",
+                          "azimuthDeg"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [

@@ -89,7 +89,18 @@ export class FilmDirectionError extends Error {
 type Shot = Extract<CameraKeyframe["framing"], { kind: "preset" }>["shot"];
 type Scale = FilmIntentV2["world"]["scale"];
 
-const SPREAD: Record<Scale, number> = { macro: 0.6, tabletop: 0.75, room: 1, building: 1.25, street: 1.2, landscape: 1.5, vast: 1.8 };
+const SPREAD: Record<Scale, number> = {
+  macro: 0.6,
+  tabletop: 0.75,
+  room: 1,
+  building: 1.25,
+  street: 1.2,
+  village: 1.35,
+  valley: 1.5,
+  landscape: 1.5,
+  vast: 1.8,
+  planet: 1.6,
+};
 const ACCENTS = ["#2563eb", "#e11d48", "#059669", "#d97706", "#7c3aed", "#0891b2", "#db2777", "#65a30d"];
 const SEC_PER_WORD = 0.36;
 
@@ -829,7 +840,8 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
   if (intent.cast.some((c) => c.look === "custom_glb")) warnings.push("Custom models are staged with the house character until the model is imported.");
 
   // Props: resolve every intent prop by meaning, never by keyword luck.
-  const context = { setting: intent.world.setting, place: intent.world.place };
+  const s = intent.world.setting;
+  const context = { setting: s === "indoor" || s === "abstract" ? s : ("outdoor" as const), place: intent.world.place };
   const catalog = opts.extraLocalCatalogProps?.length ? [...getAllAvailableCatalogProps(), ...opts.extraLocalCatalogProps] : undefined;
   if (opts.baseScene?.userLockedPaths?.length) {
     warnings.push("The film was re-directed from the new intent; earlier manual locks were not carried over.");

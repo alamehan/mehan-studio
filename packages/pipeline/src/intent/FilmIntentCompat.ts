@@ -8,6 +8,7 @@ import {
   type WorldKitV1,
   WorldKitV1Schema,
 } from "@mehan-studio/schema";
+import { resolveWorldRecipe } from "../registries/worlds.js";
 
 type Builder = SceneDocumentV1["environment"]["builder"];
 type LightMood = SceneDocumentV1["environment"]["lightMood"];
@@ -22,33 +23,11 @@ export interface IntentLook {
   keyFillRatio: number;
 }
 
-const PLACE_RULES: ReadonlyArray<[RegExp, Builder]> = [
-  [/\b(rail(way)?|train track|locomotive|rel kereta|jalur kereta)\b/i, "railway_pass"],
-  [/\b(coast|beach|sea|ocean|harbou?r|lighthouse|bay|lake|shore|pier|pantai|laut|pelabuhan|danau|mercusuar)\b/i, "coastal_water"],
-  [/\b(planet|mars|moon|lunar|asteroid|alien world|bulan)\b/i, "planet_surface"],
-  [/\b(trench|battlefield|front line|parit|medan perang)\b/i, "exterior_trench"],
-  [/\b(valley|canyon|gorge|mountain pass|ravine|lembah|ngarai)\b/i, "valley_corridor"],
-  [/\b(forest|woods?|jungle|meadow|field|orchard|park|grove|hutan|padang|kebun|taman|sawah)\b/i, "forest_clearing"],
-  [/\b(street|city|town|road|alley|avenue|square|village|highway|jalan|kota|desa|gang|alun)\b/i, "exterior_road"],
-  [/\b(island|diorama|miniature|pulau)\b/i, "diorama_island"],
-];
-
-/** Pick the set builder from setting, scale and place words. */
+/** Pick the set builder: indoor rooms and abstract studios, otherwise the World Recipe registry. */
 export function resolveIntentBuilder(world: IntentWorld): Builder {
   if (world.setting === "abstract") return world.mood === "clinical" ? "whitebox_arena" : "editorial_cyclorama";
   if (world.setting === "indoor") return "interior_room";
-  const wide = world.scale === "landscape" || world.scale === "vast";
-  const frozen = /\b(frozen|icy|ice sheet|ice field|glacier|beku|membeku|es)\b/i.test(world.place);
-  for (const [rx, builder] of PLACE_RULES) {
-    // "a mountain village" seen from afar is a landscape, not a street set.
-    if (builder === "exterior_road" && wide) continue;
-    // The water set renders liquid water; a frozen lake is a snowfield.
-    if (builder === "coastal_water" && frozen) continue;
-    if (rx.test(world.place)) return builder;
-  }
-  if (world.scale === "macro" || world.scale === "tabletop") return "diorama_island";
-  if (world.scale === "street" || world.scale === "building") return "exterior_road";
-  return "open_horizon";
+  return resolveWorldRecipe(world).builder;
 }
 
 const SNOW_WORDS = /\b(snow|ice|icy|blizzard|glacier|arctic|frozen|salju|es|beku)\b/i;
@@ -58,9 +37,18 @@ export function resolveIntentWeather(world: IntentWorld): WorldWeather {
     case "rain":
       return "drizzle_rain";
     case "storm":
-      return SNOW_WORDS.test(world.place) ? "snow" : "drizzle_rain";
+      // A storm over snow is a blizzard.
+      return SNOW_WORDS.test(world.place) ? "blizzard" : "storm";
     case "snow":
       return "snow";
+    case "blizzard":
+      return "blizzard";
+    case "overcast":
+      return "overcast";
+    case "fog":
+      return "fog";
+    case "heat":
+      return "heat";
     case "autumn_leaves":
       return "autumn_leaves";
     case "embers":
@@ -73,6 +61,8 @@ export function resolveIntentWeather(world: IntentWorld): WorldWeather {
 export function resolveIntentLightMood(world: IntentWorld): LightMood {
   const { setting, timeOfDay, weather, mood } = world;
   if (setting === "abstract") return mood === "tense" || mood === "mysterious" ? "tense_lab" : "studio_bright";
+  if (setting === "underwater") return "foggy_blue";
+  if (setting === "space") return "practical_night";
   if (weather === "embers") return "ember";
   if (timeOfDay === "night") {
     if (setting === "indoor") {
@@ -82,8 +72,8 @@ export function resolveIntentLightMood(world: IntentWorld): LightMood {
     return "practical_night";
   }
   if (weather === "fog") return "foggy_blue";
-  if (setting === "outdoor") {
-    if (weather === "storm") return "overcast_storm";
+  if (setting === "outdoor" || setting === "micro") {
+    if (weather === "storm" || weather === "blizzard") return "overcast_storm";
     if (weather === "snow" && (mood === "tense" || mood === "epic" || mood === "melancholy")) return "overcast_storm";
     if (weather === "overcast" || weather === "rain") return mood === "tense" ? "overcast_storm" : "foggy_blue";
   }
@@ -255,24 +245,24 @@ export function resolveIntentInteriorFinish(intent: FilmIntentV2): NonNullable<W
  */
 export function resolveIntentFoliage(intent: FilmIntentV2, builder: Builder): WorldKitV1["foliage"] | undefined {
   if (intent.world.setting !== "outdoor") return undefined;
-  if (builder === "planet_surface" || builder === "editorial_cyclorama" || builder === "whitebox_arena" || builder === "exterior_road") {
+  if (!resolveWorldRecipe(intent.world).foliage || builder === "editorial_cyclorama" || builder === "whitebox_arena") {
     return undefined;
   }
   const text = `${intent.world.place} ${intent.logline}`.toLowerCase();
   const w = intent.world;
-  const snow = w.weather === "snow" || /\b(snow\w*|alpine|glacier|avalanche|salju|bersalju)\b/.test(text);
+  const snow = w.weather === "snow" || w.weather === "blizzard" || /\b(snow\w*|alpine|glacier|avalanche|salju|bersalju)\b/.test(text);
   const autumn = w.weather === "autumn_leaves" || /\b(autumn|fall foliage|maple|musim gugur)\b/.test(text);
   const desert = /\b(desert|dunes?|sahara|gurun)\b/.test(text);
   const coast = builder === "coastal_water" || /\b(coast\w*|beach|sea|harbou?r|lighthouse|cliff|pantai|laut|tebing)\b/.test(text);
   const forest = /\b(forest|woods?|woodland|jungle|grove|orchard|hutan|kebun)\b/.test(text);
-  const scaleK = w.scale === "vast" ? 1.2 : w.scale === "landscape" ? 1 : 0.6;
+  const scaleK = w.scale === "vast" ? 1.2 : w.scale === "landscape" || w.scale === "valley" ? 1 : w.scale === "village" ? 0.45 : 0.6;
   let counts = { treeCount: 70, bushCount: 60, rockCount: 20 };
   if (forest) counts = { treeCount: 140, bushCount: 80, rockCount: 24 };
   if (coast) counts = { treeCount: 14, bushCount: 36, rockCount: 44 };
   if (snow) counts = { treeCount: 70, bushCount: 16, rockCount: 46 };
   if (desert) counts = { treeCount: 0, bushCount: 14, rockCount: 40 };
   const palette = snow ? "alpine_pine" : autumn ? "autumn_amber" : coast ? "coastal_sage" : "meadow_olive";
-  const clearRadiusM = w.scale === "vast" ? 13 : w.scale === "landscape" ? 11 : w.scale === "street" ? 9 : 8;
+  const clearRadiusM = w.scale === "vast" ? 13 : w.scale === "landscape" || w.scale === "valley" ? 11 : w.scale === "village" ? 22 : w.scale === "street" ? 9 : 8;
   return {
     enabled: true,
     treeCount: Math.round(counts.treeCount * scaleK),
@@ -302,6 +292,10 @@ export function intentToWorldKit(intent: FilmIntentV2, slug: string): WorldKitV1
     ...(() => {
       const foliage = resolveIntentFoliage(intent, look.builder);
       return foliage ? { foliage } : {};
+    })(),
+    ...(() => {
+      const recipe = intent.world.setting === "indoor" || intent.world.setting === "abstract" ? null : resolveWorldRecipe(intent.world);
+      return recipe?.structures ? { structures: recipe.structures(intent.world) } : {};
     })(),
   });
 }
@@ -362,6 +356,10 @@ const BUILDER_TO_WORLD: Partial<Record<Builder, Pick<IntentWorld, "setting" | "s
   whitebox_arena: { setting: "abstract", scale: "room" },
   diorama_island: { setting: "outdoor", scale: "tabletop" },
   exterior_road: { setting: "outdoor", scale: "street" },
+  underwater_reef: { setting: "underwater", scale: "landscape" },
+  space_void: { setting: "space", scale: "planet" },
+  micro_world: { setting: "micro", scale: "macro" },
+  valley_corridor: { setting: "outdoor", scale: "valley" },
 };
 
 const MOOD_TO_TIME: Partial<Record<LightMood, Pick<IntentWorld, "timeOfDay" | "mood" | "weather">>> = {
@@ -385,6 +383,11 @@ export function storyBriefToIntent(brief: StoryBriefV1, worldKit?: WorldKitV1 | 
     snow: "snow",
     autumn_leaves: "autumn_leaves",
     embers: "embers",
+    overcast: "overcast",
+    storm: "storm",
+    blizzard: "blizzard",
+    fog: "fog",
+    heat: "heat",
   };
   const weather = (worldKit?.weather && weatherMap[worldKit.weather]) || fromMood.weather;
   return FilmIntentV2Schema.parse({

@@ -27,6 +27,9 @@ interface HorizonPalette {
   fogDensity: number;
   showMountains: boolean;
   showClouds: boolean;
+  stars: number;
+  void: boolean;
+  planet: NonNullable<NonNullable<LightPlan["sky"]>["planet"]> | null;
 }
 
 function resolveHorizonPalette(
@@ -122,6 +125,9 @@ function resolveHorizonPalette(
     fogDensity,
     showMountains,
     showClouds: mood !== "tense_lab",
+    stars: 0,
+    void: false,
+    planet: null,
   };
 }
 
@@ -141,9 +147,18 @@ function paletteFromPlan(plan: LightPlan, builder: EnvironmentSpec["builder"]): 
     sunAzimuthDeg: plan.sunAzimuthDeg,
     skyIntensity: sky.intensity,
     fogDensity: plan.fogDensity ?? 0.005,
-    showMountains: builder !== "coastal_water",
+    showMountains: (sky.ridges ?? true) && builder !== "coastal_water",
     showClouds: sky.clouds,
+    stars: sky.stars ?? 0,
+    void: sky.void ?? false,
+    planet: sky.planet ?? null,
   };
+}
+
+function dirFromDeg(elevDeg: number, azDeg: number): THREE.Vector3 {
+  const e = THREE.MathUtils.degToRad(elevDeg);
+  const a = THREE.MathUtils.degToRad(azDeg);
+  return new THREE.Vector3(Math.cos(e) * Math.sin(a), Math.sin(e), Math.cos(e) * Math.cos(a)).normalize();
 }
 
 const HORIZON_DOME_VERT = /* glsl */ `
@@ -168,6 +183,32 @@ uniform vec3 uSunDir;
 uniform float uSkyIntensity;
 uniform float uShowMountains;
 uniform float uTimeSec;
+uniform float uStars;
+uniform float uVoid;
+uniform vec3 uPlanetDir;
+uniform float uPlanetCos;
+uniform vec3 uPlanetColor;
+uniform vec3 uPlanetRim;
+uniform vec3 uSunDirN;
+
+float hash13(vec3 p) {
+  p = fract(p * 0.1031);
+  p += dot(p, p.zyx + 31.32);
+  return fract((p.x + p.y) * p.z);
+}
+
+// Pin-sharp stars on a direction grid: one candidate per cell, a few bright, most faint.
+float starField(vec3 dir, float scale) {
+  vec3 p = dir * scale;
+  vec3 cell = floor(p);
+  float h = hash13(cell);
+  if (h < 0.965) return 0.0;
+  vec3 jitter = vec3(hash13(cell + 1.7), hash13(cell + 4.3), hash13(cell + 7.9));
+  vec3 starDir = normalize(cell + 0.2 + jitter * 0.6);
+  float d = 1.0 - dot(dir, starDir);
+  float size = mix(0.6, 2.4, pow((h - 0.965) / 0.035, 3.0)) / (scale * scale);
+  return smoothstep(size, 0.0, d) * mix(0.35, 1.0, (h - 0.965) / 0.035);
+}
 
 varying vec3 vWorldDir;
 
@@ -209,7 +250,13 @@ void main() {
   }
 
   // 4. Lower hemisphere (ZERO BLACK VOID EVER!) -> blends smoothly from horizon mist to distant valley floor
-  if (y < 0.0) {
+  // (in open space the sky simply continues below).
+  if (uVoid > 0.5) {
+    skyCol = mix(uHorizonColor, uZenithColor, smoothstep(0.0, 0.85, abs(y)));
+    // A faint band of the galaxy across the sky.
+    float band = exp(-pow(dot(dir, normalize(vec3(0.35, 0.82, 0.45))) * 3.2, 2.0));
+    skyCol += uMidSkyColor * band * 0.35;
+  } else if (y < 0.0) {
     float tDown = smoothstep(0.0, -0.34, y);
     skyCol = mix(uHorizonColor, uGroundFarColor, tDown);
   }
@@ -229,8 +276,39 @@ void main() {
   }
 
   // 6. Soft horizon haze belt to dissolve ground-plane edges invisibly
-  float hazeBand = exp(-abs(y) * 19.0);
-  skyCol = mix(skyCol, uHorizonColor, hazeBand * 0.58);
+  if (uVoid < 0.5) {
+    float hazeBand = exp(-abs(y) * 19.0);
+    skyCol = mix(skyCol, uHorizonColor, hazeBand * 0.58);
+  }
+
+  // 7. Stars (night, space): fade toward the horizon haze unless there is none.
+  if (uStars > 0.001) {
+    float above = uVoid > 0.5 ? 1.0 : smoothstep(0.02, 0.25, y);
+    float twinkle = 0.85 + 0.15 * sin(uTimeSec * 2.3 + hash13(floor(dir * 300.0)) * 40.0);
+    float s = starField(dir, 300.0) + starField(dir.zxy, 170.0) * 0.7;
+    skyCol += vec3(0.92, 0.95, 1.0) * s * uStars * above * twinkle / max(uSkyIntensity, 0.2);
+  }
+
+  // 8. A planet or moon: lit on its sun side, a thin bright rim of atmosphere.
+  if (uPlanetCos < 0.9999) {
+    float pd = dot(dir, uPlanetDir);
+    if (pd > uPlanetCos - 0.004) {
+      float sinA = sqrt(max(0.0, 1.0 - pd * pd));
+      float r = clamp(sinA / sqrt(max(1e-5, 1.0 - uPlanetCos * uPlanetCos)), 0.0, 1.0);
+      vec3 tangent = sinA > 1e-4 ? (dir - uPlanetDir * pd) / sinA : vec3(0.0);
+      vec3 surfN = normalize(tangent * r - uPlanetDir * sqrt(max(0.0, 1.0 - r * r)));
+      float lit = clamp(dot(surfN, uSunDirN) * 0.95 + 0.08, 0.03, 1.0);
+      float bands = 0.92 + 0.08 * sin(dot(dir, cross(uPlanetDir, vec3(0.0, 1.0, 0.0))) * 90.0);
+      vec3 body = uPlanetColor * lit * bands;
+      float edge = smoothstep(uPlanetCos - 0.004, uPlanetCos + 0.002, pd);
+      float rim = smoothstep(0.78, 1.0, r) * edge;
+      skyCol = mix(skyCol, body, edge);
+      skyCol += uPlanetRim * rim * 0.9;
+    }
+    // Atmosphere glow just outside the disc.
+    float halo = smoothstep(uPlanetCos - 0.03, uPlanetCos, pd) * (1.0 - smoothstep(uPlanetCos, uPlanetCos + 0.002, pd));
+    skyCol += uPlanetRim * halo * 0.45;
+  }
 
   gl_FragColor = vec4(skyCol * uSkyIntensity, 1.0);
 }
@@ -280,6 +358,13 @@ export class InfiniteHorizonDome {
           uSkyIntensity: { value: palette.skyIntensity },
           uShowMountains: { value: palette.showMountains ? 1.0 : 0.0 },
           uTimeSec: { value: 0 },
+          uStars: { value: palette.stars },
+          uVoid: { value: palette.void ? 1.0 : 0.0 },
+          uPlanetDir: { value: palette.planet ? dirFromDeg(palette.planet.elevationDeg, palette.planet.azimuthDeg) : new THREE.Vector3(0, 1, 0) },
+          uPlanetCos: { value: palette.planet ? Math.cos(THREE.MathUtils.degToRad(palette.planet.sizeDeg)) : 1.0 },
+          uPlanetColor: { value: new THREE.Color(palette.planet ? Number.parseInt(palette.planet.colorHex.slice(1), 16) : 0) },
+          uPlanetRim: { value: new THREE.Color(palette.planet ? Number.parseInt(palette.planet.rimHex.slice(1), 16) : 0) },
+          uSunDirN: { value: sunDir.clone() },
         },
       }),
     );

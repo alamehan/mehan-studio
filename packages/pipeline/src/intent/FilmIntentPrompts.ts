@@ -58,7 +58,7 @@ export function buildCapabilityDigest(): string {
     .map(([mood, pack]) => `${mood}→${pack.replace(/-\d+$/, "")}`)
     .join(", ");
   return [
-    `- Places: any concrete place; several locations per film (interiors, streets, villages, valleys, coasts, mountains, planets, macro worlds).`,
+    `- Places: any concrete place; several locations per film: interiors, streets, villages, valleys, coasts, mountains, under water (setting "underwater"), space and planets seen from orbit (setting "space", scale "planet"), an insect's-eye world (setting "micro"), and the ground cut open to show its layers ("cutaway": true).`,
     `- Weather: ${IntentWeatherSchema.options.join(", ")}. Time: ${IntentTimeOfDaySchema.options.join(", ")}.`,
     `- Score follows the mood (${moods}); set "musicMood" only when the music should differ from the first location's mood.`,
     `- Cast: "main" is the owner's main character; others are "alamehan_npc" extras; up to 12 characters.`,
@@ -84,12 +84,12 @@ export function buildIntentSchemaGuide(): string {
     `    "place": string (concrete, e.g. "a cramped 1920s bakery kitchen"),`,
     `    "setting": ${e(IntentSettingSchema.options)},`,
     `    "scale": ${e(IntentScaleSchema.options)},`,
-    `    "era": string (optional), "palette": string (optional, words only, never hex),`,
+    `    "era": string (optional), "palette": string (optional, words only, never hex), "cutaway": true (optional, the place cut open),`,
     `    "timeOfDay": ${e(IntentTimeOfDaySchema.options)},`,
     `    "weather": ${e(IntentWeatherSchema.options)},`,
     `    "mood": ${e(IntentMoodSchema.options)}`,
     `  } ] (1-12; one per place the story visits),`,
-    `  "cast": [ { "id": kebab-case, "name": string, "role": string, "look": ${e(IntentCastLookV3Schema.options)}, "accessory": ${e(IntentAccessorySchema.options)} } ] (0-12; the main character is "main"),`,
+    `  "cast": [ { "id": kebab-case, "name": string, "role": string, "look": ${e(IntentCastLookV3Schema.options)}, "accessory": ${e(IntentAccessorySchema.options)}, "voice": "male" | "female" (optional) } ] (0-12; the main character is "main"),`,
     `  "props": [ { "id": kebab-case, "name": string, "importance": ${e(IntentPropImportanceSchema.options)}, "catalogId": string (optional, only from the catalog list) } ] (0-40),`,
     `  "beats": [ {`,
     `    "id": "b01", "b02", ...,`,

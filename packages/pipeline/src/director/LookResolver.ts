@@ -1,4 +1,5 @@
 import type { FilmIntentV2, LightPlan, SceneDocumentV1 } from "@mehan-studio/schema";
+import { planetForWorld } from "../registries/worlds.js";
 
 /**
  * Look Resolver: derives the light plan from what the intent says about the world (time of
@@ -47,6 +48,10 @@ const WEATHER: Record<Weather, WeatherState> = {
   fog: { key: 0.35, sky: 1.1, fogDensity: 0.045, exposure: 1.02 },
   autumn_leaves: { key: 1, sky: 1, fogDensity: 0.01, exposure: 1 },
   embers: { key: 0.8, sky: 0.8, fogDensity: 0.02, exposure: 1.05 },
+  // A whiteout: the key is lost in snow, the air is thick and bright.
+  blizzard: { key: 0.3, sky: 1.2, fogDensity: 0.048, exposure: 0.85 },
+  // Hard, bleached sun and a warm haze low on the ground.
+  heat: { key: 1.15, sky: 0.95, fogDensity: 0.012, exposure: 1.0 },
 };
 
 const WARM_PRACTICAL = "#ffcf8a";
@@ -89,12 +94,17 @@ const WEATHER_SKY: Record<Weather, { grey: string; amount: number }> = {
   fog: { grey: "#c3cbd3", amount: 0.85 },
   autumn_leaves: { grey: "#e8c9a0", amount: 0.15 },
   embers: { grey: "#6a3a28", amount: 0.55 },
+  blizzard: { grey: "#e3e8ee", amount: 0.92 },
+  heat: { grey: "#f3d6a0", amount: 0.3 },
 };
+
+const snowy = (w: World) => w.weather === "snow" || w.weather === "blizzard";
 
 type Builder = SceneDocumentV1["environment"]["builder"];
 
 function groundFor(builder: Builder, world: World): string {
-  if (world.weather === "snow") return "#e9eff5";
+  if (snowy(world)) return "#e9eff5";
+  if (world.weather === "heat") return "#b99c67";
   if (builder === "coastal_water") return "#3a7ca8";
   if (builder === "planet_surface") return "#c9a879";
   if (world.weather === "autumn_leaves") return "#a8783e";
@@ -112,9 +122,11 @@ function skyFor(world: World, builder: Builder): NonNullable<LightPlan["sky"]> {
   const horizon = paint(base.horizon);
   const lowSun = world.timeOfDay === "dusk" || world.timeOfDay === "dawn" || world.timeOfDay === "golden_hour";
   let ground = groundFor(builder, world);
-  if (lowSun && world.weather !== "snow") ground = mixHex(ground, "#9e7a52", 0.35);
+  if (lowSun && !snowy(world)) ground = mixHex(ground, "#9e7a52", 0.35);
   if (night) ground = mixHex(ground, "#1a2438", 0.62);
-  const snow = world.weather === "snow";
+  const snow = snowy(world);
+  // Stars come out on clear nights and fade in at dusk.
+  const stars = world.weather === "clear" ? (night ? 0.9 : world.timeOfDay === "dusk" ? 0.2 : 0) : 0;
   return {
     zenithHex: paint(base.zenith),
     midHex: paint(base.mid),
@@ -126,6 +138,81 @@ function skyFor(world: World, builder: Builder): NonNullable<LightPlan["sky"]> {
     cloudHex: paint(base.cloud),
     intensity: r2(base.intensity * (wx.amount > 0.6 ? 0.92 : 1)),
     clouds: !(night && world.weather === "clear"),
+    ...(stars > 0 ? { stars } : {}),
+    // At an insect's scale the horizon is grass, not mountains.
+    ...(builder === "micro_world" ? { ridges: false } : {}),
+  };
+}
+
+/** Under water: light falls from the surface, the water swallows colour with distance. */
+function underwaterPlan(world: World): LightPlan {
+  const night = world.timeOfDay === "night";
+  const deep = /(deep|abyss|trench|dalam)/i.test(world.place);
+  const k = night ? 0.25 : deep ? 0.6 : 1;
+  return {
+    sunElevationDeg: 78,
+    sunAzimuthDeg: -20,
+    key: r2(2.2 * k),
+    fill: r2(0.8 * k),
+    hemi: r2(1.1 * k),
+    rim: 0.7,
+    practical: night ? 1.6 : 0,
+    keyColorHex: "#c4f5ff",
+    practicalColorHex: WARM_PRACTICAL,
+    exposure: night ? 1.25 : 1.05,
+    cameraFill: night ? 0.8 : 0.35,
+    fogColorHex: night ? "#04202e" : deep ? "#0a3550" : "#0f5f7a",
+    fogDensity: deep ? 0.065 : 0.045,
+    sky: {
+      zenithHex: night ? "#0e3a4c" : "#86e3f0",
+      midHex: night ? "#072a3a" : "#2390b2",
+      horizonHex: night ? "#04202e" : deep ? "#0a3550" : "#0f5f7a",
+      groundHex: night ? "#021219" : "#093d52",
+      ridgeFarHex: "#0f5f7a",
+      ridgeNearHex: "#0f5f7a",
+      sunHex: "#e0fbff",
+      cloudHex: "#86e3f0",
+      intensity: 1,
+      clouds: false,
+      ridges: false,
+    },
+    indoor: false,
+  };
+}
+
+/** In space: one hard sun, black sky full of stars, a planet hanging in it, no air at all. */
+function spacePlan(world: World): LightPlan {
+  return {
+    sunElevationDeg: 28,
+    sunAzimuthDeg: -50,
+    key: 3.4,
+    fill: 0.12,
+    hemi: 0.18,
+    rim: 2.4,
+    practical: 0,
+    keyColorHex: "#fffaf2",
+    practicalColorHex: WARM_PRACTICAL,
+    exposure: 1.0,
+    cameraFill: 0.55,
+    fogColorHex: "#05070f",
+    fogDensity: 0,
+    sky: {
+      zenithHex: "#02040b",
+      midHex: "#26305a",
+      horizonHex: "#070a16",
+      groundHex: "#020308",
+      ridgeFarHex: "#070a16",
+      ridgeNearHex: "#070a16",
+      sunHex: "#fffaf2",
+      cloudHex: "#070a16",
+      intensity: 1,
+      clouds: false,
+      ridges: false,
+      void: true,
+      stars: 1,
+      planet: planetForWorld(world),
+    },
+    indoor: false,
   };
 }
 
@@ -137,6 +224,8 @@ export function isLightSourceName(text: string): boolean {
 }
 
 export function resolveLightPlan(world: World, builder: SceneDocumentV1["environment"]["builder"]): LightPlan {
+  if (builder === "underwater_reef") return underwaterPlan(world);
+  if (builder === "space_void") return spacePlan(world);
   const studio = world.setting === "abstract" || builder === "editorial_cyclorama" || builder === "whitebox_arena";
   if (studio) {
     return { sunElevationDeg: 45, sunAzimuthDeg: -35, key: 2.3, fill: 0.8, hemi: 0.95, rim: 1.6, practical: 0, exposure: 0.9, cameraFill: 0.2, indoor: true };
@@ -189,7 +278,9 @@ export function resolveLightPlan(world: World, builder: SceneDocumentV1["environ
     // Fog matches the dome horizon so the ground dissolves into the sky without a seam.
     fogColorHex: sky.horizonHex,
     fogDensity: r2(w.fogDensity * (night ? 1.6 : 1) * 1000) / 1000,
-    ...(world.weather === "snow" ? { groundTintHex: night ? "#9aa8bc" : "#eef3f8" } : {}),
+    ...(snowy(world) ? { groundTintHex: night ? "#9aa8bc" : "#eef3f8" } : {}),
+    // Heat bakes the ground to sand.
+    ...(world.weather === "heat" ? { groundTintHex: "#d6b57a" } : {}),
     sky,
     indoor: false,
   };

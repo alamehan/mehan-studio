@@ -77,6 +77,23 @@ export const LightPlanSchema = z.object({
       cloudHex: HexColorSchema,
       intensity: z.number().min(0.1).max(3),
       clouds: z.boolean(),
+      /** Star field strength (night skies, space). */
+      stars: z.number().min(0).max(1).optional(),
+      /** Distant ridges on the horizon (false under water and in space). */
+      ridges: z.boolean().optional(),
+      /** No ground below the horizon and no haze belt: open space all round. */
+      void: z.boolean().optional(),
+      /** A planet or moon hanging in the sky. */
+      planet: z
+        .object({
+          colorHex: HexColorSchema,
+          rimHex: HexColorSchema,
+          /** Angular radius in degrees. */
+          sizeDeg: z.number().min(1).max(70),
+          elevationDeg: z.number().min(-60).max(85),
+          azimuthDeg: z.number().min(-180).max(180),
+        })
+        .optional(),
     })
     .optional(),
   indoor: z.boolean().default(false),
@@ -97,6 +114,10 @@ export const EnvironmentSpecSchema = z.object({
     "editorial_cyclorama",
     "valley_corridor",
     "railway_pass",
+    "underwater_reef",
+    "space_void",
+    "micro_world",
+    "cross_section",
   ]),
   params: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).default({}),
   lightMood: z.enum([
