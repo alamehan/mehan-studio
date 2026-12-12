@@ -243,6 +243,16 @@ export function evaluateFraming(scene: SceneDocumentV1, opts: FramingGateOptions
   const issues: FramingIssue[] = [];
   const add = (i: FramingIssue) => issues.push(i);
 
+  // A thing that falls in later is not on screen before its fall (the engine hides it in its act).
+  const fallsIn = scene.beats.flatMap((b) =>
+    (b.propActions ?? [])
+      .filter((a) => a.motion === "fall" && a.propId)
+      .map((a) => {
+        const sec = resolveTimeAnchor(a.at, wordMap).sec;
+        return { propId: a.propId!, sec, actId: resolveActiveSceneActAtTime(scene, wordMap, sec).activeAct.id };
+      }),
+  );
+  const hiddenUntilFall = (id: string, t: number, actId: string) => fallsIn.some((f) => f.propId === id && f.actId === actId && t < f.sec);
   const beatShotKeys: string[] = [];
   let movingBeats = 0;
   let centred = 0;
@@ -284,7 +294,8 @@ export function evaluateFraming(scene: SceneDocumentV1, opts: FramingGateOptions
       const kf = activeKeyframe(timed, t);
       const shot = kf.kf.framing.kind === "preset" ? kf.kf.framing.shot : "manual";
       const subjectId = kf.kf.framing.kind === "preset" ? kf.kf.framing.subjectId : subjectFromView(layout, pose.position, pose.target);
-      const subject = subjectId ? layout.entities.get(subjectId) : undefined;
+      const subjectEntity = subjectId ? layout.entities.get(subjectId) : undefined;
+      const subject = subjectEntity && subjectId && hiddenUntilFall(subjectId, t, activeAct.id) ? { ...subjectEntity, visible: false } : subjectEntity;
 
       // Camera must be outside every solid and above the ground.
       if (pose.position.y < 0.1) {

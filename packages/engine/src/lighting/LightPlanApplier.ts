@@ -85,6 +85,33 @@ export function addMotivatedPracticals(
  * Tints the ground of an environment (snow cover, sand, ash): large horizontal surfaces near the
  * floor, found by shape rather than by builder-specific names.
  */
+/** Wet ground after rain: darker, glossy, so it mirrors the sky and the set. Rocks stay dry-ish. */
+export function applyWetGround(envRoot: THREE.Object3D): number {
+  const box = new THREE.Box3();
+  const size = new THREE.Vector3();
+  const seen = new Set<THREE.Material>();
+  envRoot.updateMatrixWorld(true);
+  envRoot.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    box.setFromObject(mesh);
+    box.getSize(size);
+    const flat = size.y < Math.max(size.x, size.z) * 0.6;
+    if (size.x * size.z < 6 || !flat || box.max.y > 0.6) return;
+    for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+      const std = m as THREE.MeshStandardMaterial;
+      if (!std.isMeshStandardMaterial || seen.has(m) || std.transparent || std.userData.wet) continue;
+      seen.add(m);
+      std.userData.wet = true;
+      std.roughness = Math.min(std.roughness, 0.24);
+      std.color.multiplyScalar(0.72);
+      std.envMapIntensity = Math.max(std.envMapIntensity ?? 1, 1.6);
+      std.needsUpdate = true;
+    }
+  });
+  return seen.size;
+}
+
 export function applyGroundTint(envRoot: THREE.Object3D, hex: string, strength = 0.85): void {
   const tint = new THREE.Color(hex);
   const box = new THREE.Box3();
@@ -105,6 +132,13 @@ export function applyGroundTint(envRoot: THREE.Object3D, hex: string, strength =
       const c = (m as THREE.MeshStandardMaterial).color;
       if (!c || seen.has(m)) continue;
       seen.add(m);
+      // A painted ground (grass) under snow or sand: the paint goes, or the tint only darkens
+      // the grass; the surface detail pass gives the bare ground its own mottle afterwards.
+      const std = m as THREE.MeshStandardMaterial;
+      if (std.map) {
+        std.map = null;
+        std.needsUpdate = true;
+      }
       c.lerp(tint, strength);
     }
     // Terrains painted per vertex (world kits) carry their colour in the geometry.

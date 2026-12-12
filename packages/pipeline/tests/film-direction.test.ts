@@ -59,7 +59,10 @@ describe("directFilm (skeleton + Director, no legacy builder)", () => {
     const intent = make({ beatCount: 20, duration: "full60s" });
     const { scene } = directFilm(intent, { slug: "snow" });
     expect(scene.beats.length).toBe(20);
-    expect(scene.cameraTrack.length).toBe(20);
+    // Every beat has its shot; a long beat may be cut into two (editing tempo).
+    const shotBeats = new Set(scene.cameraTrack.map((k) => (k.at as { beatId?: string }).beatId));
+    expect(scene.beats.every((b) => shotBeats.has(b.id))).toBe(true);
+    expect(scene.cameraTrack.length).toBeLessThanOrEqual(40);
     expect(scene.beats.map((b) => b.rawScript)).toEqual(intent.beats.map((b) => b.narration));
   });
 

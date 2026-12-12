@@ -182,7 +182,7 @@ export {
   evaluateWorldSplineAt,
 } from "./world/WorldSplineEvaluator.js";
 
-export { addMotivatedPracticals, applyGroundTint, applyLightPlanToRig } from "./lighting/LightPlanApplier.js";
+export { addMotivatedPracticals, applyGroundTint, applyLightPlanToRig, applyWetGround } from "./lighting/LightPlanApplier.js";
 export { roomInteriorBounds } from "./camera/FitCameraSolver.js";
 export {
   DEFAULT_VIDEO_CODECS,

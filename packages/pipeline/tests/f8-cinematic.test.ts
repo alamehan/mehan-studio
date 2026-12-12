@@ -20,7 +20,7 @@ import { directFilm } from "../src/director/DirectorBrain.js";
 import { intakeFilmIntent } from "../src/intent/FilmIntentIntake.js";
 import { runMathSafeZoneLinter } from "../src/lint/MathSafeZoneLinter.js";
 import { scoreCinematic } from "../src/qa/CinematicScore.js";
-import { buildPacedWordMap } from "../src/qa/FramingGate.js";
+import { buildPacedWordMap, evaluateFraming } from "../src/qa/FramingGate.js";
 
 const refs = JSON.parse(readFileSync(resolve(__dirname, "../../../benchmarks/reference-topic-intents-v1.json"), "utf8")).intents as Record<string, unknown>;
 const briefs = JSON.parse(readFileSync(resolve(__dirname, "../../../benchmarks/coverage-briefs-v2.json"), "utf8")).briefs as Array<{ id: string; kind: string; aspect: string }>;
@@ -154,6 +154,9 @@ describe("F8 gate: six reference-topic briefs side by side", () => {
       expect(score.points.find((p) => p.id === "framing")!.ok, missed.join("; ")).toBe(true);
       expect(score.medianShotSec).toBeGreaterThanOrEqual(1.5);
       expect(score.medianShotSec).toBeLessThanOrEqual(3.2);
+      // The plan's editing tempo: 25–40 cuts a minute.
+      expect(score.shotsPerMinute).toBeGreaterThanOrEqual(25);
+      expect(score.shotsPerMinute).toBeLessThanOrEqual(40);
       const brief = briefs.find((b) => b.id === id)!;
       expect(film.scene.canvasFormat).toBe(brief.aspect);
       const errors = runMathSafeZoneLinter(film.scene).diagnostics.filter((d) => d.severity === "error");
@@ -242,5 +245,36 @@ describe("F8 effects read from words", () => {
     expect(vfxForBeat(b("The barrel explodes in a fireball"), "Barrel").map((v) => v.vfx)).toContain("explosion_burst");
     expect(vfxForBeat(b("The torch flames flicker"), "Torch").map((v) => v.vfx)).toContain("fire_flames");
     expect(vfxForBeat(b("The treasure sparkles"), "Chest").map((v) => v.vfx)).toContain("sparkle_glints");
+  });
+});
+
+describe("F8 weak shots found on the contact sheets", () => {
+  it("a thing already on screen does not 'fall in' later (engine-xray: the piston drops in its cylinder)", () => {
+    const film = filmOf("ref-engine-xray");
+    const falls = film.scene.beats.flatMap((b) => b.propActions.filter((a) => a.motion === "fall"));
+    expect(falls.map((a) => a.propId)).not.toContain("piston");
+  });
+
+  it("the framing gate sees a subject hidden until its fall", () => {
+    const film = filmOf("ref-engine-xray");
+    const scene = structuredClone(film.scene) as SceneDocumentV1;
+    const b03 = scene.beats.find((b) => b.id === "b03")!;
+    b03.propActions.push({ at: { kind: "word", beatId: "b03", wordIndex: 0, offsetSec: 0.2 }, propId: "piston", motion: "fall", durationSec: 2.4 } as never);
+    const report = evaluateFraming(scene, { beatIds: new Set(["b01", "b02"]) });
+    expect(report.issues.some((i) => i.code === "SUBJECT_OFFSCREEN")).toBe(true);
+  });
+});
+
+describe("F8 space keeps the bodies' order of size", () => {
+  it("the Sun is far bigger than the Earth, the Moon smaller (planet-scale)", async () => {
+    const { celestialHeightM } = await import("../src/director/DirectorBrain.js");
+    expect(celestialHeightM("The Sun")).toBeGreaterThan(celestialHeightM("Planet Earth")! * 4);
+    expect(celestialHeightM("bulan")).toBeLessThan(celestialHeightM("bumi")!);
+    expect(celestialHeightM("sunflower")).toBeNull();
+    const film = filmOf("ref-planet-scale");
+    const props = [...film.scene.props, ...film.scene.scenes.flatMap((s) => s.props)];
+    const sun = props.find((p) => p.id === "sun")!;
+    const earth = props.find((p) => p.id === "earth")!;
+    expect(sun.scale).toBeGreaterThan(earth.scale * 2);
   });
 });

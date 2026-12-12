@@ -67,7 +67,7 @@ import {
   solveActPlacements,
 } from "../placement/SocketSolver.js";
 import { type PostRenderOptions, StylePostProcessor } from "../post/StylePostProcessor.js";
-import { addMotivatedPracticals, applyGroundTint, applyLightPlanToRig } from "../lighting/LightPlanApplier.js";
+import { addMotivatedPracticals, applyGroundTint, applyWetGround, applyLightPlanToRig } from "../lighting/LightPlanApplier.js";
 import { applySurfaceDetail } from "../materials/StylizedPbrTextures.js";
 import { CustomGlbActorRig, type StageCastActor } from "../rig/CustomGlbActorRig.js";
 import { applyRetargetedCharacterPresetToGlb } from "../rig/HumanoidRigRetargeter.js";
@@ -276,6 +276,8 @@ export class StageRuntime {
   private readonly studioEnvTarget: THREE.WebGLRenderTarget;
   private readonly contactShadowTex: THREE.DataTexture;
   private readonly skyEnvCache = new Map<string, THREE.WebGLRenderTarget>();
+  /** One light probe per act: the set itself, seen from the middle of the stage. */
+  private readonly setProbes = new Map<string, THREE.WebGLRenderTarget>();
   private readonly scenePool = new DisposablePool();
   private readonly takePlayer = new TakePlayer();
 
@@ -1773,6 +1775,7 @@ export class StageRuntime {
     }
 
     this.actors.clear();
+    this.disposeSetProbes();
     this.customPropCutaways.clear();
     this.customBeats.length = 0;
     this.activeHudOverlays = [];
@@ -1939,6 +1942,8 @@ export class StageRuntime {
       if (lightPlan?.groundTintHex) applyGroundTint(env.root, lightPlan.groundTintHex);
       // Large untextured surfaces get world-scale detail (a flat fill reads as unfinished).
       applySurfaceDetail(env.root, this.scenePool);
+      // Rain leaves the ground wet: it darkens and mirrors the set (through the light probe).
+      if (act.environment.weather === "drizzle_rain" || act.environment.weather === "storm") applyWetGround(env.root);
       // The set never moves: one mesh per material instead of one per piece.
       batchRigidMeshes(env.root, { pool: this.scenePool });
 
@@ -2327,11 +2332,40 @@ export class StageRuntime {
       this.scene3d.environment = this.studioEnvTarget.texture;
       this.scene3d.environmentIntensity = 0.75;
     }
+    // Light probe: the set's own surroundings (its walls, ground and sky) light and reflect in
+    // its things, so a red room tints its props red and a wet street mirrors its buildings.
+    if (this.scene3d.environment && styleId !== "ink-storybook" && styleId !== "illustrated-2d") {
+      const probe = this.bakeSetProbe(active);
+      if (probe) this.scene3d.environment = probe;
+    }
     // Image-based light is sky bounce too: a planned night or a dim room gets less of it.
     const activePlan = active.act.environment.lightPlan;
     if (activePlan && this.scene3d.environment) {
       this.scene3d.environmentIntensity = Math.min(1, Math.max(0.04, activePlan.hemi * 0.42));
     }
+  }
+
+  private bakeSetProbe(active: MountedActStage): THREE.Texture | null {
+    const key = active.act.id;
+    const cached = this.setProbes.get(key);
+    if (cached) return cached.texture;
+    try {
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      const autoClear = this.renderer.autoClear;
+      const at = active.group.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 1.6, 0));
+      const target = pmrem.fromScene(this.scene3d, 0.04, 0.1, 160, { size: 128, position: at });
+      this.renderer.autoClear = autoClear;
+      pmrem.dispose();
+      this.setProbes.set(key, target);
+      return target.texture;
+    } catch {
+      return null;
+    }
+  }
+
+  private disposeSetProbes(): void {
+    for (const t of this.setProbes.values()) t.dispose();
+    this.setProbes.clear();
   }
 
   private prewarmActs(): void {

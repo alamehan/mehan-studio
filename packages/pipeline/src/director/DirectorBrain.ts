@@ -360,6 +360,18 @@ interface ActStaging {
   heroId: string | null;
 }
 
+/** Story-scale size (metres) of a celestial body by its name, English or Indonesian. */
+export function celestialHeightM(name: string): number | null {
+  const n = name.toLowerCase();
+  if (/\b(sun|matahari|star|bintang)\b/.test(n) && !/\b(sunflower|starfish)\b/.test(n)) return 7;
+  if (/\b(jupiter|saturn|saturnus|uranus|neptune|neptunus|gas giant)\b/.test(n)) return 3.2;
+  if (/\b(earth|bumi|venus)\b/.test(n)) return 1.6;
+  if (/\b(mars|mercury|merkurius)\b/.test(n)) return 1.0;
+  if (/\b(moon|bulan)\b/.test(n)) return 0.55;
+  if (/\b(pluto|asteroid|comet|komet|meteor)\b/.test(n)) return 0.4;
+  return null;
+}
+
 function stageAct(
   intent: FilmIntentV2,
   area: StageArea,
@@ -380,7 +392,14 @@ function stageAct(
   const hero = heroId ? byId.get(heroId) : undefined;
   const carrier = props.find((p) => p.importance === "carrier") ?? props.find((p) => p.importance !== "hero" && isCarrierEntry(p.resolved.entry));
 
+  const space = intent.world.setting === "space" || intent.world.scale === "planet";
   const scaleFor = (p: StagedProp): number => {
+    // Out in space the bodies keep their order of size (a story scale, not the true 109:1).
+    if (space) {
+      const name = `${intent.props.find((ip) => ip.id === p.intentId)?.name ?? ""} ${p.resolved.entry.id}`;
+      const h = celestialHeightM(name);
+      if (h) return +Math.min(12, Math.max(0.2, h / Math.max(0.05, p.resolved.entry.dimensions[1]))).toFixed(2);
+    }
     if (!abstract) return 1;
     const target = p.importance === "hero" ? 0.95 : 0.6;
     return +Math.min(6, Math.max(0.5, target / Math.max(0.05, p.resolved.entry.dimensions[1]))).toFixed(2);
@@ -1173,6 +1192,9 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
   let clock = 0;
   // Doors, gates, barriers and ramps open when a beat says so, and stay open until one closes them.
   const opened = new Set<string>();
+  // What each act has already shown: a thing already on screen cannot "fall in" later (the
+  // engine hides a falling thing until its fall), so "the piston drops" there is its own motion.
+  const shownInAct = new Set<string>();
   const beats: SceneBeat[] = intent.beats.map((b, bi) => {
     const actId = beatAct.get(b.id)!;
     // "place" is about the set: frame it wide around the film's hero, not around a table.
@@ -1191,6 +1213,8 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
           ? wanted
           : (fallbacks.find((id): id is string => Boolean(id && onSet(id))) ?? wanted);
     focusByBeat[b.id] = subject;
+    const alreadyShown = shownInAct.has(`${actId}:${subject}`);
+    shownInAct.add(`${actId}:${subject}`);
     const at = { kind: "word" as const, beatId: b.id, wordIndex: 0, offsetSec: 0 };
     const speakerActor = b.speaker.startsWith("actor:") ? castMap.get(b.speaker.slice(6)) : undefined;
     if (b.speaker.startsWith("actor:") && !speakerActor) warnings.push(`${b.id}: no character "${b.speaker.slice(6)}"; the narrator reads it.`);
@@ -1243,7 +1267,8 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
     const propActions: SceneBeat["propActions"] = [];
     const subjectStaged = staged.find((p) => p.id === subject);
     const subjectName = subjectStaged ? `${(subjectStaged.intentId && namesById.get(subjectStaged.intentId)) ?? ""} ${subjectStaged.resolved.entry.id}` : null;
-    const event = subjectStaged ? physicsEventForBeat(b, subjectName) : undefined;
+    const asked = subjectStaged ? physicsEventForBeat(b, subjectName) : undefined;
+    const event = asked === "fall" && alreadyShown ? undefined : asked;
     const motion = event ? EVENT_MOTION[event] : PROP_MOTION[b.function];
     if (motion && subjectStaged) {
       const durationSec = event === "shatter" ? 3.2 : event ? 2.4 : motion === "tilt_reveal" ? 0.9 : 0.7;

@@ -18,6 +18,8 @@ export interface CinematicScore {
   /** Shot lengths in seconds at the paced reading speed (≈2.8 words/s). */
   shotLengthsSec: number[];
   medianShotSec: number;
+  /** Cuts per minute of film (the plan asks for 25–40). */
+  shotsPerMinute: number;
 }
 
 const WIDE = new Set(["establishing_wide", "crane_reveal", "aerial_flyover", "valley_aerial", "bird_eye", "isometric_telephoto"]);
@@ -106,5 +108,6 @@ export function scoreCinematic(
       detail: `${scene.music ? "music" : "no music"}, ${sfx} sound cues over ${scene.beats.length} beats`,
     },
   ];
-  return { total: points.filter((p) => p.ok).length, points, shotLengthsSec, medianShotSec };
+  const shotsPerMinute = +((shotLengthsSec.length * 60) / Math.max(1, wm.totalDurationSec)).toFixed(1);
+  return { total: points.filter((p) => p.ok).length, points, shotLengthsSec, medianShotSec, shotsPerMinute };
 }

@@ -96,12 +96,12 @@ export function recipesForBeat(b: Pick<IntentBeat, "narration" | "visual" | "fun
 }
 
 /**
- * Editing tempo: where a beat is cut into shots. A shot lasts about 2.4 s (2 s in high-energy
- * beats, 3 s in calm ones), never under 4 words; cuts land on phrase starts when one is near.
+ * Editing tempo: where a beat is cut into shots. A shot lasts about 2.1 s (1.8 s in high-energy
+ * beats, 2.7 s in calm ones), never under 4 words; cuts land on phrase starts when one is near.
  */
 export function shotCutsForBeat(b: Pick<IntentBeat, "narration" | "energy">, phraseStarts: readonly number[]): number[] {
   const words = b.narration.trim().split(/\s+/).filter(Boolean).length;
-  const target = b.energy === "high" ? 2.0 : b.energy === "low" ? 3.0 : 2.4;
+  const target = b.energy === "high" ? 1.8 : b.energy === "low" ? 2.7 : 2.1;
   const sec = Math.max(2.4, words * 0.36 + 0.6);
   const n = Math.max(1, Math.min(5, Math.round(sec / target)));
   const cuts = [0];
