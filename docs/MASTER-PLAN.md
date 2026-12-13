@@ -295,3 +295,22 @@ Phone targets (≥30 fps, ≤6 s) need a real phone; the phone viewport on this 
 Found: a `test8s` plan still yields a 17.6 s film (duration is not honoured). Fixed in F1: the narration is fitted to the duration, or a warning says what to cut.
 
 CI runners have no GPU (SwiftShader): the golden path there exports Draft 540p, about 1 s per frame (≈9 min for the 17.6 s film), and playback measures 1 fps. Final 1080p is checked on the PC run.
+
+## 15. Next session plan (from 2026-12-13)
+
+Evidence: an Owner run of the six stage files on the starter film (`alamehan-sand-locomotive`, a physics story) gave a very poor film for a lot of AI quota. Causes found: the stage path lets the AI write raw coordinates and skips the Director (no camera solver, framing or quality gates); a Stage 4 reply was refused on shape and the repair round failed; unknown catalog ids became stand-ins; the "Ready to shoot?" card hides itself on films without a film intent, so the build rounds were never seen; the Stage 5 voice button on the web runs the in-browser Kokoro voice (not Gemini) and reports success even on a draft voice.
+
+Working rules for every phase: fix the whole class, not the reported case; gate each phase with unit tests, an E2E that walks the Owner's own flow (copy, paste, apply, watch) and a contact-sheet look by the agent; commit to `v2-f8`, the Owner pushes to `main`; the report says what is verified and what is not.
+
+| # | Phase | Work | Done when |
+|---|---|---|---|
+| N0 | Trust fixes | (1) "Ready to shoot?" on every film: a film without an intent gets one derived from its scene (locations from acts, things from props, beats from beats), so rounds work on starter and stage-built films; never a silent hide. (2) One voice path everywhere: Stage 5 and the Desk both use the beat voice store (Gemini with the Owner's key for Indonesian, the PC voice when paired, the browser voice otherwise); each line shows its engine; a draft voice reads as draft; the Stage 5 caption tells the truth. (3) Watch `results.mp4` (frames through the browser, no ffmpeg needed) and list every visible defect with its cause. | E2E: the card shows and a round applies on the starter film; voice E2E with a mocked Gemini shows "Gemini" per line and a forced failure shows "draft"; defect list written |
+| N1 | Stage path through the Director | Stage 4 asks for direction, not coordinates: per beat who acts, where (area or thing id), the action clip, a camera recipe (shot + subject), the HUD (kind + numbers) and labels; Stages 1-3 write into the same film intent the Wizard uses, so both paths share the Director, the camera solver, the framing gate and the build rounds. The flat-reply converter stays as a safety net; a refused reply is repaired locally first and the repair prompt carries the exact shapes. | The Owner's physics story rebuilt through the new stages: lint 0 errors, cinematic score at least the Wizard baseline, contact sheet with no empty or mis-aimed shot; E2E of all six stages |
+| N2 | Study `video-studio-main` | Read only (`extras/_vendor-ref_new/`): skills, editor, automation, analytics, YouTube upload; list the ideas worth adopting with the phase each lands in. | Short adopt / skip list in this plan |
+| N3 | Connected world (assess, then World mode) | Assess first (read + small prototype: act sets, camera solver, indoor/outdoor light, transitions, phone performance). Then a new path behind a "World mode" switch, off by default: A1 World Plan (areas + links from the story, improvable by rounds) · A2 one-world scene in the engine · A3 Director places things and walks people between areas · A4 top map + fly-through preview · A5 gates. The per-location path stays as the baseline. | World mode beats the baseline on the six reference films (cinematic score, framing gate), phone performance holds, E2E green; only then it becomes the default |
+| N4 | Gold film | A new film through the Wizard + build rounds (World mode if promoted); it becomes the regression baseline. | Owner approves it; bench locks its scores |
+| N5 | Animation quality | Acting and camera from the gold film's contact sheets. | Cinematic score up; Owner approves |
+| N6 | Gemini voice test | With the Owner's key, the Owner listens. | Owner says yes (any time) |
+| N7 | F9 | Packaging and release. | Release ready |
+
+Order: N0 → N1 → N2 → N3 → N4 → N5 → N7, N6 whenever the Owner has a moment. Until N1 lands, the recommended route is Home → New film (Wizard) → "Ready to shoot?" rounds, not the stage files.
