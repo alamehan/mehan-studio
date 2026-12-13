@@ -1,6 +1,7 @@
 import { getAllAvailableCatalogProps } from "@mehan-studio/assets-core";
 import { registerExternalGlbBytes } from "@mehan-studio/engine";
 import {
+  applyVoiceReply,
   buildContextualStagePrompt,
   buildStageRepairPrompt,
   classifyUniversalAiReply,
@@ -26,6 +27,7 @@ import {
   Globe2,
   Mic,
   Upload,
+  Wand2,
   Wrench,
 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
@@ -145,6 +147,8 @@ export function PipelineStagesPanel({
   const [pipelineState, setPipelineState] = useState<PipelineApiState | null>(null);
   const [ideaDraft, setIdeaDraft] = useState("");
   const [pasteText, setPasteText] = useState("");
+  const [voicePaste, setVoicePaste] = useState("");
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
   const [scultaAssetId, setScultaAssetId] = useState("");
   const [importing, setImporting] = useState(false);
   const [runningAgent, setRunningAgent] = useState(false);
@@ -617,17 +621,73 @@ export function PipelineStagesPanel({
                 <span>
                   {synthesizingVoice
                     ? isId
-                      ? "Menyintesis Kokoro-82M..."
-                      : "Synthesizing Kokoro-82M..."
+                      ? "Membuat suara..."
+                      : "Making voices..."
                     : isId
-                      ? "Sintesis Semua Suara Neural"
-                      : "Synthesize All Neural Voices"}
+                      ? "Buat suara semua baris"
+                      : "Make voices for every line"}
                 </span>
               </Button>
-              <Button variant="secondary" onClick={() => setSelectedStage("qa")}>
+              <Button variant="secondary" onClick={() => setSelectedStage("qa")} data-testid="pipeline-voice-next">
                 <Camera size={14} />
                 <span>{isId ? "Lanjut ke Tahap 6 (Shot Stills QA)" : "Continue to Stage 6 (Shot Stills QA)"}</span>
               </Button>
+            </div>
+            <p className="mh-muted" style={{ margin: 0 }}>
+              {isId
+                ? "Suara dibuat dengan mesin yang dipilih di Pengaturan (Gemini dengan key-mu, atau suara browser; di PC: Kokoro). Mau baris lebih ringkas? Salin prompt tahap 5, kirim ke AI-mu, lalu tempel balasannya di sini."
+                : "Voices use the engine chosen in Settings (Gemini with your key, or the browser voice; on the PC: Kokoro). Want tighter lines? Copy the Stage 5 prompt, send it to your AI, then paste its reply here."}
+            </p>
+            <Textarea
+              label={isId ? "Balasan AI (baris yang dirapikan)" : "AI reply (tightened lines)"}
+              placeholder='{ "beats": [ { "id": "b01", "rawScript": "..." } ] }'
+              value={voicePaste}
+              onChange={(e) => setVoicePaste(e.target.value)}
+              rows={4}
+              mono
+              testId="pipeline-voice-paste"
+            />
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+              <Button
+                variant="secondary"
+                disabled={!voicePaste.trim() || !scene || importing}
+                data-testid="pipeline-voice-apply"
+                onClick={async () => {
+                  if (!scene || !activeSlug) return;
+                  const res = applyVoiceReply(voicePaste, scene);
+                  if (!res.ok || res.changed.length === 0) {
+                    setVoiceNote(res.problems.join(" ") || (isId ? "Tidak ada baris yang berubah." : "No line changed."));
+                    return;
+                  }
+                  setImporting(true);
+                  try {
+                    await studioPostJson("/__studio/api/pipeline/import-stage", {
+                      slug: activeSlug,
+                      expectedStage: "scene",
+                      rawText: JSON.stringify(res.scene),
+                    });
+                    await loadState(activeSlug);
+                    await fetchPipelineState();
+                    setVoicePaste("");
+                    setVoiceNote(
+                      (isId ? `${res.changed.length} baris diganti; buat suaranya lagi.` : `${res.changed.length} line(s) changed; make their voices again.`) +
+                        (res.problems.length > 0 ? ` ${res.problems.join(" ")}` : ""),
+                    );
+                  } catch (err) {
+                    setVoiceNote(err instanceof Error ? err.message : String(err));
+                  } finally {
+                    setImporting(false);
+                  }
+                }}
+              >
+                <Wand2 size={14} />
+                <span>{isId ? "Terapkan baris" : "Apply lines"}</span>
+              </Button>
+              {voiceNote ? (
+                <span className="mh-muted ms-wrap-text" data-testid="pipeline-voice-note">
+                  {voiceNote}
+                </span>
+              ) : null}
             </div>
           </section>
         ) : selectedStage === "qa" ? (

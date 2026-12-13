@@ -1,3 +1,4 @@
+import { normalizeLooseSceneReply } from "@mehan-studio/pipeline/browser";
 import {
   findCatalogProp,
   formatCompactMotionPromptIndex,
@@ -341,6 +342,15 @@ export function salvageByoaiResponse(
       warnings: [msg],
       repairPrompt: buildLineNumberedRepairPrompt(l3.repaired, [msg]),
     };
+  }
+
+  // An AI that answered in the flat timeline shape (position, assetId, startSec...) is converted to
+  // the real anchored shape first, so a good reply in the wrong shape still lands.
+  const loose = normalizeLooseSceneReply(parsedRaw, baseScene);
+  if (loose.converted) {
+    parsedRaw = loose.doc;
+    appliedLayers.push("L2.5:convert-flat-shape");
+    warnings.push(...loose.notes);
   }
 
   const droppedBeatIds: string[] = [];

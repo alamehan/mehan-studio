@@ -391,3 +391,28 @@ describe("Phase 5 — 6-Layer BYOAI JSON Salvage Engine & Mic DSP", () => {
     expect(metrics.sampleRate).toBe(24000);
   });
 });
+
+describe("BYOAI salvage: a flat timeline-shaped Stage 4 reply", () => {
+  it("lands on the Owner's own film instead of failing on shape", async () => {
+    const { readFileSync } = await import("node:fs");
+    const base = SceneDocumentV1Schema.parse(
+      JSON.parse(readFileSync(new URL("../../../templates/starter-workspace/episodes/alamehan-sand-locomotive/scene.json", import.meta.url), "utf8")),
+    );
+    const reply = readFileSync(new URL("./fixtures/flat-scene-reply.json", import.meta.url), "utf8");
+    const report = salvageByoaiResponse(`Here you go:\n\`\`\`json\n${reply}\n\`\`\``, base);
+    expect(report.warnings.filter((w) => /expected|Invalid input/.test(w))).toEqual([]);
+    expect(report.ok).toBe(true);
+    expect(report.appliedLayers).toContain("L2.5:convert-flat-shape");
+    const scene = report.salvagedScene!;
+    expect(scene.beats).toHaveLength(8);
+    expect(report.droppedBeatIds).toEqual([]);
+    expect(scene.props.length).toBe(23);
+    expect(scene.props.find((p) => p.id === "prop-world-globe")?.placement).toMatchObject({ mode: "surface", targetId: "prop-manual-workbench", align: "left" });
+    expect(scene.props.find((p) => p.id === "prop-gps-satellite")?.placement.mode).toBe("manual");
+    expect(scene.props.find((p) => p.id === "prop-equation-board")?.decals?.[0]?.text).toContain("F = m·a");
+    expect(scene.cameraTrack).toHaveLength(8);
+    expect(scene.cameraTrack[0]?.framing).toMatchObject({ kind: "manual", fovDeg: 23 });
+    expect(scene.hudTrack.map((h) => h.kind)).toEqual(["hero_stage_pill", "gauge_meter", "versus_bar", "floating_counter", "versus_bar", "hero_stage_pill"]);
+    expect(scene.beats[0]?.actions[1]).toMatchObject({ actorId: "alamehan", clip: "wipe_dust", expression: "happy" });
+  });
+});

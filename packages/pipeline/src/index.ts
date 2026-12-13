@@ -164,7 +164,9 @@ export {
   runRetentionGate,
 } from "./lint/RetentionGate.js";
 export {
+  applyVoiceReply,
   buildContextualStagePrompt,
+  SCENE_SHAPE_LINES,
   buildStageRepairPrompt,
   type ClassifiedUniversalAiReply,
   classifyUniversalAiReply,
@@ -350,4 +352,5 @@ export {
 } from "./compiler/ScultaPrepare.js";
 export { loadScultaCompilerNode } from "./compiler/ScultaNode.js";
 export { estimateWordTimings, syllables, voicedSpan } from "./tts/wordTimingEstimate.js";
+export { type LooseSceneConversion, normalizeLooseSceneReply } from "./pipeline/LooseSceneReply.js";
 export { assessReadiness, buildRoundPrompt, mergeRoundReply, ROUND_BATCH, storedIntentOf, type AreaReadiness, type FilmReadiness, type RoundMerge, type ThingReadiness, type ThingStatus } from "./intent/BuildRounds.js";

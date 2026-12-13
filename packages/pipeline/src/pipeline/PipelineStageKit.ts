@@ -12,6 +12,21 @@ import { extractJsonFromAiReply } from "../foundry/AuthoringCompiler.js";
 import { defaultPromptCatalog } from "../intent/FilmIntentPrompts.js";
 import { scultaGuideLines } from "../intent/ScultaGuide.js";
 
+/** The exact SceneDocumentV1 shapes an external AI must write in Stage 4 (it tends to invent a flat timeline). */
+export const SCENE_SHAPE_LINES: readonly string[] = [
+  "## Exact shapes (SceneDocumentV1: use these, not position/startSec/assetId at the top level)",
+  '- Time is an anchor, never startSec: `"at": { "kind": "word", "beatId": "b03", "wordIndex": 0, "offsetSec": 0.4 }` (or `{ "kind": "sec", "sec": 9.4 }`).',
+  '- Prop: `{ "id": "prop-board", "source": { "type": "catalog", "assetId": "<catalog id>" }, "placement": { "mode": "ground", "x": 2.4, "z": 8.2, "yawDeg": -18 }, "scale": 1 }`.',
+  '  placement modes: `ground {x,z,yawDeg}` · `surface {targetId, align: center|left|right|front|back}` (on another prop) · `hold {actorId, hand}` · `manual {position:[x,y,z], rotationDeg:[x,y,z], scale}` (in the air).',
+  '  A model of your own: `"source": { "type": "sculta", "name": "...", "script": "<Sculta-Pipe>" }`. Moving on a path: `"pathTravel": { "splineId": "<existing id>", "t0": 0, "t1": 1, "startSec": 0, "durationSec": 8 }`.',
+  '  Label on it: `"decals": [{ "text": "UJI-01", "subtext": "...", "position": [0, 1.2, 0.05], "rotationDeg": [0, 0, 0], "widthM": 0.9, "heightM": 0.3, "bgHex": 1976635, "textHex": 16316668 }]` (hex as integers).',
+  '- Beat: `{ "id": "b01", "sceneId": "s01", "speaker": "narrator", "rawScript": "...", "actions": [{ "at": {...}, "actorId": "alamehan", "clip": "wipe_dust", "expression": "happy" }] }` (no startSec, no camera inside a beat).',
+  '- Camera (cameraTrack, at least one per beat): `{ "id": "cam-b01", "at": {...}, "framing": { "kind": "manual", "position": [x,y,z], "target": [x,y,z], "fovDeg": 24 } }`',
+  '  or a recipe: `"framing": { "kind": "preset", "shot": "telephoto_chase" | "establishing_wide" | "macro_prop" | "follow_spline" | "profile_side" | ..., "subjectId": "<prop or actor id>", "fovDeg": 24 }`.',
+  '- HUD (hudTrack): `{ "id": "hud-b03", "at": {...}, "durationSec": 4, "kind": "gauge_meter", "title": "...", "subtitle": "...", "valueStart01": 0.96, "valueEnd01": 0.22, "unit": "%" }`;',
+  '  versus_bar uses `leftLabel`/`rightLabel` with valueStart01/valueEnd01; floating_counter uses `counterText`. Sounds and effects are chosen by the studio: no vfxTrack or sfxTrack.',
+];
+
 /** A complete Foundry JSON asset (Stage 3, option B); `stage-kit.test.ts` compiles it as is. */
 export const FOUNDRY_EXAMPLE = {
   schema: "mehan.foundry/v1",
@@ -461,6 +476,10 @@ export function buildContextualStagePrompt(
       `6. **Diegetic labels (\`prop.decals[]\`):** short labels painted on objects when they help the viewer read the scene.`,
       `7. **VFX & SFX:** choose effects and sound cues that exist in the world of THIS story (rain, steam, sparks, dust, UI pops); avoid adding effects with no on-screen cause.`,
       `8. **Format:** keep \`canvasFormat\` from the episode (landscape 16:9 by default), \`styleId: "cinema-3d"\`, \`captionStyle: "cinema_clean"\`.`,
+      ``,
+      ...SCENE_SHAPE_LINES,
+      ctx.scene ? `\n## The film's current scene.json (edit THIS document; keep every field name and shape exactly)\n\`\`\`json\n${JSON.stringify(ctx.scene)}\n\`\`\`` : "",
+      `Return the WHOLE edited document as one json block. Studio validates it on paste.`,
     ]
       .filter(Boolean)
       .join("\n");
@@ -470,7 +489,14 @@ export function buildContextualStagePrompt(
     return [
       `# Mehan Studio — Stage 5: Voice Direction & Pacing`,
       `Your script has ${ctx.scene?.beats.length ?? ctx.storyBrief?.beats.length ?? 0} beats at \`speechSpeed: ${ctx.scene?.speechSpeed ?? 1.18}x\`.`,
-      `Click **[Synthesize All Neural Voices]** in Mehan Studio (local Kokoro-82M) or ask your external AI to tighten any beat scripts to 10–16 punchy words so every cut lands on a snappy explainer rhythm.`,
+      `Tighten each line for the voice: 10–16 spoken words, one idea, natural to say aloud in the film's language; keep the facts and the order. Leave a line out if it is already good.`,
+      ``,
+      `## Lines`,
+      ...(ctx.scene?.beats ?? []).map((b) => `- ${b.id} (${b.speaker}): ${b.rawScript}`),
+      ``,
+      `## Reply shape (only this json block)`,
+      '```json\n{ "beats": [ { "id": "b01", "rawScript": "the tightened line" } ] }\n```',
+      `Paste the reply into Stage 5 of Mehan Studio: the lines change, their old voice takes are dropped, then make the voices again.`,
     ].join("\n");
   }
 
@@ -481,7 +507,11 @@ export function buildContextualStagePrompt(
     `- Episode: \`${slug}\``,
     ctx.targetShotId ? `- Target Camera Keyframe ID: \`${ctx.targetShotId}\`` : "",
     ctx.shotCritiqueNote ? `- Visual Critique Note: ${ctx.shotCritiqueNote}` : "- Issue to refine: Improve framing, lighting contrast, or HUD timing on this shot.",
-    `- Return a valid \`SceneDocumentV1\` JSON (or targeted update to \`cameraTrack\`, \`hudTrack\`, or \`beats[].propActions\`) preserving all existing IDs.`,
+    `- Return a json block with only the changed top-level lists (for example \`{ "cameraTrack": [...] }\` or \`{ "hudTrack": [...] }\`), each list complete, preserving all existing IDs.`,
+    ``,
+    ...SCENE_SHAPE_LINES,
+    ctx.scene ? `\n## The film's current scene.json\n\`\`\`json\n${JSON.stringify(ctx.scene)}\n\`\`\`` : "",
+    `Paste the reply into Stage 4 of Mehan Studio (it merges a partial reply into the film).`,
   ]
     .filter(Boolean)
     .join("\n");
@@ -515,4 +545,41 @@ export function validateWorldKitPayload(raw: unknown): WorldKitV1 {
 
 export function validateSceneDocumentPayload(raw: unknown): SceneDocumentV1 {
   return SceneDocumentV1Schema.parse(raw);
+}
+
+/**
+ * Stage 5 reply: `{ "beats": [{ "id", "rawScript" }] }` (fenced or bare). Changed lines lose their
+ * old voice take, so the voice is made again for them; unknown ids are reported, not guessed.
+ */
+export function applyVoiceReply(rawText: string, scene: SceneDocumentV1): { ok: boolean; scene: SceneDocumentV1; changed: string[]; problems: string[] } {
+  const problems: string[] = [];
+  const fenced = rawText.match(/```(?:json)?\s*([\s\S]*?)```/);
+  const body = (fenced?.[1] ?? rawText).trim();
+  const start = body.indexOf("{");
+  const end = body.lastIndexOf("}");
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(start >= 0 && end > start ? body.slice(start, end + 1) : body);
+  } catch {
+    return { ok: false, scene, changed: [], problems: ["The reply is not a json block."] };
+  }
+  const list = (parsed as { beats?: unknown }).beats;
+  if (!Array.isArray(list)) return { ok: false, scene, changed: [], problems: ['The reply has no "beats" list.'] };
+  const next = new Map<string, string>();
+  const known = new Set(scene.beats.map((b) => b.id));
+  for (const item of list) {
+    const id = typeof (item as { id?: unknown })?.id === "string" ? (item as { id: string }).id : "";
+    const text = (item as { rawScript?: unknown; text?: unknown }).rawScript ?? (item as { text?: unknown }).text;
+    if (!known.has(id)) problems.push(`Unknown beat "${id || "?"}" skipped.`);
+    else if (typeof text === "string" && text.trim()) next.set(id, text.trim());
+  }
+  const changed: string[] = [];
+  const beats = scene.beats.map((b) => {
+    const text = next.get(b.id);
+    if (!text || text === b.rawScript) return b;
+    changed.push(b.id);
+    const { recordedAudioPath: _old, ...rest } = b;
+    return { ...rest, rawScript: text };
+  });
+  return { ok: changed.length > 0 || problems.length === 0, scene: { ...scene, beats }, changed, problems };
 }
