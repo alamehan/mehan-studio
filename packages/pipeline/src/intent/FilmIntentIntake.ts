@@ -341,6 +341,7 @@ const ALIASES: Record<string, Record<string, string[]>> = {
     catalogId: ["assetid", "catalog", "catalogprop"],
     face: ["hasface", "eyes", "talking", "anthropomorphic", "alive", "wajah", "bermuka", "hidup"],
     sculpt: ["sculta", "scultapipe", "script", "model", "modelscript", "pipe"],
+    location: ["area", "place", "lokasi", "where", "tempat", "zone"],
   },
   beats: {
     id: ["beatid"],
@@ -570,6 +571,7 @@ function normalizeIntentObject(root: Obj, opts: IntentIntakeOptions, fx: Fixer):
       catalogId: clip(str(m.catalogId), 80, `props.${i}.catalogId`, fx),
       face: flag(m.face),
       sculpt: sculptScript(m.sculpt, `props.${i}.sculpt`, fx),
+      location: clip(str(m.location), 80, `props.${i}.location`, fx),
     });
   });
   if (propsIn.length > 40) fx.add("props", `kept the first 40 of ${propsIn.length} props`);
@@ -850,8 +852,17 @@ function toV3Shape(n: Obj, locationsIn: unknown[] | null, fx: Fixer): Obj {
     fx.add(`crowds.${i}.location`, `"${text}" is not a location; the crowd stands in the first one`);
     return rest;
   });
+  const propsWithAreas = ((n.props as Obj[] | undefined) ?? []).map((p, i) => {
+    const text = typeof p.location === "string" ? p.location.trim() : "";
+    if (!text) return p;
+    const id = byKey.get(normKey(text));
+    if (id) return { ...p, location: id };
+    const { location: _drop, ...rest } = p;
+    fx.add(`props.${i}.location`, `"${text}" is not a location; the thing stands where the beats name it`);
+    return rest;
+  });
   const { world: _world, schema: _schema, ...rest } = n;
-  return { ...rest, schema: FILM_INTENT_V3_SCHEMA_ID, locations, beats, crowds };
+  return { ...rest, schema: FILM_INTENT_V3_SCHEMA_ID, locations, beats, crowds, props: propsWithAreas };
 }
 
 export function intakeFilmIntent(reply: string | unknown, opts: IntentIntakeOptions = {}): IntentIntakeResult {

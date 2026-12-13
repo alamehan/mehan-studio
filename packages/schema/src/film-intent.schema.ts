@@ -132,6 +132,8 @@ export const IntentPropSchema = z.object({
    * `mat` colours). Used when the library, the catalog and the Noun Kit do not know the thing.
    */
   sculpt: z.string().min(1).max(6000).optional(),
+  /** The location (area) this thing dresses; otherwise it stands where the beats name it. */
+  location: z.string().min(1).max(80).optional(),
 });
 export type IntentProp = z.infer<typeof IntentPropSchema>;
 

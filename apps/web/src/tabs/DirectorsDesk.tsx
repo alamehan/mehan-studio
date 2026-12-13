@@ -33,8 +33,9 @@ import { DeskSetupCard } from "./DeskSetupCard.js";
 import { DeskStepHead } from "./deskParts.js";
 import { IdeaToFilmPanel } from "./IdeaToFilmPanel.js";
 import { PipelineStagesPanel } from "./PipelineTab.js";
-import { buildAssetPrompt, buildSrt, buildVtt, downloadText, narrationOf, qualityScore } from "./resultFiles.js";
+import { buildSrt, buildVtt, downloadText, narrationOf, qualityScore } from "./resultFiles.js";
 import { formatHumanEpisodeName } from "./StudioTab.js";
+import { BuildRoundsCard } from "./BuildRoundsCard.js";
 import { useShotStills } from "./useShotStills.js";
 import { VoiceStatusLine } from "./VoiceStatusLine.js";
 
@@ -304,23 +305,22 @@ export function DirectorsDesk({ onOpenInfo }: { onOpenInfo?: () => void }) {
                   {copy.pre.locations(locations)} · {copy.pre.cast(scene.cast.length)}
                 </p>
                 {activeSlug ? <VoiceStatusLine slug={activeSlug} scene={scene} /> : null}
-                <div className="ms-desk-actions">
-                  <span className="mh-muted" data-testid="desk-pre-standins">
-                    {standIns.length > 0 ? copy.pre.standIns(standIns.join(", ")) : copy.pre.noStandIns}
-                  </span>
-                  {standIns.length > 0 ? (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => void copyAndToast(buildAssetPrompt(standIns, scene.styleId, filmLang), copy.pre.assetPromptCopied)}
-                      data-testid="desk-copy-asset-prompt"
-                    >
-                      <Copy size={12} aria-hidden="true" />
-                      <span>{copy.pre.copyAssetPrompt}</span>
-                    </Button>
-                  ) : null}
-                </div>
+                <span className="mh-muted ms-wrap-text" data-testid="desk-pre-standins">
+                  {standIns.length > 0 ? copy.pre.standIns(standIns.join(", ")) : copy.pre.noStandIns}
+                </span>
               </div>
+              {activeSlug ? (
+                <div className="ms-desk-callout">
+                  <BuildRoundsCard
+                    slug={activeSlug}
+                    scene={scene}
+                    baseSha256={baseSha256}
+                    standIns={standIns}
+                    onApplied={() => void handleRenderStills()}
+                    onShoot={approve}
+                  />
+                </div>
+              ) : null}
               <div className="ms-desk-callout" data-testid="desk-approval" style={{ display: "grid", gap: 8 }}>
                 <div className="ms-desk-actions">
                   <span className={`mh-badge ${approved ? "mh-badge-success" : changedSinceApproval ? "mh-badge-warning" : ""}`} data-testid="desk-approval-status">

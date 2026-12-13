@@ -221,6 +221,8 @@ export interface FilmMeta {
   standIns?: string[];
   /** Caption style chosen in Setup for this film (the Brand Kit preset otherwise). */
   caption?: CaptionPresetId | "off";
+  /** Build rounds applied before shooting (the next prompt is round buildRound + 1). */
+  buildRound?: number;
   updatedIso?: string;
 }
 

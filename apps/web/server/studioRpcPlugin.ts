@@ -1772,6 +1772,14 @@ export async function startStudioServer(options: {
             voicedBeats,
             totalBeats,
             assetBankCount: bank.manifest.entries.length,
+            filmIntent: (() => {
+              const intentPath = path.join(epDir, "00-film-intent.json");
+              try {
+                return existsSync(intentPath) ? JSON.parse(readFileSync(intentPath, "utf8")) : null;
+              } catch {
+                return null;
+              }
+            })(),
             stages: {
               story: storyBrief ? "ready" : scene ? "inferred" : "pending",
               world: worldKit ? "ready" : scene ? "inferred" : "pending",

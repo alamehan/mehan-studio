@@ -1104,6 +1104,7 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
       v3LocOfBeat.set(b.id, cur);
     }
   }
+  const propArea = new Map(v3.props.filter((p) => p.location).map((p) => [p.id, p.location!]));
   const mainBody = bodies.find((c) => v3.cast[cast.indexOf(c)]?.look === "main") ?? bodies[0];
 
   const baseAct = scene.scenes[0]!;
@@ -1118,8 +1119,12 @@ export function directFilm(input: FilmIntentV2 | FilmIntentV3, opts: DirectFilmO
     const actArea = i === 0 ? area : stageArea(actEnv.builder, actEnv.worldKit?.interiorFinish);
     // Only what can stand in this set: indoor-only things stay out of outdoor scenes.
     const actIndoor = getEnvironmentStageZones(actEnv.builder).isIndoor;
+    const groupLoc = v3LocOfBeat.get(g[0]!.id);
     const belongs = (p: StagedProp): boolean => {
       if (!multiAct || p.actId !== undefined || !p.intentId) return true;
+      // A thing given an area dresses that area (build rounds fill each place).
+      const area = propArea.get(p.intentId);
+      if (area) return area === groupLoc;
       return propNamedAnywhere.has(p.intentId) ? propInGroup(g, p.intentId) : i === 0;
     };
     const fits = (p: StagedProp) => actIndoor || !isIndoorOnlyAsset(zoneAssetKey(p.resolved.source, p.id));

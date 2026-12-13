@@ -1,4 +1,3 @@
-import { buildPrefilledPromptText } from "@mehan-studio/pipeline/browser";
 import type { EpisodeWordMap, SceneDocumentV1 } from "@mehan-studio/schema";
 
 /** Files of step ⑤ Result: subtitles, cover, score, and the prompts for the Owner's AI. */
@@ -63,16 +62,6 @@ export function qualityScore(errors: number, warnings: number, standIns: number)
  * The asset prompt: the house prop card (the same one Assets → Prompt kit copies, so its answer
  * imports as is), followed by only the nouns that are still stand-ins.
  */
-export function buildAssetPrompt(standIns: readonly string[], styleId: string, lang: "en" | "id"): string {
-  const card = buildPrefilledPromptText({ cardId: "prompt_1a_prop" });
-  const list = standIns.map((n) => `- ${n}`).join("\n");
-  const ask =
-    lang === "id"
-      ? `Buat satu aset untuk setiap objek di bawah ini (gaya film: ${styleId}). Objek:\n${list}`
-      : `Make one asset for each object below (film style: ${styleId}). Objects:\n${list}`;
-  return `${card}\n\n${ask}`;
-}
-
 export function narrationOf(scene: SceneDocumentV1): string {
   return scene.beats.map((b) => b.rawScript).join("\n");
 }

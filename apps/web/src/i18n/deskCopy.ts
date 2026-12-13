@@ -54,8 +54,6 @@ export interface DeskCopy {
     cast: (n: number) => string;
     standIns: (names: string) => string;
     noStandIns: string;
-    copyAssetPrompt: string;
-    assetPromptCopied: string;
     animatic: string;
     animaticHelp: string;
     approve: string;
@@ -64,6 +62,33 @@ export interface DeskCopy {
     notApproved: string;
     changedSinceApproval: string;
     unlock: string;
+  };
+  build: {
+    title: string;
+    ready: string;
+    notReady: string;
+    scoreLabel: (score: number) => string;
+    summary: (exact: number, model: number, weak: number, areasFilled: number, areas: number) => string;
+    blockers: (names: string) => string;
+    help: string;
+    details: string;
+    colThing: string;
+    colArea: string;
+    colStatus: string;
+    areaLine: (place: string, n: number, target: number) => string;
+    status: Record<"exact" | "model" | "look_alike" | "stand_in" | "failed", string>;
+    focus: string;
+    focusWeakest: string;
+    copyPrompt: (round: number) => string;
+    promptCopied: string;
+    pasteLabel: string;
+    pastePlaceholder: string;
+    apply: string;
+    applying: string;
+    applied: (updated: number, added: number) => string;
+    shoot: string;
+    shootAnyway: string;
+    loading: string;
   };
   production: {
     needsApproval: string;
@@ -177,8 +202,6 @@ export const DESK_COPY: Record<StudioLocale, DeskCopy> = {
       cast: (n) => `${n} ${n === 1 ? "character" : "characters"}`,
       standIns: (names) => `Stand-ins (no model yet): ${names}`,
       noStandIns: "Every object has a real model.",
-      copyAssetPrompt: "Copy asset prompt",
-      assetPromptCopied: "Asset prompt copied: send it to your AI, then import the models in Assets.",
       animatic: "Play animatic",
       animaticHelp: "The draft film with the real voice, captions and watermark.",
       approve: "Approve & lock",
@@ -187,6 +210,34 @@ export const DESK_COPY: Record<StudioLocale, DeskCopy> = {
       notApproved: "Not approved yet",
       changedSinceApproval: "Changed since approval: approve again to render.",
       unlock: "Unlock",
+    },
+    build: {
+      title: "Ready to shoot?",
+      ready: "Enough: ready to shoot",
+      notReady: "Not enough yet",
+      scoreLabel: (score) => `Build quality ${score} of 100`,
+      summary: (exact, model, weak, filled, areas) =>
+        `${exact + model} things right (${model} modelled by your AI)${weak ? `, ${weak} still weak` : ""} · ${filled} of ${areas} areas full`,
+      blockers: (names) => `Still to improve: ${names}`,
+      help: "Build the world before you shoot. Each round: copy the prompt, send it to your AI, paste its reply here. Repeat until it reads Enough, or shoot whenever you like.",
+      details: "Things and areas",
+      colThing: "Thing",
+      colArea: "Area",
+      colStatus: "Model",
+      areaLine: (place, n, target) => `${place}: ${n} of ${target} things`,
+      status: { exact: "Ready-made, exact", model: "Your AI's model", look_alike: "Look-alike", stand_in: "Stand-in", failed: "Model did not build" },
+      focus: "This round",
+      focusWeakest: "Weakest things first",
+      copyPrompt: (round) => `Copy round ${round} prompt`,
+      promptCopied: "Round prompt copied: send it to your AI, then paste its reply below.",
+      pasteLabel: "Your AI's reply",
+      pastePlaceholder: "Paste the reply (a json block with \"props\")",
+      apply: "Apply & rebuild",
+      applying: "Building the new models…",
+      applied: (updated, added) => `Round applied: ${updated} improved, ${added} added. The preview below is rendering.`,
+      shoot: "Go to shooting",
+      shootAnyway: "Shoot anyway",
+      loading: "Reading the film…",
     },
     production: {
       needsApproval: "Approve the plan in Pre-production first.",
@@ -297,8 +348,6 @@ export const DESK_COPY: Record<StudioLocale, DeskCopy> = {
       cast: (n) => `${n} tokoh`,
       standIns: (names) => `Pengganti (belum ada model): ${names}`,
       noStandIns: "Semua objek sudah punya model asli.",
-      copyAssetPrompt: "Salin prompt aset",
-      assetPromptCopied: "Prompt aset disalin: kirim ke AI-mu, lalu impor modelnya di Aset.",
       animatic: "Putar animatik",
       animaticHelp: "Film draf dengan suara asli, caption, dan watermark.",
       approve: "Setujui & kunci",
@@ -307,6 +356,34 @@ export const DESK_COPY: Record<StudioLocale, DeskCopy> = {
       notApproved: "Belum disetujui",
       changedSinceApproval: "Berubah sejak disetujui: setujui lagi untuk merender.",
       unlock: "Buka kunci",
+    },
+    build: {
+      title: "Siap syuting?",
+      ready: "Cukup: siap syuting",
+      notReady: "Belum cukup",
+      scoreLabel: (score) => `Kualitas bangunan ${score} dari 100`,
+      summary: (exact, model, weak, filled, areas) =>
+        `${exact + model} benda sudah pas (${model} dimodelkan AI-mu)${weak ? `, ${weak} masih lemah` : ""} · ${filled} dari ${areas} area sudah penuh`,
+      blockers: (names) => `Masih perlu diperbaiki: ${names}`,
+      help: "Bangun dunianya dulu sebelum syuting. Tiap putaran: salin prompt, kirim ke AI-mu, tempel balasannya di sini. Ulangi sampai tertulis Cukup, atau langsung syuting kapan pun kamu mau.",
+      details: "Benda dan area",
+      colThing: "Benda",
+      colArea: "Area",
+      colStatus: "Model",
+      areaLine: (place, n, target) => `${place}: ${n} dari ${target} benda`,
+      status: { exact: "Siap pakai, pas", model: "Model AI-mu", look_alike: "Cuma mirip", stand_in: "Pengganti", failed: "Model gagal dibuat" },
+      focus: "Putaran ini",
+      focusWeakest: "Benda terlemah dulu",
+      copyPrompt: (round) => `Salin prompt putaran ${round}`,
+      promptCopied: "Prompt putaran disalin: kirim ke AI-mu, lalu tempel balasannya di bawah.",
+      pasteLabel: "Balasan AI-mu",
+      pastePlaceholder: "Tempel balasannya (blok json berisi \"props\")",
+      apply: "Terapkan & bangun ulang",
+      applying: "Membangun model baru…",
+      applied: (updated, added) => `Putaran diterapkan: ${updated} diperbaiki, ${added} ditambah. Preview di bawah sedang dirender.`,
+      shoot: "Lanjut syuting",
+      shootAnyway: "Tetap syuting",
+      loading: "Membaca film…",
     },
     production: {
       needsApproval: "Setujui rencananya di Pra-produksi dulu.",
